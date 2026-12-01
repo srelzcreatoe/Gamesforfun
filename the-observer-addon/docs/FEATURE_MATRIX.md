@@ -366,6 +366,24 @@ Test sources: `tests/bds/testkit_BP/scripts/suite.js` (integration suite), `prot
 | The Hollows a little more | the twin `shaftbreaker:the_hollows_deep` (0.6 of the deep dark: about half of it), `inHollows` patched | world generation | see TEST_REPORT | `otest:cavewide` | ✅ Runtime |
 | A deeper Shaftbreaker | `tools/deepen_shaftbreaker.py`, `SOUND_OVERRIDES` | its roar, screech, jumpscare, growl, scream | its own recordings pitched down | `sound_test_shaftbreaker_sounds` | ✅ Runtime (the sound ❔) |
 
+## 1.8.0: its true form; the Rift a nightmare; a grey sky for real; six floors; the eyebloom you carry; four Mire ruins; big but rarer biomes; starter loot; the Shaftbreaker that stood there
+| Feature | Implementation | Trigger | Expected result | Test | Status |
+|---|---|---|---|---|---|
+| A grey sky, no blocks | `atmosphere.domeTick`, entity `observer:rift_dome` (`tools/rift_dome.py`) | every tick, each player in the Rift | a dome 96 blocks out, past the mist: all of it the mist's grey; it goes with you; only your own is seen | `rift_sky_dome_round_you`, `rift_sky_dome_follows_you`, `rift_sky_no_box`, `rift_sky_dome_gone_when_you_leave` | ✅ Runtime (the look ❔) |
+| The 1.7.1 box taken down | `realm.takeSkyDown` (`fill … air replace observer:rift_sky`) | once, in a world that had it | its blocks gone, nothing else touched | `rift_sky_down_*` | ✅ Runtime |
+| Its true form in the Rift | `body.spawn` (`observer:true_form`, `observer:true_on`: scale 1.25, boss bar), overlay geometry and texture (`tools/true_form.py`) | its body in the Rift | taller; torn grin, bleeding eyes, spines, horns, claws, red eyes; its name on a bar | `rift_true_form_on` | ✅ Runtime (the look ❔) |
+| Blink-steps, its shape left behind | `true_form.blinkSteps`, `blink`, `afterimage` | while it charges | 3-6 blocks nearer at once; a shadow where it stood for half a second | `rift_true_blinks_toward_you`, `rift_true_its_shape_goes` | ✅ Runtime |
+| In your face | `true_form.jumpscare` (on its blow; at most once in 25 s) | struck in the Rift | it right in front of you, you turned to it, its scream, a red flash and a shake, a line | `rift_true_in_your_face` | ✅ Runtime (the feel ❔) |
+| Its voice, the Rift's music | `tools/synth_true_form.py`; `hush.trackFor` | in the Rift; its chase there | its own laugh, breath, roar, whispers; *the Rift* always, *its chase* when it comes | `rift_true_its_own_music`, `sound_test_true_form_*` | ✅ Runtime (the sound ❔) |
+| Figures in the mist | `nightmare.figuresFor`, `watchFigures` | every half minute or so | 1-3 shapes 30-50 blocks off; gone when looked at or walked toward | `rift_true_figures_in_the_mist`, `rift_true_figure_gone_when_looked_at` | ✅ Runtime |
+| Blood rain, flickers, far-off screams | `nightmare.tick` | every few minutes | the rain red for 40-70 s; black for an instant with static and a whisper; a scream or a laugh far off | `rift_true_blood_rain`, `rift_true_flicker_and_far_off` | ✅ Runtime |
+| A six-floor castle | `keep_build` (piece 72 tall), loot `castle_gallery`, `castle_chapel`, `castle_throne` | the castle | gallery of eyes, blood chapel, the Observer's throne, turrets | `rift` (49 pieces laid) | ✅ Runtime |
+| The eyebloom you carry | `observer:eyebloom` (block placer), `eyebloom.grow`, `planted` | break one; put it down | an Eyebloom drops; planted on ground it stands whole and watches you there; not on stone | `eyebloom_leaves_an_eyebloom`, `eyebloom_planted_stands_again`, `eyebloom_not_on_stone`, `eyebloom_planted_watches_you` | ✅ Runtime |
+| Four more Mire ruins | `tools/make_structures.py` (grove, hut, effigies, mourning) | world generation in the Mire | each loads whole with its chests and journal | `ruins_*_loads_whole`, `ruins_loot_*` | ✅ Runtime |
+| Big, but not everywhere | `tune_biome`, `_drop_targets`, `HOLLOWS_TARGETS`, `HOLLOWS_DEEP_TARGETS`, `STILLWATER_TARGETS` | world generation | fewer, wider stretches | `otest:miremap`, `otest:cavewide` (TEST_REPORT) | ✅ Runtime |
+| Starter loot from the Goatwalker | `_starter` | his chests | supplies in every chest, a golden apple in about one in seven | `goatwalker_chests_*` | ✅ Runtime |
+| The Shaftbreaker never just stands there | `__sbOrphan`, `__sbExposedTick`, `__sbLash` | one left in a saved chunk; out where it may not stalk you | taken up again; stares back; comes at you up close, held in its stare or struck; otherwise slips away | `sb_orphan_taken_up_again`, `sb_exposed_*` | ✅ Runtime |
+
 ## Performance
 | Measure | Result | Test |
 |---|---|---|

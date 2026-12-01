@@ -169,7 +169,7 @@ them is in the packs. Vanilla sounds used by name only: `ambient.weather.rain`, 
 | `TheObserver_RP/models/blocks/rift_hanged_lower.geo.json` | original — tools/rift_assets.py (1.6.0): a block model | `9448f4c000c58f1f` |
 | `TheObserver_RP/models/blocks/rift_hanged_upper.geo.json` | original — tools/rift_assets.py (1.6.0): a block model | `48b60600f0930ba9` |
 | `TheObserver_RP/models/blocks/rift_skeleton.geo.json` | original — tools/rift_assets.py (1.6.0): a block model | `8bdfb4750bcc7093` |
-| `TheObserver_BP/structures/rift/castle.mcstructure` | original — drawn block by block by tools/rift_world.py (1.6.0) | `30fa324b52db0294` |
+| `TheObserver_BP/structures/rift/castle.mcstructure` | original — drawn block by block by tools/rift_world.py (1.6.0; 1.8.0: six floors, 72 high) | `d5b0c3da941de210` |
 | `TheObserver_BP/structures/rift/church.mcstructure` | original — drawn block by block by tools/rift_world.py (1.6.0) | `8956cc6ffa5cf4ce` |
 | `TheObserver_BP/structures/rift/corner_1.mcstructure` | original — drawn block by block by tools/rift_world.py (1.6.0) | `a81da3c9ee0421c2` |
 | `TheObserver_BP/structures/rift/corner_2.mcstructure` | original — drawn block by block by tools/rift_world.py (1.6.0) | `9cd7f8afd3b2ed67` |
@@ -319,6 +319,58 @@ are the user's own recordings from the Shaftbreaker archive, pitched down and fi
 | `TheObserver_RP/sounds/shaftbreaker_deep/distant_scream_1.ogg` | derived — tools/deepen_shaftbreaker.py (1.7.1): the user's own Shaftbreaker recording `distant_scream_1.ogg` pitched down, with more low end (replaces it) | `74665909812f14e3` |
 | `TheObserver_RP/sounds/shaftbreaker_deep/distant_scream_2.ogg` | derived — tools/deepen_shaftbreaker.py (1.7.1): the user's own Shaftbreaker recording `distant_scream_2.ogg` pitched down, with more low end (replaces it) | `f2a6649d10552003` |
 
+## 1.8.0
+
+Everything new in 1.8.0 is original: drawn, modelled, written or synthesized here by the tools named. The true form is
+an overlay on the user's own Observer model (its bones copied so the supplied animations move it; the model and its
+texture are untouched), and its red eyes are the eyes texture recoloured. Its voice and the Rift's music are rendered
+from oscillators and noise (no samples, no existing music).
+
+| File | Provenance | SHA-256 (16) |
+|---|---|---|
+| `TheObserver_BP/entities/rift_dome.json` | original — tools/rift_dome.py (1.8.0): the Rift's sky dome (nothing hits it, nothing moves it) | `a0009580f95ace06` |
+| `TheObserver_RP/entity/rift_dome.entity.json` | original — tools/rift_dome.py (1.8.0): drawn two-sided, its own player's only | `06846502335f3acd` |
+| `TheObserver_RP/models/entity/rift_dome.geo.json` | original — tools/rift_dome.py (1.8.0): an inside-out cube 96 blocks out, past the mist | `3be03c1801d2fbcf` |
+| `TheObserver_RP/render_controllers/rift_dome.render_controllers.json` | original — tools/rift_dome.py (1.8.0) | `eb229d3cea94da95` |
+| `TheObserver_RP/textures/entity/rift_dome.png` | original — drawn by tools/rift_dome.py (1.8.0): the mist's grey, darker overhead | `9ae54cc995aa7450` |
+| `TheObserver_RP/models/entity/the_observer_true.geo.json` | original — tools/true_form.py (1.8.0): its true form's overlay (the supplied model's bones, copied for the animations to move it; only new cubes: the face, horns, spines, claws) | `04f3ef577210666c` |
+| `TheObserver_RP/textures/entity/observer/the_observer_true.png` | original — drawn by tools/true_form.py (1.8.0): the torn grin and bleeding eyes, spines, horns, claws | `2a6c022f02e61251` |
+| `TheObserver_RP/textures/entity/observer/the_observer_eyes_true.png` | derived — tools/true_form.py (1.8.0): the Observer's eyes texture recoloured red | `433ed917af726d48` |
+| `TheObserver_RP/particles/rift_blood_rain.json` | original — tools/true_form.py (1.8.0): the Rift's rain particle, tinted red | `939d3cb9d9b068fa` |
+| `TheObserver_RP/sounds/observer/true/laugh_1.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's laugh 1 | `20a98c131befc2c1` |
+| `TheObserver_RP/sounds/observer/true/laugh_2.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's laugh 2 | `0f2ec8e54966aacc` |
+| `TheObserver_RP/sounds/observer/true/laugh_3.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's laugh 3 | `1870eb8032931560` |
+| `TheObserver_RP/sounds/observer/true/breath.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's breath | `399c4f0078193e4b` |
+| `TheObserver_RP/sounds/observer/true/roar.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's roar | `7d5fed0a67dff6f1` |
+| `TheObserver_RP/sounds/observer/true/whisper_1.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's whisper 1 | `ac59138219aa26dd` |
+| `TheObserver_RP/sounds/observer/true/whisper_2.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's whisper 2 | `e50b2f6841c79032` |
+| `TheObserver_RP/sounds/observer/true/jumpscare.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's jumpscare | `62c4ba1d7da40e0c` |
+| `TheObserver_RP/sounds/observer/true/blink.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's blink | `a497fd907e9e2a66` |
+| `TheObserver_RP/sounds/observer/music/rift.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): the Rift's music (96 s loop) | `049abac68f74dacc` |
+| `TheObserver_RP/sounds/observer/music/true_chase.ogg` | original — synthesized by tools/synth_true_form.py (1.8.0): its true form's chase (176 bpm) | `ec8a3535c3aaa4df` |
+| `TheObserver_BP/items/eyebloom.json` | original — tools/eyebloom_item.py (1.8.0): the Eyebloom you carry (places a stalk) | `afb448764a784ff2` |
+| `TheObserver_RP/textures/items/observer/eyebloom.png` | original — drawn by tools/eyebloom_item.py (1.8.0): an eye in dark petals on a cut stem | `31272fb601f03d15` |
+| `TheObserver_BP/structures/wmire/hanging_grove.mcstructure` | original — written block by block by tools/make_structures.py (1.8.0) | `8b95f52d971832d5` |
+| `TheObserver_BP/worldgen/structures/hanging_grove.json` | original — tools/make_structures.py (1.8.0) | `29f13b8dd5632056` |
+| `TheObserver_BP/worldgen/template_pools/hanging_grove.json` | original — tools/make_structures.py (1.8.0) | `64e06d414c58bf47` |
+| `TheObserver_BP/structures/wmire/stilt_hut.mcstructure` | original — written block by block by tools/make_structures.py (1.8.0) | `15e5ff8ad2d2d2ef` |
+| `TheObserver_BP/worldgen/structures/stilt_hut.json` | original — tools/make_structures.py (1.8.0) | `a97f62021b9ebf5b` |
+| `TheObserver_BP/worldgen/template_pools/stilt_hut.json` | original — tools/make_structures.py (1.8.0) | `edf81a24c12e17fa` |
+| `TheObserver_BP/structures/wmire/effigy_field.mcstructure` | original — written block by block by tools/make_structures.py (1.8.0) | `6f8e5226d952a81d` |
+| `TheObserver_BP/worldgen/structures/effigy_field.json` | original — tools/make_structures.py (1.8.0) | `3539dcebd6d2562c` |
+| `TheObserver_BP/worldgen/template_pools/effigy_field.json` | original — tools/make_structures.py (1.8.0) | `2bcbda1f4457f302` |
+| `TheObserver_BP/structures/wmire/mourning_wall.mcstructure` | original — written block by block by tools/make_structures.py (1.8.0) | `d5fdc645064e951d` |
+| `TheObserver_BP/worldgen/structures/mourning_wall.json` | original — tools/make_structures.py (1.8.0) | `2aead44a0a6f7a8c` |
+| `TheObserver_BP/worldgen/template_pools/mourning_wall.json` | original — tools/make_structures.py (1.8.0) | `ff65b2ff8ec50977` |
+| `TheObserver_BP/loot_tables/wmire/grove_chest.json` | original — tools/make_structures.py (1.8.0) | `5fe52c6e50ee2e94` |
+| `TheObserver_BP/loot_tables/wmire/hut_chest.json` | original — tools/make_structures.py (1.8.0) | `450d031a7f06c1ef` |
+| `TheObserver_BP/loot_tables/wmire/hut_barrel.json` | original — tools/make_structures.py (1.8.0) | `597be1467470342e` |
+| `TheObserver_BP/loot_tables/wmire/effigy_chest.json` | original — tools/make_structures.py (1.8.0) | `7694800ec5a367fd` |
+| `TheObserver_BP/loot_tables/wmire/crypt_chest.json` | original — tools/make_structures.py (1.8.0) | `3246cc0259b02898` |
+| `TheObserver_BP/loot_tables/rift/castle_gallery.json` | original — tools/rift_world.py (1.8.0): the keep's new floors | `662e31f4e3b3483c` |
+| `TheObserver_BP/loot_tables/rift/castle_chapel.json` | original — tools/rift_world.py (1.8.0): the keep's new floors | `4fa49a32a65ef6a8` |
+| `TheObserver_BP/loot_tables/rift/castle_throne.json` | original — tools/rift_world.py (1.8.0): the keep's new floors | `040c81d40ca84efe` |
+
 ## Shipped resource files
 
 | File | Provenance | SHA-256 (first 16) |
@@ -439,7 +491,7 @@ are the user's own recordings from the Shaftbreaker archive, pitched down and fi
 | `TheObserver_BP/worldgen/template_pools/surveyors_camp.json` | original — tools/make_structures.py (1.5.0) | `211fdaf0f67b68b0` |
 | `TheObserver_BP/worldgen/structures/watchers_spire.json` | original — tools/make_structures.py (1.5.0) | `f90b50e0e1eae9a9` |
 | `TheObserver_BP/worldgen/template_pools/watchers_spire.json` | original — tools/make_structures.py (1.5.0) | `bf1563073be67d3a` |
-| `TheObserver_BP/worldgen/structure_sets/mire_ruins.json` | original — tools/make_structures.py (1.5.0): the ruins scattered through the Weeping Mire | `1d29df8da9ecba4e` |
+| `TheObserver_BP/worldgen/structure_sets/mire_ruins.json` | original — tools/make_structures.py (1.5.0; 1.8.0: nine ruins, one in every 7 × 7 chunks): the ruins scattered through the Weeping Mire | `31d176009b63bf01` |
 | `TheObserver_RP/textures/blocks/wmire/eyebloom_stalk.png` | original — drawn by tools/make_eyebloom.py (1.5.1): the stalk: a black-green stem with drooping, red-veined leaves (a cross plant) | `a5e10ea0c7271b48` |
 | `TheObserver_RP/textures/blocks/wmire/eyebloom_petals.png` | original — drawn by tools/make_eyebloom.py (1.5.1): a halo of dark petals with crimson tips, behind its eye | `4818f723eb6a64d2` |
 | `TheObserver_RP/textures/blocks/wmire/eyebloom_white.png` | original — drawn by tools/make_eyebloom.py (1.5.1): the eyeball: off-white, shaded, red veins | `25ee64e77396a2c9` |
@@ -450,9 +502,9 @@ are the user's own recordings from the Shaftbreaker archive, pitched down and fi
 | `TheObserver_RP/particles/eye_drip.json` | original — written for 1.5.1 (one-shot; its existing mote texture, tinted): a red drop falling from the eye | `d30fa55c74874ff4` |
 | `TheObserver_RP/particles/eye_spore.json` | original — written for 1.5.1 (one-shot; its existing mote texture, tinted): red spores drifting up | `0b74fdd4eded489a` |
 | `TheObserver_BP/blocks/eyebloom.json` | original — 1.5.1: the Eyebloom's flower | `923437115b25c01b` |
-| `TheObserver_BP/blocks/eyebloom_stalk.json` | original — 1.5.1: the Eyebloom's stalk | `3a5816ebcd58281e` |
+| `TheObserver_BP/blocks/eyebloom_stalk.json` | original — 1.5.1: the Eyebloom's stalk (1.8.0: stands on more kinds of ground; tools/eyebloom_item.py) | `9f7444b31ef8fd7d` |
 | `TheObserver_BP/structures/wmire/eyebloom.mcstructure` | original — written by tools/make_eyebloom.py (1.5.1): stalk, stalk, flower | `6a569aa8988f19a0` |
-| `TheObserver_BP/loot_tables/wmire/eyebloom.json` | original — 1.5.1: the eye may leave a spider eye | `db124c85f935250d` |
+| `TheObserver_BP/loot_tables/wmire/eyebloom.json` | original — 1.5.1: the eye may leave a spider eye (1.8.0, tools/eyebloom_item.py: and always an Eyebloom) | `f4e0f6a797fa7441` |
 | `TheObserver_BP/loot_tables/wmire/eyebloom_stalk.json` | original — 1.5.1: nothing | `d19c6266c7122cab` |
 
 ## Vanilla references

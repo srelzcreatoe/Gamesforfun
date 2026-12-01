@@ -59,6 +59,14 @@
               "minecraft:moss_block",
               "minecraft:mycelium",
               "minecraft:dirt_with_roots",
+              "minecraft:farmland",
+              "observer:rift_moss",
+              "goatwalker:stellar_grass",
+              "goatwalker:stellar_dirt",
+              "goatwalker:stellar_soil",
+              "goatwalker:ashen_podzol",
+              "shaftbreaker:hollow_soil",
+              "shaftbreaker:bloodmoss",
               "wmire:eyebloom_stalk"
             ]
           }

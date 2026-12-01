@@ -1,6 +1,6 @@
 // @ts-check
-// The Sound Test (1.5.1; by creature since 1.7.0): the music and the sounds of each of them — the Observer, the
-// Goatwalker, the Shaftbreaker and the Brinesleeper — to hear on demand from the Config Wheel. Pick a creature, then
+// The Sound Test (1.5.1; by creature since 1.7.0): the music and the sounds of each of them — the Observer (and, since
+// 1.8.0, its true form), the Goatwalker, the Shaftbreaker and the Brinesleeper — to hear on demand from the Config Wheel. Pick a creature, then
 // one of its tracks (or its whole playlist, one track after another), or one of its sounds. Music plays on your music
 // channel (only you hear it): a track loops until you stop it or pick another; the playlist plays through once. A
 // sound plays once, beside you. Open to everyone: it changes nothing.
@@ -48,6 +48,14 @@ const list = (pre, lang, names) => names.map((n) => [`${pre}${n}`, `${lang}${n.r
 /** Every creature's page: its name, its music (the playlist, in order) and its sounds. @type {Creature[]} */
 export const CREATURES = [
   { key: "observer", name: "observer.sounds.c.observer", tracks: TRACKS, effects: EFFECTS },
+  // (1.8.0) what it is in the Rift
+  {
+    key: "true_form",
+    name: "observer.sounds.c.true_form",
+    tracks: [[SOUNDS.musicRift, "observer.sounds.tf.m.rift"], [SOUNDS.musicTrueChase, "observer.sounds.tf.m.true_chase"]],
+    effects: [[SOUNDS.trueLaugh, "observer.sounds.tf.s.laugh"], [SOUNDS.trueBreath, "observer.sounds.tf.s.breath"], [SOUNDS.trueRoar, "observer.sounds.tf.s.roar"],
+      [SOUNDS.trueWhisper, "observer.sounds.tf.s.whisper"], [SOUNDS.trueJumpscare, "observer.sounds.tf.s.jumpscare"], [SOUNDS.trueBlink, "observer.sounds.tf.s.blink"]],
+  },
   {
     key: "goatwalker",
     name: "observer.sounds.c.goatwalker",

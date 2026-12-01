@@ -1128,3 +1128,104 @@ there is no sculk, and an ancient city whose start falls in it does not generate
 roar to 55 % (its spectral centroid from about 3,100 Hz to 1,040), the screech to 60 % (4,400 to 1,930), the jumpscare
 to 62 % (3,800 to 1,560), the growl and the distant scream to 75 % — played a little faster again so they do not drag,
 with more weight in the low end and the hiss above taken off.
+
+## 30. Its true form; the Rift a nightmare; a grey sky for real; a grander castle; the Shaftbreaker that stood there (1.8.0)
+
+**The Rift's grey sky, for real** (`rift/atmosphere.js` `domeTick`, `tools/rift_dome.py`). The 1.7.1 box of grey blocks
+read as what it was — a ceiling of blocks. What decides the colour of a sky cannot be reached from a stable add-on in a
+void dimension: the dimension reads as the ocean biome, the stable API cannot set a biome there (`fillBiomes` is beta
+only), a biome's `replace_biomes` only works in the overworld and the nether, overriding the ocean's own sky colour
+would change every ocean in the overworld, and weather is world-wide (setting a storm in the Rift raised one in the
+overworld: measured, the weather event reported `overworld: Clear -> Thunder`). So the sky is drawn instead: each
+player in the Rift has a dome round them, an inside-out cube 96 blocks out on every side — past the mist's 80 blocks,
+so all of it is drawn in the mist's own grey, the sun, the moon, the stars and the blue all behind it. Its entity
+(`observer:rift_dome`: nothing hits it, nothing moves it, no collision) rides 40 blocks over its player's head (out of
+reach of every click — at the feet it got in the way of placing a block straight down), its cube drawn 40 blocks
+lower, and is moved to them every tick; a player sees only their own (its render controller hides a dome more than 48
+blocks from the camera: another player's would stand in the mist as a wall). It is drawn two-sided and unlit. Left
+over from a restart, a dome with nobody in it is removed. Worlds that had the 1.7.1 box have it taken down, once: the
+same 52 fills, of air, replacing only the box's own block (whatever else is there stays), half a minute after the world
+loads if nobody is in the Rift, or before the next realm is laid out (`realm.takeSkyDown`, about 3 s).
+
+**Its true form** (`tools/true_form.py`, `observer/body.js`, `rift/true_form.js`). In the Rift the body puts it on
+(`observer:true_form`, and a component group: scale 1.25, and a boss bar — *T H E   O B S E R V E R* — that darkens the
+sky round it). It is the same body — the user's model and texture untouched — with an overlay: a second geometry with
+the same bones (so every animation moves it too) and only the new parts, with its own small texture, seen only while
+the property is on: across its face a plane with a grin torn from cheek to cheek (a black crescent rimmed red, two rows
+of thin teeth, its corners torn up toward the eyes) and blood running from its eyes down past its jaw; two horns
+swept back from the top of its head; five spines broken out of its back and shoulder blades, rising back and outward;
+a claw grown from every finger and thumb. Its eyes are red (the eyes' texture, recoloured, picked by the same
+property). Its voice in there is its own (`tools/synth_true_form.py`, original): a slow, deep, broken laugh (three), a
+long breath with a growl in it, a roar that falls into a scream, whispers, a jumpscare (a screech, the roar and static,
+bit-crushed), and its blink. **Blink-steps**: while it charges, every 1-5 s by the Rift's level (the more often rifts
+open, the oftener), if it is 7 to 48 blocks off, it is gone from where it stood and 3-6 blocks nearer at once, on the
+ground, facing you; where it stood the black shape of itself (the shadow) stands for half a second. **In your face**:
+when it strikes you in the Rift (at most once in 25 s) it is right in front of you, 1.6 blocks off, and you are turned
+to it — its grin filling your sight — with its jumpscare in your ears, a red flash and a shake (on the Camera effects
+setting), a burst of scrambled text, and then it says something (*This is what I look like, {name}.*, *Do you like my
+smile?*, *Up there I wear a face for you.* …). Its taunts in there are drawn half from these.
+
+**The Rift, a nightmare** (`rift/nightmare.js`; `observer/hush.js`). Its own music, always, from the moment you come
+through: *the Rift* (96 s, looping: a drone and a tritone over it beating, clusters of voices swelling, a music box out
+of tune and slowing, things dragged far off, metal struck in the distance, a scream, its laugh far down, a whisper
+close, a heartbeat that stumbles), and *its true form's chase* when it comes for you (176 bpm: crushed drums, a tritone
+bass, a choir crying out, a lead that screams upward, all of it stuttering). Both are on the Sound Test, on a page of
+their own. **Figures in the mist**: every half minute or so one to three dark shapes of it stand far off, 30-50 blocks,
+at the edge of what you can see, ahead of you and to the sides, facing you; look straight at one (within 7°, for 3/4 of
+a second) or walk within 18 blocks and it is gone, and in half a minute anyway. **Blood rain**: every 3-6 minutes the
+rain comes down red for 40-70 s (a red copy of its rain), something roars far overhead, and the action bar says *The
+rain is red.* **The world flickers**: every 1½-3 minutes everything goes black for an instant (Camera effects), static,
+and something whispers right behind you. **Far off**: every half minute to a minute and a half, a scream or its laugh,
+30-45 blocks away.
+
+**The Shaftbreaker that just stood there** (`tools/merge_dwellers.py`: `__sbOrphan`, `__sbExposedTick`, `__sbLash`). On
+a Switch, in a world brought over with the add-on, a Shaftbreaker stood on the surface and stared; walked up to, it did
+nothing; struck for minutes, it did nothing back. Two causes. One: the sweep at start-up that removes a creature left
+from the last session only reaches what is loaded then, so one saved in a chunk loaded later woke with nothing driving
+it — its spawn event was let through because it was marked as the director's own. Now one of its own that turns up
+(its spawn event, or a look every two seconds) is taken up again as the one Shaftbreaker — or removed if there already
+is one, a scene is running, or it is switched off. Two: up on the surface by day (where it may not stalk anyone who has
+not got away from it three times) its mind had no target, so nothing it did up close ran, and being struck asked for a
+rage that only runs for those it may stalk. Now, out where it may not stalk you, it stares back; come within 5 blocks or
+hold its stare for 2½ s and, three times in four (if it may hurt you at all), it comes at you — a shriek, a run at you, a
+lunge, two claws (5/8/12 damage by difficulty, after your grace on spawning) — or else with a shriek it is gone; struck,
+it always comes at you; left alone it slips away within 8-13 s. Tests: `sb_exposed`.
+
+**Big, but not everywhere** (`tools/merge_weeping_mire.py`, `tools/merge_dwellers.py`). Each of the biomes now comes in
+fewer, wider stretches with long reaches of ordinary land or caves between: the Weeping Mire at `amount` 0.45 of its
+targets (was 0.55) and half the noise frequency again (0.25, was 0.5); the Stellar Taiga 0.48 (0.6) at 0.2 (0.35); the
+Hollows 0.75 of the dripstone caves (was all of them) at 0.06 (0.15), its twin 0.55 of the deep dark (0.6) at 0.05
+(0.1); the Stillwater Caves 0.42 of the lush caves (0.45) at 0.05 (0.1).
+
+**A grander castle: six floors** (`tools/rift_world.py` `keep_build`). Its piece is taller than the rest (72, the others
+52), the keep 43 blocks from the dungeon's floor to the roof, a band of chiseled deepslate round it at every floor,
+crimson windows on every floor, a flight of stairs up from each floor to the next along its south side (west and east
+by turns). The great hall, the armoury and treasury, the lord's chamber and library are as they were; above them now
+**the gallery of eyes** (eyeblooms planted in moss in a row along its north wall, watching whoever walks it; skulls on
+pedestals; portraits — faces of black with a red eye — on its walls; its chest), **the blood chapel** (pews facing an
+altar of crying obsidian, a circle drawn in blood with the hanged over it, its chest on the altar), and at the top **the
+Observer's throne** (a dais of blackstone under a great crimson eye set in the wall, a tall black throne, the dead
+kneeling either side of the carpet to it, pillars hung with soul lanterns, its hoard in two chests behind the throne:
+the best loot in the Rift — enchanted golden apples, nether stars, netherite blocks, beacons, up to four pieces of maxed
+gear, three books); on the roof a turret at each corner, each with a crimson lamp, and the tower with the lamp in the
+middle.
+
+**The Eyebloom you can carry** (`tools/eyebloom_item.py`, `mire/eyebloom.js` `grow`). Break one and its flower leaves an
+Eyebloom (`observer:eyebloom`; and still a spider eye half the time). It goes down as the game puts a block down — a
+stalk, on earth, grass, moss, mud, the Mire's, the Rift's, the Goatwalker's or the Hollows' ground only — and the rest of
+the plant grows from it at once; without room for all three blocks the stalk comes back up and the Eyebloom is given
+back. Where it was planted is kept (a world property, the last 128), so one planted at home is watched over like the
+Mire's and the Rift's: its eye follows you there too.
+
+**The Weeping Mire's ruins, four more** (`tools/make_structures.py`): the **hanging grove** (five dead trees in a ring, a
+body hanging from a branch of each, a stump with a chest and a journal in the middle), the **stilt hut** (the midwife's,
+on stilts over black water: a cauldron, a bed with someone still in it, a chest and a barrel, her book), the **effigy
+field** (eight straw men in a ring, every one turned to face the cairn in the middle, and the farmer's chest and journal
+there), the **mourning wall** (a long broken wall with the graves before it, candles at their feet, and a trapdoor down a
+ladder to the crypt under it: the dead, a chest, the mourners' book). Each with its own loot and lore (original). The
+ruins are a little closer together (one in every 7 × 7 chunks, was 8 × 8).
+
+**The Goatwalker's chests help you start out** (`_starter` in `tools/merge_dwellers.py`). Each of his chest tables draws
+again from plain good supplies — bread, beef, apples, iron, coal, torches, gold, logs, arrows, a worn iron pickaxe,
+sword, axe, shield or bow, a bucket, a worn piece of iron armour, now and then a diamond — and a golden apple about one
+chest in eight (one in six in his storage chests): over 160 chests, every one had supplies and 26 a golden apple.

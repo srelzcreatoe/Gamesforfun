@@ -7,7 +7,7 @@
     "placement": {
       "type": "minecraft:random_spread",
       "salt": 51530917,
-      "spacing": 8,
+      "spacing": 7,
       "separation": 3,
       "spread_type": "linear"
     },
@@ -31,6 +31,22 @@
       {
         "structure": "wmire:surveyors_camp",
         "weight": 4
+      },
+      {
+        "structure": "wmire:hanging_grove",
+        "weight": 3
+      },
+      {
+        "structure": "wmire:stilt_hut",
+        "weight": 2
+      },
+      {
+        "structure": "wmire:effigy_field",
+        "weight": 3
+      },
+      {
+        "structure": "wmire:mourning_wall",
+        "weight": 2
       }
     ]
   }

@@ -89,22 +89,29 @@ LINK = "scripts/link/shared.js"
 # Shaftbreaker's Hollows is a cave biome now — it takes the dripstone caves, and paints its walls with veinstone, flesh and
 # bone; the Brinesleeper's Stillwater Caves give the dripstone caves up and take three quarters of the lush caves instead
 # (a little less of them over a whole map: measured with otest:cavewide over 3 km squares on two seeds).
-def _drop_targets(drop):
+def _drop_targets(drop, amount=None, scale=None):
     def f(d):
         rule = d["minecraft:biome"]["components"]["minecraft:replace_biomes"]["replacements"][0]
         rule["targets"] = [t for t in rule["targets"] if t not in drop]
+        if amount is not None:
+            rule["amount"] = amount
+        if scale is not None:
+            rule["noise_frequency_scale"] = scale
     return f
 
 
-HOLLOWS_TARGETS = [{"dimension": "minecraft:overworld", "targets": ["minecraft:dripstone_caves"], "amount": 1.0, "noise_frequency_scale": 0.15}]
+# (1.8.0) big, but not everywhere: each of these now in wider stretches of the caves they take over, with longer
+# reaches of plain caves between (a lower noise frequency: fewer, bigger patches). (Lower still — 0.05-0.06 — put the
+# nearest Hollows and Stillwater Caves 2,500 blocks and more from spawn on a test seed: too far.)
+HOLLOWS_TARGETS = [{"dimension": "minecraft:overworld", "targets": ["minecraft:dripstone_caves"], "amount": 0.85, "noise_frequency_scale": 0.1}]
 # (1.7.1) a little more of the Hollows: its twin, shaftbreaker:the_hollows_deep, the same in every way (its tag brings
 # all its features, its look and music come with it), takes part of the deep dark. A biome uses one replacement entry
 # only (measured: a second entry on the Hollows changed nothing), hence a twin. And the amount is no share: it is a cut
 # on a noise — on the lush caves 0.3 took about 2 % of them, 0.45 about a quarter, 0.55 about half; on the deep dark the
 # same cut takes less (0.45 nothing, 0.5 about a twelfth, 0.6 about half, 1.0 all of it): measured with otest:cavewide,
 # seed 424242 — at 0.6 the Hollows go from 2.4 % of the cave samples to 3.1 % (about 30 % more).
-HOLLOWS_DEEP_TARGETS = [{"dimension": "minecraft:overworld", "targets": ["minecraft:deep_dark"], "amount": 0.6, "noise_frequency_scale": 0.1}]
-STILLWATER_TARGETS = [{"dimension": "minecraft:overworld", "targets": ["minecraft:lush_caves"], "amount": 0.45, "noise_frequency_scale": 0.1}]
+HOLLOWS_DEEP_TARGETS = [{"dimension": "minecraft:overworld", "targets": ["minecraft:deep_dark"], "amount": 0.6, "noise_frequency_scale": 0.08}]
+STILLWATER_TARGETS = [{"dimension": "minecraft:overworld", "targets": ["minecraft:lush_caves"], "amount": 0.45, "noise_frequency_scale": 0.08}]
 
 
 def _hollows(d):
@@ -197,11 +204,44 @@ _HOLLOWS_DENSER = {
 }
 
 # (dweller, path in its pack) -> a function that changes the parsed JSON (1.7.0; the Stellar Taiga's since 1.6.0)
+def _item(name, weight, lo=1, hi=1, extra=None):
+    e = {"type": "item", "name": name, "weight": weight}
+    fns = []
+    if hi > 1:
+        fns.append({"function": "set_count", "count": {"min": lo, "max": hi}})
+    fns += extra or []
+    if fns:
+        e["functions"] = fns
+    return e
+
+
+def _starter(rolls, apple):
+    """(1.8.0) The Goatwalker's chests help someone just starting out: a second draw of plain good supplies — food,
+    iron, coal, tools, a little armour, now and then a diamond — and a golden apple about one chest in `1/apple`."""
+    worn = [{"function": "set_damage", "damage": {"min": 0.55, "max": 0.95}}]
+    supplies = {"rolls": rolls, "entries": [
+        _item("minecraft:bread", 12, 2, 5), _item("minecraft:cooked_beef", 8, 2, 4), _item("minecraft:apple", 6, 1, 3),
+        _item("minecraft:iron_ingot", 12, 2, 5), _item("minecraft:coal", 10, 3, 8), _item("minecraft:torch", 8, 4, 12),
+        _item("minecraft:gold_ingot", 4, 1, 3), _item("minecraft:oak_log", 6, 4, 10), _item("minecraft:arrow", 5, 6, 16),
+        _item("minecraft:iron_pickaxe", 4, extra=worn), _item("minecraft:iron_sword", 3, extra=worn),
+        _item("minecraft:iron_axe", 2, extra=worn), _item("minecraft:shield", 3, extra=worn), _item("minecraft:bow", 3, extra=worn),
+        _item("minecraft:bucket", 3), _item("minecraft:iron_helmet", 2, extra=worn), _item("minecraft:iron_chestplate", 2, extra=worn),
+        _item("minecraft:iron_leggings", 2, extra=worn), _item("minecraft:iron_boots", 2, extra=worn),
+        _item("minecraft:diamond", 1, 1, 2)]}
+    golden = {"rolls": 1, "entries": [_item("minecraft:golden_apple", 1), {"type": "empty", "weight": max(0, round(1 / apple) - 1)}]}
+
+    def f(d):
+        d["pools"] += [supplies, golden]
+    return f
+
+
 JSON_TUNING = {
     **{("shaftbreaker", f"feature_rules/infected/{k}.json"): fn for k, fn in _HOLLOWS_DENSER.items()},
     ("goatwalker", "biomes/stellar_taiga.biome.json"): _drop_targets(["minecraft:plains", "minecraft:sunflower_plains", "minecraft:birch_forest",
         "minecraft:birch_forest_hills", "minecraft:birch_forest_mutated", "minecraft:birch_forest_hills_mutated",
-        "minecraft:roofed_forest", "minecraft:roofed_forest_mutated"]),
+        "minecraft:roofed_forest", "minecraft:roofed_forest_mutated"],
+        # (1.8.0) big, but not everywhere: fewer, wider stretches (it was a ninth of the land near spawn in forty pieces)
+        amount=0.52, scale=0.25),
     ("shaftbreaker", "biomes/the_hollows.biome.json"): _hollows,
     # (1.7.0) underground now: its mist the deep red of its infested caves
     ("shaftbreaker", "biomes/the_hollows.client_biome.json"): lambda d: d["minecraft:client_biome"]["components"]["minecraft:fog_appearance"].update(
@@ -211,6 +251,12 @@ JSON_TUNING = {
     ("goatwalker", "entities/goatwalker.json"): _health(500),
     ("brinesleeper", "entities/brinesleeper.json"): _health(500),
     ("shaftbreaker", "entities/shaftbreaker.json"): _health(500, _shaft_defeat),
+    # (1.8.0) his chests stocked for someone just starting out, golden apples rare-ish (one chest in eight; his storage
+    # one in six)
+    ("goatwalker", "loot_tables/stellar/chests/ruins.json"): _starter({"min": 2, "max": 4}, 1 / 8),
+    ("goatwalker", "loot_tables/stellar/chests/tree_base_quarters.json"): _starter({"min": 2, "max": 4}, 1 / 8),
+    ("goatwalker", "loot_tables/stellar/chests/tree_base_ritual.json"): _starter({"min": 2, "max": 3}, 1 / 8),
+    ("goatwalker", "loot_tables/stellar/chests/tree_base_storage.json"): _starter({"min": 3, "max": 5}, 1 / 6),
 }
 
 # (dweller, file under scripts/, old, new) — each old must occur exactly once in the original
@@ -421,6 +467,28 @@ PATCHES = [
     ("shaftbreaker", "audio.js",
      "  try { player.stopMusic(); } catch { /* ignore */ }",
      "  try { __dw.musicStop('shaftbreaker', player); } catch { /* ignore */ }"),
+    # (1.8.0) it never just stands there. Out where it may not stalk you (on the surface by day, say), it stared and
+    # did nothing however close you came, and struck it did nothing back (its rage only runs for those it may stalk):
+    # now it stares back, and come close, hold its stare or strike it and it comes at you — or with a shriek it is
+    # gone; left alone, it slips away in a few seconds (__sbExposedTick, __sbLash, appended)
+    ("shaftbreaker", "ai/brain.js",
+     "export function lurkTick() {\n  const c = creature();\n  const p = target();\n  if (!c || !p || c.defeated || api.running()) return;",
+     "export function lurkTick() {\n  const c = creature();\n  const p = target();\n"
+     "  if (c && !p && !c.defeated && !api.running()) { __sbExposedTick(c); return; }   // (1.8.0)\n"
+     "  if (!c || !p || c.defeated || api.running()) return;"),
+    ("shaftbreaker", "ai/director.js",
+     "import { initBrain, brainTick, brainFast, lurkTick, presenceEligible, brainState, brainTarget } from './brain.js';",
+     "import { initBrain, brainTick, brainFast, lurkTick, presenceEligible, brainState, brainTarget, __sbLash } from './brain.js';"),
+    ("shaftbreaker", "ai/director.js",
+     "  const c = creature();\n  if (!c || c.defeated || !eligible(player)) return;\n  if (cur && cur.tpl.family === 'hunt') return;",
+     "  const c = creature();\n  if (!c || c.defeated) return;\n"
+     "  if (!eligible(player)) { if (!cur && valid(player) && player.dimension.id === c.dim.id && dist(player.location, c.loc) < 48) __sbLash(c, player, why); return; }   // (1.8.0) it strikes back\n"
+     "  if (cur && cur.tpl.family === 'hunt') return;"),
+    # (1.8.0) one of its own left in a chunk saved before the world was closed (the sweep at start-up only reaches what
+    # is loaded by then) woke with nothing driving it: it is taken up again as the one Shaftbreaker (__sbOrphan, appended)
+    ("shaftbreaker", "main.js",
+     "    if (e.getDynamicProperty('sb:scripted')) return;",
+     "    if (e.getDynamicProperty('sb:scripted')) { __sbOrphan(e); return; }   // (1.8.0)"),
 ]
 
 # A pack may register custom commands under one namespace only, so the dwellers' slash commands move under the
@@ -729,6 +797,131 @@ function* __turnOn(c, player, s) {
   if (scene && scene.creature && scene.creature.id === c.id) scene.creature = undefined;
   yield 1;
 }
+''',
+    ("shaftbreaker", "ai/brain.js"): '''
+// ---------------------------------------------------------------- merged into The Observer (1.8.0)
+import { system as __sys } from '@minecraft/server';
+import { ACT as __ACT } from '../generated/acts.js';
+
+/** the nearest player it could be seen by or reach (not a spectator), within 48 */
+function __sbNearest(c) {
+  let best = null; let bd = 48;
+  for (const q of __dw.players("shaftbreaker")) {
+    if (!valid(q) || q.dimension.id !== c.dim.id) continue;
+    let gm = 'survival'; try { gm = String(q.getGameMode()).toLowerCase(); } catch { /* ignore */ }
+    if (gm === 'spectator') continue;
+    const d = dist(q.location, c.loc);
+    if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}
+
+/**
+ * Every 5 ticks while it is somewhere it may not stalk anyone near (on the surface by day, say). It stares back; come
+ * within 5 blocks, or hold its stare for two and a half seconds, and it comes at you or, with a shriek, it is gone; left
+ * alone, it slips away in a few seconds.
+ */
+function __sbExposedTick(c) {
+  const p = __sbNearest(c);
+  if (!p) { B.exposed = null; return; }
+  let E = B.exposed;
+  if (!E || E.id !== p.id) E = B.exposed = { id: p.id, since: now(), stare: 0, leaveAt: now() + sec(rand(8, 13)), lashAt: 0, noted: false };
+  if (E.lashAt) return;                                                 // already coming at someone
+  const d = dist(c.loc, p.location);
+  const seen = seenByAnyone(c);
+  E.stare = seen && d < 18 ? E.stare + 5 : Math.max(0, E.stare - 10);
+  if (!E.noted) { E.noted = true; __dw.note('shaftbreaker', { what: 'exposed', player: p.name, d: Math.round(d) }); }
+  if (seen && !c.moving) { c.halt(); c.face(p.getHeadLocation()); }
+  if (d < 5 || E.stare > sec(2.5)) {
+    let gm = 'survival'; try { gm = String(p.getGameMode()).toLowerCase(); } catch { /* ignore */ }
+    if (!config().harmless && !peaceful() && (gm === 'survival' || gm === 'adventure') && chance(0.75)) { __sbLash(c, p, d < 5 ? 'too close' : 'stare'); return; }
+    __dw.note('shaftbreaker', { what: 'close', how: 'vanish', why: d < 5 ? 'close' : 'stare', d: Math.round(d * 10) / 10, player: p.name, exposed: true });
+    playAt(c.dim, 'shaftbreaker.jumpscare', { x: c.loc.x, y: c.loc.y + 2, z: c.loc.z }, 1, rand(0.9, 1.05));
+    setDanger(p, 0.9);
+    __sbGone(c);
+    return;
+  }
+  if (now() >= E.leaveAt) {                                             // left alone, it does not stay
+    if (seen) playAt(c.dim, 'shaftbreaker.scrape', { x: c.loc.x, y: c.loc.y + 1, z: c.loc.z }, 0.7, rand(0.85, 1.0));
+    __dw.note('shaftbreaker', { what: 'exposed_left', player: p.name, seen });
+    __sbGone(c, !seen);
+  }
+}
+
+/** gone from here (it comes back where it belongs, later) */
+function __sbGone(c, quiet = false) {
+  B.exposed = null;
+  c.relocator = null;
+  if (quiet) c.despawn(); else { c.vanish(false); if (c.e && valid(c.e)) c.despawn(); }
+  B.nextArrival = now() + mins(rand(1.5, 3));
+}
+
+/**
+ * It comes at you, wherever it is (struck, or right up against it, where it may not hunt you): a shriek, it closes in
+ * at a run, two claws — then it is gone.
+ */
+export function __sbLash(c, p, why = '') {
+  if (!c || !c.valid || !valid(p)) return;
+  const E = B.exposed && B.exposed.id === p.id ? B.exposed : (B.exposed = { id: p.id, since: now(), stare: 0, leaveAt: now() + sec(12), lashAt: 0, noted: true });
+  if (E.lashAt && now() - E.lashAt < sec(4)) return;
+  E.lashAt = now();
+  const dmg = () => {
+    try { const d = String(world.getDifficulty()).toLowerCase(); return d === 'easy' ? 5 : d === 'hard' ? 12 : d === 'peaceful' ? 0 : 8; } catch { return 8; }
+  };
+  __dw.note('shaftbreaker', { what: 'lash', why, d: Math.round(dist(c.loc, p.location) * 10) / 10, player: p.name });
+  c.halt(); c.face(p.getHeadLocation()); c.setPhase('frenzy');
+  playAt(c.dim, 'shaftbreaker.screech', { x: c.loc.x, y: c.loc.y + 2, z: c.loc.z }, 1, rand(0.8, 0.95));
+  setDanger(p, 1);
+  let t = 0; let claws = 0; let nextClaw = 8;
+  const h = __sys.runInterval(() => {
+    t += 2;
+    const done = () => { __sys.clearRun(h); if (c.valid) { playAt(c.dim, 'shaftbreaker.vanish', c.loc, 0.8, rand(0.9, 1.1)); __sbGone(c); } else B.exposed = null; };
+    if (!c.valid || !valid(p) || p.dimension.id !== c.dim.id) { done(); return; }
+    const d = dist(c.loc, p.location);
+    if (claws >= 2 || t > 90 || d > 40) { done(); return; }
+    if (d > 2.6) {
+      if (!c.chaseTarget) c.chase(p, SPEED.rage);
+      if (t === 10 && d < 7) safe('lunge', () => { const v = { x: p.location.x - c.loc.x, z: p.location.z - c.loc.z }; const k = Math.hypot(v.x, v.z) || 1; c.setAct(__ACT.LUNGE); c.e.applyImpulse({ x: v.x / k * 1.1, y: 0.28, z: v.z / k * 1.1 }); });
+      return;
+    }
+    if (t < nextClaw) return;
+    c.stop(); c.face(p.getHeadLocation());
+    c.setAct(claws % 2 ? __ACT.CLAW_LEFT : __ACT.CLAW_RIGHT);
+    claws++; nextClaw = t + 16;
+    __sys.runTimeout(() => {
+      if (!c.valid || !valid(p)) return;
+      const hit = (c.inFront(p, 3.2, 80) || dist(c.loc, p.location) < 2.2) && c.strike(p, dmg(), (q) => valid(q) && now() >= api.pstate(q).graceUntil);
+      __dw.note('shaftbreaker', { what: 'lash_claw', hit: !!hit, player: p.name });
+    }, 7);
+  }, 2);
+}
+''',
+    ("shaftbreaker", "main.js"): '''
+// ---------------------------------------------------------------- merged into The Observer (1.8.0)
+/**
+ * One of its own with nothing driving it: left in a chunk saved before the world was closed (the sweep at start-up
+ * only reaches what is loaded then). It is taken up again as the one Shaftbreaker — or, if there already is one, or a
+ * beat is running, it goes.
+ */
+function __sbOrphan(e) {
+  if (!valid(e)) return;
+  const c = creature();
+  if (c && c.e.id === e.id) return;
+  if (c || running() || !config().enabled) { safe('orphanRm', () => e.remove()); __dw.note('shaftbreaker', { what: 'orphan', how: 'removed' }); return; }
+  const cr = adopt(e);
+  cr.manual = false;
+  safe('orphanMark', () => e.setDynamicProperty('sb:scripted', true));
+  __dw.note('shaftbreaker', { what: 'orphan', how: 'adopted' });
+}
+// (and every two seconds, in case a chunk's creature loads without a spawn event: its own only — one out of an egg is
+// taken up as an egg's, by the spawn event)
+system.runInterval(() => safe('orphans', () => {
+  const c = creature();
+  for (const e of world.getDimension(OVERWORLD).getEntities({ type: SB_ID })) {
+    if (c && c.e.id === e.id) continue;
+    if (safe('orphanMark?', () => e.getDynamicProperty('sb:scripted'), false)) __sbOrphan(e);
+  }
+}), 40);
 ''',
     ("goatwalker", "main.js"): '''
 // ---------------------------------------------------------------- merged into The Observer (1.6.0)

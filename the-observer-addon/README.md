@@ -155,6 +155,26 @@ caught by a comparison with Mojang's vanilla files. How it looks and sounds in a
   blow on *rarely* to 8+ blocks a second and 6½ hearts on *constantly*, cutting you off, guarding the way out, waiting
   at the chests). The stones where you land are the way back. The realm is laid out afresh, shuffled and restocked,
   each time a rift opens. Previews (drawn offline from the pack's own files): [docs/media/1.6.0/](docs/media/1.6.0/).
+* **1.8.0 — its true form**: **in the Rift the Observer is what it really is** — a quarter taller again, its face torn
+  into a grin full of thin teeth, blood running from its eyes, spines broken out of its back, horns, claws, red eyes,
+  and its name on a bar across the top of your screen while the sky darkens round it; its laugh, breath and roar are
+  deep and distorted; as it comes for you it **blinks forward** several blocks at a time, leaving the black shape of
+  itself where it stood; when it catches you it is **in your face**. **The Rift is a nightmare**: its own music (the
+  Rift, and the true form's chase), **figures standing in the mist** that are gone when you look at them, **blood
+  rain**, the world **flickering** to black with static and a whisper, screams far off. **Its sky is grey** — not a
+  box of blocks: a dome of the mist's own grey that goes with you (the 1.7.1 box is taken down by itself). **The castle
+  is far grander: six floors** (the great hall, the armoury and treasury, the lord's chamber and library, a **gallery
+  where eyeblooms watch you**, a **blood chapel**, and at the top **the Observer's throne** under a great crimson eye,
+  its hoard behind it), turrets on the roof. **Break an eyebloom and take it home**: it leaves an Eyebloom you can
+  plant on earth, grass or moss anywhere, and there it goes on watching you. **The Weeping Mire has four new ruins**
+  (the hanging grove, the midwife's stilt hut, the effigy field, the mourning wall and its crypt), and its ruins come
+  closer together. **The biomes are big, but not everywhere** — the Mire, the Stellar Taiga, the Hollows and the
+  Stillwater Caves now come in fewer, wider stretches. **The Goatwalker's chests help you start out** (food, iron,
+  coal, tools, a little armour, now and then a diamond — and a golden apple about one chest in six or seven). **Fixed: a
+  Shaftbreaker that just stood and stared** (one left in a saved chunk woke with nothing driving it, and up on the
+  surface it would not fight back): it is taken up again when its chunk loads, it stares back, it comes at you if
+  you get close, hold its stare or strike it — and otherwise it slips away. Previews (drawn offline from the pack's own
+  files): [docs/media/1.8.0/](docs/media/1.8.0/).
 * **1.7.1 — fixes**: **the Rift's sky is dark grey for real** (it is shut in by a dark grey sky beyond its mist; the
   light still comes through); **the Brinesleeper never just stays there when you walk up to it** — it comes for you
   (out of the water onto the bank in one bound) or it is gone — and it leaps out of the water in a chase instead of

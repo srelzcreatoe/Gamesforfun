@@ -9,10 +9,13 @@
       },
       "textures": {
         "default": "textures/entity/observer/the_observer",
-        "eyes": "textures/entity/observer/the_observer_eyes"
+        "eyes": "textures/entity/observer/the_observer_eyes",
+        "true_form": "textures/entity/observer/the_observer_true",
+        "eyes_true": "textures/entity/observer/the_observer_eyes_true"
       },
       "geometry": {
-        "default": "geometry.observer.the_observer"
+        "default": "geometry.observer.the_observer",
+        "true_form": "geometry.observer.the_observer_true"
       },
       "animations": {
         "idle": "animation.observer.idle",
@@ -57,6 +60,7 @@
       },
       "render_controllers": [
         "controller.render.observer.the_observer",
+        "controller.render.observer.true_form",
         "controller.render.observer.eyes"
       ],
       "spawn_egg": {

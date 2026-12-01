@@ -4906,7 +4906,53 @@ TESTS.eyebloom = async () => {
   for (let t = 0; t < 60 && ![0, 1, 2].every((dy) => ow().getBlock({ x: base.x, y: base.y + dy, z: base.z })?.isAir); t += 5) await wait(5);
   const left = [0, 1, 2].map((dy) => ow().getBlock({ x: base.x, y: base.y + dy, z: base.z })?.typeId ?? "?");
   check("eyebloom_falls_as_one", left.every((id) => id === "minecraft:air"), `${left.join(",")}; ${JSON.stringify(since(m, "eyebloom").find((d) => d.what === "fell") ?? {})}`);
+  // (1.8.0) and its flower leaves an Eyebloom behind, to take home: planted on grass, the whole plant stands again —
+  // and, out of the Mire and the Rift, it still watches
+  await wait(10);
+  const drops = ow().getEntities({ type: "minecraft:item", location: { x: base.x + 0.5, y: base.y + 1, z: base.z + 0.5 }, maxDistance: 6 })
+    .map((i) => i.getComponent("minecraft:item")?.itemStack);
+  // (on the ground, or already picked up)
+  const pinv = p.getComponent("minecraft:inventory").container;
+  let picked = 0;
+  for (let i = 0; i < pinv.size; i++) if (pinv.getItem(i)?.typeId === "observer:eyebloom") picked += pinv.getItem(i)?.amount ?? 0;
+  check("eyebloom_leaves_an_eyebloom", drops.some((it) => it?.typeId === "observer:eyebloom") || picked > 0, `${drops.map((it) => it?.typeId).join(",")} picked ${picked}`);
+  for (let i = 0; i < pinv.size; i++) if (pinv.getItem(i)?.typeId === "observer:eyebloom") pinv.setItem(i, undefined);
+  for (const it of ow().getEntities({ type: "minecraft:item", location: { x: base.x + 0.5, y: base.y + 1, z: base.z + 0.5 }, maxDistance: 8 })) it.remove();
   obs("eyes", "auto");
+  const g = { x: FIELD.x + 12, y: Y - 1, z: FIELD.z - 16 };
+  ow().runCommand(`fill ${g.x} ${g.y + 1} ${g.z} ${g.x} ${g.y + 3} ${g.z} air`);
+  ow().setBlockType(g, "minecraft:grass_block");
+  p.teleport({ x: g.x + 0.5, y: Y, z: g.z + 3.5 }, { facingLocation: { x: g.x + 0.5, y: Y, z: g.z + 0.5 } });
+  p.setItem(new ItemStack("observer:eyebloom", 2), 4, true);
+  await wait(4);
+  const m2 = mark();
+  p.useItemInSlotOnBlock(4, g, Direction.Up);
+  const pl = await waitEvent("eyebloom", (d) => d.what === "planted" || d.what === "plant_refused", 40, m2);
+  await wait(4);
+  const stood = [1, 2, 3].map((dy) => ow().getBlock({ x: g.x, y: g.y + dy, z: g.z })?.typeId ?? "?");
+  const inv2 = p.getComponent("minecraft:inventory").container.getItem(4);
+  check("eyebloom_planted_stands_again", !!pl && pl.what === "planted" && stood.join() === "wmire:eyebloom_stalk,wmire:eyebloom_stalk,wmire:eyebloom" && inv2?.amount === 1,
+    `${JSON.stringify(pl ?? {})} ${stood.join(",")} left ${inv2?.amount}`);
+  // (not on stone)
+  ow().setBlockType({ x: g.x + 2, y: g.y, z: g.z }, "minecraft:stone");
+  ow().runCommand(`fill ${g.x + 2} ${g.y + 1} ${g.z} ${g.x + 2} ${g.y + 3} ${g.z} air`);
+  p.useItemInSlotOnBlock(4, { x: g.x + 2, y: g.y, z: g.z }, Direction.Up);
+  await wait(10);
+  const onStone = ow().getBlock({ x: g.x + 2, y: g.y + 1, z: g.z })?.typeId ?? "?";
+  check("eyebloom_not_on_stone", onStone === "minecraft:air" && p.getComponent("minecraft:inventory").container.getItem(4)?.amount === 1, `${onStone} left ${p.getComponent("minecraft:inventory").container.getItem(4)?.amount}`);
+  // it watches here: move round it, it turns to you
+  const hd = { x: g.x, y: g.y + 3, z: g.z };
+  p.teleport({ x: g.x + 9.5, y: Y, z: g.z + 0.5 });
+  let aimE;
+  for (let t = 0; t < 80 && aimE !== 4; t += 4) {
+    await wait(4);
+    aimE = ow().getBlock(hd)?.permutation.getState("wmire:aim");
+  }
+  check("eyebloom_planted_watches_you", aimE === 4, String(aimE));
+  p.breakBlock(hd);
+  await wait(10);
+  for (const it of ow().getEntities({ type: "minecraft:item", location: { x: g.x + 0.5, y: g.y + 2, z: g.z + 0.5 }, maxDistance: 8 })) it.remove();
+  p.getComponent("minecraft:inventory").container.setItem(4, undefined);
   // and the Mire grows no new ones: none in fresh ground round its stand
   const ms = await findMireStand();
   if (!ms) return check("eyebloom_not_in_the_mire", false, "no Mire stand");
@@ -4993,6 +5039,75 @@ TESTS.dwellers = async () => {
   obs("dwellers", "off", "all");
   await wait(6);
   check("dwellers_off_again_gone", !g.isValid);
+};
+
+// (1.8.0) a Shaftbreaker where it may not stalk you (on the surface by day, after a restart: one of its own left in a
+// saved chunk, with nothing driving it — on a Switch, it stood and stared, and did nothing however close the player came
+// or how often they struck it). Now it is taken up again; it stares back; held in a stare it comes at you or is gone;
+// struck, it strikes back; left alone it slips away
+TESTS.sb_exposed = async () => {
+  const p = await freshTarget("Tester", AT_FIELD, { x: FIELD.x + 0.5, y: Y + 1.6, z: FIELD.z - 30 }, 3);
+  isolate(p);
+  obs("dwellers", "on", "all");
+  ow().runCommand("time set noon");
+  obs("dwellers", "sb_escaped", "0", "Tester");
+  const clear = async () => {
+    obs("dwellers", "sb_stop");
+    for (const e of ow().getEntities({ type: "shaftbreaker:shaftbreaker" })) e.remove();
+    await wait(6);
+  };
+  await clear();
+  await wait(45);
+  let m = mark();
+  obs("dwellers", "sb_wits", "Tester");
+  const w = await waitEvent("dweller", (d) => d.what === "sb_wits", 20, m);
+  check("sb_exposed_setup_not_its_ground", !!w && !w.may, JSON.stringify(w ?? {}));
+  // held in a stare, ten blocks off
+  m = mark();
+  obs("dwellers", "sb_orphan", "10", "Tester");
+  const took = await waitEvent("dweller", (d) => d.name === "shaftbreaker" && d.what === "orphan", 60, m);
+  check("sb_orphan_taken_up_again", !!took && took.how === "adopted", JSON.stringify(took ?? {}));
+  const sb = ow().getEntities({ type: "shaftbreaker:shaftbreaker" })[0];
+  let r;
+  for (let t = 0; t < 200 && !r && sb?.isValid; t += 4) {
+    p.lookAtLocation({ x: sb.location.x, y: sb.location.y + 1.8, z: sb.location.z });
+    r = since(m, "dweller").find((d) => d.name === "shaftbreaker" && (d.what === "lash" || (d.what === "close" && d.exposed)));
+    await wait(4);
+  }
+  check("sb_exposed_stared_at_it_reacts", !!r && (r.what === "lash" || r.how === "vanish"), JSON.stringify(r ?? {}));
+  check("sb_exposed_noticed", since(m, "dweller").some((d) => d.what === "exposed"));
+  await wait(70);
+  check("sb_exposed_then_gone", ow().getEntities({ type: "shaftbreaker:shaftbreaker" }).length === 0, String(ow().getEntities({ type: "shaftbreaker:shaftbreaker" }).length));
+  await clear();
+  // struck, it strikes back
+  heal(p);
+  p.teleport(AT_FIELD, { facingLocation: { x: FIELD.x + 0.5, y: Y + 1.6, z: FIELD.z - 30 } });
+  await wait(4);
+  m = mark();
+  obs("dwellers", "sb_nograce", "Tester");
+  obs("dwellers", "sb_orphan", "-3", "Tester");
+  await waitEvent("dweller", (d) => d.name === "shaftbreaker" && d.what === "orphan", 60, m);
+  const sb2 = ow().getEntities({ type: "shaftbreaker:shaftbreaker" })[0];
+  const dmg = trackDamage(p);
+  if (sb2) sb2.applyDamage(4, { cause: EntityDamageCause.entityAttack, damagingEntity: p });
+  const lash = await waitEvent("dweller", (d) => d.name === "shaftbreaker" && d.what === "lash", 40, m);
+  const claw = await waitEvent("dweller", (d) => d.name === "shaftbreaker" && d.what === "lash_claw" && d.hit, 120, m);
+  await wait(10);
+  check("sb_exposed_struck_it_strikes_back", !!lash && !!claw && dmg.total > 0, `${JSON.stringify(lash ?? {})} claws ${since(m, "dweller").filter((d) => d.what === "lash_claw").map((d) => d.hit).join(",")} dmg ${dmg.total}`);
+  dmg.stop();
+  await wait(60);
+  check("sb_exposed_struck_then_gone", ow().getEntities({ type: "shaftbreaker:shaftbreaker" }).length === 0);
+  await clear();
+  // left alone (behind you, far off), it slips away
+  heal(p);
+  m = mark();
+  obs("dwellers", "sb_orphan", "-24", "Tester");
+  await waitEvent("dweller", (d) => d.name === "shaftbreaker" && d.what === "orphan", 60, m);
+  const left = await waitEvent("dweller", (d) => d.name === "shaftbreaker" && d.what === "exposed_left", 400, m);
+  await wait(10);
+  check("sb_exposed_left_alone_it_goes", !!left && ow().getEntities({ type: "shaftbreaker:shaftbreaker" }).length === 0, JSON.stringify(left ?? {}));
+  await clear();
+  ow().runCommand("time set midnight");
 };
 
 TESTS.dweller_wits = async () => {
@@ -5347,19 +5462,22 @@ TESTS.rift = async () => {
     if (!ground) await wait(2);
   }
   check("rift_ground_under_you", !!ground && !ground.isAir, ground?.typeId);
-  // (1.7.1) its sky: shut in by a dark grey ceiling, floor and walls beyond the mist, built once — and the light still
-  // comes through it
-  const sky = since(0, "rift").find((d) => d.what === "sky");
-  check("rift_sky_built", !!sky && sky.failed === 0 && sky.fills === 52, JSON.stringify(sky ?? {}));
-  const above = RIFT.getBlock({ x: Math.floor(p.location.x), y: 150, z: Math.floor(p.location.z) });
-  let light = -1;
-  try {
-    light = RIFT.getSkyLightLevel({ x: p.location.x, y: p.location.y + 1, z: p.location.z });
-  } catch (e) {
-    light = -2;
+  // (1.8.0) its sky: grey, and no blocks — a dome round you past the mist (its entity 40 blocks over your head), moved
+  // with you; nobody else's; no box of blocks built
+  const domes = () => RIFT.getEntities({ type: "observer:rift_dome" });
+  let mine;
+  for (let t = 0; t < 40 && !mine; t += 2) {
+    mine = domes().find((e) => hdist(e.location, p.location) < 1.5 && Math.abs(e.location.y - (p.location.y + 40)) < 1.5);
+    if (!mine) await wait(2);
   }
-  check("rift_sky_overhead", above?.typeId === "observer:rift_sky", above?.typeId ?? "?");
-  check("rift_sky_lets_the_light_through", light >= 14, String(light));
+  check("rift_sky_dome_round_you", !!mine && domes().length === 1, `${domes().length} ${mine ? JSON.stringify(mine.location) : ""}`);
+  p.teleport({ x: p.location.x + 9, y: p.location.y, z: p.location.z - 4 });
+  await wait(4);
+  const d2 = domes()[0];
+  check("rift_sky_dome_follows_you", !!d2 && hdist(d2.location, p.location) < 1.5 && Math.abs(d2.location.y - (p.location.y + 40)) < 1.5, d2 ? JSON.stringify(d2.location) : "none");
+  p.teleport({ x: p.location.x - 9, y: p.location.y, z: p.location.z + 4 });
+  const above = RIFT.getBlock({ x: Math.floor(p.location.x), y: 150, z: Math.floor(p.location.z) });
+  check("rift_sky_no_box", !since(0, "rift").some((d) => d.what === "sky") && above?.typeId !== "observer:rift_sky", above?.typeId ?? "?");
   let exit;
   for (let t = 0; t < 100 && !exit; t += 5) {
     exit = RIFT.getEntities({ type: "observer:rift_portal", tags: ["observer_rift_exit"] })[0];
@@ -5414,6 +5532,7 @@ TESTS.rift = async () => {
   const over = await waitEvent("end", (d) => d.type === "rift_hunt", 60, m);
   check("rift_hunt_ends_when_you_leave", !!over && RIFT.getEntities({ type: OBS }).length === 0, JSON.stringify(over ?? {}));
   check("rift_discovery_out", discovered(m, "out_of_the_rift"));
+  check("rift_sky_dome_gone_when_you_leave", RIFT.getEntities({ type: "observer:rift_dome" }).length === 0, String(RIFT.getEntities({ type: "observer:rift_dome" }).length));
   obs("rift", "hunting", "auto");
   // it shuts, and its light goes with it
   m = mark();
@@ -5429,6 +5548,126 @@ TESTS.rift = async () => {
   await wait(40);
   check("rift_way_out_gone_when_empty", RIFT.getEntities({ type: "observer:rift_portal" }).length === 0);
   obs("set", "rift", "0");
+};
+
+// (1.8.0) its true form, in the Rift, and the Rift made worse: it is taller there, with its grin and its spines (the
+// true form on its body); it blinks toward you, leaving its shape behind; caught, it is in your face; figures in the
+// mist go when you look at them; the rain turns red; the world flickers; the Rift has its own music
+TESTS.rift_true = async () => {
+  const RIFT = world.getDimension("observer:rift");
+  const stand = { x: FIELD.x + 0.5, y: Y, z: FIELD.z + 0.5 };
+  const p = await freshTarget("Tester", stand, { x: stand.x, y: Y + 1.6, z: stand.z - 30 }, 3);
+  isolate(p);
+  obs("set", "rift", "3");
+  let m = mark();
+  obs("rift", "open", "Tester");
+  const opened = await waitEvent("rift", (d) => d.what === "open", 1800, m);
+  if (!check("rift_true_setup_open", !!opened)) return obs("rift", "close");
+  m = mark();
+  obs("rift", "enter", "Tester");
+  await waitEvent("rift", (d) => d.what === "enter" && d.player === "Tester", 60, m);
+  await wait(20);
+  if (!check("rift_true_setup_in", p.dimension.id === "observer:rift", p.dimension.id)) return obs("rift", "close");
+  // its music: the Rift's own
+  const mus = await waitEvent("hush", (d) => d.what === "presence" && d.player === "Tester" && d.theme === "rift", 100, m);
+  check("rift_true_its_own_music", !!mus, JSON.stringify(since(m, "hush").slice(-3)));
+  // a round: its body there is its true form
+  obs("rift", "hunting", "on");
+  m = mark();
+  obs("rift", "hunt", "Tester");
+  const sp = await waitEvent("body", (d) => d.what === "spawn", 900, m);
+  const b = RIFT.getEntities({ type: OBS })[0];
+  check("rift_true_form_on", !!sp && sp.trueForm === true && !!b && b.getProperty("observer:true_form") === true, JSON.stringify(sp ?? {}));
+  // it blinks toward you, its shape left where it stood
+  if (b) {
+    obs("abort");
+    await wait(10);
+  }
+  m = mark();
+  obs("trigger", "rift_hunt", "Tester");
+  let body;
+  for (let t = 0; t < 200 && !body; t += 5) {
+    body = RIFT.getEntities({ type: OBS })[0];
+    if (!body) await wait(5);
+  }
+  if (body) {
+    const far = { x: p.location.x + 16, y: p.location.y, z: p.location.z };
+    body.teleport(far);
+    await wait(2);
+    const before = Math.hypot(body.location.x - p.location.x, body.location.z - p.location.z);
+    const m2 = mark();
+    obs("rift", "blink", "Tester");
+    const bl = await waitEvent("rift", (d) => d.what === "blink", 20, m2);
+    const shapes = RIFT.getEntities({ type: "observer:shadow", location: far, maxDistance: 3 }).length;
+    const after = body.isValid ? Math.hypot(body.location.x - p.location.x, body.location.z - p.location.z) : -1;
+    check("rift_true_blinks_toward_you", !!bl && after >= 0 && after < before - 2.5 && shapes >= 1, `${before.toFixed(1)} -> ${after.toFixed(1)}, shapes ${shapes}`);
+    await wait(14);
+    check("rift_true_its_shape_goes", RIFT.getEntities({ type: "observer:shadow", location: far, maxDistance: 3 }).length === 0);
+    // in your face
+    const m3 = mark();
+    obs("rift", "jumpscare", "Tester");
+    const js = await waitEvent("rift", (d) => d.what === "jumpscare", 20, m3);
+    // (where it stood the moment it was in their face: the round may end, and it go, straight after)
+    check("rift_true_in_your_face", !!js && js.faced && js.d >= 0 && js.d < 3, JSON.stringify(js ?? {}));
+  } else check("rift_true_blinks_toward_you", false, "no body");
+  obs("abort");
+  obs("rift", "hunting", "auto");
+  await wait(10);
+  // figures in the mist; look at one and it is gone; a flicker; something far off
+  m = mark();
+  obs("rift", "nightmare", "Tester");
+  const fig = await waitEvent("rift", (d) => d.what === "figures" && d.player === "Tester", 60, m);
+  const fl = await waitEvent("rift", (d) => d.what === "flicker" && d.player === "Tester", 60, m);
+  const fo = await waitEvent("rift", (d) => d.what === "far_off" && d.player === "Tester", 60, m);
+  check("rift_true_figures_in_the_mist", !!fig && fig.n >= 1, JSON.stringify(fig ?? {}));
+  check("rift_true_flicker_and_far_off", !!fl && !!fo);
+  const shade = RIFT.getEntities({ type: "observer:shadow", location: p.location, maxDistance: 60 })[0];
+  if (shade) {
+    const at = { ...shade.location };
+    for (let t = 0; t < 30 && shade.isValid; t += 3) {
+      p.lookAtLocation({ x: at.x, y: at.y + 2.2, z: at.z });
+      await wait(3);
+    }
+  }
+  check("rift_true_figure_gone_when_looked_at", !!shade && since(m, "rift").some((d) => d.what === "figure_gone"), shade ? "" : "no figure");
+  // the rain turns red
+  m = mark();
+  obs("rift", "blood");
+  const br = await waitEvent("rift", (d) => d.what === "blood_rain", 60, m);
+  check("rift_true_blood_rain", !!br && br.seconds >= 30, JSON.stringify(br ?? {}));
+  // out again
+  m = mark();
+  obs("rift", "leave", "Tester");
+  await wait(20);
+  obs("rift", "close");
+  check("rift_true_out", p.dimension.id === "minecraft:overworld", p.dimension.id);
+};
+
+// (1.8.0) the 1.7.1 sky box comes down in a world that had it: its blocks go, nothing else does
+TESTS.rift_sky_down = async () => {
+  const RIFT = world.getDimension("observer:rift");
+  const SKYB = [{ x: -226, y: 150, z: -166 }, { x: -100, y: 100, z: -272 }, { x: -230, y: -63, z: -200 }];
+  const KEEP = { x: -225, y: 150, z: -166 };
+  RIFT.runCommand("tickingarea add -240 0 -280 -96 0 -152 otest_rsd true");
+  let ok = false;
+  for (let t = 0; t < 400 && !ok; t += 5) {
+    ok = [...SKYB, KEEP].every((l) => RIFT.isChunkLoaded(l));
+    if (!ok) await wait(5);
+  }
+  if (!check("rift_sky_down_setup", ok)) return RIFT.runCommand("tickingarea remove otest_rsd");
+  for (const l of SKYB) RIFT.setBlockType(l, "observer:rift_sky");
+  RIFT.setBlockType(KEEP, "minecraft:stone");
+  const m = mark();
+  obs("rift", "skydown");
+  const done = await waitEvent("rift", (d) => d.what === "skydown_done", 1600, m);
+  const down = since(m, "rift").find((d) => d.what === "sky_down");
+  check("rift_sky_down_done", !!done && done.ok && !!down && down.failed === 0 && down.fills === 52, JSON.stringify(down ?? {}));
+  for (let t = 0; t < 200 && ![...SKYB, KEEP].every((l) => RIFT.isChunkLoaded(l)); t += 5) await wait(5);
+  const left = SKYB.map((l) => RIFT.getBlock(l)?.typeId ?? "?");
+  check("rift_sky_down_its_blocks_gone", left.every((id) => id === "minecraft:air"), left.join(","));
+  check("rift_sky_down_nothing_else", RIFT.getBlock(KEEP)?.typeId === "minecraft:stone", RIFT.getBlock(KEEP)?.typeId ?? "?");
+  RIFT.setBlockType(KEEP, "minecraft:air");
+  RIFT.runCommand("tickingarea remove otest_rsd");
 };
 
 TESTS.rift_levels = async () => {
@@ -5484,7 +5723,7 @@ TESTS.sound_test = async () => {
   // channel), each one's whole playlist, and every sound
   const p = await freshTarget("Tester", { x: FIELD.x + 0.5, y: Y, z: FIELD.z + 0.5 }, { x: FIELD.x + 0.5, y: Y + 1.6, z: FIELD.z - 30 }, 1);
   isolate(p);
-  const PAGES = { observer: [6, 16], goatwalker: [10, 16], shaftbreaker: [5, 16], brinesleeper: [4, 16] };
+  const PAGES = { observer: [6, 16], true_form: [2, 6], goatwalker: [10, 16], shaftbreaker: [5, 16], brinesleeper: [4, 16] };
   const m = mark();
   for (let i = 0; i < 6; i++) {
     obs("sounds", "track", String(i), "Tester");
@@ -5556,6 +5795,11 @@ TESTS.ruins = async () => {
     bone_altar: { size: [11, 6, 11], chest: 1, barrel: 0, lectern: 1 },
     sunken_archive: { size: [11, 7, 9], chest: 2, barrel: 0, lectern: 1 },
     surveyors_camp: { size: [9, 5, 9], chest: 1, barrel: 2, lectern: 1 },
+    // (1.8.0)
+    hanging_grove: { size: [15, 13, 15], chest: 1, barrel: 0, lectern: 1 },
+    stilt_hut: { size: [11, 12, 11], chest: 1, barrel: 1, lectern: 1 },
+    effigy_field: { size: [13, 6, 13], chest: 1, barrel: 0, lectern: 1 },
+    mourning_wall: { size: [17, 11, 9], chest: 1, barrel: 0, lectern: 1 },
   };
   const dim = ow();
   for (const [name, ex] of Object.entries(expect)) {
@@ -5581,7 +5825,8 @@ TESTS.ruins = async () => {
     dim.runCommand(`fill ${at.x} ${Y - 1} ${at.z} ${at.x + sx - 1} ${Y - 1} ${at.z + sz - 1} grass_block`);
   }
   for (const it of dim.getEntities({ type: "minecraft:item", location: { x: at.x + 5, y: Y, z: at.z + 5 }, maxDistance: 30 })) it.remove();
-  for (const table of ["chapel_chest", "spire_chest", "altar_chest", "archive_chest", "camp_chest", "camp_barrel"]) {
+  for (const table of ["chapel_chest", "spire_chest", "altar_chest", "archive_chest", "camp_chest", "camp_barrel", "grove_chest", "hut_chest", "hut_barrel",
+    "effigy_chest", "crypt_chest"]) {
     const pos = { x: at.x + 5.5, y: Y + 1, z: at.z + 5.5 };
     let ok = 0;
     try {
@@ -5595,6 +5840,28 @@ TESTS.ruins = async () => {
     check(`ruins_loot_${table}`, ok >= 1 && items.length >= 3, `${items.length} stacks: ${kinds}`);
     for (const it of items) it.remove();
   }
+  // (1.8.0) the Goatwalker's chests: supplies for someone starting out in nearly every one, golden apples now and then
+  const STARTER = /^minecraft:(bread|cooked_beef|apple|iron_ingot|coal|torch|gold_ingot|oak_log|arrow|iron_\w+|shield|bow|bucket|diamond)$/;
+  let rolls = 0, withSupplies = 0, apples = 0;
+  for (const table of ["ruins", "tree_base_quarters", "tree_base_ritual", "tree_base_storage"]) {
+    for (let k = 0; k < 40; k++) {
+      const pos = { x: at.x + 5.5, y: Y + 1, z: at.z + 5.5 };
+      try {
+        dim.runCommand(`loot spawn ${pos.x} ${pos.y} ${pos.z} loot "stellar/chests/${table}"`);
+      } catch (e) {
+        log(`[OTEST] loot ${table}: ${e}`);
+      }
+      const items = dim.getEntities({ type: "minecraft:item", location: pos, maxDistance: 4 });
+      const ids = items.map((i) => i.getComponent("minecraft:item")?.itemStack.typeId ?? "");
+      rolls++;
+      if (ids.some((id) => STARTER.test(id))) withSupplies++;
+      apples += ids.filter((id) => id === "minecraft:golden_apple").length;
+      for (const it of items) it.remove();
+    }
+    await wait(1);
+  }
+  check("goatwalker_chests_starter_supplies", withSupplies >= rolls * 0.9, `${withSupplies}/${rolls}`);
+  check("goatwalker_chests_golden_apples_rare_ish", apples >= 5 && apples <= 45, `${apples} in ${rolls} chests`);
 };
 
 export async function runSuite(names) {

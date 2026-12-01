@@ -2982,6 +2982,98 @@
       ],
       "max_distance": 72
     },
+    "observer.true.laugh": {
+      "category": "hostile",
+      "max_distance": 48,
+      "sounds": [
+        {
+          "name": "sounds/observer/true/laugh_1",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/observer/true/laugh_2",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/observer/true/laugh_3",
+          "volume": 1.0
+        }
+      ]
+    },
+    "observer.true.breath": {
+      "category": "hostile",
+      "max_distance": 16,
+      "sounds": [
+        {
+          "name": "sounds/observer/true/breath",
+          "volume": 1.0
+        }
+      ]
+    },
+    "observer.true.roar": {
+      "category": "hostile",
+      "max_distance": 64,
+      "sounds": [
+        {
+          "name": "sounds/observer/true/roar",
+          "volume": 1.0
+        }
+      ]
+    },
+    "observer.true.whisper": {
+      "category": "hostile",
+      "max_distance": 12,
+      "sounds": [
+        {
+          "name": "sounds/observer/true/whisper_1",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/observer/true/whisper_2",
+          "volume": 1.0
+        }
+      ]
+    },
+    "observer.true.jumpscare": {
+      "category": "hostile",
+      "max_distance": 24,
+      "sounds": [
+        {
+          "name": "sounds/observer/true/jumpscare",
+          "volume": 1.0
+        }
+      ]
+    },
+    "observer.true.blink": {
+      "category": "hostile",
+      "max_distance": 32,
+      "sounds": [
+        {
+          "name": "sounds/observer/true/blink",
+          "volume": 1.0
+        }
+      ]
+    },
+    "observer.music.rift": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/observer/music/rift",
+          "stream": true,
+          "volume": 0.85
+        }
+      ]
+    },
+    "observer.music.true_chase": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/observer/music/true_chase",
+          "stream": true,
+          "volume": 0.8
+        }
+      ]
+    },
     "mob.brinesleeper.breathe": {
       "category": "hostile",
       "max_distance": 48.0,

@@ -18,6 +18,7 @@ export const ITEMS = {
   flare: "observer:flare",
   coldEye: "observer:cold_eye",
   charm: "observer:cold_charm",
+  eyebloom: "observer:eyebloom",
 };
 
 export const BLOCKS = {
@@ -93,6 +94,15 @@ export const SOUNDS = {
   musicChase: "observer.music.chase",
   musicMire: "observer.music.mire",
   musicEnd: "observer.music.end",
+  // 1.8.0: its true form, in the Rift — its voice, and the Rift's music (original: tools/synth_true_form.py)
+  trueLaugh: "observer.true.laugh",
+  trueBreath: "observer.true.breath",
+  trueRoar: "observer.true.roar",
+  trueWhisper: "observer.true.whisper",
+  trueJumpscare: "observer.true.jumpscare",
+  trueBlink: "observer.true.blink",
+  musicRift: "observer.music.rift",
+  musicTrueChase: "observer.music.true_chase",
 };
 
 /** Its dwellers' creatures (1.6.0: the Goatwalker, the Brinesleeper, the Shaftbreaker, merged in): its servants, with minds of

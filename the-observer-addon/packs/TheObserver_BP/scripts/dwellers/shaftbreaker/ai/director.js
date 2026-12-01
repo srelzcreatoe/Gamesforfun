@@ -8,7 +8,7 @@ import { WalkMap, isUnderground, resetBudget, BlockCache, inHollows } from '../w
 import { profile, evidence, decay, noteEncounter, saveDirty, trait, curious, markDirty, forget, bumpRegion } from './memory.js';
 import { ws, wsDirty, wsSave, addDanger, pushHistory, suppressionAt, pruneSuppression, nearestDen } from './worldstate.js';
 import { creature, despawnAll, seenByAnyone } from './creature.js';
-import { initBrain, brainTick, brainFast, lurkTick, presenceEligible, brainState, brainTarget } from './brain.js';
+import { initBrain, brainTick, brainFast, lurkTick, presenceEligible, brainState, brainTarget, __sbLash } from './brain.js';
 import { tickHeart, stopAllFor, maybeRoomTone, setDanger } from '../audio.js';
 import { territoryFog } from '../scare.js';
 import { notesFromEncounter, unlockNote } from '../notes.js';
@@ -244,7 +244,8 @@ let pendingRage = null;
 /** struck or shot: it snaps (after any non-hunt beat is cut short) */
 function queueRage(player, why) {
   const c = creature();
-  if (!c || c.defeated || !eligible(player)) return;
+  if (!c || c.defeated) return;
+  if (!eligible(player)) { if (!cur && valid(player) && player.dimension.id === c.dim.id && dist(player.location, c.loc) < 48) __sbLash(c, player, why); return; }   // (1.8.0) it strikes back
   if (cur && cur.tpl.family === 'hunt') return;                            // already coming for someone
   if (cur && cur.tpl.id === 'stalk_show' && cur.ctx.player.id === player.id) { cur.ctx.provoked = true; return; }
   if (cur) cur.abort('provoked');

@@ -135,6 +135,11 @@
     },
     "sb_breakers_wheel": {
       "textures": "textures/items/sb_breakers_wheel"
+    },
+    "observer_eyebloom": {
+      "textures": [
+        "textures/items/observer/eyebloom"
+      ]
     }
   }
 }

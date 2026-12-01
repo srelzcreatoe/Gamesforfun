@@ -82,8 +82,8 @@ def smooth(t):
 # ----------------------------------------------------------------------------- a piece
 
 class Piece(MS.Structure):
-    def __init__(self, name, seed):
-        super().__init__(NT, HT, NT)
+    def __init__(self, name, seed, ht=HT):
+        super().__init__(NT, ht, NT)
         self.name = name
         self.seed = seed
         self.r = random.Random(seed)
@@ -139,7 +139,7 @@ class Piece(MS.Structure):
     def finish(self):
         """Every cell not drawn is air, so laying the piece down again clears whatever was built there."""
         for x in range(NT):
-            for y in range(HT):
+            for y in range(self.size[1]):
                 for z in range(NT):
                     if (x, y, z) not in self.cells:
                         self.cells[(x, y, z)] = (AIR, {}, None)
@@ -1164,8 +1164,12 @@ def church(seed):
 
 # ----------------------------------------------------------------------------- the castle
 
+# (1.8.0) the castle's piece is taller than the rest: its keep has six floors now, and a roof and a tower over them
+CASTLE_HT = 72
+
+
 def castle(seed):
-    t = Piece("castle", seed)
+    t = Piece("castle", seed, ht=CASTLE_HT)
     flat = lambda x, z: 1.0
 
     def kind(x, z):
@@ -1349,29 +1353,36 @@ def tower(t, x0, z0, size, top):
 def keep_build(t):
     r = t.r
     K0, K1, KZ0, KZ1 = 12, 35, 8, 27
-    FL = (F, F + 6, F + 12, F + 18)   # the floors' blocks: ground, second, third, roof
+    # (1.8.0) six floors: the great hall, the armoury and treasury, the lord's chamber and library, the gallery of eyes,
+    # the blood chapel, and at the top the Observer's throne; then the roof
+    NF = 6
+    FL = tuple(F + 6 * k for k in range(NF + 1))   # each floor's own blocks; FL[NF] is the roof
+    ROOF = FL[NF]
     for x in range(K0, K1 + 1):
         for z in range(KZ0, KZ1 + 1):
             wall = x in (K0, K1) or z in (KZ0, KZ1)
-            for y in range(F - 7, F + 19):
+            for y in range(F - 7, ROOF + 1):
                 if wall:
                     name = "minecraft:polished_deepslate" if y <= F + 1 else brick(t) if r.random() < 0.5 else castle_stone(t)
+                    # a band of chiseled deepslate at every floor, outside
+                    if y in FL[1:NF]:
+                        name = "minecraft:chiseled_deepslate"
                 elif y in FL or y in (F - 7, F - 6, F - 1):
-                    name = "minecraft:deepslate_tiles" if y == F + 18 else "minecraft:dark_oak_planks" if y in (F + 6, F + 12) else "minecraft:polished_deepslate"
+                    name = "minecraft:deepslate_tiles" if y == ROOF else "minecraft:dark_oak_planks" if y in FL[1:NF] else "minecraft:polished_deepslate"
                 else:
                     name = AIR
                 t.set(x, y, z, name)
             t.taken.add((x, z))
     for x in (K0, K1):
         for z in (KZ0, KZ1):
-            t.fill(x, F - 7, z, x, F + 19, z, "minecraft:polished_deepslate")
+            t.fill(x, F - 7, z, x, ROOF + 1, z, "minecraft:polished_deepslate")
     # battlements round the roof
     for x in range(K0, K1 + 1):
         for z in range(KZ0, KZ1 + 1):
             if (x in (K0, K1) or z in (KZ0, KZ1)) and (x + z) % 2 == 0:
-                t.set(x, F + 19, z, castle_stone(t))
-    # windows on every floor
-    for base in (F + 2, F + 8, F + 14):
+                t.set(x, ROOF + 1, z, castle_stone(t))
+    # windows on every floor (crimson glass, some of it broken)
+    for base in (fy + 2 for fy in FL[:NF]):
         for x in range(K0 + 3, K1 - 2, 4):
             for z in (KZ0, KZ1):
                 if z == KZ1 and 21 <= x <= 26 and base == F + 2:
@@ -1385,6 +1396,18 @@ def keep_build(t):
         for y in range(F + 1, F + 5):
             t.set(x, y, KZ1, AIR)
         t.set(x, F + 5, KZ1, AIR) if x in (23, 24) else None
+    # ---- stairs: a flight up from each floor to the next, west then east by turns, along the south corridor
+    for k in range(NF - 1):
+        west = k % 2 == 0
+        xa, xb = (K0 + 1, K0 + 2) if west else (K1 - 2, K1 - 1)
+        flight(t, xa, xb, KZ1 - 1, FL[k] + 1, 6, -1, "minecraft:dark_oak_stairs", None)
+        for z in range(KZ1 - 6, KZ1):
+            for x in (xa, xb):
+                if t.name_at(x, FL[k + 1], z) == "minecraft:dark_oak_planks":
+                    t.set(x, FL[k + 1], z, AIR)
+        rail = K0 + 3 if west else K1 - 3
+        for z in range(KZ1 - 6, KZ1 - 1):
+            t.set(rail, FL[k + 1] + 1, z, "minecraft:dark_oak_fence")
     # ---- the great hall: the throne under the crimson eye, the long tables of a feast long rotted, the hearth
     for x in range(K0 + 1, K1):
         for z in range(KZ0 + 1, KZ0 + 4):
@@ -1436,21 +1459,6 @@ def keep_build(t):
             t.set(x, F + 1, z, "minecraft:deepslate_bricks")
     t.set(K0 + 1, F + 1, 17, "minecraft:soul_campfire")
     t.set(K0 + 1, F + 1, 18, "minecraft:soul_campfire")
-    # ---- stairs up: the west flight to the second floor, the east flight to the third
-    flight(t, K0 + 1, K0 + 2, KZ1 - 1, F + 1, 6, -1, "minecraft:dark_oak_stairs", None)
-    for z in range(KZ1 - 6, KZ1):
-        for x in (K0 + 1, K0 + 2):
-            if t.name_at(x, F + 6, z) == "minecraft:dark_oak_planks":
-                t.set(x, F + 6, z, AIR)
-    for z in range(KZ1 - 6, KZ1 - 1):
-        t.set(K0 + 3, F + 7, z, "minecraft:dark_oak_fence")
-    flight(t, K1 - 2, K1 - 1, KZ1 - 1, F + 7, 6, -1, "minecraft:dark_oak_stairs", None)
-    for z in range(KZ1 - 6, KZ1):
-        for x in (K1 - 2, K1 - 1):
-            if t.name_at(x, F + 12, z) == "minecraft:dark_oak_planks":
-                t.set(x, F + 12, z, AIR)
-    for z in range(KZ1 - 6, KZ1 - 1):
-        t.set(K1 - 3, F + 13, z, "minecraft:dark_oak_fence")
     # ---- the second floor: the armoury (west), the treasury behind bars (east)
     S = F + 7
     for z in range(KZ0 + 1, KZ1 - 7):
@@ -1517,10 +1525,120 @@ def keep_build(t):
         candles(t, x, T, z, "black", 3)
     t.set(30, T, KZ0 + 11, "observer:skeleton", {"minecraft:cardinal_direction": "north"})
     chandelier(t, 29, T + 4, KZ0 + 8, 2)
-    # ---- the roof, a hatch up to it, the tower with the crimson lamp
-    R = F + 18
-    for y in range(T, R + 1):
+    # ---- (1.8.0) the fourth floor: the gallery of eyes — eyeblooms in a row along its north wall, watching whoever
+    # walks it; skulls on pedestals; three of its portraits (faces of black, with red for eyes); its chest at the end
+    G = FL[3] + 1
+    for x in range(K0 + 2, K1 - 1, 3):
+        t.set(x, FL[3], KZ0 + 1, "minecraft:moss_block")
+        eyebloom(t, x, G, KZ0 + 1)
+    for x in range(K0 + 3, K1 - 2, 4):
+        for z in (KZ0 + 5, KZ0 + 9):
+            t.set(x, G, z, "minecraft:polished_blackstone_bricks")
+            t.set(x, G + 1, z, "minecraft:skeleton_skull", {"facing_direction": 1})
+    for x in range(K0 + 1, K1):
+        if r.random() < 0.92:
+            t.set(x, G, KZ0 + 7, "minecraft:red_carpet")
+    for (wx, side) in ((K0 + 1, "east"), (K1 - 1, "west")):
+        for z0 in (KZ0 + 3, KZ0 + 8):
+            for dz in range(3):
+                for dy in range(3):
+                    edge = dz in (0, 2) or dy in (0, 2)
+                    t.set(wx, G + 1 + dy, z0 + dz, "minecraft:dark_oak_planks" if edge else "minecraft:black_concrete")
+            t.set(wx, G + 2, z0 + 1, "minecraft:red_concrete")
+    t.chest(K1 - 2, G, KZ0 + 11, "loot_tables/rift/castle_gallery.json", "west")
+    t.set(K1 - 3, G, KZ0 + 11, "observer:skeleton", {"minecraft:cardinal_direction": "east"})
+    for x in (17, 23, 29):
+        chandelier(t, x, G + 4, KZ0 + 7, 1)
+    # ---- the fifth floor: the blood chapel — pews facing an altar, a circle drawn in blood, the hanged over it
+    H = FL[4] + 1
+    for x in range(K0 + 4, K1 - 3):
+        if x in (23, 24):
+            continue
+        for z in range(KZ0 + 6, KZ1 - 8, 2):
+            stair(t, x, H, z, "minecraft:dark_oak_stairs", SOUTH)
+    for x in range(20, 28):
+        t.set(x, H, KZ0 + 1, "minecraft:polished_blackstone_bricks")
+        t.set(x, H, KZ0 + 2, "minecraft:polished_blackstone_bricks")
+        stair(t, x, H, KZ0 + 3, "minecraft:polished_blackstone_brick_stairs", NORTH)
+    for x in range(21, 27):
+        t.set(x, H + 1, KZ0 + 1, "minecraft:crying_obsidian")
+    t.chest(23, H + 1, KZ0 + 2, "loot_tables/rift/castle_chapel.json", "south")
+    t.set(24, H + 1, KZ0 + 2, "observer:corpse", {"minecraft:cardinal_direction": "west"})
+    for x in (21, 26):
+        candles(t, x, H + 1, KZ0 + 2, "red", 4)
+    for (dx, dz) in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        t.set(23 + dx, H, KZ0 + 11 + dz, "goatwalker:ritual_marking_floor", {"minecraft:cardinal_direction": "north"})
+    blood_pool(t, 24, H, KZ0 + 11, 2.2)
+    for (x, z) in ((19, KZ0 + 7), (28, KZ0 + 7), (19, KZ0 + 15), (28, KZ0 + 15), (23, KZ0 + 5)):
+        t.set(x, H + 4, z, "observer:hanged", {"observer:part": 1, "minecraft:cardinal_direction": "south"})
+        t.set(x, H + 3, z, "observer:hanged", {"observer:part": 0, "minecraft:cardinal_direction": "south"})
+    for x in (16, 31):
+        for z in (KZ0 + 4, KZ0 + 10):
+            t.set(x, H + 4, z, "minecraft:soul_lantern", {"hanging": True})
+    # ---- the sixth floor: the Observer's throne — a dais under a great crimson eye, the dead kneeling before it,
+    # its hoard behind it
+    J = FL[5] + 1
+    for x in range(K0 + 1, K1):
+        for z in range(KZ0 + 1, KZ0 + 5):
+            t.set(x, J, z, "minecraft:polished_blackstone_bricks")
+        stair(t, x, J, KZ0 + 5, "minecraft:polished_blackstone_brick_stairs", NORTH)
+    for x in range(21, 27):
+        for z in range(KZ0 + 1, KZ0 + 4):
+            t.set(x, J + 1, z, "minecraft:polished_blackstone_bricks")
+        stair(t, x, J + 1, KZ0 + 4, "minecraft:polished_blackstone_brick_stairs", NORTH)
+    # the throne: tall, black, its back up to the ceiling
+    for y in range(J + 2, J + 5):
+        for x in (22, 25):
+            t.set(x, y, KZ0 + 2, "minecraft:polished_blackstone")
+        for x in (23, 24):
+            t.set(x, y, KZ0 + 1, "minecraft:obsidian")
+    stair(t, 23, J + 2, KZ0 + 2, "minecraft:polished_blackstone_brick_stairs", NORTH)
+    stair(t, 24, J + 2, KZ0 + 2, "minecraft:polished_blackstone_brick_stairs", NORTH)
+    # the eye over it, in the wall: crimson glass round a black pupil, lit from within
+    for (ex, ey) in ((21, J + 3), (22, J + 3), (25, J + 3), (26, J + 3), (22, J + 4), (25, J + 4), (22, J + 2), (25, J + 2)):
+        t.set(ex, ey, KZ0, "observer:rift_glass")
+    for (ex, ey) in ((23, J + 3), (24, J + 3), (23, J + 4), (24, J + 4)):
+        t.set(ex, ey, KZ0, "minecraft:black_concrete")
+    t.set(23, J + 2, KZ0, "observer:rift_lamp")
+    t.set(24, J + 2, KZ0, "observer:rift_lamp")
+    # its hoard, behind the throne
+    t.chest(21, J + 2, KZ0 + 1, "loot_tables/rift/castle_throne.json", "south")
+    t.chest(26, J + 2, KZ0 + 1, "loot_tables/rift/castle_throne.json", "south")
+    # the carpet to it, the dead kneeling either side of it
+    for z in range(KZ0 + 6, KZ1 - 1):
+        for x in (23, 24):
+            t.set(x, J, z, "minecraft:red_carpet")
+    for z in range(KZ0 + 7, KZ1 - 7, 2):
+        for x in (20, 27):
+            t.set(x, J, z, r.choice(("observer:corpse", "observer:skeleton")), {"minecraft:cardinal_direction": "north"})
+        blood_pool(t, 23.5, J, z, 0.9) if r.random() < 0.4 else None
+    # pillars, chains
+    for x in (17, 30):
+        for z in (KZ0 + 8, KZ0 + 14):
+            t.fill(x, J, z, x, FL[6] - 1, z, "minecraft:polished_blackstone_bricks")
+            t.set(x + (1 if x < 23 else -1), FL[6] - 1, z, "minecraft:chain", {"pillar_axis": "y"})
+            t.set(x + (1 if x < 23 else -1), FL[6] - 2, z, "minecraft:soul_lantern", {"hanging": True})
+    # ---- the roof: a ladder up to it, a turret at each corner, the tower with the crimson lamp
+    R = ROOF
+    for y in range(J, R + 1):
         t.set(K0 + 1, y, KZ1 - 8, "minecraft:ladder", {"facing_direction": FACE["east"]})
+    t.set(K0 + 1, R, KZ1 - 8, "minecraft:ladder", {"facing_direction": FACE["east"]})
+    for (cx, cz) in ((K0, KZ0), (K1 - 2, KZ0), (K0, KZ1 - 2), (K1 - 2, KZ1 - 2)):
+        for x in range(cx, cx + 3):
+            for z in range(cz, cz + 3):
+                wall = x in (cx, cx + 2) or z in (cz, cz + 2)
+                for y in range(R + 1, R + 6):
+                    t.set(x, y, z, brick(t) if wall else AIR)
+                t.set(x, R + 6, z, "minecraft:deepslate_tiles")
+                if wall and (x + z) % 2 == 0:
+                    t.set(x, R + 7, z, castle_stone(t))
+        t.set(cx + 1, R + 7, cz + 1, "observer:rift_lamp")
+        inx = cx + 2 if cx == K0 else cx
+        inz = cz + 2 if cz == KZ0 else cz
+        for y in (R + 1, R + 2):
+            t.set(inx, y, cz + 1, AIR)
+        for y in (R + 3, R + 4):
+            t.set(cx + 1, y, inz, "observer:rift_glass")
     TX0, TX1, TZ0, TZ1 = 21, 26, 13, 18
     for x in range(TX0, TX1 + 1):
         for z in range(TZ0, TZ1 + 1):
@@ -2539,6 +2657,26 @@ LOOT = {
         {"rolls": {"min": 5, "max": 8}, "entries": RICHES + OBSERVER + [item("minecraft:name_tag", 3, 1, 2), item("minecraft:saddle", 2)]},
         {"rolls": {"min": 1, "max": 2}, "entries": GOD_GEAR},
         {"rolls": 2, "entries": BOOKS},
+    ]},
+    # (1.8.0) the keep's new floors
+    "castle_gallery": {"pools": [
+        {"rolls": {"min": 6, "max": 9}, "entries": RICHES + OBSERVER + [item("minecraft:spider_eye", 4, 4, 12), item("minecraft:ender_eye", 4, 2, 6),
+                                                                        item("observer:eyebloom", 5, 1, 3)]},
+        {"rolls": {"min": 1, "max": 2}, "entries": GOD_GEAR},
+        {"rolls": 3, "entries": BOOKS},
+    ]},
+    "castle_chapel": {"pools": [
+        {"rolls": {"min": 6, "max": 9}, "entries": RICHES + [item("minecraft:totem_of_undying", 6, 1, 1), item("minecraft:golden_apple", 8, 3, 8),
+                                                             item("minecraft:experience_bottle", 8, 24, 64), item("minecraft:ghast_tear", 3, 1, 3)]},
+        {"rolls": {"min": 1, "max": 2}, "entries": GOD_GEAR},
+        {"rolls": 2, "entries": BOOKS},
+    ]},
+    "castle_throne": {"pools": [
+        {"rolls": {"min": 8, "max": 12}, "entries": RICHES + [item("minecraft:nether_star", 3, 1, 1), item("minecraft:netherite_block", 2, 1, 1),
+                                                              item("minecraft:enchanted_golden_apple", 6, 1, 3), item("minecraft:beacon", 2, 1, 1),
+                                                              item("minecraft:netherite_upgrade_smithing_template", 3, 1, 2)]},
+        {"rolls": {"min": 2, "max": 4}, "entries": GOD_GEAR},
+        {"rolls": 3, "entries": BOOKS},
     ]},
     "dungeon": {"pools": [
         {"rolls": {"min": 5, "max": 8}, "entries": RICHES + [item("minecraft:bone", 8, 4, 16), item("minecraft:iron_ingot", 8, 6, 18),

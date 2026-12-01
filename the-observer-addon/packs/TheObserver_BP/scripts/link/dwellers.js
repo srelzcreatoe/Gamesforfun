@@ -241,9 +241,29 @@ export function sbEscaped(p, n) {
   return sbWits(p);
 }
 
+/** No grace after spawning: it may hurt this player now (tests; 1.8.0). @param {Player} p */
+export function sbNoGrace(p) {
+  const s = sbDirector.pstate(p);
+  s.graceUntil = 0;
+}
+
 /** Whatever the Shaftbreaker is doing ends, and it is gone (tests). */
 export function sbStop() {
   safe(() => sbDirector.stopEncounter());
+}
+
+/**
+ * One of the Shaftbreaker's own, left with nothing driving it, as a chunk saved before a restart brings it back (1.8.0;
+ * tests): dist blocks from this player, ahead of them (or behind, dist < 0).
+ * @param {Player} p @param {number} dist
+ */
+export function sbOrphan(p, dist) {
+  const v = p.getViewDirection();
+  const f = Math.hypot(v.x, v.z) || 1;
+  const at = { x: p.location.x + (v.x / f) * dist, y: p.location.y, z: p.location.z + (v.z / f) * dist };
+  const e = safe(() => p.dimension.spawnEntity(sbCreature.SB_ID, at));
+  safe(() => e?.setDynamicProperty("sb:scripted", true));
+  return !!e;
 }
 
 /** Stage one of the Brinesleeper's scenes for this player now (tests; 1.7.1). @param {Player} p @param {string} name */

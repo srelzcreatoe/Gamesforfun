@@ -50,6 +50,11 @@
           "type": "bool",
           "default": false,
           "client_sync": true
+        },
+        "observer:true_form": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
         }
       }
     },
@@ -236,6 +241,16 @@
         "minecraft:collision_box": {
           "width": 0.6,
           "height": 0.9
+        }
+      },
+      "observer:true_form": {
+        "minecraft:scale": {
+          "value": 1.25
+        },
+        "minecraft:boss": {
+          "hud_range": 48,
+          "name": "\u00a74\u00a7lT H E   O B S E R V E R",
+          "should_darken_sky": true
         }
       }
     },
@@ -459,6 +474,20 @@
         "remove": {
           "component_groups": [
             "observer:crawl"
+          ]
+        }
+      },
+      "observer:true_on": {
+        "add": {
+          "component_groups": [
+            "observer:true_form"
+          ]
+        }
+      },
+      "observer:true_off": {
+        "remove": {
+          "component_groups": [
+            "observer:true_form"
           ]
         }
       }

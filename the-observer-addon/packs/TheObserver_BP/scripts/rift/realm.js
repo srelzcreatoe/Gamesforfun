@@ -192,52 +192,49 @@ async function inWaves(rects, work) {
 const columns = () => Array.from({ length: GRID }, (_, i) => ({ x0: ORIGIN.x + i * CELL, z0: ORIGIN.z, x1: ORIGIN.x + i * CELL + CELL - 1, z1: ORIGIN.z + SPAN - 1 }));
 
 /**
- * The Rift's sky (1.7.1). The dimension's own sky is the game's ocean blue, and no mist colours it, so the realm is
- * shut in: a ceiling 86 blocks over the ground, a floor deep in the void and walls 96 blocks out from its edge — all of it
- * beyond the mist's 80 blocks, so all of it is the mist's dark grey, and its blocks are that grey too. It lets the light
- * through. Built once in a world (it never changes when the realm is laid out again).
+ * The Rift's sky. 1.7.1 shut the realm in a box of grey blocks (a ceiling 86 blocks over the ground, a floor deep in
+ * the void, walls 96 blocks out from its edge); 1.8.0 gives it a grey sky instead (a dome round each player:
+ * atmosphere.js) and takes the box down, once, in a world that had it.
  */
-export const SKY = { margin: 96, top: 150, bottom: -63, version: "1" };
+export const SKY = { margin: 96, top: 150, bottom: -63 };
 const SKY_KEY = "observer:rift_sky";
-/** The sky's strips: 48 wide, the whole box deep (48 x 528: 99 chunks). */
+/** The box's strips: 48 wide, the whole box deep (48 x 528: 99 chunks). */
 function skyStrips() {
   const x0 = ORIGIN.x - SKY.margin, z0 = ORIGIN.z - SKY.margin, size = SPAN + 2 * SKY.margin;
   return Array.from({ length: Math.ceil(size / CELL) }, (_, i) => ({ x0: x0 + i * CELL, z0, x1: Math.min(x0 + size, x0 + (i + 1) * CELL) - 1, z1: z0 + size - 1 }));
 }
-/** Is the sky up? */
-export const skyBuilt = () => world.getDynamicProperty(SKY_KEY) === SKY.version;
-/** @type {Promise<boolean>|undefined} the sky going up now */
+/** Is the 1.7.1 box still up in this world? */
+export const skyBoxUp = () => world.getDynamicProperty(SKY_KEY) === "1";
+/** @type {Promise<boolean>|undefined} the box coming down now */
 let skyJob;
 /**
- * Put the sky up (the box round the realm), unless it is already; one at a time (a second call waits for the first).
- * @param {boolean} [force]
+ * Take the 1.7.1 box down (only its own blocks: whatever else is there stays), if it is up; one at a time.
+ * @param {boolean} [force] even if this world never had it (tests)
  */
-export function buildSky(force = false) {
-  if (!skyJob) skyJob = putSkyUp(force).finally(() => (skyJob = undefined));
+export function takeSkyDown(force = false) {
+  if (!skyJob) skyJob = clearSky(force).finally(() => (skyJob = undefined));
   return skyJob;
 }
-// Put up early, well before any rift opens: half a minute after the world loads, if nobody is in there. (Putting it up
-// just as someone went in left a thousand changed chunks saving while their landing was loading.)
+// Half a minute after the world loads, if nobody is in there (taking it down as someone went in would leave a thousand
+// changed chunks saving while their landing was loading).
 world.afterEvents.worldLoad.subscribe(() => {
   system.runTimeout(() => {
-    if (rift() && !skyBuilt() && !occupied()) buildSky();
+    if (rift() && skyBoxUp() && !occupied()) takeSkyDown();
   }, 600);
 });
 /** @param {boolean} force */
-async function putSkyUp(force) {
+async function clearSky(force) {
   const d = rift();
-  if (!d || (!force && skyBuilt())) return false;
+  if (!d || (!force && !skyBoxUp())) return false;
   const t0 = Date.now();
   const strips = skyStrips();
   const lo = strips[0].z0, hi = strips[0].z1, west = strips[0].x0, east = strips[strips.length - 1].x1;
   let fills = 0, failed = 0;
   const fill = (/** @type {string} */ box) => {
-    if (safe(() => d.runCommand(`fill ${box} observer:rift_sky`).successCount >= 0, false)) fills++;
+    if (safe(() => d.runCommand(`fill ${box} air replace observer:rift_sky`).successCount >= 0, false)) fills++;
     else failed++;
   };
-  let fillMs = 0;
   const [waves, waited, starved] = await inWaves(strips, async (r) => {
-    const tf = Date.now();
     fill(`${r.x0} ${SKY.top} ${r.z0} ${r.x1} ${SKY.top} ${r.z1}`);               // the ceiling
     fill(`${r.x0} ${SKY.bottom} ${r.z0} ${r.x1} ${SKY.bottom} ${r.z1}`);         // the floor
     fill(`${r.x0} ${SKY.bottom} ${lo} ${r.x1} ${SKY.top} ${lo}`);                // the north wall
@@ -247,14 +244,13 @@ async function putSkyUp(force) {
       const q = Math.ceil((hi - lo + 1) / 4);
       for (let z = lo; z <= hi; z += q) fill(`${x} ${SKY.bottom} ${z} ${x} ${SKY.top} ${Math.min(hi, z + q - 1)}`);
     }
-    fillMs += Date.now() - tf;
     await system.waitTicks(2);
   });
-  if (!failed && !starved) world.setDynamicProperty(SKY_KEY, SKY.version);
+  if (!failed && !starved) world.setDynamicProperty(SKY_KEY, "down");
   const ms = Date.now() - t0;
-  trace(`rift sky: ${fills} fills (${failed} failed) in ${waves} wave(s), ${ms} ms (chunks ${waited} ms, fills ${fillMs} ms)`);
-  emit("rift", { what: "sky", fills, failed, waves, ms, waited, fillMs });
-  return !failed;
+  trace(`rift sky box taken down: ${fills} fills (${failed} failed) in ${waves} wave(s), ${ms} ms (chunks ${waited} ms)`);
+  emit("rift", { what: "sky_down", fills, failed, waves, ms, waited });
+  return !failed && !starved;
 }
 
 let held = false;
@@ -283,8 +279,8 @@ export async function build(o = {}) {
     for (const e of safe(() => d.getEntities(), []) ?? []) {
       if (e.typeId !== "minecraft:player" && within(e.location, 32)) safe(() => e.remove());
     }
-    // the sky first, the once (1.7.1)
-    if (!skyBuilt()) await buildSky();
+    // the 1.7.1 sky box down first, if this world still has it (1.8.0)
+    if (skyBoxUp()) await takeSkyDown();
     // in waves: as many columns as the game will hold areas for at once (all seven, as a rule: they come in together
     // in a moment, where one at a time took thirty times as long), laid out, let go, then the rest
     let placed = 0;

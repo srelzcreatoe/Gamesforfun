@@ -21,7 +21,7 @@
               "minecraft:deep_dark"
             ],
             "amount": 0.6,
-            "noise_frequency_scale": 0.1
+            "noise_frequency_scale": 0.08
           }
         ]
       },

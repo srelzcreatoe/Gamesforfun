@@ -81,7 +81,7 @@
               "minecraft:lush_caves"
             ],
             "amount": 0.45,
-            "noise_frequency_scale": 0.1
+            "noise_frequency_scale": 0.08
           }
         ]
       },

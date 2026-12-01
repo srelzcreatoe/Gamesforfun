@@ -6,12 +6,15 @@
 //     it only turned in quarter turns, and only while you were not looking at it);
 //   * stare at one from close by and it shuts its eye, and opens it again once you look away;
 //   * they weep: dark red drops fall from the eye, and red spores drift up from it;
-//   * break any part of one and the whole plant comes down (the eye may leave a spider eye behind).
+//   * break any part of one and the whole plant comes down, and its flower leaves an Eyebloom behind (1.8.0; and, half
+//     the time, a spider eye): put it down on earth, grass or moss with three blocks of room (it goes down as a stalk)
+//     and the whole plant stands again — anywhere, at home too, where it goes on watching (where they were planted is
+//     kept: wmire:eyeblooms_planted).
 // They grow in the Rift now (tools/rift_world.py puts them in its ground and its gardens); the Mire grows no new ones,
 // but those already grown there still watch. A block can only be turned in quarter turns, so the turning is done in
 // its model: tools/eyebloom_aim.py, states wmire:aimed (false = as placed), wmire:aim (a heading) and wmire:tilt.
-import { system, BlockVolume } from "@minecraft/server";
-import { PARTICLES } from "../core/constants.js";
+import { system, world, BlockVolume, GameMode, ItemStack } from "@minecraft/server";
+import { PARTICLES, ITEMS } from "../core/constants.js";
 import { V, safe, emit, allPlayers, DEBUG } from "../core/util.js";
 
 /** @typedef {import("@minecraft/server").Player} Player */
@@ -26,6 +29,7 @@ const SHUT = /** @type {any} */ ("wmire:shut");
 
 /** Break one part and the rest of that plant comes down with it. @param {Dimension} dim @param {Vec} l */
 export function fell(dim, l) {
+  unplant(dim.id, l);
   let n = 0;
   for (const dir of [1, -1]) {
     for (let k = 1; k <= 2; k++) {
@@ -51,6 +55,81 @@ const component = {
 system.beforeEvents.startup.subscribe(({ blockComponentRegistry }) => {
   blockComponentRegistry.registerCustomComponent("wmire:eyebloom", component);
 });
+
+// ---------------------------------------------------------------- the Eyebloom you carry (1.8.0)
+/** What a stalk will stand on (as its block's placement filter: tools/eyebloom_item.py). */
+const GROUND = new Set(["wmire:mire_moss", "wmire:mire_soil", "wmire:mire_silt", "wmire:bone_root", "minecraft:grass_block", "minecraft:dirt",
+  "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mud", "minecraft:moss_block", "minecraft:mycelium", "minecraft:dirt_with_roots",
+  "minecraft:farmland", "observer:rift_moss", "goatwalker:stellar_grass", "goatwalker:stellar_dirt", "goatwalker:stellar_soil",
+  "goatwalker:ashen_podzol", "shaftbreaker:hollow_soil", "shaftbreaker:bloodmoss"]);
+/** What may stand where it is planted (it takes the place of grass and the like). */
+const ROOM = /^minecraft:(air|short_grass|tall_grass|fern|large_fern|dead_bush|snow_layer)$/;
+const PLANTED = "wmire:eyeblooms_planted";
+/** Where Eyeblooms were planted (the foot of each stalk). @returns {{d:string, x:number, y:number, z:number}[]} */
+export function planted() {
+  try {
+    const v = world.getDynamicProperty(PLANTED);
+    return typeof v === "string" ? JSON.parse(v) : [];
+  } catch {
+    return [];
+  }
+}
+/** @param {{d:string, x:number, y:number, z:number}[]} list */
+const savePlanted = (list) => safe(() => world.setDynamicProperty(PLANTED, JSON.stringify(list.slice(-128))));
+/** One planted there is gone. @param {string} d @param {Vec} l */
+function unplant(d, l) {
+  const list = planted();
+  const keep = list.filter((q) => !(q.d === d && q.x === l.x && q.z === l.z && Math.abs(q.y - l.y) <= 2));
+  if (keep.length !== list.length) savePlanted(keep);
+}
+
+/**
+ * An Eyebloom put down: it went down as a stalk on the ground (the item places one, as the game places a block, on earth,
+ * grass or moss only); the rest of the plant grows from it at once. Without room for all three blocks, the stalk comes
+ * back up and the Eyebloom is given back. Says how it went.
+ * @param {Player} p @param {import("@minecraft/server").Block} stalk
+ */
+export function grow(p, stalk) {
+  const dim = stalk.dimension;
+  const at = stalk.location;
+  const ground = safe(() => dim.getBlock({ x: at.x, y: at.y - 1, z: at.z }));
+  if (!ground || !GROUND.has(ground.typeId)) return "ground";
+  for (let k = 1; k <= 2; k++) {
+    const b = safe(() => dim.getBlock({ x: at.x, y: at.y + k, z: at.z }));
+    if (!b || !ROOM.test(b.typeId)) {
+      safe(() => dim.setBlockType(at, "minecraft:air"));
+      if (safe(() => p.getGameMode(), GameMode.Survival) !== GameMode.Creative) {
+        safe(() => p.getComponent("minecraft:inventory")?.container?.addItem(new ItemStack(ITEMS.eyebloom, 1)));
+      }
+      return "room";
+    }
+  }
+  if (!safe(() => (world.structureManager.place("wmire:eyebloom", dim, at), true), false)) return "place";
+  const head = safe(() => dim.getBlock({ x: at.x, y: at.y + 2, z: at.z }));
+  if (head?.typeId !== HEAD) return "place";
+  const list = planted().filter((q) => !(q.d === dim.id && q.x === at.x && q.z === at.z));
+  list.push({ d: dim.id, x: at.x, y: at.y, z: at.z });
+  savePlanted(list);
+  safe(() => dim.playSound("dig.grass", { x: at.x + 0.5, y: at.y + 0.5, z: at.z + 0.5 }, { volume: 1, pitch: 0.7 }));
+  safe(() => dim.spawnParticle(PARTICLES.eyeSpore, { x: at.x + 0.5, y: at.y + 2.5, z: at.z + 0.5 }));
+  emit("eyebloom", { what: "planted", player: p.name, d: dim.id, ...at });
+  return "ok";
+}
+
+world.afterEvents.playerPlaceBlock.subscribe((ev) => {
+  const b = ev.block;
+  if (safe(() => b.typeId) !== STALK) return;
+  // (only a stalk on the ground: one put on top of another is part of a plant being built by hand)
+  if (safe(() => b.below()?.typeId) === STALK) return;
+  const r = grow(ev.player, b);
+  if (r !== "ok") emit("eyebloom", { what: "plant_refused", why: r, player: ev.player.name });
+});
+
+/** Is this player near one planted somewhere else (they are watched there too)? @param {Player} p */
+function nearPlanted(p) {
+  const l = p.location;
+  return planted().some((q) => q.d === p.dimension.id && Math.abs(q.x - l.x) < REACH + 6 && Math.abs(q.z - l.z) < REACH + 6 && Math.abs(q.y - l.y) < 24);
+}
 
 /** Its states (its own, not ones the typings know). */
 const AIMED = /** @type {any} */ ("wmire:aimed");
@@ -88,7 +167,7 @@ export function tick(inZone) {
   if (DEBUG.eyes === "never") return heads.clear();
   const t = system.currentTick;
   for (const p of allPlayers()) {
-    if ((p.dimension.id !== "minecraft:overworld" && p.dimension.id !== "observer:rift") || (DEBUG.eyes !== "always" && !inZone(p))) continue;
+    if ((p.dimension.id !== "minecraft:overworld" && p.dimension.id !== "observer:rift") || (DEBUG.eyes !== "always" && !inZone(p) && !nearPlanted(p))) continue;
     watched.add(p.id);
     const dim = p.dimension;
     const l = p.location;

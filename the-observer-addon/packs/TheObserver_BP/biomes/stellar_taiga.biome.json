@@ -35,8 +35,8 @@
               "minecraft:grove",
               "minecraft:meadow"
             ],
-            "amount": 0.6,
-            "noise_frequency_scale": 0.35
+            "amount": 0.52,
+            "noise_frequency_scale": 0.25
           }
         ]
       },

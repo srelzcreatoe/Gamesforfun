@@ -184,12 +184,18 @@ class Model:
             for c in self.bones[name].get("cubes", []):
                 o = np.array(c["origin"], dtype=float)
                 s = np.array(c["size"], dtype=float)
+                cm = m
+                if c.get("rotation"):
+                    # a cube turned on its own pivot (the same convention as a bone's)
+                    cp = np.array(c.get("pivot", [0, 0, 0]), dtype=float)
+                    crx, cry, crz = np.radians(np.array(c["rotation"], dtype=float))
+                    cm = m @ trans(cp) @ rot_z(-crz) @ rot_y(cry) @ rot_x(-crx) @ trans(-cp)
                 corners = {}
                 for i in (0, 1):
                     for j in (0, 1):
                         for k in (0, 1):
                             p = np.array([o[0] + s[0] * i, o[1] + s[1] * j, o[2] + s[2] * k, 1.0])
-                            corners[(i, j, k)] = (m @ p)[:3]
+                            corners[(i, j, k)] = (cm @ p)[:3]
                 quads = {
                     "north": [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)],
                     "south": [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)],

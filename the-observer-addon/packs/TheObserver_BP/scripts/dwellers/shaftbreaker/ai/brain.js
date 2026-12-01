@@ -174,6 +174,7 @@ export function brainFast() {
 export function lurkTick() {
   const c = creature();
   const p = target();
+  if (c && !p && !c.defeated && !api.running()) { __sbExposedTick(c); return; }   // (1.8.0)
   if (!c || !p || c.defeated || api.running()) return;
   const s = api.pstate(p);
   const d = dist(c.loc, p.location);
@@ -286,3 +287,100 @@ export function presenceAudio() {
 }
 
 export { randi, mins };
+
+// ---------------------------------------------------------------- merged into The Observer (1.8.0)
+import { system as __sys } from '@minecraft/server';
+import { ACT as __ACT } from '../generated/acts.js';
+
+/** the nearest player it could be seen by or reach (not a spectator), within 48 */
+function __sbNearest(c) {
+  let best = null; let bd = 48;
+  for (const q of __dw.players("shaftbreaker")) {
+    if (!valid(q) || q.dimension.id !== c.dim.id) continue;
+    let gm = 'survival'; try { gm = String(q.getGameMode()).toLowerCase(); } catch { /* ignore */ }
+    if (gm === 'spectator') continue;
+    const d = dist(q.location, c.loc);
+    if (d < bd) { bd = d; best = q; }
+  }
+  return best;
+}
+
+/**
+ * Every 5 ticks while it is somewhere it may not stalk anyone near (on the surface by day, say). It stares back; come
+ * within 5 blocks, or hold its stare for two and a half seconds, and it comes at you or, with a shriek, it is gone; left
+ * alone, it slips away in a few seconds.
+ */
+function __sbExposedTick(c) {
+  const p = __sbNearest(c);
+  if (!p) { B.exposed = null; return; }
+  let E = B.exposed;
+  if (!E || E.id !== p.id) E = B.exposed = { id: p.id, since: now(), stare: 0, leaveAt: now() + sec(rand(8, 13)), lashAt: 0, noted: false };
+  if (E.lashAt) return;                                                 // already coming at someone
+  const d = dist(c.loc, p.location);
+  const seen = seenByAnyone(c);
+  E.stare = seen && d < 18 ? E.stare + 5 : Math.max(0, E.stare - 10);
+  if (!E.noted) { E.noted = true; __dw.note('shaftbreaker', { what: 'exposed', player: p.name, d: Math.round(d) }); }
+  if (seen && !c.moving) { c.halt(); c.face(p.getHeadLocation()); }
+  if (d < 5 || E.stare > sec(2.5)) {
+    let gm = 'survival'; try { gm = String(p.getGameMode()).toLowerCase(); } catch { /* ignore */ }
+    if (!config().harmless && !peaceful() && (gm === 'survival' || gm === 'adventure') && chance(0.75)) { __sbLash(c, p, d < 5 ? 'too close' : 'stare'); return; }
+    __dw.note('shaftbreaker', { what: 'close', how: 'vanish', why: d < 5 ? 'close' : 'stare', d: Math.round(d * 10) / 10, player: p.name, exposed: true });
+    playAt(c.dim, 'shaftbreaker.jumpscare', { x: c.loc.x, y: c.loc.y + 2, z: c.loc.z }, 1, rand(0.9, 1.05));
+    setDanger(p, 0.9);
+    __sbGone(c);
+    return;
+  }
+  if (now() >= E.leaveAt) {                                             // left alone, it does not stay
+    if (seen) playAt(c.dim, 'shaftbreaker.scrape', { x: c.loc.x, y: c.loc.y + 1, z: c.loc.z }, 0.7, rand(0.85, 1.0));
+    __dw.note('shaftbreaker', { what: 'exposed_left', player: p.name, seen });
+    __sbGone(c, !seen);
+  }
+}
+
+/** gone from here (it comes back where it belongs, later) */
+function __sbGone(c, quiet = false) {
+  B.exposed = null;
+  c.relocator = null;
+  if (quiet) c.despawn(); else { c.vanish(false); if (c.e && valid(c.e)) c.despawn(); }
+  B.nextArrival = now() + mins(rand(1.5, 3));
+}
+
+/**
+ * It comes at you, wherever it is (struck, or right up against it, where it may not hunt you): a shriek, it closes in
+ * at a run, two claws — then it is gone.
+ */
+export function __sbLash(c, p, why = '') {
+  if (!c || !c.valid || !valid(p)) return;
+  const E = B.exposed && B.exposed.id === p.id ? B.exposed : (B.exposed = { id: p.id, since: now(), stare: 0, leaveAt: now() + sec(12), lashAt: 0, noted: true });
+  if (E.lashAt && now() - E.lashAt < sec(4)) return;
+  E.lashAt = now();
+  const dmg = () => {
+    try { const d = String(world.getDifficulty()).toLowerCase(); return d === 'easy' ? 5 : d === 'hard' ? 12 : d === 'peaceful' ? 0 : 8; } catch { return 8; }
+  };
+  __dw.note('shaftbreaker', { what: 'lash', why, d: Math.round(dist(c.loc, p.location) * 10) / 10, player: p.name });
+  c.halt(); c.face(p.getHeadLocation()); c.setPhase('frenzy');
+  playAt(c.dim, 'shaftbreaker.screech', { x: c.loc.x, y: c.loc.y + 2, z: c.loc.z }, 1, rand(0.8, 0.95));
+  setDanger(p, 1);
+  let t = 0; let claws = 0; let nextClaw = 8;
+  const h = __sys.runInterval(() => {
+    t += 2;
+    const done = () => { __sys.clearRun(h); if (c.valid) { playAt(c.dim, 'shaftbreaker.vanish', c.loc, 0.8, rand(0.9, 1.1)); __sbGone(c); } else B.exposed = null; };
+    if (!c.valid || !valid(p) || p.dimension.id !== c.dim.id) { done(); return; }
+    const d = dist(c.loc, p.location);
+    if (claws >= 2 || t > 90 || d > 40) { done(); return; }
+    if (d > 2.6) {
+      if (!c.chaseTarget) c.chase(p, SPEED.rage);
+      if (t === 10 && d < 7) safe('lunge', () => { const v = { x: p.location.x - c.loc.x, z: p.location.z - c.loc.z }; const k = Math.hypot(v.x, v.z) || 1; c.setAct(__ACT.LUNGE); c.e.applyImpulse({ x: v.x / k * 1.1, y: 0.28, z: v.z / k * 1.1 }); });
+      return;
+    }
+    if (t < nextClaw) return;
+    c.stop(); c.face(p.getHeadLocation());
+    c.setAct(claws % 2 ? __ACT.CLAW_LEFT : __ACT.CLAW_RIGHT);
+    claws++; nextClaw = t + 16;
+    __sys.runTimeout(() => {
+      if (!c.valid || !valid(p)) return;
+      const hit = (c.inFront(p, 3.2, 80) || dist(c.loc, p.location) < 2.2) && c.strike(p, dmg(), (q) => valid(q) && now() >= api.pstate(q).graceUntil);
+      __dw.note('shaftbreaker', { what: 'lash_claw', hit: !!hit, player: p.name });
+    }, 7);
+  }, 2);
+}

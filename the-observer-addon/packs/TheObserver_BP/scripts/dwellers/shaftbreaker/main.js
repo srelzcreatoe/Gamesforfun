@@ -179,7 +179,7 @@ world.afterEvents.entitySpawn.subscribe((ev) => safe('eggAdopt', () => {
     if (!valid(e)) return;
     const c = creature();
     if (c && c.e.id === e.id) return;
-    if (e.getDynamicProperty('sb:scripted')) return;
+    if (e.getDynamicProperty('sb:scripted')) { __sbOrphan(e); return; }   // (1.8.0)
     if (running()) { e.remove(); return; }                            // never two primaries
     adopt(e);                                                           // spawn egg / summon: newest wins
   }));
@@ -298,3 +298,29 @@ function runAction(src, action, value) {
 }
 
 export { mins, log };
+
+// ---------------------------------------------------------------- merged into The Observer (1.8.0)
+/**
+ * One of its own with nothing driving it: left in a chunk saved before the world was closed (the sweep at start-up
+ * only reaches what is loaded then). It is taken up again as the one Shaftbreaker — or, if there already is one, or a
+ * beat is running, it goes.
+ */
+function __sbOrphan(e) {
+  if (!valid(e)) return;
+  const c = creature();
+  if (c && c.e.id === e.id) return;
+  if (c || running() || !config().enabled) { safe('orphanRm', () => e.remove()); __dw.note('shaftbreaker', { what: 'orphan', how: 'removed' }); return; }
+  const cr = adopt(e);
+  cr.manual = false;
+  safe('orphanMark', () => e.setDynamicProperty('sb:scripted', true));
+  __dw.note('shaftbreaker', { what: 'orphan', how: 'adopted' });
+}
+// (and every two seconds, in case a chunk's creature loads without a spawn event: its own only — one out of an egg is
+// taken up as an egg's, by the spawn event)
+system.runInterval(() => safe('orphans', () => {
+  const c = creature();
+  for (const e of world.getDimension(OVERWORLD).getEntities({ type: SB_ID })) {
+    if (c && c.e.id === e.id) continue;
+    if (safe('orphanMark?', () => e.getDynamicProperty('sb:scripted'), false)) __sbOrphan(e);
+  }
+}), 40);

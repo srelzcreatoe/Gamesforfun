@@ -181,7 +181,10 @@ Presets) is above Relentless: almost no rest at all. *Atmosphere* is still there
   the top window, a ring of bone pillars round an altar, a library buried up to its roof, and the surveyors' last camp.
   Their chests hold decent loot — diamonds, emeralds, enchanted books and gear, golden apples, ender pearls, its own
   items (Vestiges, Flares, Cold Eyes, now and then a Witness Lens) — and their lecterns hold the journals of the people
-  who were there before you.
+  who were there before you. **Since 1.8.0 there are four more**: a **hanging grove** (dead trees in a ring, someone
+  hanging from each), the midwife's **hut on stilts** over black water, a **field of straw men** all turned to face the
+  cairn in the middle, and a **mourning wall** with graves before it and a crypt under it (a trapdoor by the wall). The
+  ruins are a little closer together, too.
 
 **1.5.1.**
 * **It only peeks from behind something real.** When it looks round at you, all of it is hidden behind something solid
@@ -191,13 +194,17 @@ Presets) is above Relentless: almost no rest at all. *Atmosphere* is still there
 * **It moves as you move.** Floating at you, its speed follows yours: stand still and it creeps; walk and it drifts at a
   walk; sprint and it comes fast — always a little faster than you. Within a few blocks of you, it lunges. (In its rage it is always faster than a sprint.)
 * **The Weeping Mire is much bigger**: long unbroken stretches several hundred blocks across instead of scattered
-  patches, still close to where a world starts. (Only new parts of a world change: land already generated stays as it is.)
+  patches. (Only new parts of a world change: land already generated stays as it is.) **Since 1.8.0 the biomes are big
+  but not everywhere**: the Mire, the Stellar Taiga, the Hollows and the Stillwater Caves come in fewer, wider stretches,
+  with long reaches of ordinary land or caves between — you may have to go looking for them.
 * **The Eyebloom.** Three blocks tall, a black stalk with drooping red-veined leaves, and for a flower a single eye
   in a halo of dark petals. The eye is never still — it looks about, blinks, its pupil widens — and it weeps red drops
   and drifting spores. **Since 1.7.0 its eye follows your every step**, watched or not: its head turns to you (sixteen
   ways round) and tilts up or down to you. Stare at one from close by and it shuts its eye. Break any part and the
   whole plant falls (the eye sometimes leaves a spider eye). Since 1.7.0 they grow in the Rift, not the Mire (those
-  already grown in your Mire stay, and watch).
+  already grown in your Mire stay, and watch). **Since 1.8.0 you can take one home**: break one and it leaves an
+  **Eyebloom**; put it down on earth, grass or moss with three blocks of room above it, and the whole plant stands up
+  again — and goes on watching you there.
 * **Sound Test** (Config Wheel, for everyone): hear every piece of its music — its two themes, and its own stalking,
   Mire, chase and end themes — and every sound it makes, whenever you like. Since 1.7.0 it has a page for each
   creature (see the Config Wheel table below).
@@ -322,7 +329,12 @@ haunts, its own music, its own settings:
   into you, or with a shriek in your face it is gone; hold it in a stare and it snaps. In its scenes, come too close
   and it comes for you more often than not. Its music is new and darker, and since 1.7.1 its roar and its screams are
   far deeper. Since 1.7.1 the Hollows also take about half of the deep dark (about a third more Hollows; where they do,
-  there is no sculk and no ancient city).
+  there is no sculk and no ancient city). **Since 1.8.0 it never just stands there anywhere**: met out of its caves
+  (on the surface by day, say — one left behind when a world was saved and closed used to wake up there with nothing
+  driving it), it stares back at you; come within five blocks, hold its stare, or strike it, and it comes at you — a
+  shriek, a run, two claws — or it is gone with a shriek; left alone, it slips away in a few seconds.
+* **The Goatwalker's chests** (1.8.0) help someone just starting out: food, iron, coal, torches, worn iron tools and
+  armour, now and then a diamond — and a golden apple in about one chest in seven.
 * **The Brinesleeper** — its servant of the water, from **the Stillwater Caves**. It is **on high alert**: it stalks
   you, stands off with you, chases you and attacks, in its own drowned way. **Since 1.7.1 it never just stays there
   when you walk up to it** — whatever it was doing, half a second within six blocks of it and it comes for you (lying in
@@ -375,9 +387,25 @@ netherite blocks, and books of Mending, Sharpness V, Protection IV and more — 
 will need. The crimson lamps on the spire and the tower can be seen through the mist. The woods end at a crumbling
 edge over the void; fall off and the Rift puts you back where you came in.
 
-**Since 1.7.1 its sky is dark grey**, all of it — the Rift is shut in by a dark grey sky far out beyond the mist (a
-ceiling high overhead, walls far out past the edge of the woods, a floor deep in the void), and the light still comes
-through it. (In 1.7.0 only the mist was grey, and the sky stayed blue.)
+**Its sky is grey** (1.8.0) — the sky itself, all the way up and all the way round, the same dark grey as its mist: no
+sun, no moon, no stars, no blue. Nothing up there to reach or break; it goes wherever you go. (1.7.1 shut the Rift in
+a box of grey blocks instead; that box is taken down by itself the first time a world loads with 1.8.0.)
+
+**Since 1.8.0 the Rift is a nightmare, and the Observer is what it really is in there.** It is taller, its face torn
+into a grin full of thin teeth, blood running from its eyes, spines broken out of its back, horns, claws, its eyes red
+— and its name is written across the top of your screen while it is near, and the sky darkens. Its laugh and its
+breath are deep and wrong. When it comes for you it **blinks forward**, several blocks at a time, leaving the black
+shape of itself standing where it was; when it catches you, it is **right in your face**. The Rift has its own music
+now, and its own for when it comes. **Dark figures stand far off in the mist**, watching you — look straight at one, or
+walk toward it, and it is gone. Every few minutes **the rain turns red**. Now and then the world **flickers** black
+for an instant, there is static, and something whispers right behind you. Far off, something screams, or laughs.
+
+**The castle has six floors** (1.8.0): the great hall, the armoury and the treasury behind bars, the lord's chamber and
+the library, then **a gallery where a row of eyeblooms watches you walk**, **a chapel** of pews facing a black altar with
+a circle drawn in blood and the hanged above it, and at the very top **the Observer's own throne**, under a great
+crimson eye set in the wall, with the dead kneeling before it — and its hoard, the best loot in the Rift, in the chests
+behind the throne. The stairs go up from floor to floor along the south side; a ladder from the top floor takes you
+onto the roof, where a turret stands at each corner.
 
 **Since 1.7.0 the Rift is twice the size** (336 blocks across) and there is far more in it: an **observatory** with a
 broken glass dome and a telescope aimed at a sky that is not there, the **Garden of Eyes** (a sunken garden of
@@ -433,7 +461,7 @@ Players who are not operators only see the status, the Sound Test and their own 
 | **Its dwellers** (1.6.0) | the Goatwalker, the Shaftbreaker and the Brinesleeper: each on or off, how often, how dangerous, its own settings, its own wheel, sent after you now (above) |
 | **The Rift** (1.6.0) | how often a rift opens (and so how deadly it is in there), when the next one comes, open one near you now, close the open one (above) |
 | **Undo its changes** | puts back every block it changed and ends whatever it is doing |
-| **Sound Test** (everyone) | a page for each creature — **the Observer** (*It is around*, *Lurking* — your recordings — *Stalking*, *Its home*, *The chase*, *The end*), **the Goatwalker** (ten tracks), **the Shaftbreaker** (five) and **the Brinesleeper** (four) — with **▶ Play all** to hear its whole playlist one track after another, any one track looping on your music channel until you stop it (turn your Music volume up), and sixteen of its sounds; only you hear them, and nothing changes |
+| **Sound Test** (everyone) | a page for each creature — **the Observer** (*It is around*, *Lurking* — your recordings — *Stalking*, *Its home*, *The chase*, *The end*), **its true form** (1.8.0: *The Rift*, *It comes*, and its laugh, breath, roar, whisper, blink and jumpscare), **the Goatwalker** (ten tracks), **the Shaftbreaker** (five) and **the Brinesleeper** (four) — with **▶ Play all** to hear its whole playlist one track after another, any one track looping on your music channel until you stop it (turn your Music volume up), and sixteen of its sounds; only you hear them, and nothing changes |
 | **Sound captions** | your own caption setting |
 
 Encounters only come for players in **Survival or Adventure**; in Creative it leaves you alone (the preview still works).

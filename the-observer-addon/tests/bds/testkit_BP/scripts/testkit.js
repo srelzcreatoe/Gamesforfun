@@ -614,3 +614,47 @@ async function chambersCheck(cx, cz) {
   dim.runCommand("tickingarea remove chx");
   say("DONE");
 }
+// dev (1.8.0): is weather kept per dimension? (the Rift's grey sky is a storm that only the Rift has)
+system.afterEvents.scriptEventReceive.subscribe((ev) => {
+  if (ev.id !== "otest:weatherprobe") return;
+  weatherProbe().catch(fail("weatherprobe"));
+});
+async function weatherProbe() {
+  const say = (m) => console.warn(`[OTEST] weather ${m}`);
+  const wait = (t) => new Promise((r) => system.runTimeout(r, t));
+  const seen = [];
+  const sub = world.afterEvents.weatherChange.subscribe((e) => seen.push(`${e.dimension}:${e.previousWeather}->${e.newWeather}`));
+  const spawns = [];
+  const sub2 = world.afterEvents.entitySpawn.subscribe((e) => {
+    try {
+      if (e.entity.typeId === "minecraft:lightning_bolt" || e.entity.typeId === "minecraft:skeleton_horse")
+        spawns.push(`${e.entity.typeId}@${e.entity.dimension.id}`);
+    } catch {}
+  });
+  const ow = world.getDimension("overworld");
+  const rift = world.getDimension("observer:rift");
+  ow.setWeather("Clear", 1000000);
+  await wait(20);
+  say(`after overworld clear: ${seen.splice(0).join(" ")}`);
+  rift.setWeather("Thunder", 1000000);
+  await wait(20);
+  say(`after rift thunder: ${seen.splice(0).join(" ")}`);
+  // the overworld command says what weather the overworld has now
+  const gt = await import("@minecraft/server-gametest");
+  let p = gt.spawnSimulatedPlayer({ dimension: ow, x: 0, y: 120, z: 0 }, "Wx");
+  await wait(40);
+  p.teleport({ x: 0, y: 90, z: 0 }, { dimension: rift });
+  await wait(40);
+  say(`player in ${p.dimension.id}; events ${seen.splice(0).join(" ")}`);
+  await wait(1200);
+  say(`after 60 s in the rift: events ${seen.splice(0).join(" ")}; spawns ${spawns.splice(0).join(" ")}`);
+  p.teleport({ x: 0, y: 120, z: 0 }, { dimension: ow });
+  await wait(400);
+  say(`after 20 s in the overworld: events ${seen.splice(0).join(" ")}; spawns ${spawns.splice(0).join(" ")}`);
+  rift.setWeather("Clear", 1000000);
+  await wait(20);
+  say(`after rift clear: ${seen.splice(0).join(" ")}`);
+  world.afterEvents.weatherChange.unsubscribe(sub);
+  world.afterEvents.entitySpawn.unsubscribe(sub2);
+  say("DONE");
+}

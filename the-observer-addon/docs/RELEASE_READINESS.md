@@ -99,6 +99,14 @@ is a separate project (see §3). Nothing has been published, submitted, or appro
   checked on the server for ground, chests, lecterns and unknown blocks); the hanged bodies, corpses, skeletons and
   gravestones (new block models); the dwellers' Config Wheel page and the Rift page as forms; their music sharing one
   channel at the player's music volume; the Goatwalker's fourth-wall scares alongside the Observer's own.
+* 1.8.0: **the Rift's grey sky** — a dome round each player drawn past the mist, so in the mist's own grey; whether a
+  client draws an entity 96 blocks out fully fogged (and does not cull it at a short render distance, e.g. on a
+  Switch) must be seen once in a game (the server shows the dome there, following, and only one per player); **its true
+  form** — the overlay (grin, bleeding eyes, horns, spines, claws: previewed offline with the supplied model), the red
+  eyes, the scale and the boss bar with its name, the sky darkening; its blink-steps and the shadow left behind, the
+  jump at you with the red flash and shake; its voice and the Rift's two tracks at the player's volume; the figures in
+  the mist, the blood rain, the flicker; the six-floor castle, the four new Mire ruins and the planted Eyebloom as they
+  look in a client.
 * 1.7.0: **the eyeblooms' turning heads** — their 48 geometries and the states that pick them are tested on the server
   (16 headings and 3 tilts follow a test player round and up), but which way a turn in a geometry file goes on screen
   follows Blockbench's convention and must be seen once in a client (if the eyes look the mirror way round, the fix is

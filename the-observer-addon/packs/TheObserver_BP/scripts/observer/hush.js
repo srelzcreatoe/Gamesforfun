@@ -10,6 +10,8 @@
 // 1.5.0: from the fourth stage its music is no longer the user's two themes but its own broken ones (original, made for
 // it: detuned, slowed, reversed, bit-crushed): "stalk" everywhere, "mire" in its home, "end" at the fifth stage — and
 // "chase" whenever it, or its pack, is coming for you, at any stage.
+// 1.8.0: in the Rift its own music, always, from the moment you come through (the Rift: original, tools/synth_true_form.py),
+// and its true form's chase when it comes for you there.
 import * as channel from "../link/shared.js";
 import { ps } from "../core/state.js";
 import { S } from "../core/settings.js";
@@ -93,7 +95,10 @@ export function release(pid) {
 }
 
 /** The game's own music for where the player is, faded back in. */
-const MUSIC = { "minecraft:overworld": "music.game", "minecraft:nether": "music.game.nether", "minecraft:the_end": "music.game.end" };
+const MUSIC = { "minecraft:overworld": "music.game", "minecraft:nether": "music.game.nether", "minecraft:the_end": "music.game.end",
+  "observer:rift": SOUNDS.musicRift };
+/** Is this player in the Rift? @param {Player} p */
+const inRift = (p) => safe(() => p.dimension.id === "observer:rift", false);
 
 /** End the silence and give the player their music back, fading in. @param {Player|undefined} p @param {string} pid @param {string} why */
 export function end(p, pid, why) {
@@ -127,6 +132,7 @@ export function chase(pid, on, src = "it") {
 }
 /** Which of its music for this player now. @param {Player} p @param {boolean} mire */
 function trackFor(p, mire) {
+  if (inRift(p)) return chasing.has(p.id) ? SOUNDS.musicTrueChase : SOUNDS.musicRift;
   if (chasing.has(p.id)) return SOUNDS.musicChase;
   const st = ps(p).stage;
   if (st >= 5) return SOUNDS.musicEnd;
@@ -134,7 +140,7 @@ function trackFor(p, mire) {
   return mire ? SOUNDS.themeMire : SOUNDS.themeAround;
 }
 const THEME_NAME = { [SOUNDS.themeMire]: "lurking", [SOUNDS.themeAround]: "around", [SOUNDS.musicChase]: "chase", [SOUNDS.musicEnd]: "end",
-  [SOUNDS.musicMire]: "mire", [SOUNDS.musicStalk]: "stalk" };
+  [SOUNDS.musicMire]: "mire", [SOUNDS.musicStalk]: "stalk", [SOUNDS.musicRift]: "rift", [SOUNDS.musicTrueChase]: "true_chase" };
 
 /**
  * Every second: while it is around a player their music is replaced by its theme (once it arrives, even a silence
@@ -144,7 +150,7 @@ const THEME_NAME = { [SOUNDS.themeMire]: "lurking", [SOUNDS.themeAround]: "aroun
 export function presence(t, isAround, inMire) {
   const on = S().quiet !== false && S().enabled;
   for (const p of allPlayers()) {
-    if (on && (isAround(p) || chasing.has(p.id))) {
+    if (on && (isAround(p) || chasing.has(p.id) || inRift(p))) {
       const track = trackFor(p, inMire(p));
       if (themed.get(p.id) !== track) emit("hush", { what: "presence", player: p.name, theme: THEME_NAME[track] ?? track, music: theme(p, track) });
       around.set(p.id, t);

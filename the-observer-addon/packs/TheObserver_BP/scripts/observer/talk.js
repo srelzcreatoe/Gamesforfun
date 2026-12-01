@@ -120,6 +120,9 @@ const LINES = {
   rift_guard: ["Leaving?", "Not that way.", "The stones are mine too.", "You don't get to go yet."],
   rift_back: ["Not yet.", "Back to the start, {name}.", "Again."],
   rift_left: ["Come back soon, {name}.", "You'll be back. The gold is still here.", "I'll leave it open for you."],
+  // (1.8.0) what it is in the Rift, and it wants you to see it
+  rift_true: ["This is what I look like, {name}.", "You wanted to see me.", "Up there I wear a face for you.", "Do you like my smile?",
+    "Your world is so far above us now.", "Nobody hears you down here.", "Look at me, {name}."],
   stage2: ["Now you know."],
   stage3: ["I see you, {name}."],
   stage4: ["No more hiding."],

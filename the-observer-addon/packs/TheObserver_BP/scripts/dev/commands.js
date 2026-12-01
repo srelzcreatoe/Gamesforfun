@@ -29,6 +29,8 @@ import { DEBUG, safe, V, dimIndex, allPlayers, emit } from "../core/util.js";
 import { ITEMS } from "../core/constants.js";
 import * as soundTest from "../ui/sounds.js";
 import * as realm from "../rift/realm.js";
+import * as riftTrue from "../rift/true_form.js";
+import * as riftNightmare from "../rift/nightmare.js";
 import * as riftPortal from "../rift/portal.js";
 import * as riftHunt from "../rift/hunt.js";
 import * as riftDim from "../rift/dimension.js";
@@ -448,6 +450,19 @@ export function run(name, args, caller) {
         if (!p) return "no player";
         return `brinesleeper scene ${args[1]}: ${String(dwellerLink.brScene(p, args[1]))}`;
       }
+      if (sub === "sb_nograce") {
+        // dwellers sb_nograce [player] (1.8.0, tests): its grace after they spawned is over
+        const p = pick(1);
+        if (!p) return "no player";
+        dwellerLink.sbNoGrace(p);
+        return `shaftbreaker: no grace for ${p.name}`;
+      }
+      if (sub === "sb_orphan") {
+        // dwellers sb_orphan <dist> [player] (1.8.0, tests): one of its own with nothing driving it, as after a restart
+        const p = pick(2);
+        if (!p) return "no player";
+        return `shaftbreaker orphan: ${dwellerLink.sbOrphan(p, parseFloat(args[1]) || 10)}`;
+      }
       if (sub === "sb_stop") {
         // dwellers sb_stop (1.7.0, tests): whatever the Shaftbreaker is doing ends, and it is gone
         dwellerLink.sbStop();
@@ -474,7 +489,7 @@ export function run(name, args, caller) {
       return `channel ${args.join(" ")}`;
     }
     case "rift": {
-      // rift build | open [player] | close | enter [player] | leave [player] | hunt [player] | hunting on|auto | status
+      // rift build | open [player] | skydown | blink|jumpscare|nightmare [player] | blood | close | enter [player] | leave [player] | hunt [player] | hunting on|auto | status
       // (1.6.0): lay the realm out again; a rift opened near them now; shut; through it and back at once; its next
       // round in there now; its hunt going on while the director is paused (tests); where things stand
       const sub = args[0] ?? "status";
@@ -487,6 +502,25 @@ export function run(name, args, caller) {
         if (!p) return "no player";
         riftPortal.openNear(p, { force: true }).then((r) => emit("rift", { what: "open_result", result: r }));
         return `rift: opening near ${p.name}`;
+      }
+      if (sub === "blink" || sub === "jumpscare" || sub === "nightmare") {
+        // rift blink|jumpscare|nightmare [player] (1.8.0, tests): its true form blinks toward them / is in their face;
+        // their figures in the mist, a flicker and a far-off sound now
+        if (!p) return "no player";
+        if (sub === "blink") return `rift blink: ${riftTrue.blink(p)}`;
+        if (sub === "jumpscare") return `rift jumpscare: ${riftTrue.jumpscare(p)}`;
+        riftNightmare.hurry(p);
+        return `rift nightmare for ${p.name}`;
+      }
+      if (sub === "blood") {
+        // rift blood (1.8.0, tests): the rain red now
+        riftNightmare.hurryBlood();
+        return "rift: blood rain";
+      }
+      if (sub === "skydown") {
+        // (1.8.0) take the 1.7.1 sky box down (tests: whether or not this world had it)
+        realm.takeSkyDown(true).then((ok) => emit("rift", { what: "skydown_done", ok }));
+        return "rift: taking the sky box down";
       }
       if (sub === "close") {
         riftPortal.close("command");

@@ -46,6 +46,7 @@ import { standNear, hideAt, hiddenBehind } from "../world/space.js";
  * @property {{trunk:Vec, side:number, peek:Vec, alt?:{loc:Vec, side:number, peek:Vec}, seen:number, duckUntil:number,
  *             caught:Record<string, number>}} [hide]  behind a tree, looking round it (space.hideSpot)
  * @property {Boost} [boost]  in the Rift (1.6.0): its own pace, blow and wind-up there
+ * @property {boolean} [trueForm]  in the Rift (1.8.0): its true form
  */
 
 /**
@@ -53,6 +54,11 @@ import { standNear, hideAt, hiddenBehind } from "../world/space.js";
  * ([slowest b/s, times their speed, fastest b/s]), how hard it hits, and how long a blow takes to come (ticks).
  * @typedef {{pace:[number, number, number], dmg:number, windup:number}} Boost
  */
+
+/** The Rift's dimension (its id; rift/dimension.js would import this module's neighbours). */
+const RIFT_DIM = "observer:rift";
+/** Is it in its true form now (in the Rift)? */
+export const isTrueForm = () => !!get()?.trueForm;
 
 /** @type {Body|null} */
 let body = null;
@@ -91,8 +97,15 @@ export function spawn(dim, loc, o) {
   const e = safe(() => dim.spawnEntity(OBSERVER_ID, loc, { initialPersistence: false }));
   if (!e) return null;
   safe(() => e.setDynamicProperty(ENTITY_ENC_PROP, o.enc));
+  // (1.8.0) in the Rift it is what it really is: taller, its face torn into a grin, bleeding from the eyes, spines out
+  // of its back, claws, its eyes red; its name across the top of the screen (tools/true_form.py)
+  const trueForm = dim.id === RIFT_DIM;
+  if (trueForm) {
+    safe(() => e.setProperty("observer:true_form", true));
+    safe(() => e.triggerEvent("observer:true_on"));
+  }
   body = { e, enc: o.enc, state: "watch", mode: "still", stoop: false, side: 1, target: o.target, faceTarget: true, spawnedTick: system.currentTick,
-    dark: false, autoPeek: o.autoPeek ?? true,
+    dark: false, autoPeek: o.autoPeek ?? true, trueForm,
     hide: o.hide ? { ...o.hide, seen: 0, duckUntil: 0, caught: { "1": 0, "-1": 0 } } : undefined };
   // pressure in the ears: it has arrived (quieter when it arrives unseen behind someone)
   if (!o.silent) safe(() => dim.playSound(SOUNDS.presence, loc, { volume: 0.75 }));
@@ -102,7 +115,7 @@ export function spawn(dim, loc, o) {
   const face = o.face ?? o.target?.getHeadLocation();
   if (face) faceTo(face);
   trace(`body spawned enc=${o.enc} at ${V.str(loc)} state=${o.state ?? "watch"}`);
-  emit("body", { what: "spawn", enc: o.enc, x: loc.x, y: loc.y, z: loc.z, state: o.state ?? "watch", stoop: !!o.stoop });
+  emit("body", { what: "spawn", enc: o.enc, x: loc.x, y: loc.y, z: loc.z, state: o.state ?? "watch", stoop: !!o.stoop, trueForm });
   return body;
 }
 

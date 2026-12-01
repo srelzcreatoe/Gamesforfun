@@ -10,6 +10,11 @@
 // the chests. Its blow still has a wind-up you can step out of; the Witness Lens, a flare or a blow still drive it
 // off for a while; on aggression "never" it never hurts you (it throws you back to the stones instead).
 //
+// (1.8.0) And here it is in its true form (observer/body.js, tools/true_form.py): its laugh and its breath are deeper,
+// it roars when it comes; as it comes it blinks forward, a step of several blocks at a time, leaving the shape of itself
+// standing where it was; and when it catches you, it is in your face — its grin filling your sight, its scream in your
+// ears (rift/true_form.js).
+//
 // Each round is one encounter of the director's (rift_hunt: no history, no pacing, no pause for anyone else); this
 // module starts them, one after another, for whoever is in the Rift.
 import { system, GameMode } from "@minecraft/server";
@@ -25,6 +30,7 @@ import { relentless, sighting } from "../encounters/common.js";
 import { RIFT_ID } from "./dimension.js";
 import * as realm from "./realm.js";
 import * as sky from "./atmosphere.js";
+import * as trueForm from "./true_form.js";
 
 /** @typedef {import("@minecraft/server").Player} Player */
 /** @typedef {import("../director/encounter.js").Encounter} Encounter */
@@ -123,7 +129,7 @@ async function behind(enc) {
   if (!st) return false;
   if (!enc.spawnBody(st.loc, { state: "stare", silent: true })) return false;
   body.setBoost(boostOf(cfgFor()));
-  enc.sound(SOUNDS.breath, p.getHeadLocation(), 0.9, 0.8);
+  enc.sound(SOUNDS.trueBreath, p.getHeadLocation(), 0.9, 1);
   enc.emit("rift", { what: "behind" });
   const turned = await enc.until(() => body.visibleTo([p]), randInt(40, 70), 2);
   if (turned) {
@@ -139,13 +145,13 @@ function sounds(enc) {
   const p = enc.p;
   const dir = V.fromYaw(rand(0, 360));
   const at = V.add(p.location, V.scale(dir, rand(10, 18)));
-  if (chance(0.5)) enc.sound(chance(0.5) ? SOUNDS.voice : SOUNDS.whisper, { x: at.x, y: at.y + 2, z: at.z }, 0.9, rand(0.7, 1.1));
+  if (chance(0.5)) enc.sound(chance(0.5) ? SOUNDS.trueLaugh : SOUNDS.trueWhisper, { x: at.x, y: at.y + 2, z: at.z }, 0.9, rand(0.85, 1.05));
   else for (let i = 0; i < 6; i++) system.runTimeout(() => {
     if (!p.isValid) return;
     const a = V.add(p.location, V.scale(V.fromYaw(i * 40 + rand(0, 20)), 7));
     safe(() => p.playSound(SOUNDS.step, { location: a, volume: 0.6, pitch: rand(0.8, 1) }));
   }, i * 7);
-  if (chance(0.35)) talk.react(p, "rift_taunt", 1);
+  if (chance(0.35)) talk.react(p, chance(0.5) ? "rift_true" : "rift_taunt", 1);
   enc.emit("rift", { what: "sounds" });
   return true;
 }
@@ -258,7 +264,11 @@ async function charge(enc, c, from) {
     await enc.wait(c.warn);
   }
   sighting(enc, p);
-  const out = await relentless(enc, { rage: c.rage, maxTicks: c.chase, loseAt: c.lose, think: { aheads: c.aheads, gap: c.gap }, recover: c.recover, always: true });
+  enc.worldSound(SOUNDS.trueRoar, at, 1, rand(0.9, 1.05));
+  // (1.8.0) as it comes it blinks forward, leaving the shape of itself behind
+  const blinks = trueForm.blinkSteps(enc, p, level());
+  const out = await relentless(enc, { rage: c.rage, maxTicks: c.chase, loseAt: c.lose, think: { aheads: c.aheads, gap: c.gap }, recover: c.recover, always: true })
+    .finally(() => blinks.stop());
   enc.emit("rift", { what: "charge_end", outcome: out });
   if (out === "caught") {
     // aggression "never": it never hurts them. It throws them back to the stones instead.
@@ -300,7 +310,7 @@ register({
         did = await behind(enc);
         if (did === "turned") {
           // they turned round, and it was right there: it comes now
-          enc.worldSound(SOUNDS.shriek, body.loc() ?? p.location, 1);
+          enc.worldSound(SOUNDS.trueRoar, body.loc() ?? p.location, 1);
           const out = await charge(enc, c, body.loc());
           enc.data.outcome = out;
           return;

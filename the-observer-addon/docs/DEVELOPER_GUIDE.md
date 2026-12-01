@@ -62,7 +62,7 @@ the-observer-addon/
 | `observer/corrupt.js` | the corruption (1.5.0): the ground breaks up for a few seconds, through the ledger |
 | `tools/synth_music.py` | its broken music and its glitch / static stings (1.5.0), original, rendered from oscillators |
 | `tools/make_structures.py`, `tools/nbt_le.py` | the Weeping Mire's ruins (1.5.0): .mcstructure files, loot tables, lore and world generation; a little-endian NBT reader/writer |
-| `mire/eyebloom.js` | the Mire Eyebloom (1.5.1): its custom component (break one part, the plant falls) and `tick` (heads turn to you unwatched, shut when stared at, weep) |
+| `mire/eyebloom.js` | the Mire Eyebloom (1.5.1): its custom component (break one part, the plant falls) and `tick` (heads turn to you unwatched, shut when stared at, weep); 1.8.0: `grow` (the Eyebloom you carry, put down as a stalk, stands whole), `planted` (watched wherever it was planted) |
 | `ui/sounds.js` | the Sound Test (1.5.1): every track and sound, `playTrack`, `playEffect`, `stop` |
 | `tools/make_eyebloom.py` | the Eyebloom's textures (the eye's flipbook strip included) and its 1×3×1 .mcstructure (1.5.1) |
 | `encounters/mirrored.js`, `encounters/guide.js` | The Mirror and The Guide (1.4.0) |
@@ -92,9 +92,11 @@ the-observer-addon/
 | `ui/dwellers_page.js` | the Config Wheel's *Its dwellers* page (1.6.0) |
 | `scripts/dwellers/*` | the Goatwalker, the Brinesleeper and the Shaftbreaker, as merged by `tools/merge_dwellers.py` (do not edit by hand: change the tool) |
 | `rift/dimension.js` | the Rift (1.6.0): registers `observer:rift` at startup; `rift()`, `inRift()` |
-| `rift/realm.js` | the Rift's realm: `layout` (a shuffle), `build` (ticking areas, the 25 pieces), `holdLanding`, `EXIT`, `ARRIVE`, `within`, `occupied` |
+| `rift/realm.js` | the Rift's realm: `layout` (a shuffle), `build` (ticking areas, the 49 pieces), `holdLanding`, `EXIT`, `ARRIVE`, `within`, `occupied`; 1.8.0: `takeSkyDown` (the 1.7.1 box, once) |
 | `rift/portal.js` | the rift: `openNear`, `close`, `enter`, `leave`, the way out, `fastTick` (through it; facing you), `tick` (the schedule, shutting), `sweep`, `status`, `reschedule` |
-| `rift/atmosphere.js` | the Rift's weather and rules: fog, rain, embers, `lightning`, nothing living, the void |
+| `rift/atmosphere.js` | the Rift's weather and rules: fog, rain, embers, `lightning`, nothing living, the void; 1.8.0: `domeTick` (its grey sky, a dome round each player) |
+| `rift/nightmare.js` | the Rift made worse (1.8.0): figures in the mist, blood rain, flickers, far-off screams (`tick`, `hurry`, `hurryBlood`) |
+| `rift/true_form.js` | its true form's moves (1.8.0): `blinkSteps`, `blink`, `afterimage`, `jumpscare` (on its blow in the Rift) |
 | `rift/hunt.js` | its hunt in the Rift: `HUNT` (by level), the `rift_hunt` encounter (glimpse, behind, sounds, bleed, flash, charge), `tick` (whose round), `arrived`, `hurry` |
 | `ui/rift_page.js` | the Config Wheel's *The Rift* page (how often; open one now; close it) |
 
@@ -146,9 +148,16 @@ python3 tools/synth_dark.py [observer|brine|voice|shaft]
 python3 tools/synth_music.py [--old-tracks]   # its glitch and static (the old chiptune tracks only with --old-tracks)
 python3 tools/deepen_shaftbreaker.py          # the Shaftbreaker's roar, screech, jumpscare, growl and distant scream,
                                               # pitched down from its own recordings (1.7.1); then merge_dwellers.py
+python3 tools/rift_dome.py                    # the Rift's sky dome: entity, model, texture, render controller (1.8.0)
+python3 tools/true_form.py                    # its true form: the overlay geometry and texture, red eyes, the property,
+                                              # scale and boss bar, its sound ids and Sound Test names, blood rain (1.8.0)
+python3 tools/synth_true_form.py              # its true form's voice and the Rift's two tracks (1.8.0); then true_form.py
+python3 tools/eyebloom_item.py                # the Eyebloom you carry: item, icon, loot, where a stalk stands (1.8.0)
+python3 tools/make_structures.py              # the Mire's nine ruins, their loot and lore, their world generation
 python3 tools/preview_structure.py FILE.mcstructure OUT.png [--cut-y N] [--rot 0-3]
                                               # a quick isometric picture of a piece (cut away to see inside)
 python3 tools/render_model.py GEO TEX out.png --anim FILE NAME TIME --view side --debug-colors
+                                              # (1.8.0: cubes turned on their own pivots are drawn turned)
 ```
 
 ## 3. Runtime testing on Bedrock Dedicated Server

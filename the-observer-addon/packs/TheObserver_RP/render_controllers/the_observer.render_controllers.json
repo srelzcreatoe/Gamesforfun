@@ -25,7 +25,7 @@
         }
       ],
       "textures": [
-        "Texture.eyes"
+        "Array.eyes[q.property('observer:true_form') ? 1 : 0]"
       ],
       "ignore_lighting": true,
       "part_visibility": [
@@ -34,6 +34,30 @@
         },
         {
           "head": "q.property('observer:state') != 'hidden'"
+        }
+      ],
+      "arrays": {
+        "textures": {
+          "Array.eyes": [
+            "Texture.eyes",
+            "Texture.eyes_true"
+          ]
+        }
+      }
+    },
+    "controller.render.observer.true_form": {
+      "geometry": "Geometry.true_form",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.true_form"
+      ],
+      "part_visibility": [
+        {
+          "*": "q.property('observer:true_form') && q.property('observer:state') != 'hidden'"
         }
       ]
     }

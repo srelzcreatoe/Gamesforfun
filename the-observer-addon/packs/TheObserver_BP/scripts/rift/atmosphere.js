@@ -6,10 +6,13 @@
 //     setting) and thunder;
 //   * nothing lives there but it: any creature brought in (a mob on a lead, out of an egg or a spawner) is gone; what
 //     is dropped, thrown or shot stays;
-//   * the void: fall off the edge of the woods and the Rift puts you back at the stones.
+//   * the void: fall off the edge of the woods and the Rift puts you back at the stones;
+//   * (1.8.0) its sky, grey: a dome round each player in there (tools/rift_dome.py), moved with them every tick;
+//   * (1.8.0) and worse (nightmare.js): figures in the mist, blood rain, flickers, far-off screams.
 import { world, system } from "@minecraft/server";
 import { RIFT_ID, rift } from "./dimension.js";
 import * as realm from "./realm.js";
+import * as nightmare from "./nightmare.js";
 import { S } from "../core/settings.js";
 import { safe, emit, rand, allPlayers, V } from "../core/util.js";
 import { now } from "../core/state.js";
@@ -22,6 +25,58 @@ const FOG_ID = "observer_rift";
 const misted = new Set();
 /** When each player's next lightning comes (game seconds). @type {Map<string, number>} */
 const boltAt = new Map();
+
+/**
+ * The sky (1.8.0). The game draws the Rift's own sky blue whatever the mist, and no biome can be set there, so each
+ * player in it has a dome round them: a great cube, 96 blocks out, past the mist, so all of it is the mist's grey. Its
+ * entity rides DOME_LIFT blocks over its player (its cube drawn that much lower), out of reach of any click.
+ */
+const DOME = "observer:rift_dome";
+export const DOME_LIFT = 40;
+/** Each player's dome. @type {Map<string, import("@minecraft/server").Entity>} */
+const domes = new Map();
+/** @param {{x:number,y:number,z:number}} l */
+const domeAt = (l) => ({ x: l.x, y: Math.min(l.y + DOME_LIFT, 318), z: l.z });
+/** The dome a player has, if any (tests). @param {Player} p */
+export const domeOf = (p) => domes.get(p.id);
+
+/** Every tick: a dome round each player in the Rift, where they are now; none round anyone else. */
+export function domeTick() {
+  const d = rift();
+  if (!d) return;
+  const seen = new Set();
+  for (const p of allPlayers()) {
+    if (!isIn(p)) continue;
+    seen.add(p.id);
+    const at = domeAt(p.location);
+    let e = domes.get(p.id);
+    if (e && !e.isValid) e = undefined;
+    if (e) {
+      if (!safe(() => (e.teleport(at), true), false)) e = undefined;
+    }
+    if (!e) {
+      e = safe(() => d.spawnEntity(DOME, at));
+      if (e) {
+        domes.set(p.id, e);
+        emit("rift", { what: "dome", player: p.name });
+      }
+    }
+  }
+  for (const [id, e] of domes) {
+    if (seen.has(id)) continue;
+    safe(() => e.isValid && e.remove());
+    domes.delete(id);
+  }
+}
+
+/** Every few seconds: no dome left with nobody in it (left over from before a restart). */
+function sweepDomes() {
+  const d = rift();
+  if (!d) return;
+  const mine = new Set([...domes.values()].map((e) => safe(() => e.id, "")));
+  for (const e of safe(() => d.getEntities({ type: DOME }), []) ?? []) if (!mine.has(e.id)) safe(() => e.remove());
+}
+system.runInterval(() => safe(sweepDomes), 100);
 
 /** @param {Player} p */
 export const isIn = (p) => safe(() => p.dimension.id === RIFT_ID, false);
@@ -38,6 +93,7 @@ export function enter(p) {
 export function leave(p) {
   if (misted.delete(p.id)) safe(() => p.runCommand(`fog @s remove ${FOG_ID}`));
   boltAt.delete(p.id);
+  nightmare.forget(p.id);
 }
 
 /**
@@ -82,7 +138,8 @@ export function tick() {
       continue;
     }
     // the rain, and the sound of it; embers now and then
-    safe(() => p.spawnParticle("observer:rift_rain", { x: l.x, y: l.y, z: l.z }));
+    // (1.8.0: now and then the rain is red)
+    safe(() => p.spawnParticle(nightmare.bloodRain() ? "observer:rift_blood_rain" : "observer:rift_rain", { x: l.x, y: l.y, z: l.z }));
     safe(() => p.playSound("ambient.weather.rain", { location: { x: l.x, y: l.y + 4, z: l.z }, volume: 0.35, pitch: rand(0.85, 1) }));
     if (Math.random() < 0.5) safe(() => p.spawnParticle("observer:rift_embers", { x: l.x, y: l.y, z: l.z }));
     // (1.7.0) and stardust drifting down round you, as in the Goatwalker's starlit woods
@@ -92,6 +149,8 @@ export function tick() {
       boltAt.set(p.id, t + rand(14, 40));
     }
   }
+  // (1.8.0) and worse: figures in the mist, blood rain, flickers, far-off screams
+  nightmare.tick(allPlayers().filter((p) => isIn(p) && safe(() => p.location.y > realm.GROUND - 22, false)));
   // nothing lives there but it
   for (const e of safe(() => d.getEntities(), []) ?? []) {
     const id = safe(() => e.typeId, "") ?? "";
@@ -106,5 +165,6 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
   system.run(() => {
     misted.delete(id);
     boltAt.delete(id);
+    nightmare.forget(id);
   });
 });

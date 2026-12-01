@@ -540,6 +540,11 @@ system.runInterval(() => {
   if (ready) timed("eyebloom.track", () => eyebloom.track());
 }, 3);
 
+// the Rift's grey sky goes where you go (1.8.0)
+system.runInterval(() => {
+  if (ready) timed("rift.dome", () => riftSky.domeTick());
+}, 1);
+
 // its presence, felt: a heartbeat only the player hears, and a light tremor when it is close and meaning harm
 system.runInterval(() => {
   if (ready) timed("dread.tick", () => dread.tick((pid) => director.encounterFor(pid)));
