@@ -314,8 +314,10 @@ function __sbExposedTick(c) {
   const p = __sbNearest(c);
   if (!p) { B.exposed = null; return; }
   let E = B.exposed;
-  if (!E || E.id !== p.id) E = B.exposed = { id: p.id, since: now(), stare: 0, leaveAt: now() + sec(rand(8, 13)), lashAt: 0, noted: false };
-  if (E.lashAt) return;                                                 // already coming at someone
+  // (its own to this creature and this player: a new creature, or another player, starts afresh)
+  if (!E || E.id !== p.id || E.cid !== c.e.id) E = B.exposed = { id: p.id, cid: c.e.id, since: now(), stare: 0, leaveAt: now() + sec(rand(8, 13)), lashAt: 0, noted: false };
+  if (E.lashAt && now() - E.lashAt < sec(6)) return;                    // already coming at someone
+  E.lashAt = 0;
   const d = dist(c.loc, p.location);
   const seen = seenByAnyone(c);
   E.stare = seen && d < 18 ? E.stare + 5 : Math.max(0, E.stare - 10);
@@ -351,7 +353,8 @@ function __sbGone(c, quiet = false) {
  */
 export function __sbLash(c, p, why = '') {
   if (!c || !c.valid || !valid(p)) return;
-  const E = B.exposed && B.exposed.id === p.id ? B.exposed : (B.exposed = { id: p.id, since: now(), stare: 0, leaveAt: now() + sec(12), lashAt: 0, noted: true });
+  const E = B.exposed && B.exposed.id === p.id && B.exposed.cid === c.e.id ? B.exposed
+    : (B.exposed = { id: p.id, cid: c.e.id, since: now(), stare: 0, leaveAt: now() + sec(12), lashAt: 0, noted: true });
   if (E.lashAt && now() - E.lashAt < sec(4)) return;
   E.lashAt = now();
   const dmg = () => {
