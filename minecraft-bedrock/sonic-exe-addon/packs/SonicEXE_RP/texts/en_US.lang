@@ -1,0 +1,5 @@
+pack.name=Sonic.exe Horror [Resources]
+pack.description=Model, textures, animations, fog and particles for Sonic.exe.
+entity.sonicexe:sonic_exe.name=Sonic.exe
+item.spawn_egg.entity.sonicexe:sonic_exe.name=Spawn Sonic.exe
+item.sonicexe:cursed_cartridge.name=§4Cursed Cartridge

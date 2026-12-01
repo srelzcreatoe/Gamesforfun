@@ -1,0 +1,15 @@
+{
+  "entity_sounds": {
+    "entities": {
+      "sonicexe:sonic_exe": {
+        "volume": 1.0,
+        "pitch": [0.45, 0.6],
+        "events": {
+          "ambient": "mob.witch.ambient",
+          "hurt": { "sound": "mob.wither.hurt", "volume": 0.7, "pitch": [1.3, 1.5] },
+          "death": { "sound": "mob.wither.death", "volume": 0.9, "pitch": 1.4 }
+        }
+      }
+    }
+  }
+}

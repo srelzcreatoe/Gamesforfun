@@ -1,0 +1,30 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "sonicexe:sonic_exe",
+      "materials": { "default": "entity_emissive_alpha" },
+      "textures": { "default": "textures/entity/sonic_exe" },
+      "geometry": { "default": "geometry.sonic_exe" },
+      "animations": {
+        "look_at_target": "animation.sonic_exe.look_at_target",
+        "idle": "animation.sonic_exe.idle",
+        "walk": "animation.sonic_exe.walk",
+        "run": "animation.sonic_exe.run",
+        "attack": "animation.sonic_exe.attack",
+        "stalk_twitch": "animation.sonic_exe.stalk_twitch",
+        "move": "controller.animation.sonic_exe.move"
+      },
+      "scripts": {
+        "animate": [
+          "look_at_target",
+          "move",
+          { "stalk_twitch": "query.property('sonicexe:state') == 'stalk'" },
+          { "attack": "variable.attack_time > 0.0" }
+        ]
+      },
+      "render_controllers": ["controller.render.sonic_exe"],
+      "spawn_egg": { "base_color": "#1b2a9c", "overlay_color": "#a00000" }
+    }
+  }
+}

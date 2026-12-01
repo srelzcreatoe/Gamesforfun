@@ -1,0 +1,10 @@
+{
+  "format_version": "1.16.100",
+  "minecraft:fog_settings": {
+    "description": { "identifier": "sonicexe:chase_fog" },
+    "distance": {
+      "air": { "fog_start": 2.0, "fog_end": 26.0, "fog_color": "#1a0204", "render_distance_type": "fixed" },
+      "weather": { "fog_start": 2.0, "fog_end": 20.0, "fog_color": "#1a0204", "render_distance_type": "fixed" }
+    }
+  }
+}
