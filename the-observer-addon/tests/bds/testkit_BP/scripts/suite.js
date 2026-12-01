@@ -3812,8 +3812,9 @@ TESTS.status = async () => {
 
 // ------------------------------------------------------------------ 1.0.7: the Weeping Mire, its home
 // Seed 424242: `locate biome wmire:weeping_mire` from spawn finds the Mire at 32, 95, -32 (1.0.8: it
-// generates near spawn; BDS 1.26.52, scenario mire_locate.txt). The tests stand on its own ground there.
-const MIRE = { x: 32, z: -32 };
+// generates near spawn; BDS 1.26.52, scenario mire_locate.txt); 1.8.0 (fewer, wider stretches) at 32, 80, -96. The tests
+// stand on its own ground there.
+const MIRE = { x: 32, z: -96 };
 const MIRE_BIOME = "wmire:weeping_mire";
 let mireStand;
 const NOT_GROUND = /leaves|log|wood|tendril|water|lava/;

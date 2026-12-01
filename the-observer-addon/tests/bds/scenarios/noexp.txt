@@ -26,6 +26,12 @@ wait 3
 cmd summon observer:rift_portal 6 200 0
 wait 2
 cmd kill @e[type=observer:rift_portal]
+# 1.8.0: the Rift's sky dome; the Observer in its true form (scale, boss bar)
+cmd summon observer:rift_dome 8 200 0
+cmd summon observer:the_observer 10 200 0 0 0 observer:true_on
+wait 2
+cmd kill @e[type=observer:rift_dome]
+cmd kill @e[type=observer:the_observer]
 cmd scriptevent observer:rift build
 expect \[Observer\] rift realm .* laid out: 49/49 120
 cmd scriptevent observer:rift status
