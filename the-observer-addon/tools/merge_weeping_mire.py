@@ -69,7 +69,7 @@ def tune_biome(data):
     twenty pieces; now 0.5 of its targets at a lower frequency (0.3): fewer stretches, each of them wider. (0.45 at 0.25
     put the nearest Mire 1,400-1,900 blocks from spawn on two test seeds: too far for its home.)"""
     rule = data["minecraft:biome"]["components"]["minecraft:replace_biomes"]["replacements"][0]
-    rule["amount"] = 0.5
+    rule["amount"] = 0.47
     rule["noise_frequency_scale"] = 0.3
     rule["targets"] = [t for t in rule["targets"] if t not in LEAVE] + [t for t in MORE_TARGETS if t not in rule["targets"]]
     return data
