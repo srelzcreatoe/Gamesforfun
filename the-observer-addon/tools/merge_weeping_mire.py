@@ -66,10 +66,11 @@ def tune_biome(data):
     measured over a 960-block square on four seeds: the biggest stretch 130,000-300,000 square blocks, in 5-14 pieces
     (most single samples at a border), still 45-101 blocks from 0,0 (docs/TEST_REPORT.md).
     1.8.0: big, but not everywhere — at 0.55 it was nearly a quarter of the land within 960 blocks of spawn, in some
-    twenty pieces; now 0.5 of its targets at a lower frequency (0.3): fewer stretches, each of them wider. (0.45 at 0.25
-    put the nearest Mire 1,400-1,900 blocks from spawn on two test seeds: too far for its home.)"""
+    twenty pieces; now 0.5 of its targets at a lower frequency (0.3): fewer stretches, each of them wider (on that seed
+    twelve pieces, the biggest 690,000 square blocks). The cut is steep: 0.47 at 0.3, and 0.45 at 0.25, put the nearest
+    Mire 1,400-1,900 blocks from spawn on the test seeds — too far for its home.)"""
     rule = data["minecraft:biome"]["components"]["minecraft:replace_biomes"]["replacements"][0]
-    rule["amount"] = 0.47
+    rule["amount"] = 0.5
     rule["noise_frequency_scale"] = 0.3
     rule["targets"] = [t for t in rule["targets"] if t not in LEAVE] + [t for t in MORE_TARGETS if t not in rule["targets"]]
     return data

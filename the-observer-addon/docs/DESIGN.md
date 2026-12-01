@@ -1195,9 +1195,10 @@ it always comes at you; left alone it slips away within 8-13 s. Tests: `sb_expos
 fewer, wider stretches with longer reaches of ordinary land or caves between: the Weeping Mire at `amount` 0.5 of its
 targets (was 0.55) at a lower noise frequency (0.3, was 0.5); the Stellar Taiga 0.52 (0.6) at 0.25 (0.35); the Hollows
 0.85 of the dripstone caves (was all of them) at 0.1 (0.15), its twin 0.6 of the deep dark at 0.08 (0.1); the
-Stillwater Caves 0.45 of the lush caves at 0.08 (0.1). Pushed further first (the Mire 0.45 at 0.25, the caves at
-0.05-0.06), the nearest Mire lay 1,400-1,900 blocks from spawn on both test seeds and the nearest Hollows and
-Stillwater Caves 2,500-2,700 blocks on one: too far for the Observer's home and for caves the dwellers live in.
+Stillwater Caves 0.45 of the lush caves at 0.08 (0.1). The cut is steep: pushed further (the Mire 0.47 at 0.3 or 0.45
+at 0.25, the caves at 0.05-0.06) the nearest Mire lay 1,400-1,900 blocks from spawn on both test seeds and the nearest
+Hollows and Stillwater Caves 2,500-2,700 blocks on one — too far for the Observer's home and for the caves its dwellers
+live in.
 
 **A grander castle: six floors** (`tools/rift_world.py` `keep_build`). Its piece is taller than the rest (72, the others
 52), the keep 43 blocks from the dungeon's floor to the roof, a band of chiseled deepslate round it at every floor,
