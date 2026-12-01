@@ -508,7 +508,7 @@ export function run(name, args, caller) {
         // their figures in the mist, a flicker and a far-off sound now
         if (!p) return "no player";
         if (sub === "blink") return `rift blink: ${riftTrue.blink(p)}`;
-        if (sub === "jumpscare") return `rift jumpscare: ${riftTrue.jumpscare(p)}`;
+        if (sub === "jumpscare") return `rift jumpscare: ${riftTrue.jumpscare(p, true)}`;
         riftNightmare.hurry(p);
         return `rift nightmare for ${p.name}`;
       }

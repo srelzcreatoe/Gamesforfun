@@ -79,12 +79,12 @@ const scaredAt = new Map();
 
 /**
  * In their face: it is right in front of them, they are turned to it, its scream, the world red and shaking.
- * @param {Player} p
+ * @param {Player} p @param {boolean} [force] even within 25 s of the last (tests)
  */
-export function jumpscare(p) {
+export function jumpscare(p, force = false) {
   if (!p.isValid) return false;
   const t = system.currentTick;
-  if (t - (scaredAt.get(p.id) ?? -1e9) < 500) return false;
+  if (!force && t - (scaredAt.get(p.id) ?? -1e9) < 500) return false;
   scaredAt.set(p.id, t);
   const head = p.getHeadLocation();
   const look = V.norm(V.flat(p.getViewDirection()));
