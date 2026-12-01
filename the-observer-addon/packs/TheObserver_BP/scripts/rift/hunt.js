@@ -267,8 +267,13 @@ async function charge(enc, c, from) {
   enc.worldSound(SOUNDS.trueRoar, at, 1, rand(0.9, 1.05));
   // (1.8.0) as it comes it blinks forward, leaving the shape of itself behind
   const blinks = trueForm.blinkSteps(enc, p, level());
-  const out = await relentless(enc, { rage: c.rage, maxTicks: c.chase, loseAt: c.lose, think: { aheads: c.aheads, gap: c.gap }, recover: c.recover, always: true })
-    .finally(() => blinks.stop());
+  // (a try/finally, not the promise's own finally: that derived promise is reported unhandled when the round is aborted)
+  let out;
+  try {
+    out = await relentless(enc, { rage: c.rage, maxTicks: c.chase, loseAt: c.lose, think: { aheads: c.aheads, gap: c.gap }, recover: c.recover, always: true });
+  } finally {
+    blinks.stop();
+  }
   enc.emit("rift", { what: "charge_end", outcome: out });
   if (out === "caught") {
     // aggression "never": it never hurts them. It throws them back to the stones instead.
