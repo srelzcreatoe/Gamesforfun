@@ -5604,12 +5604,12 @@ TESTS.rift_true = async () => {
     detail = `${before.toFixed(1)} -> ${after.toFixed(1)}, shapes ${shapes}`;
     if (!bl || after < 0) continue;
     blinked = after < before - 2.5 && shapes >= 1;
-    await wait(14);
-    check("rift_true_its_shape_goes", RIFT.getEntities({ type: "observer:shadow", location: far, maxDistance: 3 }).length === 0);
-    if (!body.isValid) continue;
+    // in your face, at once (the round may take its body away at any moment)
     const m3 = mark();
     obs("rift", "jumpscare", "Tester");
     faced = await waitEvent("rift", (d) => d.what === "jumpscare", 20, m3);
+    await wait(14);
+    check("rift_true_its_shape_goes", RIFT.getEntities({ type: "observer:shadow", location: far, maxDistance: 3 }).length === 0);
   }
   check("rift_true_blinks_toward_you", blinked, detail);
   // (where it stood the moment it was in their face: the round may end, and it go, straight after)
