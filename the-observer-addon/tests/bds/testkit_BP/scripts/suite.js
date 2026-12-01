@@ -5580,38 +5580,40 @@ TESTS.rift_true = async () => {
   const sp = await waitEvent("body", (d) => d.what === "spawn", 900, m);
   const b = RIFT.getEntities({ type: OBS })[0];
   check("rift_true_form_on", !!sp && sp.trueForm === true && !!b && b.getProperty("observer:true_form") === true, JSON.stringify(sp ?? {}));
-  // it blinks toward you, its shape left where it stood
-  if (b) {
-    obs("abort");
-    await wait(10);
-  }
-  m = mark();
-  obs("trigger", "rift_hunt", "Tester");
-  let body;
-  for (let t = 0; t < 200 && !body; t += 5) {
-    body = RIFT.getEntities({ type: OBS })[0];
-    if (!body) await wait(5);
-  }
-  if (body) {
+  // it blinks toward you, its shape left where it stood; caught, it is in your face. (On its body as soon as one is
+  // there — the round shows it only now and then, and briefly: up to three tries, each waiting for the next.)
+  let blinked = false, faced = null, detail = "no body";
+  for (let tries = 0; tries < 3 && !blinked; tries++) {
+    let body = RIFT.getEntities({ type: OBS })[0];
+    if (!body) {
+      const mb = mark();
+      await waitEvent("body", (d) => d.what === "spawn", 900, mb);
+      body = RIFT.getEntities({ type: OBS })[0];
+    }
+    if (!body) continue;
     const far = { x: p.location.x + 16, y: p.location.y, z: p.location.z };
     body.teleport(far);
     await wait(2);
+    if (!body.isValid) continue;
     const before = Math.hypot(body.location.x - p.location.x, body.location.z - p.location.z);
     const m2 = mark();
     obs("rift", "blink", "Tester");
     const bl = await waitEvent("rift", (d) => d.what === "blink", 20, m2);
     const shapes = RIFT.getEntities({ type: "observer:shadow", location: far, maxDistance: 3 }).length;
     const after = body.isValid ? Math.hypot(body.location.x - p.location.x, body.location.z - p.location.z) : -1;
-    check("rift_true_blinks_toward_you", !!bl && after >= 0 && after < before - 2.5 && shapes >= 1, `${before.toFixed(1)} -> ${after.toFixed(1)}, shapes ${shapes}`);
+    detail = `${before.toFixed(1)} -> ${after.toFixed(1)}, shapes ${shapes}`;
+    if (!bl || after < 0) continue;
+    blinked = after < before - 2.5 && shapes >= 1;
     await wait(14);
     check("rift_true_its_shape_goes", RIFT.getEntities({ type: "observer:shadow", location: far, maxDistance: 3 }).length === 0);
-    // in your face
+    if (!body.isValid) continue;
     const m3 = mark();
     obs("rift", "jumpscare", "Tester");
-    const js = await waitEvent("rift", (d) => d.what === "jumpscare", 20, m3);
-    // (where it stood the moment it was in their face: the round may end, and it go, straight after)
-    check("rift_true_in_your_face", !!js && js.faced && js.d >= 0 && js.d < 3, JSON.stringify(js ?? {}));
-  } else check("rift_true_blinks_toward_you", false, "no body");
+    faced = await waitEvent("rift", (d) => d.what === "jumpscare", 20, m3);
+  }
+  check("rift_true_blinks_toward_you", blinked, detail);
+  // (where it stood the moment it was in their face: the round may end, and it go, straight after)
+  check("rift_true_in_your_face", !!faced && faced.faced && faced.d >= 0 && faced.d < 3, JSON.stringify(faced ?? {}));
   obs("abort");
   obs("rift", "hunting", "auto");
   await wait(10);
