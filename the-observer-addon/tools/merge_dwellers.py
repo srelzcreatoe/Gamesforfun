@@ -824,6 +824,9 @@ function __sbNearest(c) {
 function __sbExposedTick(c) {
   const p = __sbNearest(c);
   if (!p) { B.exposed = null; return; }
+  // (only where it may not stalk them: one it may stalk is its mind's own, once it has picked its target — a creature
+  // just spawned or taken up has none for a moment)
+  if (presenceEligible(p, !!c.manual)) return;
   let E = B.exposed;
   // (its own to this creature and this player: a new creature, or another player, starts afresh)
   if (!E || E.id !== p.id || E.cid !== c.e.id) E = B.exposed = { id: p.id, cid: c.e.id, since: now(), stare: 0, leaveAt: now() + sec(rand(8, 13)), lashAt: 0, noted: false };
@@ -901,6 +904,7 @@ export function __sbLash(c, p, why = '') {
 ''',
     ("shaftbreaker", "main.js"): '''
 // ---------------------------------------------------------------- merged into The Observer (1.8.0)
+import { brainState as __sbMind } from './ai/brain.js';
 /**
  * One of its own with nothing driving it: left in a chunk saved before the world was closed (the sweep at start-up
  * only reaches what is loaded then). It is taken up again as the one Shaftbreaker — or, if there already is one, or a
@@ -914,6 +918,9 @@ function __sbOrphan(e) {
   const cr = adopt(e);
   cr.manual = false;
   safe('orphanMark', () => e.setDynamicProperty('sb:scripted', true));
+  // (a fresh start for its mind: nothing left over from the last one — it would withdraw at once, or wait on a target
+  // it no longer has)
+  safe('orphanMind', () => { const b = __sbMind(); b.withdrawSince = 0; b.exposed = null; b.targetId = null; });
   __dw.note('shaftbreaker', { what: 'orphan', how: 'adopted' });
 }
 // (and every two seconds, in case a chunk's creature loads without a spawn event: its own only — one out of an egg is

@@ -300,6 +300,7 @@ function runAction(src, action, value) {
 export { mins, log };
 
 // ---------------------------------------------------------------- merged into The Observer (1.8.0)
+import { brainState as __sbMind } from './ai/brain.js';
 /**
  * One of its own with nothing driving it: left in a chunk saved before the world was closed (the sweep at start-up
  * only reaches what is loaded then). It is taken up again as the one Shaftbreaker — or, if there already is one, or a
@@ -313,6 +314,9 @@ function __sbOrphan(e) {
   const cr = adopt(e);
   cr.manual = false;
   safe('orphanMark', () => e.setDynamicProperty('sb:scripted', true));
+  // (a fresh start for its mind: nothing left over from the last one — it would withdraw at once, or wait on a target
+  // it no longer has)
+  safe('orphanMind', () => { const b = __sbMind(); b.withdrawSince = 0; b.exposed = null; b.targetId = null; });
   __dw.note('shaftbreaker', { what: 'orphan', how: 'adopted' });
 }
 // (and every two seconds, in case a chunk's creature loads without a spawn event: its own only — one out of an egg is

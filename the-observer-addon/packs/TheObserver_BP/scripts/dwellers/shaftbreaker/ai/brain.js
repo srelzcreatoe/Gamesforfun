@@ -313,6 +313,9 @@ function __sbNearest(c) {
 function __sbExposedTick(c) {
   const p = __sbNearest(c);
   if (!p) { B.exposed = null; return; }
+  // (only where it may not stalk them: one it may stalk is its mind's own, once it has picked its target — a creature
+  // just spawned or taken up has none for a moment)
+  if (presenceEligible(p, !!c.manual)) return;
   let E = B.exposed;
   // (its own to this creature and this player: a new creature, or another player, starts afresh)
   if (!E || E.id !== p.id || E.cid !== c.e.id) E = B.exposed = { id: p.id, cid: c.e.id, since: now(), stare: 0, leaveAt: now() + sec(rand(8, 13)), lashAt: 0, noted: false };

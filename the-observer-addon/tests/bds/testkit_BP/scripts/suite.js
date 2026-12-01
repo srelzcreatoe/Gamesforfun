@@ -5075,7 +5075,8 @@ TESTS.sb_exposed = async () => {
     r = since(m, "dweller").find((d) => d.name === "shaftbreaker" && (d.what === "lash" || (d.what === "close" && d.exposed)));
     await wait(4);
   }
-  check("sb_exposed_stared_at_it_reacts", !!r && (r.what === "lash" || r.how === "vanish"), JSON.stringify(r ?? {}));
+  const sbNotes = () => since(m, "dweller").filter((d) => d.name === "shaftbreaker").map((d) => `${d.what}${d.how ? ":" + d.how : ""}${d.why ? "/" + d.why : ""}`).join(",");
+  check("sb_exposed_stared_at_it_reacts", !!r && (r.what === "lash" || r.how === "vanish"), `${JSON.stringify(r ?? {})} notes ${sbNotes()} valid ${!!sb?.isValid}`);
   check("sb_exposed_noticed", since(m, "dweller").some((d) => d.what === "exposed"));
   await wait(70);
   check("sb_exposed_then_gone", ow().getEntities({ type: "shaftbreaker:shaftbreaker" }).length === 0, String(ow().getEntities({ type: "shaftbreaker:shaftbreaker" }).length));
