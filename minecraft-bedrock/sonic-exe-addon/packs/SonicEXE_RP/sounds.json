@@ -3,12 +3,20 @@
     "entities": {
       "sonicexe:sonic_exe": {
         "volume": 1.0,
-        "pitch": [0.45, 0.6],
+        "pitch": 1.0,
         "events": {
-          "ambient": "mob.witch.ambient",
-          "hurt": { "sound": "mob.wither.hurt", "volume": 0.7, "pitch": [1.3, 1.5] },
-          "death": { "sound": "mob.wither.death", "volume": 0.9, "pitch": 1.4 }
+          "ambient": { "sound": "sonicexe.giggle", "volume": 0.8 },
+          "hurt": { "sound": "sonicexe.fx.hurt", "volume": 0.9, "pitch": [0.9, 1.1] },
+          "death": { "sound": "sonicexe.fx.death", "volume": 1.0 }
         }
+      },
+      "sonicexe:exe_illusion": {
+        "volume": 0.6,
+        "events": { "ambient": { "sound": "sonicexe.giggle", "volume": 0.5 } }
+      },
+      "sonicexe:tentacle": {
+        "volume": 1.0,
+        "events": { "hurt": { "sound": "sonicexe.fx.tentacle", "volume": 0.7 }, "death": { "sound": "sonicexe.fx.tentacle", "volume": 0.9 } }
       }
     }
   }

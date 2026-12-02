@@ -1,0 +1,22 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:haunted_tv",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "off": "textures/entity/tv_off",
+    "static": "textures/entity/tv_static",
+    "face": "textures/entity/tv_face"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_tv"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_tv"
+   ]
+  }
+ }
+}

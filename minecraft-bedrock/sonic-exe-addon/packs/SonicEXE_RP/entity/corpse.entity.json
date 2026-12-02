@@ -1,0 +1,32 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:corpse",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "bird": "textures/entity/corpse_bird",
+    "rabbit": "textures/entity/corpse_rabbit",
+    "chick": "textures/entity/corpse_chick"
+   },
+   "geometry": {
+    "bird": "geometry.sonicexe_corpse_bird",
+    "rabbit": "geometry.sonicexe_corpse_rabbit",
+    "chick": "geometry.sonicexe_corpse_chick"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_corpse"
+   ],
+   "animations": {
+    "twitch": "animation.sonicexe.corpse.twitch"
+   },
+   "scripts": {
+    "animate": [
+     "twitch"
+    ]
+   }
+  }
+ }
+}

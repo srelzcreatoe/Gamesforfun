@@ -1,0 +1,16 @@
+{
+ "format_version": [
+  1,
+  1,
+  0
+ ],
+ "sonicexe:blood_puddle": {
+  "sound": "slime"
+ },
+ "sonicexe:blood_splatter": {
+  "sound": "slime"
+ },
+ "sonicexe:dead_grass": {
+  "sound": "grass"
+ }
+}

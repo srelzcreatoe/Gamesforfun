@@ -1,34 +1,58 @@
 {
   "format_version": 2,
   "header": {
-    "name": "Sonic.exe Horror §4[Behavior]",
-    "description": "He's faster than you. A stalking horror mob for Bedrock Edition.",
+    "name": "Sonic.exe Horror \u00a74[Behavior]",
+    "description": "He's everywhere. Craft a Small TV, insert the cursed cartridge, and let him in.",
     "uuid": "9c7aec54-bc86-4558-9d59-25c448c6e7e1",
-    "version": [1, 0, 0],
-    "min_engine_version": [1, 21, 50]
+    "version": [
+      2,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      50
+    ]
   },
   "modules": [
     {
       "type": "data",
       "uuid": "da117df9-d39c-4368-ab39-ea8b9a99c545",
-      "version": [1, 0, 0]
+      "version": [
+        2,
+        0,
+        0
+      ]
     },
     {
       "type": "script",
       "language": "javascript",
       "uuid": "327010d7-172a-45d6-b9ae-b20476dfa8a8",
-      "version": [1, 0, 0],
+      "version": [
+        2,
+        0,
+        0
+      ],
       "entry": "scripts/main.js"
     }
   ],
   "dependencies": [
     {
       "uuid": "edad0d3c-4c72-4312-8a14-12edd5973fb1",
-      "version": [1, 0, 0]
+      "version": [
+        2,
+        0,
+        0
+      ]
     },
     {
       "module_name": "@minecraft/server",
       "version": "1.16.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "1.3.0"
     }
   ]
 }

@@ -1,0 +1,111 @@
+{
+ "format_version": "1.8.0",
+ "render_controllers": {
+  "controller.render.sonicexe_default": {
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Texture.default"
+   ]
+  },
+  "controller.render.sonicexe_tv": {
+   "arrays": {
+    "textures": {
+     "Array.screen": [
+      "Texture.off",
+      "Texture.static",
+      "Texture.face"
+     ]
+    }
+   },
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Array.screen[query.property('sonicexe:screen') == 'static' ? 1 : (query.property('sonicexe:screen') == 'face' ? 2 : 0)]"
+   ],
+   "uv_anim": {
+    "offset": [
+     0.0,
+     "math.mod(math.floor(query.life_time * 12.0), 4.0) / 4.0"
+    ],
+    "scale": [
+     1.0,
+     0.25
+    ]
+   }
+  },
+  "controller.render.sonicexe_palm": {
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Texture.default"
+   ],
+   "part_visibility": [
+    {
+     "*": true
+    },
+    {
+     "corpse": "query.variant == 1"
+    }
+   ]
+  },
+  "controller.render.sonicexe_flower": {
+   "arrays": {
+    "textures": {
+     "Array.skins": [
+      "Texture.green",
+      "Texture.gray"
+     ]
+    }
+   },
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Array.skins[query.variant]"
+   ]
+  },
+  "controller.render.sonicexe_corpse": {
+   "arrays": {
+    "textures": {
+     "Array.skins": [
+      "Texture.bird",
+      "Texture.rabbit",
+      "Texture.chick"
+     ]
+    },
+    "geometries": {
+     "Array.geos": [
+      "Geometry.bird",
+      "Geometry.rabbit",
+      "Geometry.chick"
+     ]
+    }
+   },
+   "geometry": "Array.geos[query.variant]",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Array.skins[query.variant]"
+   ]
+  }
+ }
+}

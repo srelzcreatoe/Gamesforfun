@@ -1,0 +1,93 @@
+{
+ "format_version": "1.20.50",
+ "minecraft:entity": {
+  "description": {
+   "identifier": "sonicexe:haunted_tv",
+   "is_spawnable": false,
+   "is_summonable": true,
+   "is_experimental": false,
+   "properties": {
+    "sonicexe:screen": {
+     "type": "enum",
+     "values": [
+      "off",
+      "static",
+      "face"
+     ],
+     "default": "off",
+     "client_sync": true
+    }
+   }
+  },
+  "components": {
+   "minecraft:type_family": {
+    "family": [
+     "sonicexe_tv",
+     "inanimate"
+    ]
+   },
+   "minecraft:health": {
+    "value": 10,
+    "max": 10
+   },
+   "minecraft:collision_box": {
+    "width": 0.8,
+    "height": 0.85
+   },
+   "minecraft:physics": {},
+   "minecraft:pushable": {
+    "is_pushable": false,
+    "is_pushable_by_piston": true
+   },
+   "minecraft:knockback_resistance": {
+    "value": 1.0
+   },
+   "minecraft:persistent": {},
+   "minecraft:loot": {
+    "table": "loot_tables/entities/haunted_tv.json"
+   },
+   "minecraft:damage_sensor": {
+    "triggers": [
+     {
+      "cause": "fall",
+      "deals_damage": false
+     }
+    ]
+   },
+   "minecraft:interact": {
+    "interactions": [
+     {
+      "on_interact": {
+       "filters": {
+        "all_of": [
+         {
+          "test": "is_family",
+          "subject": "other",
+          "value": "player"
+         },
+         {
+          "test": "has_equipment",
+          "subject": "other",
+          "domain": "hand",
+          "value": "sonicexe:cursed_cartridge"
+         }
+        ]
+       },
+       "event": "sonicexe:insert_cartridge",
+       "target": "self"
+      },
+      "use_item": true,
+      "interact_text": "action.interact.sonicexe.insert"
+     }
+    ]
+   }
+  },
+  "events": {
+   "sonicexe:insert_cartridge": {
+    "set_property": {
+     "sonicexe:screen": "static"
+    }
+   }
+  }
+ }
+}

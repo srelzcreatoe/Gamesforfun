@@ -1,7 +1,15 @@
 {
-  "resource_pack_name": "sonicexe",
-  "texture_name": "atlas.items",
-  "texture_data": {
-    "sonicexe_cursed_cartridge": { "textures": "textures/items/cursed_cartridge" }
+ "resource_pack_name": "sonicexe",
+ "texture_name": "atlas.items",
+ "texture_data": {
+  "sonicexe_cursed_cartridge": {
+   "textures": "textures/items/cursed_cartridge"
+  },
+  "sonicexe_small_tv": {
+   "textures": "textures/items/small_tv"
+  },
+  "sonicexe_config_wheel": {
+   "textures": "textures/items/config_wheel"
   }
+ }
 }

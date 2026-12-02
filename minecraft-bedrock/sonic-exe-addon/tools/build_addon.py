@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Validate the packs and bundle them into dist/SonicEXE.mcaddon.
 
-Usage:  python3 tools/build_addon.py [--regen]
-  --regen   re-run tools/build_model.py first (model, texture, item icon)
+Usage:  python3 tools/build_addon.py [--regen] [--audio]
+  --regen   re-run the art/definition generators (models, textures, props,
+            animations, entity/item/block JSON)
+  --audio   also re-synthesize every sound (needs espeak-ng + mbrola-us2,
+            ffmpeg, numpy, scipy)
 """
 import json
 import os
@@ -16,6 +19,10 @@ PACKS = os.path.join(ROOT, "packs")
 DIST = os.path.join(ROOT, "dist")
 OUT = os.path.join(DIST, "SonicEXE.mcaddon")
 PACK_DIRS = ["SonicEXE_BP", "SonicEXE_RP"]
+
+
+def run(script):
+    subprocess.check_call([sys.executable, os.path.join(HERE, script)], cwd=HERE)
 
 
 def validate():
@@ -38,14 +45,24 @@ def validate():
     if rp["header"]["uuid"] not in bp_deps or bp["header"]["uuid"] not in rp_deps:
         print("manifest dependency UUIDs do not match")
         errors += 1
+    for f in os.listdir(os.path.join(PACKS, "SonicEXE_BP", "scripts")):
+        if f.endswith(".js"):
+            r = subprocess.run(["node", "--check", os.path.join(PACKS, "SonicEXE_BP", "scripts", f)], capture_output=True, text=True)
+            if r.returncode:
+                print(r.stderr)
+                errors += 1
     return errors
 
 
 def main():
     if "--regen" in sys.argv:
-        subprocess.check_call([sys.executable, os.path.join(HERE, "build_model.py")])
+        for script in ("build_model.py", "build_props.py", "build_anims.py", "build_defs.py"):
+            run(script)
+    if "--audio" in sys.argv:
+        run("build_audio.py")
     if validate():
         sys.exit("validation failed")
+    run("check_refs.py")
     os.makedirs(DIST, exist_ok=True)
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
         for pack in PACK_DIRS:

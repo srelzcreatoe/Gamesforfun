@@ -1,0 +1,20 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:rift_sky",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "default": "textures/entity/rift_sky"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_rift_sky"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ]
+  }
+ }
+}

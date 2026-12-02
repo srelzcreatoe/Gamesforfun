@@ -1,0 +1,44 @@
+{
+ "format_version": "1.20.60",
+ "minecraft:block": {
+  "description": {
+   "identifier": "sonicexe:dead_grass",
+   "menu_category": {
+    "category": "nature"
+   }
+  },
+  "components": {
+   "minecraft:geometry": "geometry.sonicexe_cross",
+   "minecraft:material_instances": {
+    "*": {
+     "texture": "sonicexe_dead_grass",
+     "render_method": "alpha_test",
+     "ambient_occlusion": false,
+     "face_dimming": false
+    }
+   },
+   "minecraft:collision_box": false,
+   "minecraft:selection_box": {
+    "origin": [
+     -8,
+     0,
+     -8
+    ],
+    "size": [
+     16,
+     12,
+     16
+    ]
+   },
+   "minecraft:destructible_by_mining": {
+    "seconds_to_destroy": 0.1
+   },
+   "minecraft:destructible_by_explosion": {
+    "explosion_resistance": 0
+   },
+   "minecraft:light_dampening": 0,
+   "minecraft:map_color": "#8a7a3a",
+   "minecraft:loot": "loot_tables/empty.json"
+  }
+ }
+}

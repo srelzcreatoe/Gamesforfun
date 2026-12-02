@@ -1,0 +1,16 @@
+{
+ "format_version": "1.16.100",
+ "minecraft:fog_settings": {
+  "description": {
+   "identifier": "sonicexe:haunt_fog"
+  },
+  "distance": {
+   "air": {
+    "fog_start": 6.0,
+    "fog_end": 48.0,
+    "fog_color": "#0a0608",
+    "render_distance_type": "fixed"
+   }
+  }
+ }
+}

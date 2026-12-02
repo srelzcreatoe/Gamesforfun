@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:dead_palm",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/dead_palm"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_dead_palm"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_palm"
+   ],
+   "animations": {
+    "sway": "animation.sonicexe.palm.sway"
+   },
+   "scripts": {
+    "animate": [
+     "sway"
+    ]
+   }
+  }
+ }
+}

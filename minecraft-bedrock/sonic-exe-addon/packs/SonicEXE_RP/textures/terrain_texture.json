@@ -1,0 +1,17 @@
+{
+ "resource_pack_name": "sonicexe",
+ "texture_name": "atlas.terrain",
+ "padding": 8,
+ "num_mip_levels": 4,
+ "texture_data": {
+  "sonicexe_blood_puddle": {
+   "textures": "textures/blocks/blood_puddle"
+  },
+  "sonicexe_blood_splatter": {
+   "textures": "textures/blocks/blood_splatter"
+  },
+  "sonicexe_dead_grass": {
+   "textures": "textures/blocks/dead_grass"
+  }
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:totem",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "default": "textures/entity/totem"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_totem"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "flap": "animation.sonicexe.totem.flap"
+   },
+   "scripts": {
+    "animate": [
+     "flap"
+    ]
+   }
+  }
+ }
+}

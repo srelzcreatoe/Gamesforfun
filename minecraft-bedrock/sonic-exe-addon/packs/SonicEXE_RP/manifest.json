@@ -1,23 +1,39 @@
 {
   "format_version": 2,
   "header": {
-    "name": "Sonic.exe Horror §4[Resources]",
-    "description": "Model, textures, animations, fog and particles for Sonic.exe.",
+    "name": "Sonic.exe Horror \u00a74[Resources]",
+    "description": "Sonic.exe models, voices, music and his world under the orange sky.",
     "uuid": "edad0d3c-4c72-4312-8a14-12edd5973fb1",
-    "version": [1, 0, 0],
-    "min_engine_version": [1, 21, 50]
+    "version": [
+      2,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      50
+    ]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "97389589-49c0-45bc-892d-1568f113715b",
-      "version": [1, 0, 0]
+      "version": [
+        2,
+        0,
+        0
+      ]
     }
   ],
   "dependencies": [
     {
       "uuid": "9c7aec54-bc86-4558-9d59-25c448c6e7e1",
-      "version": [1, 0, 0]
+      "version": [
+        2,
+        0,
+        0
+      ]
     }
   ]
 }

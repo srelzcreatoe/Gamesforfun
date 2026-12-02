@@ -1,0 +1,174 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.sonicexe_totem",
+    "texture_width": 64,
+    "texture_height": 64,
+    "visible_bounds_width": 3,
+    "visible_bounds_height": 4,
+    "visible_bounds_offset": [
+     0,
+     1.5,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "root",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -3,
+        0,
+        -3
+       ],
+       "size": [
+        6,
+        8,
+        6
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -3,
+        8,
+        -3
+       ],
+       "size": [
+        6,
+        8,
+        6
+       ],
+       "uv": [
+        24,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -3,
+        16,
+        -3
+       ],
+       "size": [
+        6,
+        8,
+        6
+       ],
+       "uv": [
+        0,
+        14
+       ]
+      },
+      {
+       "origin": [
+        -3,
+        24,
+        -3
+       ],
+       "size": [
+        6,
+        8,
+        6
+       ],
+       "uv": [
+        24,
+        14
+       ]
+      },
+      {
+       "origin": [
+        -4,
+        32,
+        -4
+       ],
+       "size": [
+        8,
+        2,
+        8
+       ],
+       "uv": [
+        0,
+        28
+       ]
+      }
+     ]
+    },
+    {
+     "name": "wings",
+     "pivot": [
+      0,
+      30,
+      0
+     ],
+     "parent": "root",
+     "cubes": [
+      {
+       "origin": [
+        -14,
+        26,
+        -0.5
+       ],
+       "size": [
+        11,
+        6,
+        1
+       ],
+       "uv": [
+        32,
+        28
+       ],
+       "pivot": [
+        -3,
+        29,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        -12
+       ]
+      },
+      {
+       "origin": [
+        3,
+        26,
+        -0.5
+       ],
+       "size": [
+        11,
+        6,
+        1
+       ],
+       "uv": [
+        0,
+        38
+       ],
+       "pivot": [
+        3,
+        29,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        12
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
