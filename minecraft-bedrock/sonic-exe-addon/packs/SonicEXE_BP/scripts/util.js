@@ -1,6 +1,6 @@
 // Shared helpers. Every call into the game is wrapped so one failure never
 // breaks the haunting loop.
-import { world, system, BlockPermutation, ItemStack } from "@minecraft/server";
+import { world, system, BlockPermutation, ItemStack, InputPermissionCategory } from "@minecraft/server";
 
 export const EXE_ID = "sonicexe:sonic_exe";
 export const ILLUSION_ID = "sonicexe:exe_illusion";
@@ -199,15 +199,16 @@ export function cmd(target, command) {
 }
 
 export function setMovement(player, enabled) {
-  safe(() => {
-    player.inputPermissions.movementEnabled = enabled;
-  });
+  safe(() => player.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, enabled));
 }
 
 export function setCameraLock(player, locked) {
-  safe(() => {
-    player.inputPermissions.cameraEnabled = !locked;
-  });
+  safe(() => player.inputPermissions.setPermissionCategory(InputPermissionCategory.Camera, !locked));
+}
+
+/** Push an entity horizontally along (dx, dz) with strength h, plus an upward kick v. */
+export function knock(entity, dx, dz, h, v) {
+  safe(() => entity.applyKnockback({ x: dx * h, z: dz * h }, v));
 }
 
 // ---------------------------------------------------------------- blocks & items

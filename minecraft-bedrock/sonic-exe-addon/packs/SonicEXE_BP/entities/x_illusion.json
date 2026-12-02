@@ -1,0 +1,120 @@
+{
+ "format_version": "1.20.50",
+ "minecraft:entity": {
+  "description": {
+   "identifier": "sonicexe:x_illusion",
+   "is_spawnable": false,
+   "is_summonable": true,
+   "is_experimental": false,
+   "properties": {
+    "sonicexe:state": {
+     "type": "enum",
+     "values": [
+      "stalk",
+      "chase",
+      "rage"
+     ],
+     "default": "stalk",
+     "client_sync": true
+    },
+    "sonicexe:action": {
+     "type": "enum",
+     "values": [
+      "none",
+      "talk",
+      "laugh",
+      "point",
+      "float",
+      "grab",
+      "strings",
+      "lunge",
+      "glitch",
+      "transform"
+     ],
+     "default": "none",
+     "client_sync": true
+    },
+    "sonicexe:form": {
+     "type": "int",
+     "range": [
+      1,
+      2
+     ],
+     "default": 1,
+     "client_sync": true
+    }
+   }
+  },
+  "components": {
+   "minecraft:type_family": {
+    "family": [
+     "sonicexe",
+     "sonicexe_illusion",
+     "inanimate"
+    ]
+   },
+   "minecraft:health": {
+    "value": 20,
+    "max": 20
+   },
+   "minecraft:collision_box": {
+    "width": 0.7,
+    "height": 2.4
+   },
+   "minecraft:movement": {
+    "value": 0.0
+   },
+   "minecraft:movement.basic": {},
+   "minecraft:behavior.look_at_player": {
+    "priority": 0,
+    "look_distance": 96,
+    "probability": 1.0,
+    "angle_of_view_horizontal": 360,
+    "look_time": [
+     1000,
+     1000
+    ]
+   },
+   "minecraft:timer": {
+    "time": 30,
+    "looping": false,
+    "time_down_event": {
+     "event": "sonicexe:vanish"
+    }
+   },
+   "minecraft:damage_sensor": {
+    "triggers": [
+     {
+      "cause": "all",
+      "deals_damage": false
+     }
+    ]
+   },
+   "minecraft:physics": {
+    "has_gravity": false,
+    "has_collision": true
+   },
+   "minecraft:pushable": {
+    "is_pushable": false,
+    "is_pushable_by_piston": false
+   },
+   "minecraft:knockback_resistance": {
+    "value": 1.0
+   }
+  },
+  "component_groups": {
+   "sonicexe:vanish": {
+    "minecraft:instant_despawn": {}
+   }
+  },
+  "events": {
+   "sonicexe:vanish": {
+    "add": {
+     "component_groups": [
+      "sonicexe:vanish"
+     ]
+    }
+   }
+  }
+ }
+}

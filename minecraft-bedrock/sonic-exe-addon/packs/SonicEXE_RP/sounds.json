@@ -5,18 +5,71 @@
         "volume": 1.0,
         "pitch": 1.0,
         "events": {
-          "ambient": { "sound": "sonicexe.giggle", "volume": 0.8 },
-          "hurt": { "sound": "sonicexe.fx.hurt", "volume": 0.9, "pitch": [0.9, 1.1] },
-          "death": { "sound": "sonicexe.fx.death", "volume": 1.0 }
+          "ambient": {
+            "sound": "sonicexe.giggle",
+            "volume": 0.8
+          },
+          "hurt": {
+            "sound": "sonicexe.fx.hurt",
+            "volume": 0.9,
+            "pitch": [
+              0.9,
+              1.1
+            ]
+          },
+          "death": {
+            "sound": "sonicexe.fx.death",
+            "volume": 1.0
+          }
         }
       },
       "sonicexe:exe_illusion": {
         "volume": 0.6,
-        "events": { "ambient": { "sound": "sonicexe.giggle", "volume": 0.5 } }
+        "events": {
+          "ambient": {
+            "sound": "sonicexe.giggle",
+            "volume": 0.5
+          }
+        }
       },
       "sonicexe:tentacle": {
         "volume": 1.0,
-        "events": { "hurt": { "sound": "sonicexe.fx.tentacle", "volume": 0.7 }, "death": { "sound": "sonicexe.fx.tentacle", "volume": 0.9 } }
+        "events": {
+          "hurt": {
+            "sound": "sonicexe.fx.tentacle",
+            "volume": 0.7
+          },
+          "death": {
+            "sound": "sonicexe.fx.tentacle",
+            "volume": 0.9
+          }
+        }
+      },
+      "sonicexe:xoniezer": {
+        "volume": 1.0,
+        "events": {
+          "ambient": {
+            "sound": "sonicexe.xlaugh",
+            "volume": 0.7
+          },
+          "hurt": {
+            "sound": "sonicexe.fx.x_hurt",
+            "volume": 0.9
+          },
+          "death": {
+            "sound": "sonicexe.fx.x_death",
+            "volume": 1.0
+          }
+        }
+      },
+      "sonicexe:x_illusion": {
+        "volume": 0.6,
+        "events": {
+          "ambient": {
+            "sound": "sonicexe.xlaugh",
+            "volume": 0.4
+          }
+        }
       }
     }
   }

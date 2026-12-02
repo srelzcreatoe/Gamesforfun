@@ -332,6 +332,236 @@
      "scale": "1.0 + math.sin(query.life_time * 600.0) * 0.12"
     }
    }
+  },
+  "animation.sonicexe.x_tree.sway": {
+   "loop": true,
+   "bones": {
+    "trunk0": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 0) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 0) * 0.4"
+     ]
+    },
+    "trunk1": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 12) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 7) * 0.4"
+     ]
+    },
+    "trunk2": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 24) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 14) * 0.4"
+     ]
+    },
+    "trunk3": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 36) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 21) * 0.4"
+     ]
+    },
+    "trunk4": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 48) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 28) * 0.4"
+     ]
+    },
+    "trunk5": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 60) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 35) * 0.4"
+     ]
+    },
+    "trunk6": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 72) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 42) * 0.4"
+     ]
+    },
+    "trunk7": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 84) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 49) * 0.4"
+     ]
+    },
+    "trunk8": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 96) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 56) * 0.4"
+     ]
+    },
+    "trunk9": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 108) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 63) * 0.4"
+     ]
+    },
+    "trunk10": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 120) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 70) * 0.4"
+     ]
+    },
+    "trunk11": {
+     "rotation": [
+      "math.sin(query.life_time * 22.0 + 132) * 0.5",
+      0.0,
+      "math.cos(query.life_time * 18.0 + 77) * 0.4"
+     ]
+    },
+    "frond0": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 0) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 0) * 3.0"
+     ]
+    },
+    "frond1": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 45) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 30) * 3.0"
+     ]
+    },
+    "frond2": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 90) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 60) * 3.0"
+     ]
+    },
+    "frond3": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 135) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 90) * 3.0"
+     ]
+    },
+    "frond4": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 180) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 120) * 3.0"
+     ]
+    },
+    "frond5": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 225) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 150) * 3.0"
+     ]
+    },
+    "frond6": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 270) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 180) * 3.0"
+     ]
+    },
+    "frond7": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 315) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 210) * 3.0"
+     ]
+    },
+    "frond8": {
+     "rotation": [
+      "math.sin(query.life_time * 60.0 + 360) * 4.0",
+      0.0,
+      "math.cos(query.life_time * 48.0 + 240) * 3.0"
+     ]
+    }
+   }
+  },
+  "animation.sonicexe.hanging.sway": {
+   "loop": true,
+   "bones": {
+    "rope": {
+     "rotation": [
+      "math.sin(query.life_time * 40.0) * 5.0",
+      "math.sin(query.life_time * 13.0) * 25.0",
+      "math.cos(query.life_time * 33.0) * 4.0"
+     ]
+    },
+    "body": {
+     "rotation": [
+      0.0,
+      0.0,
+      "(math.mod(query.life_time, 9.1) < 0.25) ? math.sin(query.life_time * 3000.0) * 8.0 : 0.0"
+     ]
+    }
+   }
+  },
+  "animation.sonicexe.sky_eye.watch": {
+   "loop": true,
+   "bones": {
+    "eye": {
+     "rotation": [
+      "query.target_x_rotation",
+      "query.target_y_rotation",
+      0.0
+     ]
+    },
+    "iris": {
+     "position": [
+      "(math.mod(query.life_time, 3.1) < 0.4) ? math.random(-6.0, 6.0) : 0.0",
+      "(math.mod(query.life_time, 3.1) < 0.4) ? math.random(-6.0, 6.0) : 0.0",
+      0.0
+     ]
+    },
+    "pupil": {
+     "scale": "0.8 + math.sin(query.life_time * 40.0) * 0.25"
+    }
+   }
+  },
+  "animation.sonicexe.x_gateway.maw": {
+   "loop": true,
+   "bones": {
+    "face": {
+     "rotation": [
+      0.0,
+      "query.target_y_rotation",
+      0.0
+     ],
+     "scale": [
+      "math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin(query.life_time * 90.0) * 0.07)",
+      "math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin(query.life_time * 90.0 + 40.0) * 0.09)",
+      1.0
+     ]
+    },
+    "teeth": {
+     "rotation": [
+      0.0,
+      0.0,
+      "query.life_time * 12.0"
+     ],
+     "scale": "1.0 + math.sin(query.life_time * 600.0) * 0.03"
+    },
+    "inner_eye": {
+     "scale": [
+      1.0,
+      "(math.mod(query.life_time, 4.3) < 0.2) ? 0.1 : 1.0",
+      1.0
+     ],
+     "position": [
+      "math.sin(query.life_time * 30.0) * 3.0",
+      0.0,
+      0.0
+     ]
+    }
+   }
   }
  }
 }

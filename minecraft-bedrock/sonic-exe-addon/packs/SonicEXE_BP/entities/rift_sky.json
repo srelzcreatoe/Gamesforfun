@@ -41,8 +41,7 @@
    },
    "minecraft:knockback_resistance": {
     "value": 1.0
-   },
-   "minecraft:persistent": {}
+   }
   },
   "component_groups": {
    "sonicexe:vanish": {

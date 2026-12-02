@@ -1,0 +1,57 @@
+{
+ "format_version": "1.10.0",
+ "animation_controllers": {
+  "controller.animation.xoniezer.move": {
+   "initial_state": "idle",
+   "states": {
+    "idle": {
+     "animations": [
+      {
+       "idle_crossed": "query.property('sonicexe:form') == 1 && query.property('sonicexe:action') == 'none'"
+      },
+      {
+       "idle_eye": "query.property('sonicexe:form') == 2"
+      }
+     ],
+     "transitions": [
+      {
+       "run": "query.modified_move_speed > 0.1 && query.property('sonicexe:state') != 'stalk'"
+      },
+      {
+       "walk": "query.modified_move_speed > 0.1"
+      }
+     ],
+     "blend_transition": 0.3
+    },
+    "walk": {
+     "animations": [
+      "walk"
+     ],
+     "transitions": [
+      {
+       "idle": "query.modified_move_speed <= 0.1"
+      },
+      {
+       "run": "query.property('sonicexe:state') != 'stalk'"
+      }
+     ],
+     "blend_transition": 0.25
+    },
+    "run": {
+     "animations": [
+      "run"
+     ],
+     "transitions": [
+      {
+       "idle": "query.modified_move_speed <= 0.1"
+      },
+      {
+       "walk": "query.property('sonicexe:state') == 'stalk'"
+      }
+     ],
+     "blend_transition": 0.2
+    }
+   }
+  }
+ }
+}

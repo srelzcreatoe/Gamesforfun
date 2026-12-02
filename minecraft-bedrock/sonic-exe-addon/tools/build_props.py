@@ -77,7 +77,7 @@ def build_tv():
                         v = r.randint(40, 235)
                         if py % 3 == (k % 3):
                             v = int(v * 0.6)
-                        col = (v, v, v, 120)
+                        col = (v, v, v, 255)
                     else:
                         col = face_pixel(px - 2, py - 2, k, r)
                     img.putpixel((x0 + px, y0 + py), col)
@@ -116,13 +116,13 @@ def build_tv():
             col = lerp(col, (v, v, v), 0.55)
         if y % 3 == k % 3:
             col = mul(col, 0.7)
-        return col + (130,)
+        return col + (255,)
 
-    for kind in ("off", "static", "face"):
-        strip = Image.new("RGBA", (128, 512), (0, 0, 0, 0))
-        for k in range(4):
-            strip.paste(frame(kind, k), (0, 128 * k))
-        save(strip, os.path.join(TEX, "entity", f"tv_{kind}.png"))
+    # One opaque texture per frame; the render controller flips between them.
+    save(frame("off", 0), os.path.join(TEX, "entity", "tv_off.png"))
+    for k, tag in ((0, "a"), (1, "b")):
+        save(frame("static", k), os.path.join(TEX, "entity", f"tv_static_{tag}.png"))
+        save(frame("face", k * 2), os.path.join(TEX, "entity", f"tv_face_{tag}.png"))
     write_geo(os.path.join(GEO, "sonicexe_tv.geo.json"), [m.geometry()])
 
 
@@ -182,7 +182,7 @@ def build_sky():
     W, H = 512, 256
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     r = rnd(33)
-    alpha = 60  # emissive: always bright, regardless of the overworld's time
+    alpha = 255  # opaque; players get night vision in his world so it stays bright
 
     def sky(y):
         return lerp(SKY_TOP, SKY_HORIZON, y / 191)
@@ -232,21 +232,26 @@ def build_sky():
     n = 24
     w = math.ceil(2 * R * math.tan(math.pi / n)) + 6
     y0, y1 = -30 * 16, 70 * 16
+    y_low = -140 * 16  # below the realms' bedrock floor even from the top of a tree
     bones = [{"name": "root", "pivot": [0, 0, 0]}]
     for i in range(n):
         bones.append({
             "name": f"p{i}", "parent": "root", "pivot": [0, 0, 0], "rotation": [0, round(360 * i / n, 3), 0],
             "cubes": [{"origin": [-w / 2, y0, -R], "size": [w, y1 - y0, 0],
-                       "uv": {"south": {"uv": [(i % 4) * 128, 0], "uv_size": [128, 192]}}}],
+                       "uv": {"south": {"uv": [(i % 4) * 128, 0], "uv_size": [128, 192]}}},
+                      # skirt: the panorama's bottom rows stretched far down, so looking off a
+                      # castle tower or a hill never shows a floor floating under the world
+                      {"origin": [-w / 2, y_low, -R], "size": [w, y0 - y_low, 0],
+                       "uv": {"south": {"uv": [(i % 4) * 128, 190], "uv_size": [128, 2]}}}],
         })
     bones.append({"name": "cap", "parent": "root", "pivot": [0, 0, 0], "cubes": [
         {"origin": [-R - 64, y1, -R - 64], "size": [2 * R + 128, 0, 2 * R + 128],
          "uv": {"down": {"uv": [8, 200], "uv_size": [48, 48]}}},
-        {"origin": [-R - 64, y0, -R - 64], "size": [2 * R + 128, 0, 2 * R + 128],
+        {"origin": [-R - 64, y_low, -R - 64], "size": [2 * R + 128, 0, 2 * R + 128],
          "uv": {"up": {"uv": [136, 200], "uv_size": [48, 48]}}},
     ]})
     geo = {"description": {"identifier": "geometry.sonicexe_rift_sky", "texture_width": W, "texture_height": H,
-                           "visible_bounds_width": 160, "visible_bounds_height": 110, "visible_bounds_offset": [0, 20, 0]},
+                           "visible_bounds_width": 160, "visible_bounds_height": 230, "visible_bounds_offset": [0, -35, 0]},
            "bones": bones}
     write_geo(os.path.join(GEO, "sonicexe_rift_sky.geo.json"), [geo])
 
@@ -470,7 +475,7 @@ def build_totem():
         if c.tag.startswith("face"):
             def fr(px, py, fw, fh):
                 if py in (5, 6) and px in (2, 3, 8, 9):
-                    return (20, 10, 8, 255) if c.tag != "face2" else (200, 20, 10, 120)
+                    return (20, 10, 8, 255) if c.tag != "face2" else (200, 20, 10, 255)
                 if py in (11, 12) and 3 <= px <= 8:
                     return (30, 16, 10, 255)
                 if px in (3, 8) and py > 12 and c.tag == "face1":

@@ -1,20 +1,34 @@
 // Sonic.exe Horror: entry point. Wires the loops and game events together.
-//   tv.js        cartridge + Small TV summoning ceremony
-//   director.js  the haunting: what he does to each player, and when
-//   exe.js       Sonic.exe himself: scenes, powers, illusions, tentacles
-//   rift.js      his world under the orange sky, and the rifts into it
-//   ui.js        the EXE Config Wheel
+//   tv.js         cartridge / disc + Small TV summoning ceremonies
+//   director.js   the haunting: what Sonic.exe does to each player, and when
+//   exe.js        Sonic.exe himself: scenes, powers, illusions, tentacles
+//   xoniezer.js   Xoniezer: tactical AI, phase two, strings, every dimension
+//   rift.js       their worlds as real custom dimensions, terrain generation, rifts
+//   ui.js         the EXE Config Wheel
 import { world, system } from "@minecraft/server";
-import { EXE_ID, ILLUSION_ID, TV_ID, TENTACLE_ID, CARTRIDGE_ID, WHEEL_ID, safe, after, isValid, giveItem, exeSays, sound, allPlayers } from "./util.js";
+import { EXE_ID, ILLUSION_ID, TV_ID, TENTACLE_ID, CARTRIDGE_ID, WHEEL_ID, safe, after, isValid, giveItem, particle, allPlayers } from "./util.js";
 import { worldState, saveWorld, pdata, markDirty, savePlayer, flushPlayers, forgetPlayer } from "./store.js";
 import {
   exeTick, fastTick, dashTick, onExeHurt, onPlayerHurtByExe, onPlayerKilledByExe, onExeKilled, popIllusion,
   resetPlayerControls, clearAll,
 } from "./exe.js";
 import { directorTick, delayPlayer, runEventById, EVENT_IDS } from "./director.js";
-import { portalTick, sessionTick, onRespawnAfterDeath, onRejoin, closeAllPortals, openRiftNear } from "./rift.js";
-import { onTvInsert } from "./tv.js";
+import {
+  portalTick, sessionTick, followTick, onRespawnAfterDeath, onRejoin, closeAllPortals, openRiftNear, registerDimensions,
+} from "./rift.js";
+import {
+  X_ID, X_ILLUSION, xTick, xFastTick, xRealmTick, isXHunting, onXHurt, onXProjectile, onPlayerHurtByX, onPlayerKilledByX,
+  onXKilled, runXEventById, X_EVENT_IDS, clearAllX, resetXFor,
+} from "./xoniezer.js";
+import { onTvInsert, onTvDisc } from "./tv.js";
 import { openConfig } from "./ui.js";
+
+const DISC_ID = "sonicexe:xoniezer_disc";
+
+// Their worlds are real dimensions: they must be registered while the game starts.
+system.beforeEvents.startup.subscribe((ev) => {
+  safe(() => registerDimensions(ev.dimensionRegistry));
+});
 
 const guard = (name, fn) => () => {
   try {
@@ -24,15 +38,19 @@ const guard = (name, fn) => () => {
   }
 };
 
-system.runInterval(guard("dash", dashTick), 2);
-system.runInterval(guard("fast", () => {
+system.runInterval(guard("fast2", () => {
+  dashTick();
+  xFastTick();
+  followTick();
+}), 2);
+system.runInterval(guard("fast4", () => {
   fastTick();
   portalTick();
 }), 4);
-system.runInterval(guard("exe", exeTick), 10);
+system.runInterval(guard("entities", () => exeTick(xTick())), 10);
 system.runInterval(guard("director", () => {
   directorTick();
-  sessionTick();
+  sessionTick({ xRealmTick, isHunted: isXHunting });
 }), 20);
 system.runInterval(guard("save", flushPlayers), 100);
 
@@ -41,6 +59,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
   if (ev.initialSpawn) {
     resetPlayerControls(p);
+    resetXFor(p);
     onRejoin(p);
     const d = pdata(p);
     if (!d.gifted) {
@@ -53,13 +72,23 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
         p.sendMessage("§7You found a strange §4cartridge§7 in your pocket. It's warm.");
         p.sendMessage("§8Craft a §fSmall TV§8 (iron ingot + redstone dust), place it, and insert the cartridge... if you dare.");
         p.sendMessage("§8The §cEXE Config Wheel§8 lets you tune or end the haunting.");
-        sound(p, "sonicexe.fx.static", 1, 0.5);
       });
     }
-    if (worldState().awakened) delayPlayer(p, 20 * 60);
+    if (!d.giftedDisc) {
+      d.giftedDisc = true;
+      savePlayer(p);
+      after(140, () => {
+        if (!isValid(p)) return;
+        giveItem(p, DISC_ID, 1);
+        p.sendMessage("§8There's a §5disc§8 under the cartridge. Someone scratched a name into it: §5XONIEZER§8.");
+        p.sendMessage("§8Play it in a Small TV and something else comes out.");
+      });
+    }
+    if (worldState().awakened || worldState().xAwakened) delayPlayer(p, 20 * 60);
   } else {
     onRespawnAfterDeath(p);
     resetPlayerControls(p);
+    resetXFor(p);
   }
 });
 
@@ -76,14 +105,26 @@ world.afterEvents.entityHurt.subscribe((ev) => {
   const by = ev.damageSource?.damagingEntity;
   if (!isValid(hurt)) return;
   if (hurt.typeId === EXE_ID) return onExeHurt(hurt, by);
-  if (hurt.typeId === "minecraft:player" && by && (by.typeId === EXE_ID || by.typeId === TENTACLE_ID)) {
+  if (hurt.typeId === X_ID) return onXHurt(hurt, by);
+  if (hurt.typeId === "minecraft:player" && by) {
     if (by.typeId === EXE_ID) onPlayerHurtByExe(hurt, by);
+    else if (by.typeId === X_ID) onPlayerHurtByX(hurt, by);
   }
+});
+
+world.afterEvents.projectileHitEntity.subscribe((ev) => {
+  const hit = safe(() => ev.getEntityHit()?.entity);
+  if (isValid(hit) && hit.typeId === X_ID) onXProjectile(hit, ev.source);
 });
 
 world.afterEvents.entityHitEntity.subscribe((ev) => {
   const hit = ev.hitEntity;
-  if (isValid(hit) && hit.typeId === ILLUSION_ID && ev.damagingEntity?.typeId === "minecraft:player") popIllusion(hit);
+  if (!isValid(hit) || ev.damagingEntity?.typeId !== "minecraft:player") return;
+  if (hit.typeId === ILLUSION_ID) popIllusion(hit);
+  else if (hit.typeId === X_ILLUSION) {
+    particle(hit.dimension, "sonicexe:glitch_burst", hit.location);
+    safe(() => hit.remove());
+  }
 });
 
 world.afterEvents.entityDie.subscribe((ev) => {
@@ -98,17 +139,18 @@ world.afterEvents.entityDie.subscribe((ev) => {
       saveWorld();
       for (const p of allPlayers()) {
         p.sendMessage("§4<Sonic.exe>§r ...You can't kill a god.");
-        sound(p, "sonicexe.fx.death", 1, 0.8);
         if (ws.awakened) after(60, () => p.sendMessage("§8He'll be back."));
       }
     }
     return;
   }
+  if (dead.typeId === X_ID) return onXKilled(dead, by);
   if (dead.typeId === "minecraft:player") {
     const d = pdata(dead);
     d.deaths = (d.deaths ?? 0) + 1;
     markDirty(dead);
     if (by && (by.typeId === EXE_ID || by.typeId === TENTACLE_ID)) onPlayerKilledByExe(dead);
+    else if (by?.typeId === X_ID) onPlayerKilledByX(dead);
     return;
   }
   if (by?.typeId === "minecraft:player") {
@@ -120,7 +162,9 @@ world.afterEvents.entityDie.subscribe((ev) => {
 
 // ---------------------------------------------------------------- TV, items, blocks
 world.afterEvents.dataDrivenEntityTrigger.subscribe((ev) => {
-  if (ev.eventId === "sonicexe:insert_cartridge" && ev.entity?.typeId === TV_ID) onTvInsert(ev.entity);
+  if (ev.entity?.typeId !== TV_ID) return;
+  if (ev.eventId === "sonicexe:insert_cartridge") onTvInsert(ev.entity);
+  else if (ev.eventId === "sonicexe:insert_disc") onTvDisc(ev.entity);
 });
 
 world.afterEvents.entitySpawn.subscribe((ev) => {
@@ -154,15 +198,19 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
   const p = ev.sourceEntity;
   if (ev.id === "sonicexe:reset") {
     const ws = worldState();
-    Object.assign(ws, { awakened: false, banishTicks: 0, riftCountdown: 0 });
+    Object.assign(ws, { awakened: false, banishTicks: 0, riftCountdown: 0, xAwakened: false, xBanishTicks: 0 });
     saveWorld();
     clearAll();
+    clearAllX();
     closeAllPortals();
   } else if (ev.id === "sonicexe:wheel" && p?.typeId === "minecraft:player") {
     openConfig(p);
   } else if (ev.id === "sonicexe:event" && p?.typeId === "minecraft:player") {
     const id = (ev.message || "").trim();
-    if (id === "rift") openRiftNear(p);
-    else if (!runEventById(p, id)) p.sendMessage(`§7Events: rift, ${EVENT_IDS.join(", ")}`);
+    if (id === "rift") openRiftNear(p, "exe");
+    else if (id === "xrift") openRiftNear(p, "x");
+    else if (!runEventById(p, id) && !runXEventById(p, id)) {
+      p.sendMessage(`§7Events: rift, xrift, ${EVENT_IDS.join(", ")}, ${X_EVENT_IDS.join(", ")}`);
+    }
   }
 });

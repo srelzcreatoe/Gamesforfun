@@ -186,9 +186,17 @@ def bp_entities():
                 ]}, "event": "sonicexe:insert_cartridge", "target": "self"},
                 "use_item": True,
                 "interact_text": "action.interact.sonicexe.insert",
+            }, {
+                "on_interact": {"filters": {"all_of": [
+                    {"test": "is_family", "subject": "other", "value": "player"},
+                    {"test": "has_equipment", "subject": "other", "domain": "hand", "value": "sonicexe:xoniezer_disc"},
+                ]}, "event": "sonicexe:insert_disc", "target": "self"},
+                "use_item": True,
+                "interact_text": "action.interact.sonicexe.insert_disc",
             }]},
         },
-        events={"sonicexe:insert_cartridge": {"set_property": {"sonicexe:screen": "static"}}},
+        events={"sonicexe:insert_cartridge": {"set_property": {"sonicexe:screen": "static"}},
+                "sonicexe:insert_disc": {"set_property": {"sonicexe:screen": "static"}}},
         properties={"sonicexe:screen": {"type": "enum", "values": ["off", "static", "face"], "default": "off", "client_sync": True}},
     )
     write(BP, "entities/haunted_tv.json", tv)
@@ -214,7 +222,7 @@ def bp_entities():
     write(BP, "entities/tentacle.json", tent)
 
     # ------------------------------------------------------------- rift props
-    def prop(identifier, extra=None, variants=0, look=False, collision=(0.6, 1.0), persistent=True, timer=None, family="sonicexe_prop"):
+    def prop(identifier, extra=None, variants=0, look=False, collision=(0.6, 1.0), persistent=True, timer=None, family="sonicexe_prop", look_dist=20):
         comps = {
             "minecraft:type_family": {"family": [family, "sonicexe_prop", "inanimate"]},
             "minecraft:health": {"value": 1000, "max": 1000},
@@ -227,7 +235,7 @@ def bp_entities():
             comps.update({
                 "minecraft:movement": {"value": 0.0},
                 "minecraft:movement.basic": {},
-                "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": 20, "probability": 1.0,
+                "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": look_dist, "probability": 1.0,
                                                       "angle_of_view_horizontal": 360, "look_time": [1000, 1000]},
             })
         if timer:
@@ -250,8 +258,128 @@ def bp_entities():
     prop("sonicexe:eye_flower", variants=2, look=True, collision=(0.4, 2.2))
     prop("sonicexe:corpse", variants=3, collision=(0.6, 0.3))
     prop("sonicexe:totem", collision=(0.6, 2.2))
-    prop("sonicexe:rift_sky", collision=(0.1, 0.1), family="sonicexe_sky")
+    prop("sonicexe:rift_sky", collision=(0.1, 0.1), persistent=False, family="sonicexe_sky")
     prop("sonicexe:rift_portal", look=True, collision=(0.1, 0.1), persistent=False, timer=90, family="sonicexe_portal")
+    # Xoniezer's world
+    prop("sonicexe:x_tree", collision=(0.7, 6.0))
+    prop("sonicexe:hanging_body", collision=(0.5, 2.0))
+    prop("sonicexe:x_eye_flower", look=True, collision=(0.4, 2.2))
+    prop("sonicexe:flesh_tentacle", look=True, collision=(0.6, 2.6))
+    prop("sonicexe:x_sky", collision=(0.1, 0.1), persistent=False, family="sonicexe_sky")
+    prop("sonicexe:sky_eye", look=True, collision=(0.1, 0.1), persistent=False, family="sonicexe_sky", look_dist=160)
+    prop("sonicexe:x_gateway", look=True, collision=(0.1, 0.1), persistent=False, timer=90, family="sonicexe_portal")
+    bp_xoniezer()
+
+
+X_PROPS = {
+    "sonicexe:state": {"type": "enum", "values": ["stalk", "chase", "rage"], "default": "stalk", "client_sync": True},
+    "sonicexe:action": {"type": "enum", "values": ["none", "talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform"],
+                        "default": "none", "client_sync": True},
+    "sonicexe:form": {"type": "int", "range": [1, 2], "default": 1, "client_sync": True},
+}
+
+
+def bp_xoniezer():
+    x = entity(
+        "sonicexe:xoniezer",
+        {
+            "minecraft:type_family": {"family": ["xoniezer", "sonicexe", "monster", "mob"]},
+            "minecraft:health": {"value": 600, "max": 600},
+            "minecraft:collision_box": {"width": 0.7, "height": 2.4},
+            "minecraft:movement": {"value": 0.32},
+            "minecraft:movement.basic": {},
+            "minecraft:jump.static": {},
+            "minecraft:navigation.walk": {"can_path_over_water": True, "avoid_water": True, "avoid_damage_blocks": True,
+                                          "can_open_doors": True, "can_pass_doors": True, "can_break_doors": True},
+            "minecraft:annotation.open_door": {},
+            "minecraft:annotation.break_door": {},
+            "minecraft:can_climb": {},
+            "minecraft:follow_range": {"value": 128, "max": 128},
+            "minecraft:knockback_resistance": {"value": 0.95},
+            "minecraft:fire_immune": {},
+            "minecraft:breathable": {"total_supply": 15, "suffocate_time": 0, "breathes_water": True},
+            "minecraft:damage_sensor": {"triggers": [
+                {"cause": "fall", "deals_damage": False}, {"cause": "suffocation", "deals_damage": False},
+                {"cause": "drowning", "deals_damage": False}, {"cause": "lava", "deals_damage": False},
+                {"cause": "fire", "deals_damage": False}, {"cause": "fire_tick", "deals_damage": False},
+            ]},
+            "minecraft:physics": {},
+            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": True},
+            "minecraft:nameable": {},
+            "minecraft:despawn": {"despawn_from_distance": {"min_distance": 128, "max_distance": 200}},
+            "minecraft:loot": {"table": "loot_tables/entities/xoniezer.json"},
+            "minecraft:experience_reward": {"on_death": "query.last_hit_by_player ? 300 : 0"},
+            "minecraft:behavior.float": {"priority": 0},
+            "minecraft:conditional_bandwidth_optimization": {},
+        },
+        groups={
+            "sonicexe:stalk": {
+                "minecraft:movement": {"value": 0.32},
+                "minecraft:behavior.look_at_player": {"priority": 1, "look_distance": 128, "probability": 1.0,
+                                                      "angle_of_view_horizontal": 360, "look_time": [400, 600]},
+            },
+            "sonicexe:chase": {
+                "minecraft:movement": {"value": 0.37},
+                "minecraft:attack": {"damage": 10, "effect_name": "wither", "effect_duration": 4},
+                "minecraft:behavior.melee_attack": {"priority": 2, "speed_multiplier": 1.35, "track_target": True, "require_complete_path": False},
+                "minecraft:behavior.leap_at_target": {"priority": 3, "yd": 0.5, "must_be_on_ground": True},
+                "minecraft:behavior.hurt_by_target": {"priority": 1},
+                "minecraft:behavior.nearest_attackable_target": target_players(96),
+                "minecraft:ambient_sound_interval": {"value": 9, "range": 8, "event_name": "ambient"},
+                "minecraft:boss": {"should_darken_sky": True, "hud_range": 64},
+            },
+            "sonicexe:rage": {
+                "minecraft:movement": {"value": 0.45},
+                "minecraft:attack": {"damage": 15, "effect_name": "wither", "effect_duration": 6},
+                "minecraft:behavior.melee_attack": {"priority": 2, "speed_multiplier": 1.45, "track_target": True, "require_complete_path": False},
+                "minecraft:behavior.leap_at_target": {"priority": 3, "yd": 0.6, "must_be_on_ground": True},
+                "minecraft:behavior.hurt_by_target": {"priority": 1},
+                "minecraft:behavior.nearest_attackable_target": target_players(128),
+                "minecraft:ambient_sound_interval": {"value": 5, "range": 5, "event_name": "ambient"},
+                "minecraft:boss": {"should_darken_sky": True, "hud_range": 80},
+            },
+            "sonicexe:form2": {
+                "minecraft:scale": {"value": 1.2},
+                "minecraft:collision_box": {"width": 0.8, "height": 2.9},
+            },
+            "sonicexe:float": {"minecraft:physics": {"has_gravity": False}},
+            "sonicexe:vanish": {"minecraft:instant_despawn": {}},
+        },
+        events={
+            "minecraft:entity_spawned": seq({"add": {"component_groups": ["sonicexe:stalk"]}}, {"set_property": {"sonicexe:state": "stalk"}}),
+            "sonicexe:stalk": seq({"remove": {"component_groups": ["sonicexe:chase", "sonicexe:rage"]}},
+                                  {"add": {"component_groups": ["sonicexe:stalk"]}}, {"set_property": {"sonicexe:state": "stalk"}}),
+            "sonicexe:start_chase": seq({"remove": {"component_groups": ["sonicexe:stalk", "sonicexe:rage"]}},
+                                        {"add": {"component_groups": ["sonicexe:chase"]}}, {"set_property": {"sonicexe:state": "chase"}}),
+            "sonicexe:enrage": seq({"remove": {"component_groups": ["sonicexe:stalk", "sonicexe:chase"]}},
+                                   {"add": {"component_groups": ["sonicexe:rage"]}}, {"set_property": {"sonicexe:state": "rage"}}),
+            "sonicexe:transform": seq({"add": {"component_groups": ["sonicexe:form2"]}}, {"set_property": {"sonicexe:form": 2}}),
+            "sonicexe:float_on": {"add": {"component_groups": ["sonicexe:float"]}},
+            "sonicexe:float_off": {"remove": {"component_groups": ["sonicexe:float"]}},
+            "sonicexe:vanish": {"add": {"component_groups": ["sonicexe:vanish"]}},
+        },
+        properties=X_PROPS,
+        spawnable=True,
+    )
+    write(BP, "entities/xoniezer.json", x)
+    ill = entity(
+        "sonicexe:x_illusion",
+        {
+            "minecraft:type_family": {"family": ["sonicexe", "sonicexe_illusion", "inanimate"]},
+            "minecraft:health": {"value": 20, "max": 20},
+            "minecraft:collision_box": {"width": 0.7, "height": 2.4},
+            "minecraft:movement": {"value": 0.0},
+            "minecraft:movement.basic": {},
+            "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": 96, "probability": 1.0,
+                                                  "angle_of_view_horizontal": 360, "look_time": [1000, 1000]},
+            "minecraft:timer": {"time": 30, "looping": False, "time_down_event": {"event": "sonicexe:vanish"}},
+            **IMMUNE, **STATIC_BODY,
+        },
+        groups={"sonicexe:vanish": {"minecraft:instant_despawn": {}}},
+        events={"sonicexe:vanish": {"add": {"component_groups": ["sonicexe:vanish"]}}},
+        properties=X_PROPS,
+    )
+    write(BP, "entities/x_illusion.json", ill)
 
 
 def bp_misc():
@@ -262,6 +390,14 @@ def bp_misc():
                                   "functions": [{"function": "set_count", "count": {"min": 3, "max": 8}}]}]},
         {"conditions": [{"condition": "killed_by_player"}, {"condition": "random_chance", "chance": 0.25}],
          "rolls": 1, "entries": [{"type": "item", "name": "minecraft:echo_shard", "weight": 1}]},
+    ]})
+    write(BP, "loot_tables/entities/xoniezer.json", {"pools": [
+        {"rolls": 1, "entries": [{"type": "item", "name": "minecraft:gold_nugget", "weight": 1,
+                                  "functions": [{"function": "set_count", "count": {"min": 24, "max": 64}}]}]},
+        {"rolls": 1, "entries": [{"type": "item", "name": "minecraft:echo_shard", "weight": 1,
+                                  "functions": [{"function": "set_count", "count": {"min": 1, "max": 3}}]}]},
+        {"conditions": [{"condition": "killed_by_player"}], "rolls": 1,
+         "entries": [{"type": "item", "name": "minecraft:nether_star", "weight": 1}]},
     ]})
     write(BP, "loot_tables/entities/haunted_tv.json", {"pools": [
         {"rolls": 1, "entries": [{"type": "item", "name": "sonicexe:small_tv", "weight": 1}]}]})
@@ -281,6 +417,7 @@ def bp_misc():
     item("sonicexe:cursed_cartridge", "sonicexe_cursed_cartridge", {"minecraft:glint": True})
     item("sonicexe:small_tv", "sonicexe_small_tv", {"minecraft:entity_placer": {"entity": "sonicexe:haunted_tv"}}, stack=16)
     item("sonicexe:config_wheel", "sonicexe_config_wheel", {"minecraft:glint": True})
+    item("sonicexe:xoniezer_disc", "sonicexe_xoniezer_disc", {"minecraft:glint": True})
 
     def block(ident, geo, tex, sel_h=1, solid=False, color="#7a0000"):
         comps = {
@@ -323,7 +460,7 @@ def client(identifier, textures, geometry, material, animations=None, animate=No
 def rp_entities():
     exe_anims = {k: f"animation.sonic_exe.{k}" for k in (
         "look_at_target", "idle", "walk", "run", "attack", "stalk_twitch", "laugh", "point", "float", "grab",
-        "glitch", "hide_tentacles", "tentacles", "hide_ball", "spindash")}
+        "glitch", "hide_tentacles", "tentacles", "hide_ball", "spindash", "quill_flow")}
     exe_anims["move"] = "controller.animation.sonic_exe.move"
     write(RP, "entity/sonic_exe.entity.json", client(
         "sonicexe:sonic_exe", {"default": "textures/entity/sonic_exe"}, {"default": "geometry.sonic_exe"},
@@ -336,8 +473,9 @@ def rp_entities():
         "entity_emissive_alpha", ill_anims, exe_client_animate() + ["flicker"]))
     write(RP, "entity/haunted_tv.entity.json", client(
         "sonicexe:haunted_tv",
-        {"off": "textures/entity/tv_off", "static": "textures/entity/tv_static", "face": "textures/entity/tv_face"},
-        {"default": "geometry.sonicexe_tv"}, "entity_emissive_alpha", rc="controller.render.sonicexe_tv"))
+        {"off": "textures/entity/tv_off", "static_a": "textures/entity/tv_static_a", "static_b": "textures/entity/tv_static_b",
+         "face_a": "textures/entity/tv_face_a", "face_b": "textures/entity/tv_face_b"},
+        {"default": "geometry.sonicexe_tv"}, "entity_alphatest", rc="controller.render.sonicexe_tv"))
     write(RP, "entity/tentacle.entity.json", client(
         "sonicexe:tentacle", {"default": "textures/entity/tentacle"}, {"default": "geometry.sonicexe_tentacle"},
         "entity_alphatest", {"writhe": "animation.sonicexe.tentacle.writhe"}, ["writhe"]))
@@ -356,9 +494,9 @@ def rp_entities():
         "entity_alphatest", {"twitch": "animation.sonicexe.corpse.twitch"}, ["twitch"], rc="controller.render.sonicexe_corpse"))
     write(RP, "entity/totem.entity.json", client(
         "sonicexe:totem", {"default": "textures/entity/totem"}, {"default": "geometry.sonicexe_totem"},
-        "entity_emissive_alpha", {"flap": "animation.sonicexe.totem.flap"}, ["flap"]))
+        "entity_alphatest", {"flap": "animation.sonicexe.totem.flap"}, ["flap"]))
     write(RP, "entity/rift_sky.entity.json", client(
-        "sonicexe:rift_sky", {"default": "textures/entity/rift_sky"}, {"default": "geometry.sonicexe_rift_sky"}, "entity_emissive_alpha"))
+        "sonicexe:rift_sky", {"default": "textures/entity/rift_sky"}, {"default": "geometry.sonicexe_rift_sky"}, "entity_alphatest"))
     write(RP, "entity/rift_portal.entity.json", client(
         "sonicexe:rift_portal", {"default": "textures/entity/rift_portal"}, {"default": "geometry.sonicexe_rift_portal"},
         "entity_emissive_alpha", {"spin": "animation.sonicexe.portal.spin"}, ["spin"]))
@@ -367,10 +505,9 @@ def rp_entities():
         "controller.render.sonicexe_default": {
             "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Texture.default"]},
         "controller.render.sonicexe_tv": {
-            "arrays": {"textures": {"Array.screen": ["Texture.off", "Texture.static", "Texture.face"]}},
+            "arrays": {"textures": {"Array.screen": ["Texture.off", "Texture.static_a", "Texture.static_b", "Texture.face_a", "Texture.face_b"]}},
             "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
-            "textures": ["Array.screen[query.property('sonicexe:screen') == 'static' ? 1 : (query.property('sonicexe:screen') == 'face' ? 2 : 0)]"],
-            "uv_anim": {"offset": [0.0, "math.mod(math.floor(query.life_time * 12.0), 4.0) / 4.0"], "scale": [1.0, 0.25]},
+            "textures": ["Array.screen[query.property('sonicexe:screen') == 'static' ? (1 + math.mod(math.floor(query.life_time * 10.0), 2.0)) : (query.property('sonicexe:screen') == 'face' ? (3 + math.mod(math.floor(query.life_time * 6.0), 2.0)) : 0)]"],
         },
         "controller.render.sonicexe_palm": {
             "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Texture.default"],
@@ -386,6 +523,43 @@ def rp_entities():
             "geometry": "Array.geos[query.variant]", "materials": [{"*": "Material.default"}], "textures": ["Array.skins[query.variant]"],
         },
     }})
+
+
+def rp_xoniezer():
+    from build_anims import XONIEZER_ANIMS, xoniezer_client_animate
+    anims = {k: f"animation.xoniezer.{k}" for k in XONIEZER_ANIMS}
+    anims["move"] = "controller.animation.xoniezer.move"
+    write(RP, "entity/xoniezer.entity.json", client(
+        "sonicexe:xoniezer", {"default": "textures/entity/xoniezer"}, {"default": "geometry.sonicexe_xoniezer"},
+        "entity_emissive_alpha", anims, xoniezer_client_animate(),
+        extra={"spawn_egg": {"base_color": "#3a1670", "overlay_color": "#c01020"}}))
+    ill = dict(anims)
+    ill["flicker"] = "animation.sonicexe.illusion_flicker"
+    write(RP, "entity/x_illusion.entity.json", client(
+        "sonicexe:x_illusion", {"default": "textures/entity/xoniezer"}, {"default": "geometry.sonicexe_xoniezer"},
+        "entity_emissive_alpha", ill, xoniezer_client_animate() + ["flicker"]))
+    write(RP, "entity/x_tree.entity.json", client(
+        "sonicexe:x_tree", {"default": "textures/entity/x_tree"}, {"default": "geometry.sonicexe_x_tree"},
+        "entity_alphatest", {"sway": "animation.sonicexe.x_tree.sway"}, ["sway"]))
+    write(RP, "entity/hanging_body.entity.json", client(
+        "sonicexe:hanging_body", {"default": "textures/entity/hanging_body"}, {"default": "geometry.sonicexe_hanging_body"},
+        "entity_alphatest", {"sway": "animation.sonicexe.hanging.sway"}, ["sway"]))
+    write(RP, "entity/x_eye_flower.entity.json", client(
+        "sonicexe:x_eye_flower", {"default": "textures/entity/eye_flower_red"}, {"default": "geometry.sonicexe_eye_flower"},
+        "entity_alphatest",
+        {"look": "animation.sonicexe.flower.look", "sway": "animation.sonicexe.flower.sway", "blink": "animation.sonicexe.flower.blink"},
+        ["look", "sway", "blink"]))
+    write(RP, "entity/flesh_tentacle.entity.json", client(
+        "sonicexe:flesh_tentacle", {"default": "textures/entity/tentacle"}, {"default": "geometry.sonicexe_tentacle"},
+        "entity_alphatest", {"writhe": "animation.sonicexe.tentacle.writhe"}, ["writhe"]))
+    write(RP, "entity/x_sky.entity.json", client(
+        "sonicexe:x_sky", {"default": "textures/entity/x_sky"}, {"default": "geometry.sonicexe_rift_sky"}, "entity_alphatest"))
+    write(RP, "entity/sky_eye.entity.json", client(
+        "sonicexe:sky_eye", {"default": "textures/entity/sky_eye"}, {"default": "geometry.sonicexe_sky_eye"},
+        "entity_alphatest", {"watch": "animation.sonicexe.sky_eye.watch"}, ["watch"]))
+    write(RP, "entity/x_gateway.entity.json", client(
+        "sonicexe:x_gateway", {"default": "textures/entity/x_gateway"}, {"default": "geometry.sonicexe_x_gateway"},
+        "entity_emissive_alpha", {"maw": "animation.sonicexe.x_gateway.maw"}, ["maw"]))
 
 
 def rp_prop_animations():
@@ -426,6 +600,28 @@ def rp_prop_animations():
         "core": {"rotation": [0.0, 0.0, f"-{LT} * 160.0"],
                  "scale": f"1.0 + math.sin({LT} * 600.0) * 0.12"},
     }}
+    tsway = {f"trunk{i}": {"rotation": [f"math.sin({LT} * 22.0 + {i * 12}) * 0.5", 0.0, f"math.cos({LT} * 18.0 + {i * 7}) * 0.4"]} for i in range(12)}
+    for k in range(9):
+        tsway[f"frond{k}"] = {"rotation": [f"math.sin({LT} * 60.0 + {k * 45}) * 4.0", 0.0, f"math.cos({LT} * 48.0 + {k * 30}) * 3.0"]}
+    a["animation.sonicexe.x_tree.sway"] = {"loop": True, "bones": tsway}
+    a["animation.sonicexe.hanging.sway"] = {"loop": True, "bones": {
+        "rope": {"rotation": [f"math.sin({LT} * 40.0) * 5.0", f"math.sin({LT} * 13.0) * 25.0", f"math.cos({LT} * 33.0) * 4.0"]},
+        "body": {"rotation": [0.0, 0.0, f"(math.mod({LT}, 9.1) < 0.25) ? math.sin({LT} * 3000.0) * 8.0 : 0.0"]},
+    }}
+    a["animation.sonicexe.sky_eye.watch"] = {"loop": True, "bones": {
+        "eye": {"rotation": ["query.target_x_rotation", "query.target_y_rotation", 0.0]},
+        "iris": {"position": [f"(math.mod({LT}, 3.1) < 0.4) ? math.random(-6.0, 6.0) : 0.0",
+                              f"(math.mod({LT}, 3.1) < 0.4) ? math.random(-6.0, 6.0) : 0.0", 0.0]},
+        "pupil": {"scale": f"0.8 + math.sin({LT} * 40.0) * 0.25"},
+    }}
+    a["animation.sonicexe.x_gateway.maw"] = {"loop": True, "bones": {
+        "face": {"rotation": [0.0, "query.target_y_rotation", 0.0],
+                 "scale": [f"math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin({LT} * 90.0) * 0.07)",
+                           f"math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin({LT} * 90.0 + 40.0) * 0.09)", 1.0]},
+        "teeth": {"rotation": [0.0, 0.0, f"{LT} * 12.0"], "scale": f"1.0 + math.sin({LT} * 600.0) * 0.03"},
+        "inner_eye": {"scale": [1.0, f"(math.mod({LT}, 4.3) < 0.2) ? 0.1 : 1.0", 1.0],
+                      "position": [f"math.sin({LT} * 30.0) * 3.0", 0.0, 0.0]},
+    }}
     write(RP, "animations/sonicexe_props.animation.json", {"format_version": "1.8.0", "animations": a})
 
 
@@ -442,6 +638,7 @@ def rp_blocks():
             "sonicexe_cursed_cartridge": {"textures": "textures/items/cursed_cartridge"},
             "sonicexe_small_tv": {"textures": "textures/items/small_tv"},
             "sonicexe_config_wheel": {"textures": "textures/items/config_wheel"},
+            "sonicexe_xoniezer_disc": {"textures": "textures/items/xoniezer_disc"},
         }})
     write(RP, "blocks.json", {"format_version": [1, 1, 0],
                               "sonicexe:blood_puddle": {"sound": "slime"},
@@ -471,6 +668,10 @@ def rp_fx():
         "description": {"identifier": "sonicexe:rift_fog"},
         "distance": {"air": {"fog_start": 40.0, "fog_end": 150.0, "fog_color": "#f2a670", "render_distance_type": "fixed"},
                      "weather": {"fog_start": 40.0, "fog_end": 150.0, "fog_color": "#f2a670", "render_distance_type": "fixed"}}}})
+    write(RP, "fogs/x_fog.json", {"format_version": "1.16.100", "minecraft:fog_settings": {
+        "description": {"identifier": "sonicexe:x_fog"},
+        "distance": {"air": {"fog_start": 30.0, "fog_end": 150.0, "fog_color": "#8a8a8f", "render_distance_type": "fixed"},
+                     "weather": {"fog_start": 20.0, "fog_end": 120.0, "fog_color": "#8a8a8f", "render_distance_type": "fixed"}}}})
     write(RP, "fogs/haunt_fog.json", {"format_version": "1.16.100", "minecraft:fog_settings": {
         "description": {"identifier": "sonicexe:haunt_fog"},
         "distance": {"air": {"fog_start": 6.0, "fog_end": 48.0, "fog_color": "#0a0608", "render_distance_type": "fixed"}}}})
@@ -510,6 +711,18 @@ def rp_fx():
                                                     "uv": {"texture_width": 128, "texture_height": 128, "uv": [8, 88], "uv_size": [8, 8]}},
         "minecraft:particle_appearance_tinting": {"color": [0.5, 0.0, 0.0, 1.0]},
     })
+    particle("sonicexe:ash", {
+        "minecraft:emitter_rate_instant": {"num_particles": 22},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.1},
+        "minecraft:emitter_shape_disc": {"offset": [0, 9, 0], "radius": 10.0, "direction": [0, -1, 0]},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(3.0, 5.0)"},
+        "minecraft:particle_initial_speed": "math.random(0.2, 0.6)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": ["math.sin(variable.particle_age * 120) * 0.4", -0.6, 0], "linear_drag_coefficient": 0.6},
+        "minecraft:particle_appearance_billboard": {"size": [0.07, 0.07], "facing_camera_mode": "lookat_xyz",
+                                                    "uv": {"texture_width": 128, "texture_height": 128, "uv": [0, 24], "uv_size": [8, 8]}},
+        "minecraft:particle_appearance_tinting": {"color": ["0.25 + variable.particle_random_1 * 0.2", "0.25 + variable.particle_random_1 * 0.2",
+                                                            "0.27 + variable.particle_random_1 * 0.2", "1.0 - variable.particle_age / variable.particle_lifetime"]},
+    })
     particle("sonicexe:rift_embers", {
         "minecraft:emitter_rate_instant": {"num_particles": 18},
         "minecraft:emitter_lifetime_once": {"active_time": 0.1},
@@ -543,6 +756,18 @@ def texts():
         "item.sonicexe:small_tv.name": "Small TV",
         "item.sonicexe:config_wheel.name": "§cEXE Config Wheel",
         "action.interact.sonicexe.insert": "Insert Cartridge",
+        "action.interact.sonicexe.insert_disc": "Insert Disc",
+        "entity.sonicexe:xoniezer.name": "Xoniezer",
+        "entity.sonicexe:x_illusion.name": "Xoniezer",
+        "entity.sonicexe:x_tree.name": "Dead Tree",
+        "entity.sonicexe:hanging_body.name": "Hanging Body",
+        "entity.sonicexe:x_eye_flower.name": "Watching Flower",
+        "entity.sonicexe:flesh_tentacle.name": "Tentacle",
+        "entity.sonicexe:x_sky.name": "The Sky",
+        "entity.sonicexe:sky_eye.name": "The Eye",
+        "entity.sonicexe:x_gateway.name": "Gateway",
+        "item.spawn_egg.entity.sonicexe:xoniezer.name": "Spawn Xoniezer",
+        "item.sonicexe:xoniezer_disc.name": "§5Xoniezer's Disc",
         "tile.sonicexe:blood_puddle.name": "Blood",
         "tile.sonicexe:blood_splatter.name": "Blood Splatter",
         "tile.sonicexe:dead_grass.name": "Dead Grass",
@@ -559,6 +784,7 @@ def main():
     bp_entities()
     bp_misc()
     rp_entities()
+    rp_xoniezer()
     rp_prop_animations()
     rp_blocks()
     rp_fx()

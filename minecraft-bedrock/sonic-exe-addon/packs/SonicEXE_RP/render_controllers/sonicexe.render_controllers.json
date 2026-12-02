@@ -17,8 +17,10 @@
     "textures": {
      "Array.screen": [
       "Texture.off",
-      "Texture.static",
-      "Texture.face"
+      "Texture.static_a",
+      "Texture.static_b",
+      "Texture.face_a",
+      "Texture.face_b"
      ]
     }
    },
@@ -29,18 +31,8 @@
     }
    ],
    "textures": [
-    "Array.screen[query.property('sonicexe:screen') == 'static' ? 1 : (query.property('sonicexe:screen') == 'face' ? 2 : 0)]"
-   ],
-   "uv_anim": {
-    "offset": [
-     0.0,
-     "math.mod(math.floor(query.life_time * 12.0), 4.0) / 4.0"
-    ],
-    "scale": [
-     1.0,
-     0.25
-    ]
-   }
+    "Array.screen[query.property('sonicexe:screen') == 'static' ? (1 + math.mod(math.floor(query.life_time * 10.0), 2.0)) : (query.property('sonicexe:screen') == 'face' ? (3 + math.mod(math.floor(query.life_time * 6.0), 2.0)) : 0)]"
+   ]
   },
   "controller.render.sonicexe_palm": {
    "geometry": "Geometry.default",

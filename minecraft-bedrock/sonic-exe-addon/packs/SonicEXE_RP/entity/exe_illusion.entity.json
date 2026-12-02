@@ -31,6 +31,7 @@
     "tentacles": "animation.sonic_exe.tentacles",
     "hide_ball": "animation.sonic_exe.hide_ball",
     "spindash": "animation.sonic_exe.spindash",
+    "quill_flow": "animation.sonic_exe.quill_flow",
     "move": "controller.animation.sonic_exe.move",
     "flicker": "animation.sonicexe.illusion_flicker"
    },
@@ -38,6 +39,7 @@
     "animate": [
      "look_at_target",
      "move",
+     "quill_flow",
      {
       "stalk_twitch": "query.property('sonicexe:state') == 'stalk' && query.property('sonicexe:action') == 'none'"
      },

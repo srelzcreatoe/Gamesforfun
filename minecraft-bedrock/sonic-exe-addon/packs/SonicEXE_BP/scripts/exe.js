@@ -4,7 +4,7 @@ import { world, system } from "@minecraft/server";
 import {
   EXE_ID, ILLUSION_ID, TENTACLE_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir,
   isWatching, lineOfSight, spotAround, findGround, moveTo, sound, soundAt, voice, title, actionBar, exeSays,
-  effect, clearEffect, redFlash, fade, glitchBurst, particle, setMovement, setCameraLock, playersIn, giveItem, allPlayers,
+  effect, clearEffect, redFlash, fade, glitchBurst, particle, setMovement, setCameraLock, playersIn, giveItem, allPlayers, knock,
 } from "./util.js";
 import { config, pdata, markDirty } from "./store.js";
 
@@ -292,7 +292,7 @@ export function dashTick() {
       dashes.delete(id);
       setAction(exe, "none");
       safe(() => player.applyDamage(4 + brut() * 1.5, { cause: "entityAttack", damagingEntity: exe }));
-      safe(() => player.applyKnockback(dir.x, dir.z, 1.8, 0.5));
+      safe(() => knock(player, dir.x, dir.z, 1.8, 0.5));
       sound(player, "sonicexe.laugh", 1, 1, exe.location);
       after(4, () => setAction(exe, "laugh", 30));
     }
@@ -324,7 +324,7 @@ function lashTick() {
     for (const p of playersIn(exe.dimension, exe.location, 5.5)) {
       const dir = flatDir(p.location, exe.location);
       safe(() => p.applyDamage(2 + brut() * 0.6, { cause: "entityAttack", damagingEntity: exe }));
-      safe(() => p.applyKnockback(dir.x, dir.z, 0.5, 0.15));
+      safe(() => knock(p, dir.x, dir.z, 0.5, 0.15));
       effect(p, "slowness", 30, 2);
     }
   }
@@ -339,7 +339,7 @@ function grab(exe, player) {
     setMovement(player, true);
     if (!isValid(exe) || !isValid(player)) return;
     const dir = flatDir(exe.location, player.location);
-    safe(() => player.applyKnockback(dir.x, dir.z, 2.6, 0.7));
+    safe(() => knock(player, dir.x, dir.z, 2.6, 0.7));
     safe(() => player.applyDamage(3 + brut(), { cause: "entityAttack", damagingEntity: exe }));
     sound(player, "sonicexe.laugh", 1, 1, exe.location);
   });
@@ -501,7 +501,7 @@ function tentacleTick() {
       td.nextHit = now() + 16;
       const dir = flatDir(p.location, tt.location);
       safe(() => p.applyDamage(1.5 + brut() * 0.5, { cause: "entityAttack", damagingEntity: tt }));
-      safe(() => p.applyKnockback(dir.x, dir.z, 0.35, 0.1));
+      safe(() => knock(p, dir.x, dir.z, 0.35, 0.1));
       effect(p, "slowness", 40, 2);
     }
   }
@@ -524,8 +524,8 @@ function nearestPlayer(e, r) {
 }
 
 /** Runs every 10 ticks. */
-export function exeTick() {
-  const chasers = [];
+export function exeTick(extraChasers = []) {
+  const chasers = [...extraChasers];
   for (const exe of exes()) {
     if (!isValid(exe)) continue;
     let sc = scenes.get(exe.id);

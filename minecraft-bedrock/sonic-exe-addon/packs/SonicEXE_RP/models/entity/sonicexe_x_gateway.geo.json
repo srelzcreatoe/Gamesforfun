@@ -1,0 +1,202 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.sonicexe_x_gateway",
+    "texture_width": 256,
+    "texture_height": 256,
+    "visible_bounds_width": 5,
+    "visible_bounds_height": 6,
+    "visible_bounds_offset": [
+     0,
+     2,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "face",
+     "parent": "root",
+     "pivot": [
+      0,
+      36,
+      0
+     ]
+    },
+    {
+     "name": "flesh",
+     "parent": "face",
+     "pivot": [
+      0,
+      36,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -28.0,
+        0.0,
+        0
+       ],
+       "size": [
+        56,
+        72,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      },
+      {
+       "origin": [
+        -28.0,
+        0.0,
+        0
+       ],
+       "size": [
+        56,
+        72,
+        0
+       ],
+       "uv": {
+        "south": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "void",
+     "parent": "face",
+     "pivot": [
+      0,
+      36,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -28.0,
+        0.0,
+        0.5
+       ],
+       "size": [
+        56,
+        72,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          128
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "teeth",
+     "parent": "face",
+     "pivot": [
+      0,
+      36,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -28.0,
+        0.0,
+        -0.5
+       ],
+       "size": [
+        56,
+        72,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          128,
+          0
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "inner_eye",
+     "parent": "face",
+     "pivot": [
+      0,
+      36,
+      -0.3
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -12,
+        30,
+        -0.3
+       ],
+       "size": [
+        24,
+        12,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          128,
+          128
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

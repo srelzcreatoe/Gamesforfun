@@ -10,6 +10,9 @@
   },
   "sonicexe_config_wheel": {
    "textures": "textures/items/config_wheel"
+  },
+  "sonicexe_xoniezer_disc": {
+   "textures": "textures/items/xoniezer_disc"
   }
  }
 }

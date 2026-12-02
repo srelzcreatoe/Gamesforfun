@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:flesh_tentacle",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/tentacle"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_tentacle"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "writhe": "animation.sonicexe.tentacle.writhe"
+   },
+   "scripts": {
+    "animate": [
+     "writhe"
+    ]
+   }
+  }
+ }
+}

@@ -78,12 +78,40 @@
       },
       "use_item": true,
       "interact_text": "action.interact.sonicexe.insert"
+     },
+     {
+      "on_interact": {
+       "filters": {
+        "all_of": [
+         {
+          "test": "is_family",
+          "subject": "other",
+          "value": "player"
+         },
+         {
+          "test": "has_equipment",
+          "subject": "other",
+          "domain": "hand",
+          "value": "sonicexe:xoniezer_disc"
+         }
+        ]
+       },
+       "event": "sonicexe:insert_disc",
+       "target": "self"
+      },
+      "use_item": true,
+      "interact_text": "action.interact.sonicexe.insert_disc"
      }
     ]
    }
   },
   "events": {
    "sonicexe:insert_cartridge": {
+    "set_property": {
+     "sonicexe:screen": "static"
+    }
+   },
+   "sonicexe:insert_disc": {
     "set_property": {
      "sonicexe:screen": "static"
     }

@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:x_gateway",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "default": "textures/entity/x_gateway"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_x_gateway"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "maw": "animation.sonicexe.x_gateway.maw"
+   },
+   "scripts": {
+    "animate": [
+     "maw"
+    ]
+   }
+  }
+ }
+}

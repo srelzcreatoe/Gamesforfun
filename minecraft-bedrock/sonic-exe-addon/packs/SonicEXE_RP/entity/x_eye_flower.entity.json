@@ -1,0 +1,32 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:x_eye_flower",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/eye_flower_red"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_eye_flower"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "look": "animation.sonicexe.flower.look",
+    "sway": "animation.sonicexe.flower.sway",
+    "blink": "animation.sonicexe.flower.blink"
+   },
+   "scripts": {
+    "animate": [
+     "look",
+     "sway",
+     "blink"
+    ]
+   }
+  }
+ }
+}

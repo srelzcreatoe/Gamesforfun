@@ -19,9 +19,11 @@ export const DEFAULT_CONFIG = Object.freeze({
   pranks: true,       // shuffling your hotbar
   music: true,
   fakeMessages: true, // fake joins / fake deaths
+  xEnabled: true,     // Xoniezer haunts too (once his disc is played)
 });
 
-const DEFAULT_WORLD = { awakened: false, awakenedAt: 0, banishTicks: 0, riftCountdown: 0, riftVersion: 0, defeats: 0 };
+const DEFAULT_WORLD = { awakened: false, awakenedAt: 0, banishTicks: 0, riftCountdown: 0, riftVersion: 0, defeats: 0,
+  xAwakened: false, xBanishTicks: 0, xDefeats: 0, structures: {} };
 const DEFAULT_PLAYER = {
   gifted: false, deaths: 0, exeDeaths: 0, mined: 0, placed: 0, kills: 0,
   inRift: false, ret: null, lastBig: 0, seen: 0,

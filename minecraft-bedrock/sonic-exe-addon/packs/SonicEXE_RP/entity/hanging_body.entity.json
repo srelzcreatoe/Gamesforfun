@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:hanging_body",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/hanging_body"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_hanging_body"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "sway": "animation.sonicexe.hanging.sway"
+   },
+   "scripts": {
+    "animate": [
+     "sway"
+    ]
+   }
+  }
+ }
+}

@@ -77,23 +77,30 @@ ear("right")
 ear("left")
 
 
-def quill(name, pivot, rot, segs):
-    b = M.bone(name, head, pivot, rot)
+def flow_quill(name, pivot, rot, segs, curl):
+    """A lock of quills: a chain of wide, flattened segments that sweeps back and droops."""
+    parent = head
     z = pivot[2]
+    n = len(segs)
     for i, (w, h, ln) in enumerate(segs):
-        M.cube(b, [pivot[0] - w / 2, pivot[1] - h / 2, z], [w, h, ln], "quill", tag=f"q{i}/{len(segs)}")
+        r = rot if i == 0 else [curl[i - 1], 0, 0]
+        b = M.bone(f"{name}_s{i}", parent, [pivot[0], pivot[1], z], r)
+        M.cube(b, [pivot[0] - w / 2, pivot[1] - h / 2, z], [w, h, ln], "quill", tag=f"q{i}/{n}")
+        parent = b
         z += ln
 
 
-BIG = [(5, 4, 5), (4, 3, 4), (3, 2, 4), (2, 1, 3)]
-MID = [(4, 4, 5), (3, 3, 4), (2, 2, 4), (1, 1, 3)]
-SMALL = [(4, 3, 4), (3, 2, 3), (2, 1, 3)]
-quill("quill_top", [0, 36, 2], [38, 0, 0], BIG)
-quill("quill_upper_right", [-2.5, 34.5, 2], [12, -32, 0], MID)
-quill("quill_upper_left", [2.5, 34.5, 2], [12, 32, 0], MID)
-quill("quill_lower_right", [-2.5, 30.5, 2], [-26, -26, 0], MID)
-quill("quill_lower_left", [2.5, 30.5, 2], [-26, 26, 0], MID)
-quill("quill_bottom", [0, 29.5, 2], [-42, 0, 0], SMALL)
+# Big quills that sweep back from the head and flow down, like the reference render.
+BIG = [(8, 3, 5), (7, 3, 5), (6, 2, 5), (4, 2, 4), (2, 1, 3)]
+MED = [(7, 3, 4), (6, 2, 4), (5, 2, 4), (3, 1, 4), (2, 1, 3)]
+flow_quill("quill_top", [0, 37, 0], [26, 0, 0], BIG, [-14, -18, -20, -16])
+flow_quill("quill_ur", [-3, 35.5, 2], [10, -20, 10], BIG, [-14, -18, -20, -14])
+flow_quill("quill_ul", [3, 35.5, 2], [10, 20, -10], BIG, [-14, -18, -20, -14])
+flow_quill("quill_mr", [-3.5, 32.5, 3], [-4, -28, 14], MED, [-16, -18, -16, -12])
+flow_quill("quill_ml", [3.5, 32.5, 3], [-4, 28, -14], MED, [-16, -18, -16, -12])
+flow_quill("quill_lr", [-2.5, 29.5, 3.5], [-24, -18, 10], MED, [-12, -14, -12, -8])
+flow_quill("quill_ll", [2.5, 29.5, 3.5], [-24, 18, -10], MED, [-12, -14, -12, -8])
+flow_quill("quill_back", [0, 31.5, 4], [-12, 0, 0], BIG, [-14, -16, -14, -10])
 
 
 def arm(side):
@@ -216,7 +223,7 @@ def legend(base):
         "B": lambda px, py: M.noisy(base, 0.07),
         "K": lambda px, py: BLACK + (255,),
         # Low alpha = glow with entity_emissive_alpha (never fully clear).
-        "R": lambda px, py: (PUPIL if (px + py) % 2 == 0 else PUPIL_2) + (70,),
+        "R": lambda px, py: (PUPIL if (px + py) % 2 == 0 else PUPIL_2) + (200,),
         "T": lambda px, py: M.noisy(TAN, 0.05),
         "X": lambda px, py: M.noisy(BLOOD, 0.08),
         "x": lambda px, py: M.noisy(BLOOD_D, 0.06),
@@ -272,7 +279,9 @@ def paint_ear(m, c):
 
 def paint_quill(m, c):
     i, n = (int(v) for v in c.tag[1:].split("/"))
-    m.fill(c, lerp(BLUE, BLUE_D, i / max(1, n - 1) * 0.85), amt=0.08, top=1.16, bottom=0.68, grad=0.2)
+    t = i / max(1, n - 1)
+    base = lerp(BLUE, BLUE_D, t / 0.6) if t < 0.6 else lerp(BLUE_D, (8, 10, 32), (t - 0.6) / 0.4)  # dark tips
+    m.fill(c, base, amt=0.08, top=1.16, bottom=0.68, grad=0.2)
 
 
 def paint_shoe(m, c):

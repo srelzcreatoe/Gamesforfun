@@ -13,6 +13,7 @@ import {
   startWatch, startHunt, startSearch, startTag, spawnIllusions, popIllusion, spawnTentacles, isBusy, lock, jumpscare,
 } from "./exe.js";
 import { openRiftNear, inSession } from "./rift.js";
+import { xAwake, xEvent, xSays } from "./xoniezer.js";
 
 const brut = () => config().brutality;
 const nextEvent = new Map();
@@ -88,7 +89,14 @@ function runRandomEvent(player) {
 export function directorTick() {
   const cfg = config();
   const ws = worldState();
-  if (!cfg.enabled || !ws.awakened) return;
+  if (!cfg.enabled) return;
+  if ((ws.xBanishTicks ?? 0) > 0) {
+    ws.xBanishTicks -= 20;
+    if (ws.xBanishTicks <= 0) {
+      ws.xBanishTicks = 0;
+      for (const p of allPlayers()) xSays(p, "Did you really think I could die?", "x_hello");
+    }
+  }
   if ((ws.banishTicks ?? 0) > 0) {
     ws.banishTicks -= 20;
     if (ws.banishTicks <= 0) {
@@ -99,8 +107,10 @@ export function directorTick() {
         sound(p, "sonicexe.laugh", 1, 0.8);
       }
     } else if (++saveCounter % 15 === 0) saveWorld();
-    return;
   }
+  const exeActive = ws.awakened && !((ws.banishTicks ?? 0) > 0);
+  const xActive = cfg.xEnabled && xAwake();
+  if (!exeActive && !xActive) return;
   for (const p of allPlayers()) {
     if (pdata(p).inRift || inSession(p) || isBusy(p)) continue;
     if (!nextEvent.has(p.id)) {
@@ -108,7 +118,9 @@ export function directorTick() {
       continue;
     }
     if (now() < nextEvent.get(p.id)) continue;
-    runRandomEvent(p);
+    // Xoniezer pulls the strings: when both are awake he takes a bigger share.
+    if (xActive && (!exeActive || chance(0.55))) xEvent(p);
+    else runRandomEvent(p);
     nextEvent.set(p.id, now() + interval());
   }
   // Rifts tear open roughly every N minutes of play.
@@ -117,7 +129,8 @@ export function directorTick() {
     ws.riftCountdown -= 20;
     if (ws.riftCountdown <= 0) {
       const cands = allPlayers().filter((p) => !pdata(p).inRift && !inSession(p) && !isBusy(p));
-      if (cands.length && openRiftNear(pick(cands))) ws.riftCountdown = riftInterval();
+      const realm = xActive && (!exeActive || chance(0.5)) ? "x" : "exe";
+      if (cands.length && openRiftNear(pick(cands), realm)) ws.riftCountdown = riftInterval();
       else ws.riftCountdown = 20 * 30; // try again soon
     }
     if (++saveCounter % 15 === 0) saveWorld();

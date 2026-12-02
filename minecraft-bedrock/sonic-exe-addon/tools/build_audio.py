@@ -581,6 +581,228 @@ def main_laugh():
     return normalize(x, 0.95)
 
 
+# ============================================================ Xoniezer
+def stutter(x, prob=0.18, min_s=0.03, max_s=0.09):
+    out, i = [], 0
+    while i < len(x):
+        n = secs(rng.uniform(min_s, max_s))
+        chunk = x[i:i + n]
+        reps = 1 if rng.random() > prob else int(rng.integers(2, 5))
+        out.extend([chunk] * reps)
+        if rng.random() < prob * 0.4:
+            out.append(chunk[::-1])
+        i += n
+    return np.concatenate(out)
+
+
+def xdemon(x):
+    """Deeper, more metallic and glitchier than Sonic.exe's voice."""
+    t = t_axis(len(x))
+    main = grain_pitch(x, 2 ** (-8 / 12))
+    low = grain_pitch(x, 2 ** (-15 / 12)) * 0.75
+    sub = grain_pitch(x, 2 ** (-22 / 12)) * 0.4
+    v = main + low + sub
+    v = v * (0.6 + 0.4 * np.sin(2 * np.pi * 52 * t))  # metallic ring
+    v = distort(v * 1.5, 2.6)
+    v = bitcrush(v, 9, 2)
+    v = lowpass(v, 4800)
+    return highpass(v, 60)
+
+
+def xvoice_line(text):
+    x = tts(text, speed=96, pitch=14)
+    v = xdemon(stutter(x, 0.12))
+    v = v + whisper_layer(text, len(v))[::-1] * 0.15  # a reversed whisper under him
+    v = rms_level(v, -16)
+    v = reverse_swell(v, 1.6, 0.4)
+    return normalize(reverb(v, 2.4, 0.35), 0.93)
+
+
+def xlaugh_from_user():
+    """The supplied laugh, dragged an octave down, glitched and crushed."""
+    if not os.path.exists(MAIN_LAUGH_SRC):
+        return laugh(12, 0.3, 0.16, 15, 40, glitch=True, tail=2.6)
+    x = main_laugh()
+    low = grain_pitch(x, 2 ** (-7 / 12)) + grain_pitch(x, 2 ** (-14 / 12)) * 0.6
+    low = stutter(low, 0.25)
+    t = t_axis(len(low))
+    low = low * (0.65 + 0.35 * np.sin(2 * np.pi * 40 * t))
+    low = bitcrush(distort(low * 1.6, 3.0), 8, 2)
+    return normalize(reverb(low, 2.6, 0.4), 0.95)
+
+
+def xlaugh_synth():
+    v = laugh(15, 0.32, 0.12, 8, 34, tail=2.8)
+    v = stutter(v, 0.3)
+    v = bitcrush(distort(grain_pitch(v, 2 ** (-4 / 12)) * 1.4, 2.8), 8, 2)
+    return normalize(v, 0.95)
+
+
+def music_x_realm():
+    """Gray dread: a detuned organ drone, a broken music box, tape stops and static (original)."""
+    bpm = 52
+    beat = 60 / bpm
+    d = 100.0
+    n = secs(d)
+    t = t_axis(n)
+    buf = np.zeros(n)
+    organ = sum(osc(f * wow(n, 0.006, 0.07), n, "saw") * a for f, a in ((41.2, 0.5), (43.65, 0.35), (61.7, 0.25), (87.3, 0.15)))
+    buf += lowpass(organ, 600) * (0.45 + 0.35 * np.sin(2 * np.pi * t / 31) ** 2)
+    phrase = [(0, 64), (1, 67), (2, 70), (3, 69), (4, 64), (5.5, 63), (6, 62), (7, 58),
+              (8, 64), (9, 67), (10, 71), (11, 70), (12, 66), (13.5, 63), (14, 61), (15, 52)]
+    ev = []
+    for rep in range(0, int(d / beat) - 16, 18):
+        for b, m in phrase:
+            if rng.random() < 0.8:
+                ev.append((rep + b + rng.uniform(-0.15, 0.15), bell(m, 2.6, 0.17, rng.normal(0, 30) - rep * 2)))
+    seq(buf, ev, bpm)
+    for st, txt in ((12, "every world is mine"), (40, "i pull the strings"), (66, "no mercy"), (88, "kneel")):
+        w = reverb(grain_pitch(whisper_layer(txt, secs(3)), 0.75)[::-1], 2.8, 0.6)
+        mix_at(buf, w, st, 0.16)
+    buf += (rng.random(n) > 0.9992) * rng.standard_normal(n) * 0.6 + lowpass(noise(n), 2500) * 0.02
+    buf = reverb(buf, 3.4, 0.45)[:n]
+    # sudden tape stops and static bursts
+    rate = np.ones(n)
+    for st in (23.0, 57.0, 81.0):
+        a, b = secs(st), secs(st + 1.6)
+        rate[a:b] = np.linspace(1.0, 0.15, b - a)
+    buf = varispeed(np.concatenate([buf, np.zeros(secs(6))]), rate * wow(n, 0.004, 0.2, 0.006))[:n]
+    for st in (23.0, 57.0, 81.0):
+        mix_at(buf, fx_static(0.9), st + 1.5, 0.5)
+    buf = bitcrush(distort(buf * 1.5, 2.0), 8, 2)
+    fade = np.minimum(1, np.minimum(t_axis(len(buf)) / 2.0, (len(buf) / SR - t_axis(len(buf))) / 2.0))
+    return rms_level(buf * fade, -19)
+
+
+def music_x_chase():
+    """Merciless: crushed drums, a sliding detuned bass, screeching, stutter cuts (original)."""
+    bpm = 172
+    beat = 60 / bpm
+    bars = 44
+    d = bars * 4 * beat
+    n = secs(d)
+    buf = np.zeros(n)
+    kn = secs(0.2)
+    kt = t_axis(kn)
+    kick = osc(170 * np.exp(-kt * 26) + 38, kn) * np.exp(-kt * 12)
+    snare = bandpass(noise(secs(0.18)), 700, 8000) * np.exp(-t_axis(secs(0.18)) * 16)
+    ev = []
+    bass = [38, 38, 39, 38, 44, 38, 39, 41, 38, 38, 37, 38, 44, 45, 44, 39]
+    for bar in range(bars):
+        for b in range(4):
+            ev.append((bar * 4 + b, kick))
+            if b % 2:
+                ev.append((bar * 4 + b, snare * 0.5))
+            if bar % 2 and b == 3:
+                ev.append((bar * 4 + b + 0.5, kick * 0.7))
+        for i in range(8):
+            m = bass[(bar * 8 + i) % 16]
+            ev.append((bar * 4 + i * 0.5, note(m, beat * 0.45, "saw", 0.32, s=0.8, wobble=0.01)))
+        if bar % 4 == 2:
+            sn = secs(4 * beat)
+            sc = osc(np.linspace(midi_hz(96), midi_hz(80), sn) * wow(sn, 0.03, 11, 0), sn, "saw")
+            ev.append((bar * 4, lowpass(sc, 7000) * env_adsr(sn, 0.3, 0.2, 0.8, 0.6) * 0.11))
+        if bar % 2 == 0:
+            for m in (62, 63, 68):
+                ev.append((bar * 4 + 1.5, note(m, beat * 0.3, "pulse25", 0.12)))
+    seq(buf, ev, bpm)
+    buf = stutter(buf, 0.06, 0.05, 0.14)[:n]
+    buf = bitcrush(distort(buf * 1.6, 2.6), 7, 2)
+    buf = reverb(buf, 1.2, 0.2)[:n]
+    return rms_level(buf, -14)
+
+
+def music_x_disc():
+    """The disc spins up into a warped chime that melts into a scream (original)."""
+    bpm = 140
+    beat = 60 / bpm
+    buf = np.zeros(secs(9))
+    ev = [(i * 0.5, note(m, beat * 0.45, "pulse25", 0.24)) for i, m in enumerate([60, 63, 67, 72, 75, 79, 84, 78])]
+    seq(buf, ev, bpm)
+    n = len(buf)
+    rate = np.ones(n)
+    k = secs(2.0)
+    rate[k:] = np.linspace(1.0, 0.18, n - k)
+    x = varispeed(np.concatenate([buf, np.zeros(secs(9))]), rate)
+    scr = grain_pitch(np.resize(tts("aaaaaaaah", speed=70, pitch=90), secs(2.5)), 2 ** (-5 / 12))
+    mix_at(x, distort(scr, 3.0) * np.linspace(0, 1, len(scr)), 4.6, 0.7)
+    x = x + fx_static(len(x) / SR) * np.linspace(0, 0.5, len(x))
+    return normalize(reverb(bitcrush(x, 7, 2), 2.0, 0.35), 0.92)
+
+
+def fx_x_gateway():
+    d = 4.0
+    n = secs(d)
+    t = t_axis(n)
+    wet = lowpass(noise(n), 700) * (0.5 + 0.5 * np.sin(2 * np.pi * 5 * t)) * 3
+    roar = grain_pitch(np.resize(tts("raaaaaagh", speed=60, pitch=10), n), 2 ** (-14 / 12))
+    chatter = sum(np.exp(-((t - c) * 60) ** 2) * noise(n) for c in np.arange(0.5, d, 0.11)) * 0.4
+    x = (wet + distort(roar, 3) * 0.8 + bandpass(chatter, 2000, 7000)) * env_adsr(n, 0.4, 0.4, 0.9, 1.0)
+    return normalize(reverb(x, 2.4, 0.4), 0.92)
+
+
+def fx_x_transform():
+    d = 3.2
+    n = secs(d)
+    buf = np.zeros(n)
+    for c in np.sort(rng.uniform(0.0, 2.2, 22)):
+        k = secs(0.03)
+        mix_at(buf, bandpass(noise(k), 1500, 9000) * np.exp(-t_axis(k) * 120), c, rng.uniform(0.5, 1.0))
+    roar = grain_pitch(np.resize(tts("graaaaaah", speed=55, pitch=5), secs(2.2)), 2 ** (-12 / 12))
+    mix_at(buf, distort(roar, 3.5), 0.8, 0.9)
+    return normalize(reverb(bitcrush(buf, 8, 2), 2.0, 0.35), 0.95)
+
+
+def fx_x_spasm():
+    d = 0.9
+    buf = np.zeros(secs(d))
+    for c in np.sort(rng.uniform(0.0, 0.7, 9)):
+        k = secs(0.025)
+        mix_at(buf, bandpass(noise(k), 1200, 8000) * np.exp(-t_axis(k) * 150), c, rng.uniform(0.6, 1.0))
+    return normalize(buf, 0.8)
+
+
+def fx_x_strings():
+    d = 2.4
+    n = secs(d)
+    t = t_axis(n)
+    creak = bandpass(noise(n), 300, 1400) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.5 * t)) ** 4
+    screech = osc(np.linspace(midi_hz(86), midi_hz(91), n) * wow(n, 0.02, 7, 0), n, "saw") * 0.15
+    return normalize(reverb((creak * 2 + lowpass(screech, 6000)) * env_adsr(n, 0.2, 0.3, 0.8, 0.6), 1.8, 0.35), 0.85)
+
+
+XVOICE = {
+    "x_iam": "I am Xoniezer.",
+    "x_strings": "I pull the strings.",
+    "x_every": "Every world is mine.",
+    "x_dimension": "There is no dimension I can't reach.",
+    "x_poison": "I drank every drop.",
+    "x_hate": "I hate all of you.",
+    "x_void": "The void answered me.",
+    "x_nomercy": "No mercy.",
+    "x_remorse": "I feel nothing.",
+    "x_see": "I see everything.",
+    "x_puppet": "You are my puppet now.",
+    "x_kneel": "Kneel.",
+    "x_cant_hide": "You can't hide. Not here. Not anywhere.",
+    "x_nether": "The Nether won't save you.",
+    "x_end": "Even the End belongs to me.",
+    "x_kingdom": "Welcome to my kingdom.",
+    "x_closer": "Closer.",
+    "x_disc": "You played the disc.",
+    "x_exe": "Did you think he was the one in control?",
+    "x_weak": "You're weak.",
+    "x_run": "Run. It won't matter.",
+    "x_behind": "Behind you.",
+    "x_found": "There you are.",
+    "x_again": "Again.",
+    "x_liar": "Liar.",
+    "x_never": "Never.",
+    "x_hello": "Hello again.",
+    "x_watch": "Watch closely.",
+}
+
+
 # ============================================================ catalogue
 VOICE = {
     "hello": "Hello.",
@@ -678,12 +900,24 @@ def main():
         define(f"sonicexe.fx.{k}", [write_ogg(f"fx/{k}", x)], max_d=48, min_d=2)
     print("fx")
 
-    music = {"haunt": music_haunt(), "rift": music_rift(), "chase": music_chase()}
+    for key, text in XVOICE.items():
+        define(f"sonicexe.voice.{key}", [write_ogg(f"voice/{key}", xvoice_line(text))], max_d=64, min_d=4)
+        print("xvoice", key)
+    define("sonicexe.xlaugh", [write_ogg("laugh/x_laugh_main", xlaugh_from_user(), q=5),
+                               write_ogg("laugh/x_laugh_maniac", xlaugh_synth())], max_d=80, min_d=6)
+    xfx = {"x_gateway": fx_x_gateway(), "x_transform": fx_x_transform(), "x_spasm": fx_x_spasm(), "x_strings": fx_x_strings(),
+           "x_hurt": normalize(xdemon(tts("hagh", speed=150, pitch=20)), 0.9),
+           "x_death": normalize(reverb(xdemon(tts("nooooooo", speed=60, pitch=10)), 3.0, 0.5), 0.9)}
+    for k, x in xfx.items():
+        define(f"sonicexe.fx.{k}", [write_ogg(f"fx/{k}", x)], max_d=64, min_d=3)
+    music = {"haunt": music_haunt(), "rift": music_rift(), "chase": music_chase(),
+             "x_realm": music_x_realm(), "x_chase": music_x_chase()}
     for k, x in music.items():
         define(f"sonicexe.music.{k}", [write_ogg(f"music/{k}", x, q=2)], category="music", stream=True, volume=0.9)
         print("music", k)
     define("sonicexe.music.tv_jingle", [write_ogg("music/tv_jingle", music_tv_jingle())], category="record", max_d=24, min_d=2)
     define("sonicexe.music.gameover", [write_ogg("music/gameover", music_gameover())], category="ui")
+    define("sonicexe.music.x_disc", [write_ogg("music/x_disc", music_x_disc())], category="record", max_d=24, min_d=2)
 
     with open(os.path.join(RP, "sounds", "sound_definitions.json"), "w") as f:
         json.dump({"format_version": "1.20.20", "sound_definitions": defs}, f, indent=1)

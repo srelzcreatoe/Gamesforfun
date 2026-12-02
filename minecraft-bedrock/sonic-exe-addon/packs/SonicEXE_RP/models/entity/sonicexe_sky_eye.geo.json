@@ -1,0 +1,149 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.sonicexe_sky_eye",
+    "texture_width": 256,
+    "texture_height": 256,
+    "visible_bounds_width": 40,
+    "visible_bounds_height": 40,
+    "visible_bounds_offset": [
+     0,
+     0,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "eye",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -253.76,
+        -253.76,
+        2
+       ],
+       "size": [
+        507.52,
+        507.52,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          128,
+          128
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      },
+      {
+       "origin": [
+        -208,
+        -208,
+        0
+       ],
+       "size": [
+        416,
+        416,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          0
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "iris",
+     "parent": "eye",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -95.68,
+        -95.68,
+        -2
+       ],
+       "size": [
+        191.36,
+        191.36,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          128,
+          0
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "name": "pupil",
+     "parent": "iris",
+     "pivot": [
+      0,
+      0,
+      -3
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -41.6,
+        -41.6,
+        -3
+       ],
+       "size": [
+        83.2,
+        83.2,
+        0
+       ],
+       "uv": {
+        "north": {
+         "uv": [
+          0,
+          128
+         ],
+         "uv_size": [
+          128,
+          128
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

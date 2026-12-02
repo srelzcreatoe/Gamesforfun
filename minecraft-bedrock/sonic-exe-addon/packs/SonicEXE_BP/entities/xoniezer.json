@@ -1,0 +1,425 @@
+{
+ "format_version": "1.20.50",
+ "minecraft:entity": {
+  "description": {
+   "identifier": "sonicexe:xoniezer",
+   "is_spawnable": true,
+   "is_summonable": true,
+   "is_experimental": false,
+   "properties": {
+    "sonicexe:state": {
+     "type": "enum",
+     "values": [
+      "stalk",
+      "chase",
+      "rage"
+     ],
+     "default": "stalk",
+     "client_sync": true
+    },
+    "sonicexe:action": {
+     "type": "enum",
+     "values": [
+      "none",
+      "talk",
+      "laugh",
+      "point",
+      "float",
+      "grab",
+      "strings",
+      "lunge",
+      "glitch",
+      "transform"
+     ],
+     "default": "none",
+     "client_sync": true
+    },
+    "sonicexe:form": {
+     "type": "int",
+     "range": [
+      1,
+      2
+     ],
+     "default": 1,
+     "client_sync": true
+    }
+   }
+  },
+  "components": {
+   "minecraft:type_family": {
+    "family": [
+     "xoniezer",
+     "sonicexe",
+     "monster",
+     "mob"
+    ]
+   },
+   "minecraft:health": {
+    "value": 600,
+    "max": 600
+   },
+   "minecraft:collision_box": {
+    "width": 0.7,
+    "height": 2.4
+   },
+   "minecraft:movement": {
+    "value": 0.32
+   },
+   "minecraft:movement.basic": {},
+   "minecraft:jump.static": {},
+   "minecraft:navigation.walk": {
+    "can_path_over_water": true,
+    "avoid_water": true,
+    "avoid_damage_blocks": true,
+    "can_open_doors": true,
+    "can_pass_doors": true,
+    "can_break_doors": true
+   },
+   "minecraft:annotation.open_door": {},
+   "minecraft:annotation.break_door": {},
+   "minecraft:can_climb": {},
+   "minecraft:follow_range": {
+    "value": 128,
+    "max": 128
+   },
+   "minecraft:knockback_resistance": {
+    "value": 0.95
+   },
+   "minecraft:fire_immune": {},
+   "minecraft:breathable": {
+    "total_supply": 15,
+    "suffocate_time": 0,
+    "breathes_water": true
+   },
+   "minecraft:damage_sensor": {
+    "triggers": [
+     {
+      "cause": "fall",
+      "deals_damage": false
+     },
+     {
+      "cause": "suffocation",
+      "deals_damage": false
+     },
+     {
+      "cause": "drowning",
+      "deals_damage": false
+     },
+     {
+      "cause": "lava",
+      "deals_damage": false
+     },
+     {
+      "cause": "fire",
+      "deals_damage": false
+     },
+     {
+      "cause": "fire_tick",
+      "deals_damage": false
+     }
+    ]
+   },
+   "minecraft:physics": {},
+   "minecraft:pushable": {
+    "is_pushable": false,
+    "is_pushable_by_piston": true
+   },
+   "minecraft:nameable": {},
+   "minecraft:despawn": {
+    "despawn_from_distance": {
+     "min_distance": 128,
+     "max_distance": 200
+    }
+   },
+   "minecraft:loot": {
+    "table": "loot_tables/entities/xoniezer.json"
+   },
+   "minecraft:experience_reward": {
+    "on_death": "query.last_hit_by_player ? 300 : 0"
+   },
+   "minecraft:behavior.float": {
+    "priority": 0
+   },
+   "minecraft:conditional_bandwidth_optimization": {}
+  },
+  "component_groups": {
+   "sonicexe:stalk": {
+    "minecraft:movement": {
+     "value": 0.32
+    },
+    "minecraft:behavior.look_at_player": {
+     "priority": 1,
+     "look_distance": 128,
+     "probability": 1.0,
+     "angle_of_view_horizontal": 360,
+     "look_time": [
+      400,
+      600
+     ]
+    }
+   },
+   "sonicexe:chase": {
+    "minecraft:movement": {
+     "value": 0.37
+    },
+    "minecraft:attack": {
+     "damage": 10,
+     "effect_name": "wither",
+     "effect_duration": 4
+    },
+    "minecraft:behavior.melee_attack": {
+     "priority": 2,
+     "speed_multiplier": 1.35,
+     "track_target": true,
+     "require_complete_path": false
+    },
+    "minecraft:behavior.leap_at_target": {
+     "priority": 3,
+     "yd": 0.5,
+     "must_be_on_ground": true
+    },
+    "minecraft:behavior.hurt_by_target": {
+     "priority": 1
+    },
+    "minecraft:behavior.nearest_attackable_target": {
+     "priority": 1,
+     "must_see": false,
+     "reselect_targets": true,
+     "within_radius": 96,
+     "entity_types": [
+      {
+       "filters": {
+        "all_of": [
+         {
+          "test": "is_family",
+          "subject": "other",
+          "value": "player"
+         },
+         {
+          "test": "has_tag",
+          "subject": "other",
+          "operator": "!=",
+          "value": "sonicexe:spared"
+         }
+        ]
+       },
+       "max_dist": 96
+      }
+     ]
+    },
+    "minecraft:ambient_sound_interval": {
+     "value": 9,
+     "range": 8,
+     "event_name": "ambient"
+    },
+    "minecraft:boss": {
+     "should_darken_sky": true,
+     "hud_range": 64
+    }
+   },
+   "sonicexe:rage": {
+    "minecraft:movement": {
+     "value": 0.45
+    },
+    "minecraft:attack": {
+     "damage": 15,
+     "effect_name": "wither",
+     "effect_duration": 6
+    },
+    "minecraft:behavior.melee_attack": {
+     "priority": 2,
+     "speed_multiplier": 1.45,
+     "track_target": true,
+     "require_complete_path": false
+    },
+    "minecraft:behavior.leap_at_target": {
+     "priority": 3,
+     "yd": 0.6,
+     "must_be_on_ground": true
+    },
+    "minecraft:behavior.hurt_by_target": {
+     "priority": 1
+    },
+    "minecraft:behavior.nearest_attackable_target": {
+     "priority": 1,
+     "must_see": false,
+     "reselect_targets": true,
+     "within_radius": 128,
+     "entity_types": [
+      {
+       "filters": {
+        "all_of": [
+         {
+          "test": "is_family",
+          "subject": "other",
+          "value": "player"
+         },
+         {
+          "test": "has_tag",
+          "subject": "other",
+          "operator": "!=",
+          "value": "sonicexe:spared"
+         }
+        ]
+       },
+       "max_dist": 128
+      }
+     ]
+    },
+    "minecraft:ambient_sound_interval": {
+     "value": 5,
+     "range": 5,
+     "event_name": "ambient"
+    },
+    "minecraft:boss": {
+     "should_darken_sky": true,
+     "hud_range": 80
+    }
+   },
+   "sonicexe:form2": {
+    "minecraft:scale": {
+     "value": 1.2
+    },
+    "minecraft:collision_box": {
+     "width": 0.8,
+     "height": 2.9
+    }
+   },
+   "sonicexe:float": {
+    "minecraft:physics": {
+     "has_gravity": false
+    }
+   },
+   "sonicexe:vanish": {
+    "minecraft:instant_despawn": {}
+   }
+  },
+  "events": {
+   "minecraft:entity_spawned": {
+    "sequence": [
+     {
+      "add": {
+       "component_groups": [
+        "sonicexe:stalk"
+       ]
+      }
+     },
+     {
+      "set_property": {
+       "sonicexe:state": "stalk"
+      }
+     }
+    ]
+   },
+   "sonicexe:stalk": {
+    "sequence": [
+     {
+      "remove": {
+       "component_groups": [
+        "sonicexe:chase",
+        "sonicexe:rage"
+       ]
+      }
+     },
+     {
+      "add": {
+       "component_groups": [
+        "sonicexe:stalk"
+       ]
+      }
+     },
+     {
+      "set_property": {
+       "sonicexe:state": "stalk"
+      }
+     }
+    ]
+   },
+   "sonicexe:start_chase": {
+    "sequence": [
+     {
+      "remove": {
+       "component_groups": [
+        "sonicexe:stalk",
+        "sonicexe:rage"
+       ]
+      }
+     },
+     {
+      "add": {
+       "component_groups": [
+        "sonicexe:chase"
+       ]
+      }
+     },
+     {
+      "set_property": {
+       "sonicexe:state": "chase"
+      }
+     }
+    ]
+   },
+   "sonicexe:enrage": {
+    "sequence": [
+     {
+      "remove": {
+       "component_groups": [
+        "sonicexe:stalk",
+        "sonicexe:chase"
+       ]
+      }
+     },
+     {
+      "add": {
+       "component_groups": [
+        "sonicexe:rage"
+       ]
+      }
+     },
+     {
+      "set_property": {
+       "sonicexe:state": "rage"
+      }
+     }
+    ]
+   },
+   "sonicexe:transform": {
+    "sequence": [
+     {
+      "add": {
+       "component_groups": [
+        "sonicexe:form2"
+       ]
+      }
+     },
+     {
+      "set_property": {
+       "sonicexe:form": 2
+      }
+     }
+    ]
+   },
+   "sonicexe:float_on": {
+    "add": {
+     "component_groups": [
+      "sonicexe:float"
+     ]
+    }
+   },
+   "sonicexe:float_off": {
+    "remove": {
+     "component_groups": [
+      "sonicexe:float"
+     ]
+    }
+   },
+   "sonicexe:vanish": {
+    "add": {
+     "component_groups": [
+      "sonicexe:vanish"
+     ]
+    }
+   }
+  }
+ }
+}

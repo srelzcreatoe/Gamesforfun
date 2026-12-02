@@ -4,12 +4,14 @@
   "description": {
    "identifier": "sonicexe:haunted_tv",
    "materials": {
-    "default": "entity_emissive_alpha"
+    "default": "entity_alphatest"
    },
    "textures": {
     "off": "textures/entity/tv_off",
-    "static": "textures/entity/tv_static",
-    "face": "textures/entity/tv_face"
+    "static_a": "textures/entity/tv_static_a",
+    "static_b": "textures/entity/tv_static_b",
+    "face_a": "textures/entity/tv_face_a",
+    "face_b": "textures/entity/tv_face_b"
    },
    "geometry": {
     "default": "geometry.sonicexe_tv"

@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:x_tree",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/x_tree"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_x_tree"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "sway": "animation.sonicexe.x_tree.sway"
+   },
+   "scripts": {
+    "animate": [
+     "sway"
+    ]
+   }
+  }
+ }
+}

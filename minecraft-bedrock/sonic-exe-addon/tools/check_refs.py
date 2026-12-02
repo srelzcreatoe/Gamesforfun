@@ -148,6 +148,9 @@ for ent in set(re.findall(r'"(sonicexe:[a-z_]+)"', js)):
     known |= {"sonicexe:state", "sonicexe:action", "sonicexe:screen", "sonicexe:exit", "sonicexe:spared", "sonicexe:config",
               "sonicexe:world", "sonicexe:p", "sonicexe:insert_cartridge", "sonicexe:reset", "sonicexe:wheel", "sonicexe:event"}
     known |= {e for d in bp_entities.values() for e in d["minecraft:entity"].get("events", {})}
+    # every entity property, and the dimensions the script registers at startup
+    known |= {k for d in bp_entities.values() for k in d["minecraft:entity"]["description"].get("properties", {})}
+    known |= set(re.findall(r'dim: "(sonicexe:[a-z_]+)"', js))
     if ent not in known:
         err(f"script references unknown id {ent}")
 for fog in set(re.findall(r"fog @s push (sonicexe:[a-z_]+)", js)):

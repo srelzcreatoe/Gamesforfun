@@ -1,0 +1,96 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:x_illusion",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "default": "textures/entity/xoniezer"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_xoniezer"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "look_at_target": "animation.xoniezer.look_at_target",
+    "quill_flow": "animation.xoniezer.quill_flow",
+    "idle_crossed": "animation.xoniezer.idle_crossed",
+    "idle_eye": "animation.xoniezer.idle_eye",
+    "form2_float": "animation.xoniezer.form2_float",
+    "walk": "animation.xoniezer.walk",
+    "run": "animation.xoniezer.run",
+    "attack": "animation.xoniezer.attack",
+    "jaw_idle": "animation.xoniezer.jaw_idle",
+    "talk": "animation.xoniezer.talk",
+    "laugh": "animation.xoniezer.laugh",
+    "point": "animation.xoniezer.point",
+    "float": "animation.xoniezer.float",
+    "grab": "animation.xoniezer.grab",
+    "strings": "animation.xoniezer.strings",
+    "lunge": "animation.xoniezer.lunge",
+    "glitch": "animation.xoniezer.glitch",
+    "transform": "animation.xoniezer.transform",
+    "spasm": "animation.xoniezer.spasm",
+    "hide_form2": "animation.xoniezer.hide_form2",
+    "tentacles": "animation.xoniezer.tentacles",
+    "move": "controller.animation.xoniezer.move",
+    "flicker": "animation.sonicexe.illusion_flicker"
+   },
+   "scripts": {
+    "animate": [
+     "look_at_target",
+     "quill_flow",
+     "move",
+     "jaw_idle",
+     {
+      "hide_form2": "query.property('sonicexe:form') == 1"
+     },
+     {
+      "tentacles": "query.property('sonicexe:form') == 2"
+     },
+     {
+      "spasm": "query.property('sonicexe:form') == 2"
+     },
+     {
+      "form2_float": "query.property('sonicexe:form') == 2"
+     },
+     {
+      "attack": "variable.attack_time > 0.0"
+     },
+     {
+      "talk": "query.property('sonicexe:action') == 'talk'"
+     },
+     {
+      "laugh": "query.property('sonicexe:action') == 'laugh'"
+     },
+     {
+      "point": "query.property('sonicexe:action') == 'point'"
+     },
+     {
+      "float": "query.property('sonicexe:action') == 'float'"
+     },
+     {
+      "grab": "query.property('sonicexe:action') == 'grab'"
+     },
+     {
+      "strings": "query.property('sonicexe:action') == 'strings'"
+     },
+     {
+      "lunge": "query.property('sonicexe:action') == 'lunge'"
+     },
+     {
+      "glitch": "query.property('sonicexe:action') == 'glitch'"
+     },
+     {
+      "transform": "query.property('sonicexe:action') == 'transform'"
+     },
+     "flicker"
+    ]
+   }
+  }
+ }
+}

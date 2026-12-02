@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:sky_eye",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/sky_eye"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_sky_eye"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "watch": "animation.sonicexe.sky_eye.watch"
+   },
+   "scripts": {
+    "animate": [
+     "watch"
+    ]
+   }
+  }
+ }
+}
