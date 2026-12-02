@@ -739,8 +739,8 @@ def rp_fx():
 
 def texts():
     rp_lang = {
-        "pack.name": "Sonic.exe Horror [Resources]",
-        "pack.description": "He's everywhere. Models, voices, music and his world.",
+        "pack.name": "Sonic.exe Horror v3 [Resources]",
+        "pack.description": "v3.0.0 - Sonic.exe and Xoniezer: models, voices, music, and their two worlds.",
         "entity.sonicexe:sonic_exe.name": "Sonic.exe",
         "entity.sonicexe:exe_illusion.name": "Sonic.exe",
         "entity.sonicexe:haunted_tv.name": "Haunted TV",
@@ -776,8 +776,8 @@ def texts():
         for k, v in rp_lang.items():
             f.write(f"{k}={v}\n")
     with open(os.path.join(BP, "texts", "en_US.lang"), "w") as f:
-        f.write("pack.name=Sonic.exe Horror [Behavior]\n")
-        f.write("pack.description=He's everywhere. Summon him with a cursed cartridge and a small TV.\n")
+        f.write("pack.name=Sonic.exe Horror v3 [Behavior]\n")
+        f.write("pack.description=v3.0.0 - Sonic.exe and Xoniezer. Summon them with a Small TV.\n")
 
 
 def main():
