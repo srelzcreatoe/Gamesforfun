@@ -32,6 +32,8 @@
     "hide_ball": "animation.sonic_exe.hide_ball",
     "spindash": "animation.sonic_exe.spindash",
     "quill_flow": "animation.sonic_exe.quill_flow",
+    "peek": "animation.sonic_exe.peek",
+    "crawl": "animation.sonic_exe.crawl",
     "move": "controller.animation.sonic_exe.move",
     "flicker": "animation.sonicexe.illusion_flicker"
    },
@@ -72,6 +74,12 @@
      },
      {
       "glitch": "query.property('sonicexe:action') == 'glitch'"
+     },
+     {
+      "peek": "query.property('sonicexe:action') == 'peek'"
+     },
+     {
+      "crawl": "query.property('sonicexe:action') == 'crawl'"
      },
      "flicker"
     ]

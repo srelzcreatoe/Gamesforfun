@@ -1,0 +1,21 @@
+{
+ "format_version": "1.20.50",
+ "minecraft:item": {
+  "description": {
+   "identifier": "sonicexe:dark_emerald",
+   "menu_category": {
+    "category": "items"
+   }
+  },
+  "components": {
+   "minecraft:icon": {
+    "texture": "sonicexe_dark_emerald"
+   },
+   "minecraft:display_name": {
+    "value": "item.sonicexe:dark_emerald.name"
+   },
+   "minecraft:max_stack_size": 1,
+   "minecraft:glint": true
+  }
+ }
+}

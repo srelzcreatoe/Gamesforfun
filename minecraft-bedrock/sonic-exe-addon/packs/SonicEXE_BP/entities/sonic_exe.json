@@ -27,7 +27,9 @@
       "tentacles",
       "grab",
       "float",
-      "glitch"
+      "glitch",
+      "peek",
+      "crawl"
      ],
      "default": "none",
      "client_sync": true

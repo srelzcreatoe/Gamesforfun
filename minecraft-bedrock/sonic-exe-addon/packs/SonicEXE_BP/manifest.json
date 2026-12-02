@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "header": {
-    "name": "Sonic.exe Horror \u00a7cv3 \u00a74[Behavior]",
-    "description": "v3.0.0 - Sonic.exe and Xoniezer. Craft a Small TV, insert the cursed cartridge or his disc, and let them in.",
+    "name": "Sonic.exe Horror \u00a7cv3.1 \u00a74[Behavior]",
+    "description": "v3.1.0 - Sonic.exe and Xoniezer. They stalk, they watch, they know. Craft a Small TV and let them in.",
     "uuid": "9c7aec54-bc86-4558-9d59-25c448c6e7e1",
     "version": [
       3,
-      0,
+      1,
       0
     ],
     "min_engine_version": [
@@ -21,7 +21,7 @@
       "uuid": "da117df9-d39c-4368-ab39-ea8b9a99c545",
       "version": [
         3,
-        0,
+        1,
         0
       ]
     },
@@ -31,7 +31,7 @@
       "uuid": "327010d7-172a-45d6-b9ae-b20476dfa8a8",
       "version": [
         3,
-        0,
+        1,
         0
       ],
       "entry": "scripts/main.js"
@@ -42,7 +42,7 @@
       "uuid": "edad0d3c-4c72-4312-8a14-12edd5973fb1",
       "version": [
         3,
-        0,
+        1,
         0
       ]
     },

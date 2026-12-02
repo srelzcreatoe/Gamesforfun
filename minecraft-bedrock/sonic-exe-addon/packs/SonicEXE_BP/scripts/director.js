@@ -32,29 +32,29 @@ const EVENTS = [
   { id: "whisper", w: 10, run: whisper },
   { id: "chat", w: 10, ok: (c) => c.chat, run: chatLine },
   { id: "question", w: 6, ok: (c) => c.questions, cd: 2400, run: askQuestion },
-  { id: "watch", w: 9, cd: 1200, run: (p) => startWatch(p, 0.12 + brut() * 0.06) },
-  { id: "behind", w: 7, cd: 900, run: (p) => behindYou(p) },
+  { id: "watch", w: 9, st: [1.2, 1, 0.6], cd: 1200, run: (p) => startWatch(p, 0.12 + brut() * 0.06) },
+  { id: "behind", w: 7, st: [0.6, 1, 1.3], cd: 900, run: (p) => behindYou(p) },
   { id: "lights", w: 5, ok: (c) => c.manipulation, cd: 2400, run: lightsOut },
   { id: "doors", w: 4, ok: (c) => c.manipulation, cd: 1800, run: doors },
   { id: "sign", w: 3, ok: (c) => c.manipulation, cd: 3600, run: placeSign },
   { id: "time", w: 2, ok: (c) => c.manipulation && !isNight(), cd: 12000, run: makeNight },
   { id: "fake_join", w: 3, ok: (c) => c.fakeMessages, cd: 6000, run: fakeJoin },
   { id: "fake_death", w: 2, ok: (c) => c.fakeMessages, cd: 9000, run: fakeDeath },
-  { id: "possess", w: 4, cd: 3000, run: possess },
+  { id: "possess", w: 4, st: [0.3, 1, 1.5], cd: 3000, run: possess },
   { id: "glitch", w: 6, cd: 1200, run: glitch },
   { id: "illusions", w: 4, cd: 2400, run: (p) => spawnIllusions(p, randInt(3, 6), 10).length > 0 },
-  { id: "tentacles", w: 4, ok: (c) => c.tentacles && c.brutality >= 2, cd: 2400, run: (p) => spawnTentacles(p, randInt(3, 3 + brut()), 3) > 0 },
-  { id: "levitate", w: 2, ok: (c) => c.brutality >= 3, cd: 6000, run: levitate },
+  { id: "tentacles", w: 4, st: [0.3, 1, 1.5], ok: (c) => c.tentacles && c.brutality >= 2, cd: 2400, run: (p) => spawnTentacles(p, randInt(3, 3 + brut()), 3) > 0 },
+  { id: "levitate", w: 2, st: [0, 1, 1.5], ok: (c) => c.brutality >= 3, cd: 6000, run: levitate },
   { id: "prank", w: 3, ok: (c) => c.pranks, cd: 3000, run: prank },
   { id: "gift", w: 4, cd: 3600, run: bloodGift },
   { id: "tv", w: 5, ok: (c, p) => !!nearestTv(p), cd: 1200, run: (p) => tvTalk(nearestTv(p), p) },
   { id: "music", w: 3, ok: (c) => c.music, cd: 6000, run: (p) => safe(() => (p.playMusic("sonicexe.music.haunt", { fade: 4, volume: 0.8 }), true)) },
   { id: "darkness", w: 4, cd: 1200, run: darknessPulse },
-  { id: "hunt", w: 5, big: true, cd: 3000, run: (p) => startHunt(p) },
-  { id: "game_run", w: 3, big: true, cd: 6000, run: gameRun },
+  { id: "hunt", w: 5, st: () => [brut() >= 4 ? 0.6 : 0.2, 1, 2.2], big: true, cd: 3000, run: (p) => startHunt(p) },
+  { id: "game_run", w: 3, st: [0.5, 1, 1], big: true, cd: 6000, run: gameRun },
   { id: "game_dont_turn", w: 3, cd: 4000, run: gameDontTurn },
-  { id: "game_hide", w: 2, big: true, cd: 8000, run: gameHide },
-  { id: "game_tag", w: 2, big: true, cd: 8000, run: gameTag },
+  { id: "game_hide", w: 2, st: [0.5, 1, 1], big: true, cd: 8000, run: gameHide },
+  { id: "game_tag", w: 2, st: [0.5, 1, 1], big: true, cd: 8000, run: gameTag },
 ];
 
 function interval() {
@@ -64,16 +64,27 @@ function interval() {
 
 const bigCooldown = () => [0, 9600, 7200, 5400, 3600, 2400][brut()] ?? 5400;
 
+/** More events (dread.js); `st` = weight multipliers for dread stages 1..3. */
+export function addEvents(list) {
+  for (const e of list) if (!EVENTS.some((o) => o.id === e.id)) EVENTS.push(e);
+}
+let stageFn = () => 1;
+export function setStageFn(fn) {
+  stageFn = fn;
+}
+const weightOf = (e, stage) => e.w * (typeof e.st === "function" ? e.st()[stage - 1] : e.st ? e.st[stage - 1] : 1);
+
 function runRandomEvent(player) {
   const c = config();
   const t = now();
+  const stage = safe(() => stageFn(player), 1) ?? 1;
   const canBig = t - (lastBig.get(player.id) ?? -1e9) >= bigCooldown();
-  const pool = EVENTS.filter((e) =>
-    (!e.ok || e.ok(c, player)) && (!e.big || canBig) && t - (lastRun.get(`${player.id}:${e.id}`) ?? -1e9) >= (e.cd ?? 0));
+  const pool = EVENTS.filter((e) => (!e.ok || e.ok(c, player)) && (!e.big || canBig) && weightOf(e, stage) > 0 &&
+    t - (lastRun.get(`${player.id}:${e.id}`) ?? -1e9) >= (e.cd ?? 0));
   for (let tries = 0; tries < 4 && pool.length; tries++) {
-    const total = pool.reduce((s, e) => s + e.w, 0);
+    const total = pool.reduce((s, e) => s + weightOf(e, stage), 0);
     let r = Math.random() * total;
-    const ev = pool.find((e) => (r -= e.w) < 0) ?? pool[0];
+    const ev = pool.find((e) => (r -= weightOf(e, stage)) < 0) ?? pool[0];
     const ok = safe(() => ev.run(player), false);
     lastRun.set(`${player.id}:${ev.id}`, t);
     if (ok !== false) {
@@ -149,7 +160,7 @@ export function runEventById(player, id) {
   return safe(() => ev.run(player), false) !== false;
 }
 
-export const EVENT_IDS = EVENTS.map((e) => e.id);
+export const eventIds = () => EVENTS.map((e) => e.id);
 
 /** Give a freshly awakened / returning player a quiet minute first. */
 export function delayPlayer(player, ticks) {

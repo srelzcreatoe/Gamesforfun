@@ -1,4 +1,4 @@
-# Sonic.exe Horror — Minecraft Bedrock Add-on (v3)
+# Sonic.exe Horror — Minecraft Bedrock Add-on (v3.1)
 
 A fan-made horror add-on for Minecraft **Bedrock Edition** (Windows, Android,
 iOS, consoles). You start the world with a strange cartridge. Craft a little TV,
@@ -182,6 +182,71 @@ North of where you land stands his **castle**:
 
 The only way out is the TV on his throne. He'll be waiting.
 
+## The dread (v3.1)
+
+![Peeking and crawling](docs/dread.png)
+
+They don't start at full strength. Every player has a hidden **dread** level
+that keeps rising while they haunt you. It rises faster at night,
+underground, inside their worlds, and with both of them awake. The wheel
+shows how far it has gone. Killing one of them pushes it back down.
+
+| Stage | What it feels like |
+|---|---|
+| **1. Glimpses** | Like Herobrine. A figure at the edge of your sight that's gone before you get close. Footsteps coming up behind you. Doors, chests, mining and a creeper hiss, with nobody there. |
+| **2. Closer** | Like the Dweller. They peek at you around corners with their heads tipped over, and slide back when you look. Glowing eyes in the dark: red for Sonic.exe, white for Xoniezer. One waits by your bed at night or outside your door. Every animal turns to stare at you. In each lightning flash one is closer. They wake you up in your bed, and sometimes they're behind you when you close a chest. |
+| **3. Done hiding** | They crawl at you on all fours, but only while you aren't looking, and if you stare too long they come anyway. The last lightning flash is in your face. Peeks, eyes and footsteps turn into attacks, and hunts come far more often. |
+
+**They know things they shouldn't:**
+- your real-world time and weekday;
+- whether you're on a phone, PC or console, and whether you play with touch, mouse or controller;
+- your biome, and how dark it is where you're standing;
+- what's in your inventory and your armour;
+- what's in the chest you just opened;
+- how long you've been playing.
+
+**They change your world, like Herobrine did.** These only ever replace
+natural blocks, never your builds, and they're switched off with **World
+manipulation** on the wheel.
+- Trees stripped of their leaves.
+- Perfect 2x2 tunnels through the rock, with a torch at the end.
+- Pyramids with a skull on top.
+- Shrines: Sonic.exe's has a TV that shows his face and talks when you come
+  close; Xoniezer's has crying obsidian, a skull and his eye-flowers.
+- A fresh grave behind you with your name on it, dated tomorrow.
+- Giant block words standing in the distance, facing you: *RUN*, *EXE*,
+  *HELLO*, *KNEEL*, *MINE*.
+- The sky bleeding orange (Sonic.exe) or going gray with his eye in it
+  (Xoniezer).
+
+![Signs in your world](docs/signs.png)
+
+**God loot in their worlds.** Both worlds have chests full of it:
+- four on Sonic.exe's altar;
+- four in Xoniezer's treasury beside his throne;
+- more scattered across the land, each with a body slumped next to it.
+
+Inside:
+- maxed netherite armour and tools with their own names: *EXE's Requiem*,
+  *Crown of the Fallen*, *No Remorse*, *Puppet's Heart*…;
+- a bow and a mace or trident, also maxed;
+- totems and enchanted golden apples;
+- netherite, diamond and emerald blocks;
+- a nether star, plus a beacon (Sonic.exe) or elytra (Xoniezer).
+
+Open one and they might notice.
+
+![God items](docs/god_items.png)
+
+Two cursed items can only be found there:
+- **Corrupted Chaos Emerald** (Sonic.exe): 45 seconds as a god (Strength III,
+  Speed III, Resistance II, Regeneration II and more). It recharges in 4
+  minutes. Every use raises your dread, and when it wears off he's sometimes
+  right behind you.
+- **Xoniezer's Eye**: blink up to 32 blocks to wherever you look, turn
+  invisible, and pull every monster near where you land up on strings. It
+  recharges in 8 seconds. *He can see through it too.*
+
 ## EXE Config Wheel
 
 Use the wheel to open its menu:
@@ -199,7 +264,8 @@ Use the wheel to open its menu:
 - **End the curse**: they both leave, and the cartridge and disc come back to
   you.
 
-Settings also has a switch to turn Xoniezer off.
+Settings also has a switch to turn Xoniezer off. The status at the top shows
+your dread stage. Banishing them lowers it, and ending the curse resets it.
 
 Testing commands (cheats on):
 
@@ -209,6 +275,7 @@ Testing commands (cheats on):
 /scriptevent sonicexe:event rift
 /scriptevent sonicexe:event xrift
 /scriptevent sonicexe:event list
+/scriptevent sonicexe:dread 80
 /scriptevent sonicexe:reset
 ```
 
@@ -216,7 +283,14 @@ The first runs any event by name:
 - Sonic.exe's events: `hunt`, `watch`, `chat` and the rest;
 - Xoniezer's events: `x_hunt`, `x_lurk`, `x_strings`, `x_puppet`,
   `x_tentacles`, `x_eye`, `x_mimic`, `x_chat`, `x_whisper`;
+- the dread events, which work for either of them (add `x_` for Xoniezer):
+  `glimpse`, `peek`, `eyes`, `crawl`, `footsteps`, `sounds`, `house`,
+  `doorway`, `stare`, `lightning`, `sky`, `strip_trees`, `tunnel`, `pyramid`,
+  `shrine`, `grave`, `words`;
 - `rift` and `xrift` open the two worlds.
+
+`sonicexe:dread <0-100>` sets your dread. Without a number it shows your
+current level.
 
 `list` (any unknown name) prints every event name. `sonicexe:reset` puts
 both of them back to sleep.
@@ -275,6 +349,8 @@ packs/SonicEXE_BP/scripts/
   exe.js        Sonic.exe: watch / hunt / hide-and-seek / tag, powers, illusions, tentacles
   xoniezer.js   Xoniezer: tactical AI, strings, second form, follows you through dimensions
   rift.js       both worlds as custom dimensions: terrain generation, castle, altar, rifts in and out
+  dread.js      the dread stages, Herobrine-style signs, omniscience and omnipotence (both of them)
+  loot.js       god loot chests and the two cursed items
   tv.js         Small TV + cartridge and disc summoning ceremonies
   ui.js         EXE Config Wheel
   lines.js      what he says and asks
@@ -293,5 +369,7 @@ assets/         the supplied main laugh
   world.
 - Torches he removes drop as items. He never destroys anything else in your
   builds. Signs and blood he places can be broken normally.
+- The Herobrine-style signs only replace natural blocks and plants, out of
+  your sight. Tunnels stop at anything that isn't natural rock or dirt.
 - Fan-made and unofficial. Not affiliated with or endorsed by SEGA, Mojang or
   Microsoft.

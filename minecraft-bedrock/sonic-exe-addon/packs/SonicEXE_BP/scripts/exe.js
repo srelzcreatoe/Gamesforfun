@@ -1,6 +1,6 @@
 // Sonic.exe himself: spawning, scenes (watch / hunt / search / tag), powers,
 // illusions and tentacles.
-import { world, system } from "@minecraft/server";
+import { world, system, HudVisibility } from "@minecraft/server";
 import {
   EXE_ID, ILLUSION_ID, TENTACLE_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir,
   isWatching, lineOfSight, spotAround, findGround, moveTo, sound, soundAt, voice, title, actionBar, exeSays,
@@ -63,9 +63,9 @@ export function summonExe(player, distance = 24, angle = 180, spread = 60) {
   return exe;
 }
 
-export function vanish(exe, laugh = true) {
+export function vanish(exe, laugh = true, silent = false) {
   if (!isValid(exe)) return;
-  glitchBurst(exe);
+  if (!silent) glitchBurst(exe);
   if (laugh) for (const p of playersIn(exe.dimension, exe.location, 40)) sound(p, "sonicexe.laugh_glitch", 1, 0.8, exe.location);
   scenes.delete(exe.id);
   actions.delete(exe.id);
@@ -74,14 +74,31 @@ export function vanish(exe, laugh = true) {
   safe(() => exe.remove());
 }
 
-export function endScene(exe, laugh = true) {
+export function endScene(exe, laugh = true, silent = false) {
   const sc = scenes.get(exe?.id);
   if (sc) {
     const p = world.getEntity(sc.playerId);
     if (p && sc.music) safe(() => p.stopMusic());
     if (p) unlock(p);
   }
-  vanish(exe, laugh);
+  vanish(exe, laugh, silent);
+}
+
+/** Scene kinds handled by other modules (dread.js): kind -> fn(exe, scene, player). */
+const extKinds = new Map();
+export function registerSceneKind(kind, fn) {
+  extKinds.set(kind, fn);
+}
+
+/** Put him exactly at a spot (reusing him if he is free). */
+export function summonExeAt(player, spot) {
+  if (!spot) return undefined;
+  let exe = findExe(player, 160);
+  if (exe && scenes.has(exe.id)) exe = undefined;
+  if (!exe) exe = safe(() => player.dimension.spawnEntity(EXE_ID, spot));
+  if (!exe) return undefined;
+  moveTo(exe, spot, player.dimension, player.getHeadLocation());
+  return exe;
 }
 
 export function sceneFor(player) {
@@ -551,6 +568,7 @@ export function exeTick(extraChasers = []) {
       else if (sc.kind === "hunt") huntTick(exe, sc, player);
       else if (sc.kind === "search") searchTick(exe, sc, player);
       else if (sc.kind === "tag") tagTick(exe, sc, player);
+      else if (extKinds.has(sc.kind)) extKinds.get(sc.kind)(exe, sc, player);
     } catch (e) {
       console.warn(`[Sonic.exe] scene error: ${e}`);
     }
@@ -656,6 +674,7 @@ export function resetPlayerControls(player) {
   setMovement(player, true);
   setCameraLock(player, false);
   safe(() => player.camera.clear());
+  safe(() => player.onScreenDisplay.setHudVisibility(HudVisibility.Reset));
   if (fogged.has(player.id)) fogged.delete(player.id);
   safe(() => player.runCommand("fog @s remove sonicexe_chase"));
 }

@@ -29,7 +29,9 @@
       "strings",
       "lunge",
       "glitch",
-      "transform"
+      "transform",
+      "peek",
+      "crawl"
      ],
      "default": "none",
      "client_sync": true

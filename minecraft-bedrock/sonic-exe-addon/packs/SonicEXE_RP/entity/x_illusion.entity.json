@@ -36,6 +36,8 @@
     "transform": "animation.xoniezer.transform",
     "spasm": "animation.xoniezer.spasm",
     "hide_form2": "animation.xoniezer.hide_form2",
+    "peek": "animation.xoniezer.peek",
+    "crawl": "animation.xoniezer.crawl",
     "tentacles": "animation.xoniezer.tentacles",
     "move": "controller.animation.xoniezer.move",
     "flicker": "animation.sonicexe.illusion_flicker"
@@ -87,6 +89,12 @@
      },
      {
       "transform": "query.property('sonicexe:action') == 'transform'"
+     },
+     {
+      "peek": "query.property('sonicexe:action') == 'peek'"
+     },
+     {
+      "crawl": "query.property('sonicexe:action') == 'crawl'"
      },
      "flicker"
     ]

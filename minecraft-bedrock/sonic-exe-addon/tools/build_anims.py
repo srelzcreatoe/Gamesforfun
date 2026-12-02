@@ -21,6 +21,29 @@ def rot(x=0.0, y=0.0, z=0.0):
     return {"rotation": [x, y, z]}
 
 
+def dweller_anims(n):
+    """Peek (half hidden behind a corner, head tipped over) and crawl (on all fours, fast), shared by both."""
+    twitch = "(math.random(0.0, 1.0) > 0.96 ? math.random(-14.0, 14.0) : 0.0)"
+    gait = f"math.sin({LT} * 520.0)"
+    return {
+        n + "peek": {"loop": True, "bones": {
+            "body": rot(8.0, 0.0, 6.0),
+            "head": rot(f"-6.0 + math.sin({LT} * 37.0) * 2.0", f"{twitch}", f"64.0 + {twitch}"),
+            "right_arm": rot(-6.0, 0.0, 5.0),
+            "left_arm": rot(-6.0, 0.0, -5.0),
+        }},
+        n + "crawl": {"loop": True, "bones": {
+            "root": {"position": [0.0, -4.0, 0.0]},
+            "body": rot(82.0, 0.0, f"{gait} * 5.0"),
+            "head": rot(f"-78.0 + {twitch}", 0.0, f"math.sin({LT} * 140.0) * 10.0"),
+            "right_arm": rot(f"-122.0 + {gait} * 16.0", 0.0, 12.0),
+            "left_arm": rot(f"-122.0 - {gait} * 16.0", 0.0, -12.0),
+            "right_leg": rot(f"42.0 - {gait} * 10.0", 0.0, 8.0),
+            "left_leg": rot(f"42.0 + {gait} * 10.0", 0.0, -8.0),
+        }},
+    }
+
+
 def exe_animations():
     a = {}
     a["animation.sonic_exe.look_at_target"] = {
@@ -174,10 +197,11 @@ def exe_animations():
                      "position": [0.0, "math.abs(math.sin(query.anim_time * 600.0)) * 0.6", 0.0]},
         },
     }
+    a.update(dweller_anims("animation.sonic_exe."))
     return {"format_version": "1.8.0", "animations": a}
 
 
-EXE_ACTIONS = ["laugh", "point", "float", "grab", "glitch"]
+EXE_ACTIONS = ["laugh", "point", "float", "grab", "glitch", "peek", "crawl"]
 
 
 def exe_client_animate():
@@ -364,10 +388,11 @@ def xoniezer_animations():
             tent[f"{t}_s{i}"] = rot(f"math.sin({LT} * 210.0 + {ti * 60 + i * 40}) * 18.0",
                                     f"math.cos({LT} * 170.0 + {ti * 35 + i * 55}) * 15.0", 0.0)
     a[n + "tentacles"] = {"loop": True, "bones": tent}
+    a.update(dweller_anims(n))
     return {"format_version": "1.8.0", "animations": a}
 
 
-XONIEZER_ACTIONS = ["talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform"]
+XONIEZER_ACTIONS = ["talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform", "peek", "crawl"]
 
 
 def xoniezer_client_animate():
@@ -386,6 +411,7 @@ def xoniezer_client_animate():
 
 XONIEZER_ANIMS = ["look_at_target", "quill_flow", "idle_crossed", "idle_eye", "form2_float", "walk", "run", "attack", "jaw_idle",
                   "talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform", "spasm", "hide_form2",
+                  "peek", "crawl",
                   "tentacles"]
 
 

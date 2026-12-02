@@ -5,6 +5,8 @@
 // Custom dimensions start as void, so terrain is generated here, chunk by chunk, around
 // every player inside them. Rifts/gateways tear open in the Overworld and pull you in.
 import { world, system, BlockVolume } from "@minecraft/server";
+import { placeLootChest } from "./loot.js";
+import { realmScare } from "./dread.js";
 import {
   TV_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir, findGround, spotAround,
   sound, voice, say, title, actionBar, exeSays, exeWhispers, effect, clearEffect, fade, particle,
@@ -219,12 +221,21 @@ function spawnFeatures(realm, dim, cx, cz, H) {
     return e;
   };
   const roll = (k) => hash2(cx, cz, seed + 300 + k);
+  // a chest of god loot, with a body slumped next to it
+  const cache = (k, w) => {
+    const loc = at(k);
+    if (Math.hypot(loc.x - sp.x, loc.z - sp.z) < 9) return;
+    if (placeLootChest(dim, { x: Math.floor(loc.x), y: loc.y, z: Math.floor(loc.z) }, "cache", w)) {
+      safe(() => dim.spawnEntity("sonicexe:corpse", { x: loc.x + 1, y: loc.y, z: loc.z }));
+    }
+  };
   if (realm === "exe") {
     if (roll(1) < 0.4) spawn("sonicexe:dead_palm", 1);
     if (roll(2) < 0.55) spawn("sonicexe:eye_flower", 2);
     if (roll(3) < 0.3) spawn("sonicexe:eye_flower", 3);
     if (roll(4) < 0.2) spawn("sonicexe:corpse", 4);
     if (roll(5) < 0.05) spawn("sonicexe:totem", 5);
+    if (roll(9) < 0.06) cache(9, "exe");
   } else {
     if (roll(1) < 0.45) {
       const tree = spawn("sonicexe:x_tree", 1);
@@ -239,6 +250,7 @@ function spawnFeatures(realm, dim, cx, cz, H) {
     if (roll(4) < 0.25) spawn("sonicexe:x_eye_flower", 4);
     if (roll(5) < 0.18) spawn("sonicexe:corpse", 5);
     if (roll(8) < 0.12) spawn("sonicexe:flesh_tentacle", 8);
+    if (roll(9) < 0.06) cache(9, "x");
   }
 }
 
@@ -304,6 +316,9 @@ function* buildAltar(dim) {
     const e = safe(() => dim.spawnEntity("sonicexe:totem", { x: x + 0.5, y: h + 1, z: 0.5 }));
     if (e) safe(() => e.teleport(e.location, { rotation: { x: 0, y: yaw } }));
   }
+  yield;
+  // his offerings: four chests of god loot on the altar
+  [[-3, 0], [3, 0], [0, -3], [0, 3]].forEach(([x, z], i) => placeLootChest(dim, { x, y: h + 1, z }, "god", "exe", i));
 }
 
 /** Xoniezer's castle: walls, towers, a gate, a throne, cages, hanging bodies, blood. */
@@ -390,6 +405,9 @@ function* buildCastle(dim) {
     const f = safe(() => dim.spawnEntity("sonicexe:x_eye_flower", { x: x + 0.5, y: g + 1, z: z + 2.5 }));
     if (f) safe(() => f.teleport(f.location, { rotation: { x: 0, y: 0 } }));
   }
+  yield;
+  // his treasury: four chests of god loot on the throne dais
+  [[-3, Z1 + 1], [3, Z1 + 1], [-3, Z1 + 3], [3, Z1 + 3]].forEach(([x, z], i) => placeLootChest(dim, { x, y: g + 2, z }, "god", "x", i));
 }
 
 // worldState().structures[realm]: 1 = being built, 2 = finished
@@ -398,10 +416,24 @@ function structureReady(realm) {
   return worldState().structures?.[realm] === 2;
 }
 
+/** Worlds whose altar / castle were built before the god loot existed get their chests once. */
+function ensureLoot(realm) {
+  const ws = worldState();
+  ws.loot = ws.loot ?? {};
+  if (ws.loot[realm]) return;
+  const dim = realmDim(realm);
+  if (!dim || !safe(() => dim.getBlock({ x: 0, y: FLOOR_Y, z: -21 }))) return;
+  ws.loot[realm] = true;
+  saveWorld();
+  if (realm === "x") [[-3, -23], [3, -23], [-3, -21], [3, -21]].forEach(([x, z], i) => placeLootChest(dim, { x, y: 68, z }, "god", "x", i));
+  else [[-3, 0], [3, 0], [0, -3], [0, 3]].forEach(([x, z], i) => placeLootChest(dim, { x, y: 67, z }, "god", "exe", i));
+}
+
 function ensureStructure(realm) {
   const ws = worldState();
   ws.structures = ws.structures ?? {};
-  if (ws.structures[realm] === 2 || building.has(realm)) return;
+  if (ws.structures[realm] === 2) return ensureLoot(realm);
+  if (building.has(realm)) return;
   const dim = realmDim(realm);
   if (!dim || !safe(() => dim.getBlock({ x: 0, y: FLOOR_Y, z: 0 }))) return; // not loaded yet
   // The castle sits north of the spawn: make sure its ground exists before building on it.
@@ -414,6 +446,7 @@ function ensureStructure(realm) {
     try {
       yield* (realm === "x" ? buildCastle(dim) : buildAltar(dim));
       worldState().structures[realm] = 2;
+      worldState().loot = { ...(worldState().loot ?? {}), [realm]: true };
       saveWorld();
     } catch (e) {
       console.warn(`[Sonic.exe] structure error: ${e}`);
@@ -703,8 +736,9 @@ export function sessionTick(hooks = {}) {
 }
 
 function riftEvent(player, realm) {
-  const ev = pick(["whisper", "tentacles", "illusions", "giggle", "voice", "flowers", "blood"]);
-  if (ev === "tentacles") spawnTentacles(player, randInt(3, 6), 3.5);
+  const ev = pick(["whisper", "tentacles", "illusions", "giggle", "voice", "flowers", "blood", "dread", "dread"]);
+  if (ev === "dread") realmScare(player, realm);
+  else if (ev === "tentacles") spawnTentacles(player, randInt(3, 6), 3.5);
   else if (ev === "illusions" && realm === "exe") spawnIllusions(player, randInt(3, 6), 11);
   else if (ev === "giggle") sound(player, realm === "x" ? "sonicexe.xlaugh" : "sonicexe.giggle", 1, 0.8, spotAround(player, 6, 180, 60) ?? player.location);
   else if (ev === "voice") voice(player, realm === "x" ? pick(["x_strings", "x_every", "x_see", "x_nomercy", "x_puppet", "x_kneel"])

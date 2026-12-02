@@ -385,8 +385,76 @@ def red_flower():
     save(src, os.path.join(TEX, "eye_flower_red.png"))
 
 
+def god_textures():
+    """Corrupted Chaos Emerald and Xoniezer's Eye icons, and the eyes-in-the-dark particle sheet."""
+    items = os.path.join(os.path.dirname(TEX), "items")
+    # --- Corrupted Chaos Emerald: a cut gem, almost black, bleeding red light
+    rows = [".....######.....", "....########....", "...##########...", "..############..", ".##############.",
+            "################", ".##############.", "..############..", "...##########...", "....########....",
+            ".....######.....", "......####......", ".......##......."]
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for r, row in enumerate(rows):
+        y = r + 1
+        for x, ch in enumerate(row):
+            if ch != "#":
+                continue
+            edge = x == 0 or x == 15 or row[x - 1] != "#" or (x + 1 < 16 and row[x + 1] != "#") or r == 0 or r == len(rows) - 1 \
+                or rows[r - 1][x] != "#" or (r + 1 < len(rows) and rows[r + 1][x] != "#")
+            if edge:
+                c = (16, 0, 2)
+            elif y <= 6:  # top facets catch the light
+                c = (200, 22, 30) if (x + y) % 5 == 0 else (140, 8, 16) if x < 8 else (96, 4, 10)
+            else:
+                c = (70, 2, 8) if x < 8 else (40, 0, 5)
+            if abs((x - 4) - (y - 3)) == 0 and 3 <= y <= 11:  # a black crack through it
+                c = (4, 0, 0)
+            img.putpixel((x, y), c + (255,))
+    for (x, y) in ((5, 3), (6, 3), (5, 4)):
+        img.putpixel((x, y), (255, 150, 150, 255))
+    save(img, os.path.join(items, "dark_emerald.png"))
+    # --- Xoniezer's Eye: a black eye with a red rim and his white pinpoint pupil, on purple strings
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for y in range(16):
+        for x in range(16):
+            d = math.hypot(x - 7.5, y - 6.5)
+            if d > 6.6:
+                continue
+            c = (58, 18, 80) if d > 5.7 else (150, 8, 18) if d > 4.6 else (10, 6, 14)
+            if d <= 4.6 and (x + 2 * y) % 7 == 0 and d > 2.5:
+                c = (70, 0, 10)
+            img.putpixel((x, y), c + (255,))
+    for (x, y) in ((7, 6), (8, 6), (7, 7), (8, 7)):
+        img.putpixel((x, y), (255, 255, 255, 255))
+    for (x, y) in ((6, 6), (9, 7), (7, 5), (8, 8)):
+        img.putpixel((x, y), (120, 120, 130, 255))
+    for sx in (5, 8, 11):
+        for y in range(13, 16):
+            img.putpixel((sx + (y - 13) * (1 if sx > 8 else -1 if sx < 8 else 0), y), (130, 60, 170, 255))
+    save(img, os.path.join(items, "void_eye.png"))
+    # --- eyes particle: top half red (Sonic.exe), bottom half white (Xoniezer)
+    img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    for half, core, glow in ((0, (255, 50, 36), (160, 0, 0)), (16, (255, 255, 255), (150, 150, 165))):
+        for cx in (9.5, 22.5):
+            for y in range(16):
+                for x in range(32):
+                    dx, dy = (x + 0.5 - cx) / 4.2, (y + 0.5 - 8) / 2.6
+                    d = math.hypot(dx, dy)
+                    if d > 1.0:
+                        continue
+                    if d < 0.42:
+                        c, a = core, 255
+                    else:
+                        c, a = glow, int(255 * (1.0 - d) / 0.58 * 0.75)
+                    old = img.getpixel((x, y + half))
+                    if a > old[3]:
+                        img.putpixel((x, y + half), c + (a,))
+    out = os.path.join(os.path.dirname(TEX), "particle")
+    os.makedirs(out, exist_ok=True)
+    save(img, os.path.join(out, "sonicexe_eyes.png"))
+
+
 def main():
-    for fn in (build_x_sky, build_sky_eye, build_x_tree, build_hanging_body, build_gateway, red_flower):
+    for fn in (build_x_sky, build_sky_eye, build_x_tree, build_hanging_body, build_gateway, red_flower, god_textures):
         fn()
         print("built", fn.__name__)
 

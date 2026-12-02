@@ -19,10 +19,17 @@ import {
 } from "./util.js";
 import { config, worldState, saveWorld, pdata, markDirty } from "./store.js";
 import { lock, unlock, isBusy, spawnTentacles, startHunt as exeHunt } from "./exe.js";
+import { xOmniscientLine } from "./lines.js";
 
 export const X_ID = "sonicexe:xoniezer";
 export const X_ILLUSION = "sonicexe:x_illusion";
 const scenes = new Map(); // xoniezer id -> scene
+export const xScenes = scenes;
+/** Scene kinds handled by other modules (dread.js): kind -> fn(x, scene, player). */
+const extKinds = new Map();
+export function registerXSceneKind(kind, fn) {
+  extKinds.set(kind, fn);
+}
 const actions = new Map(); // id -> tick to reset
 const lunges = new Map(); // id -> { playerId, ticks }
 const lastPos = new Map(); // player id -> { loc, t }
@@ -65,9 +72,13 @@ export function xSceneFor(player) {
   return undefined;
 }
 
-function vanishX(x, withLaugh = true) {
+export function dismissX(x, withLaugh = true, silent = false) {
+  vanishX(x, withLaugh, silent);
+}
+
+function vanishX(x, withLaugh = true, silent = false) {
   if (!isValid(x)) return;
-  particle(x.dimension, "sonicexe:glitch_burst", x.location);
+  if (!silent) particle(x.dimension, "sonicexe:glitch_burst", x.location);
   if (withLaugh) for (const p of playersIn(x.dimension, x.location, 48)) laugh(p, x.location);
   const sc = scenes.get(x.id);
   if (sc) {
@@ -478,6 +489,12 @@ export function xTick() {
       vanishX(x, false);
       continue;
     }
+    // Scenes from dread.js (glimpses, peeks, crawling...) end if you leave the dimension.
+    if (extKinds.has(sc.kind)) {
+      if (player.dimension.id !== x.dimension.id) vanishX(x, false, true);
+      else safe(() => extKinds.get(sc.kind)(x, sc, player));
+      continue;
+    }
     // He follows you into every dimension.
     if (player.dimension.id !== x.dimension.id) {
       if (!sc.followAt) {
@@ -632,12 +649,12 @@ const X_EVENTS = [
       "I drank it all. I felt nothing. I still feel nothing.", "You can close your eyes. I'll still be here.",
       `${p.name}, why are you shaking?`, "Did you think the cartridge was the worst thing you could find?",
     ];
-    xSays(p, pick(lines));
+    xSays(p, Math.random() < 0.55 ? xOmniscientLine(p) : pick(lines));
     return true;
   } },
-  { id: "x_lurk", w: 9, cd: 1200, run: (p) => xLurk(p, 0.25 + brut() * 0.08) },
-  { id: "x_hunt", w: 5, big: true, cd: 3600, run: (p) => xHunt(p) },
-  { id: "x_strings", w: 4, cd: 3000, run: (p) => {
+  { id: "x_lurk", w: 9, st: [1.5, 1, 0.7], cd: 1200, run: (p) => xLurk(p, 0.25 + brut() * 0.08) },
+  { id: "x_hunt", w: 5, st: () => [brut() >= 4 ? 0.6 : 0.2, 1, 2.2], big: true, cd: 3600, run: (p) => xHunt(p) },
+  { id: "x_strings", w: 4, st: [0.3, 1, 1.5], cd: 3000, run: (p) => {
     const x = summonX(p, spotAround(p, 6, 0, 30));
     if (!x) return false;
     scenes.set(x.id, { kind: "ceremony", playerId: p.id, until: now() + 120 });
@@ -661,8 +678,8 @@ const X_EVENTS = [
     after(20 * 12, () => isValid(eye) && safe(() => eye.remove()));
     return true;
   } },
-  { id: "x_tentacles", w: 3, ok: (c) => c.tentacles, cd: 3000, run: (p) => spawnTentacles(p, randInt(4, 6), 3) > 0 },
-  { id: "x_puppet", w: 3, big: true, ok: () => worldState().awakened, cd: 6000, run: (p) => {
+  { id: "x_tentacles", w: 3, st: [0.3, 1, 1.5], ok: (c) => c.tentacles, cd: 3000, run: (p) => spawnTentacles(p, randInt(4, 6), 3) > 0 },
+  { id: "x_puppet", w: 3, st: [0, 1, 1.5], big: true, ok: () => worldState().awakened, cd: 6000, run: (p) => {
     xSays(p, "Go, my puppet. Bring them to me.", "x_strings");
     return exeHunt(p, 30 + brut() * 6, true);
   } },
@@ -671,17 +688,28 @@ const xLast = new Map();
 const xBig = new Map();
 
 /** Run one of Xoniezer's events for this player. Returns the event id or undefined. */
+/** More events (dread.js); `st` = weight multipliers for dread stages 1..3. */
+export function addXEvents(list) {
+  for (const e of list) if (!X_EVENTS.some((o) => o.id === e.id)) X_EVENTS.push(e);
+}
+let stageFn = () => 1;
+export function setXStageFn(fn) {
+  stageFn = fn;
+}
+const weightOf = (e, stage) => e.w * (typeof e.st === "function" ? e.st()[stage - 1] : e.st ? e.st[stage - 1] : 1);
+
 export function xEvent(player) {
   const c = config();
   const t = now();
+  const stage = safe(() => stageFn(player), 1) ?? 1;
   const bigCd = [0, 12000, 9000, 6000, 4500, 3000][brut()] ?? 6000;
   const canBig = t - (xBig.get(player.id) ?? -1e9) >= bigCd;
-  const pool = X_EVENTS.filter((e) => (!e.ok || e.ok(c, player)) && (!e.big || canBig) &&
+  const pool = X_EVENTS.filter((e) => (!e.ok || e.ok(c, player)) && (!e.big || canBig) && weightOf(e, stage) > 0 &&
     t - (xLast.get(`${player.id}:${e.id}`) ?? -1e9) >= (e.cd ?? 0));
   for (let tries = 0; tries < 4 && pool.length; tries++) {
-    const total = pool.reduce((s, e) => s + e.w, 0);
+    const total = pool.reduce((s, e) => s + weightOf(e, stage), 0);
     let r = Math.random() * total;
-    const ev = pool.find((e) => (r -= e.w) < 0) ?? pool[0];
+    const ev = pool.find((e) => (r -= weightOf(e, stage)) < 0) ?? pool[0];
     const ok = safe(() => ev.run(player), false);
     xLast.set(`${player.id}:${ev.id}`, t);
     if (ok !== false) {
@@ -698,7 +726,7 @@ export function runXEventById(player, id) {
   return ev ? safe(() => ev.run(player), false) !== false : false;
 }
 
-export const X_EVENT_IDS = X_EVENTS.map((e) => e.id);
+export const xEventIds = () => X_EVENTS.map((e) => e.id);
 
 /** Inside his own world: he hides on his trees, watches, then hunts. */
 export function xRealmTick(player, s, t) {

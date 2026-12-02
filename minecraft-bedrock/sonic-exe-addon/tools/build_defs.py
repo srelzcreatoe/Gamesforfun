@@ -49,7 +49,7 @@ def entity(identifier, components, groups=None, events=None, properties=None, sp
 
 EXE_PROPS = {
     "sonicexe:state": {"type": "enum", "values": ["stalk", "chase", "rage"], "default": "stalk", "client_sync": True},
-    "sonicexe:action": {"type": "enum", "values": ["none", "laugh", "point", "spindash", "tentacles", "grab", "float", "glitch"],
+    "sonicexe:action": {"type": "enum", "values": ["none", "laugh", "point", "spindash", "tentacles", "grab", "float", "glitch", "peek", "crawl"],
                         "default": "none", "client_sync": True},
 }
 
@@ -273,7 +273,7 @@ def bp_entities():
 
 X_PROPS = {
     "sonicexe:state": {"type": "enum", "values": ["stalk", "chase", "rage"], "default": "stalk", "client_sync": True},
-    "sonicexe:action": {"type": "enum", "values": ["none", "talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform"],
+    "sonicexe:action": {"type": "enum", "values": ["none", "talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform", "peek", "crawl"],
                         "default": "none", "client_sync": True},
     "sonicexe:form": {"type": "int", "range": [1, 2], "default": 1, "client_sync": True},
 }
@@ -418,6 +418,9 @@ def bp_misc():
     item("sonicexe:small_tv", "sonicexe_small_tv", {"minecraft:entity_placer": {"entity": "sonicexe:haunted_tv"}}, stack=16)
     item("sonicexe:config_wheel", "sonicexe_config_wheel", {"minecraft:glint": True})
     item("sonicexe:xoniezer_disc", "sonicexe_xoniezer_disc", {"minecraft:glint": True})
+    # the two cursed god items found in their worlds (script: loot.js)
+    item("sonicexe:dark_emerald", "sonicexe_dark_emerald", {"minecraft:glint": True})
+    item("sonicexe:void_eye", "sonicexe_void_eye", {"minecraft:glint": True})
 
     def block(ident, geo, tex, sel_h=1, solid=False, color="#7a0000"):
         comps = {
@@ -460,7 +463,7 @@ def client(identifier, textures, geometry, material, animations=None, animate=No
 def rp_entities():
     exe_anims = {k: f"animation.sonic_exe.{k}" for k in (
         "look_at_target", "idle", "walk", "run", "attack", "stalk_twitch", "laugh", "point", "float", "grab",
-        "glitch", "hide_tentacles", "tentacles", "hide_ball", "spindash", "quill_flow")}
+        "glitch", "hide_tentacles", "tentacles", "hide_ball", "spindash", "quill_flow", "peek", "crawl")}
     exe_anims["move"] = "controller.animation.sonic_exe.move"
     write(RP, "entity/sonic_exe.entity.json", client(
         "sonicexe:sonic_exe", {"default": "textures/entity/sonic_exe"}, {"default": "geometry.sonic_exe"},
@@ -639,6 +642,8 @@ def rp_blocks():
             "sonicexe_small_tv": {"textures": "textures/items/small_tv"},
             "sonicexe_config_wheel": {"textures": "textures/items/config_wheel"},
             "sonicexe_xoniezer_disc": {"textures": "textures/items/xoniezer_disc"},
+            "sonicexe_dark_emerald": {"textures": "textures/items/dark_emerald"},
+            "sonicexe_void_eye": {"textures": "textures/items/void_eye"},
         }})
     write(RP, "blocks.json", {"format_version": [1, 1, 0],
                               "sonicexe:blood_puddle": {"sound": "slime"},
@@ -711,6 +716,18 @@ def rp_fx():
                                                     "uv": {"texture_width": 128, "texture_height": 128, "uv": [8, 88], "uv_size": [8, 8]}},
         "minecraft:particle_appearance_tinting": {"color": [0.5, 0.0, 0.0, 1.0]},
     })
+    for ident, v in (("sonicexe:eyes_red", 0), ("sonicexe:eyes_white", 16)):
+        write(RP, f"particles/{ident.split(':')[1]}.json", {"format_version": "1.10.0", "particle_effect": {
+            "description": {"identifier": ident, "basic_render_parameters": {"material": "particles_blend", "texture": "textures/particle/sonicexe_eyes"}},
+            "components": {
+                "minecraft:emitter_rate_instant": {"num_particles": 1},
+                "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+                "minecraft:emitter_shape_point": {"offset": [0, 0, 0]},
+                "minecraft:particle_lifetime_expression": {"max_lifetime": 0.62},
+                "minecraft:particle_initial_speed": 0.0,
+                "minecraft:particle_appearance_billboard": {"size": [0.32, 0.16], "facing_camera_mode": "rotate_xyz",
+                                                            "uv": {"texture_width": 32, "texture_height": 32, "uv": [0, v], "uv_size": [32, 16]}},
+            }}})
     particle("sonicexe:ash", {
         "minecraft:emitter_rate_instant": {"num_particles": 22},
         "minecraft:emitter_lifetime_once": {"active_time": 0.1},
@@ -739,8 +756,8 @@ def rp_fx():
 
 def texts():
     rp_lang = {
-        "pack.name": "Sonic.exe Horror v3 [Resources]",
-        "pack.description": "v3.0.0 - Sonic.exe and Xoniezer: models, voices, music, and their two worlds.",
+        "pack.name": "Sonic.exe Horror v3.1 [Resources]",
+        "pack.description": "v3.1.0 - Sonic.exe and Xoniezer: models, voices, music, their two worlds and their loot.",
         "entity.sonicexe:sonic_exe.name": "Sonic.exe",
         "entity.sonicexe:exe_illusion.name": "Sonic.exe",
         "entity.sonicexe:haunted_tv.name": "Haunted TV",
@@ -768,6 +785,8 @@ def texts():
         "entity.sonicexe:x_gateway.name": "Gateway",
         "item.spawn_egg.entity.sonicexe:xoniezer.name": "Spawn Xoniezer",
         "item.sonicexe:xoniezer_disc.name": "§5Xoniezer's Disc",
+        "item.sonicexe:dark_emerald.name": "§4Corrupted Chaos Emerald",
+        "item.sonicexe:void_eye.name": "§5Xoniezer's Eye",
         "tile.sonicexe:blood_puddle.name": "Blood",
         "tile.sonicexe:blood_splatter.name": "Blood Splatter",
         "tile.sonicexe:dead_grass.name": "Dead Grass",
@@ -776,8 +795,8 @@ def texts():
         for k, v in rp_lang.items():
             f.write(f"{k}={v}\n")
     with open(os.path.join(BP, "texts", "en_US.lang"), "w") as f:
-        f.write("pack.name=Sonic.exe Horror v3 [Behavior]\n")
-        f.write("pack.description=v3.0.0 - Sonic.exe and Xoniezer. Summon them with a Small TV.\n")
+        f.write("pack.name=Sonic.exe Horror v3.1 [Behavior]\n")
+        f.write("pack.description=v3.1.0 - Sonic.exe and Xoniezer. They stalk, they watch, they know.\n")
 
 
 def main():

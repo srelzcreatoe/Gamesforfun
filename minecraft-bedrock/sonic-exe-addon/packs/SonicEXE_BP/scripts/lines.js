@@ -1,6 +1,44 @@
 // Things he says. {name}, {x}... are filled in from what he knows about you.
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 import { safe, pick, prettyItem, allPlayers } from "./util.js";
+
+/** Things they noticed recently, per player: memory.get(playerId)[key] = value. */
+const memory = new Map();
+export function remember(playerId, key, value) {
+  if (!memory.has(playerId)) memory.set(playerId, {});
+  memory.get(playerId)[key] = value;
+}
+const recall = (playerId, key) => memory.get(playerId)?.[key];
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const VALUABLE = /^minecraft:(diamond|emerald|netherite_ingot|gold_ingot|iron_ingot|totem_of_undying|enchanted_golden_apple|golden_apple|ender_pearl)$/;
+const FOOD = /(bread|beef|porkchop|chicken|mutton|cod|salmon|apple|carrot|potato|stew|cookie|melon_slice|pie|berries|kelp|rabbit)/;
+
+function inventoryOf(player) {
+  const out = { valuables: {}, food: 0, totems: 0 };
+  const c = safe(() => player.getComponent("minecraft:inventory").container);
+  if (!c) return out;
+  for (let i = 0; i < (safe(() => c.size, 0) ?? 0); i++) {
+    const it = safe(() => c.getItem(i));
+    if (!it) continue;
+    if (VALUABLE.test(it.typeId)) out.valuables[prettyItem(it.typeId)] = (out.valuables[prettyItem(it.typeId)] ?? 0) + it.amount;
+    if (FOOD.test(it.typeId)) out.food += it.amount;
+    if (it.typeId === "minecraft:totem_of_undying") out.totems += it.amount;
+  }
+  return out;
+}
+
+/** The real world: their clock, their device, how they hold it. */
+function realWorld(player) {
+  const d = new Date();
+  const h = d.getHours(), m = d.getMinutes();
+  const time = `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  return {
+    time, hour: h, weekday: DAYS[d.getDay()],
+    platform: safe(() => String(player.clientSystemInfo.platformType), ""),
+    input: safe(() => String(player.inputInfo.lastInputModeUsed), ""),
+  };
+}
 import { pdata, worldState } from "./store.js";
 
 export function knowledge(player) {
@@ -27,7 +65,44 @@ export function knowledge(player) {
     alone: others.length === 0,
     underground: loc.y < 45,
     dim: player.dimension.id.replace("minecraft:", ""),
+    biome: safe(() => player.dimension.getBiome(loc).id.replace(/^minecraft:/, "").replace(/_/g, " "), ""),
+    light: safe(() => player.dimension.getLightLevel({ x: Math.floor(loc.x), y: Math.floor(loc.y + 1), z: Math.floor(loc.z) }), 15) ?? 15,
+    armor: safe(() => {
+      const id = player.getComponent("minecraft:equippable").getEquipment("Chest")?.typeId ?? "";
+      return /_chestplate$/.test(id) ? id.replace(/^minecraft:/, "").replace(/_chestplate$/, "") : "";
+    }, "") ?? "",
+    minutes: Math.floor((system.currentTick - (recall(player.id, "joined") ?? system.currentTick)) / 1200),
+    chest: recall(player.id, "chest"),
+    inv: inventoryOf(player),
+    ...realWorld(player),
   };
+}
+
+/** Lines only something omniscient could say. Shared by both of them. */
+function knowingLines(k) {
+  const lines = [];
+  if (k.hour >= 0 && k.hour < 5) lines.push("It's {time}. Why are you still awake, {name}?", "{time}. Everyone else is asleep. It's just us.");
+  else if (k.hour < 12) lines.push("Good morning, {name}. It's {time} where you are.", "{time}. I watched you wake up.");
+  else if (k.hour < 18) lines.push("It's {time}. Broad daylight won't help you.", "{time} on a {weekday}. You should be outside, {name}.");
+  else lines.push("It's {time}. It's getting dark where you are too, isn't it?", "{time}. Lock your door. Your real one.");
+  lines.push("Happy {weekday}, {name}.");
+  if (k.platform === "Mobile") lines.push("Playing on your phone in the dark? Look up from the screen.", "Your screen is so small. I'm right behind it.");
+  if (k.platform === "Desktop") lines.push("I can see you through your monitor.", "Don't look at the reflection in your screen.");
+  if (k.platform === "Console") lines.push("Put the controller down. Look behind your TV.", "Your TV is on. So am I.");
+  if (k.input === "Touch") lines.push("Your thumb is shaking.");
+  if (k.input === "KeyboardAndMouse") lines.push("Take your hand off the mouse.");
+  if (k.input === "Gamepad") lines.push("I can feel the controller shaking.");
+  if (k.biome) lines.push("This {biome} used to be pretty.", "I like this {biome}. Quiet. Nobody will hear you.");
+  if (k.light <= 4) lines.push("You're standing in the dark. Good.", "It's so dark where you are. I like it.");
+  if (k.armor) lines.push("{armor} armor? Cute.", "I'll go through that {armor} like paper.");
+  if (k.minutes >= 10) lines.push("You've been playing for {minutes} minutes. Take a break. I won't.");
+  const vals = Object.entries(k.inv?.valuables ?? {}).sort((a, b) => b[1] - a[1]);
+  if (vals.length) lines.push(`${vals[0][1]} ${vals[0][0]} in your pockets. Count them again.`, `Nice ${vals[0][0]}. I'll take it off your body.`);
+  if (k.inv && k.inv.food === 0) lines.push("No food left? You must be so hungry, {name}.");
+  if (k.inv?.totems) lines.push("A totem won't bring you back from me.");
+  if (k.chest && k.chest.item) lines.push(`${k.chest.n} ${k.chest.item} in that chest at ${k.chest.x} ${k.chest.y} ${k.chest.z}. I counted.`);
+  else if (k.chest) lines.push(`I saw you open that chest at ${k.chest.x} ${k.chest.y} ${k.chest.z}.`);
+  return lines;
 }
 
 const fill = (s, k) => s.replace(/\{(\w+)\}/g, (_, key) => String(k[key] ?? ""));
@@ -62,6 +137,18 @@ export function omniscientLine(player) {
   if (k.alone) lines.push("You're all alone, {name}.", "Nobody is coming to save you.");
   if (k.dim === "nether") lines.push("You think fire scares me?");
   if (k.since > 0) lines.push("I've been with you for {since} days now.");
+  // half the time, something only he could possibly know
+  const knowing = knowingLines(k);
+  return fill(pick(Math.random() < 0.5 && knowing.length ? knowing : lines), k);
+}
+
+/** Xoniezer's version: colder, and he knows the same things. */
+export function xOmniscientLine(player) {
+  const k = knowledge(player);
+  const lines = knowingLines(k).concat([
+    "I know where you sleep, {name}.", "{x} {y} {z}. I'm close.", "Every save file. Every world. Every dimension.",
+    "I counted your heartbeats today, {name}. {deaths} times you stopped.", "You can close the game. My strings go further than that.",
+  ]);
   return fill(pick(lines), k);
 }
 

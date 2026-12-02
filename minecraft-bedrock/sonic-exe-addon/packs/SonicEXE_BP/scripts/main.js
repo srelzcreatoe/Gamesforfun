@@ -4,6 +4,8 @@
 //   exe.js        Sonic.exe himself: scenes, powers, illusions, tentacles
 //   xoniezer.js   Xoniezer: tactical AI, phase two, strings, every dimension
 //   rift.js       their worlds as real custom dimensions, terrain generation, rifts
+//   dread.js      the stalking that escalates, Herobrine-style signs, omnipotence (both of them)
+//   loot.js       god loot in their worlds and the two cursed items
 //   ui.js         the EXE Config Wheel
 import { world, system } from "@minecraft/server";
 import { EXE_ID, ILLUSION_ID, TV_ID, TENTACLE_ID, CARTRIDGE_ID, WHEEL_ID, safe, after, isValid, giveItem, particle, allPlayers } from "./util.js";
@@ -12,18 +14,31 @@ import {
   exeTick, fastTick, dashTick, onExeHurt, onPlayerHurtByExe, onPlayerKilledByExe, onExeKilled, popIllusion,
   resetPlayerControls, clearAll,
 } from "./exe.js";
-import { directorTick, delayPlayer, runEventById, EVENT_IDS } from "./director.js";
+import { directorTick, delayPlayer, runEventById, eventIds, addEvents, setStageFn, tvTalk } from "./director.js";
 import {
   portalTick, sessionTick, followTick, onRespawnAfterDeath, onRejoin, closeAllPortals, openRiftNear, registerDimensions,
 } from "./rift.js";
 import {
   X_ID, X_ILLUSION, xTick, xFastTick, xRealmTick, isXHunting, onXHurt, onXProjectile, onPlayerHurtByX, onPlayerKilledByX,
-  onXKilled, runXEventById, X_EVENT_IDS, clearAllX, resetXFor,
+  onXKilled, runXEventById, xEventIds, clearAllX, resetXFor, addXEvents, setXStageFn,
 } from "./xoniezer.js";
+import {
+  dreadTick, dreadFastTick, onContainerOpened, onContainerClosed, onHotbarChange, setDreadHooks, EXE_DREAD_EVENTS, X_DREAD_EVENTS,
+  stageOf, addDread, setDread, summonBehind,
+} from "./dread.js";
+import { onGodItemUse } from "./loot.js";
+import { remember } from "./lines.js";
 import { onTvInsert, onTvDisc } from "./tv.js";
 import { openConfig } from "./ui.js";
 
 const DISC_ID = "sonicexe:xoniezer_disc";
+
+// Both directors pick from the dread events too, weighted by how far the dread has gone.
+addEvents(EXE_DREAD_EVENTS);
+addXEvents(X_DREAD_EVENTS);
+setStageFn(stageOf);
+setXStageFn(stageOf);
+setDreadHooks({ tvTalk });
 
 // Their worlds are real dimensions: they must be registered while the game starts.
 system.beforeEvents.startup.subscribe((ev) => {
@@ -42,6 +57,7 @@ system.runInterval(guard("fast2", () => {
   dashTick();
   xFastTick();
   followTick();
+  dreadFastTick();
 }), 2);
 system.runInterval(guard("fast4", () => {
   fastTick();
@@ -50,6 +66,7 @@ system.runInterval(guard("fast4", () => {
 system.runInterval(guard("entities", () => exeTick(xTick())), 10);
 system.runInterval(guard("director", () => {
   directorTick();
+  dreadTick();
   sessionTick({ xRealmTick, isHunted: isXHunting });
 }), 20);
 system.runInterval(guard("save", flushPlayers), 100);
@@ -58,6 +75,7 @@ system.runInterval(guard("save", flushPlayers), 100);
 world.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
   if (ev.initialSpawn) {
+    remember(p.id, "joined", system.currentTick);
     resetPlayerControls(p);
     resetXFor(p);
     onRejoin(p);
@@ -133,6 +151,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
   if (dead.typeId === EXE_ID) {
     onExeKilled(dead, by);
     if (by?.typeId === "minecraft:player") {
+      addDread(by, -25);
       const ws = worldState();
       ws.defeats = (ws.defeats ?? 0) + 1;
       if (ws.awakened) ws.banishTicks = 20 * 60 * (10 + Math.floor(Math.random() * 10));
@@ -144,13 +163,21 @@ world.afterEvents.entityDie.subscribe((ev) => {
     }
     return;
   }
-  if (dead.typeId === X_ID) return onXKilled(dead, by);
+  if (dead.typeId === X_ID) {
+    if (by?.typeId === "minecraft:player") addDread(by, -20);
+    return onXKilled(dead, by);
+  }
   if (dead.typeId === "minecraft:player") {
     const d = pdata(dead);
     d.deaths = (d.deaths ?? 0) + 1;
     markDirty(dead);
-    if (by && (by.typeId === EXE_ID || by.typeId === TENTACLE_ID)) onPlayerKilledByExe(dead);
-    else if (by?.typeId === X_ID) onPlayerKilledByX(dead);
+    if (by && (by.typeId === EXE_ID || by.typeId === TENTACLE_ID)) {
+      onPlayerKilledByExe(dead);
+      addDread(dead, 3);
+    } else if (by?.typeId === X_ID) {
+      onPlayerKilledByX(dead);
+      addDread(dead, 3);
+    }
     return;
   }
   if (by?.typeId === "minecraft:player") {
@@ -178,8 +205,21 @@ world.afterEvents.entitySpawn.subscribe((ev) => {
 });
 
 world.afterEvents.itemUse.subscribe((ev) => {
-  if (ev.itemStack?.typeId === WHEEL_ID && ev.source?.typeId === "minecraft:player") openConfig(ev.source);
+  if (ev.source?.typeId !== "minecraft:player") return;
+  if (ev.itemStack?.typeId === WHEEL_ID) return openConfig(ev.source);
+  onGodItemUse(ev.source, ev.itemStack, { addDread, summonBehind });
 });
+
+// He knows what's in your chests. Sometimes he's behind you when you close one.
+world.afterEvents.blockContainerOpened.subscribe((ev) => {
+  const p = ev.openSource?.entity;
+  if (p?.typeId === "minecraft:player") onContainerOpened(p, ev.block);
+});
+world.afterEvents.blockContainerClosed.subscribe((ev) => {
+  const p = ev.closeSource?.entity;
+  if (p?.typeId === "minecraft:player") onContainerClosed(p);
+});
+world.afterEvents.playerHotbarSelectedSlotChange.subscribe((ev) => onHotbarChange(ev.player, ev.itemStack));
 
 world.afterEvents.playerBreakBlock.subscribe((ev) => {
   const d = pdata(ev.player);
@@ -200,6 +240,7 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
     const ws = worldState();
     Object.assign(ws, { awakened: false, banishTicks: 0, riftCountdown: 0, xAwakened: false, xBanishTicks: 0 });
     saveWorld();
+    for (const pl of allPlayers()) setDread(pl, 0);
     clearAll();
     clearAllX();
     closeAllPortals();
@@ -210,7 +251,12 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (id === "rift") openRiftNear(p, "exe");
     else if (id === "xrift") openRiftNear(p, "x");
     else if (!runEventById(p, id) && !runXEventById(p, id)) {
-      p.sendMessage(`§7Events: rift, xrift, ${EVENT_IDS.join(", ")}, ${X_EVENT_IDS.join(", ")}`);
+      p.sendMessage(`§7Events: rift, xrift, ${eventIds().join(", ")}, ${xEventIds().join(", ")}`);
     }
+  } else if (ev.id === "sonicexe:dread" && p?.typeId === "minecraft:player") {
+    // /scriptevent sonicexe:dread <0-100>  (no number: just show it)
+    const v = parseFloat(ev.message);
+    if (!isNaN(v)) setDread(p, v);
+    p.sendMessage(`§7Dread: ${Math.round(pdata(p).dread ?? 0)} (stage ${stageOf(p)})`);
   }
 });

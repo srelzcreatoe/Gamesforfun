@@ -13,6 +13,12 @@
   },
   "sonicexe_xoniezer_disc": {
    "textures": "textures/items/xoniezer_disc"
+  },
+  "sonicexe_dark_emerald": {
+   "textures": "textures/items/dark_emerald"
+  },
+  "sonicexe_void_eye": {
+   "textures": "textures/items/void_eye"
   }
  }
 }

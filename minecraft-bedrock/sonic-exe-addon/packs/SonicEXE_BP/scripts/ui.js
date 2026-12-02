@@ -5,6 +5,7 @@ import { config, saveConfig, worldState, saveWorld, pdata, DEFAULT_CONFIG } from
 import { startHunt, clearAll } from "./exe.js";
 import { openRiftNear, closeAllPortals } from "./rift.js";
 import { xHunt, clearAllX, xSays } from "./xoniezer.js";
+import { dreadOf, stageOf, addDread, setDread } from "./dread.js";
 const DISC_ID = "sonicexe:xoniezer_disc";
 
 function show(player, form, cb, tries = 0) {
@@ -31,6 +32,10 @@ function status(player) {
   else if ((ws.xBanishTicks ?? 0) > 0) lines.push(`§7Xoniezer: §6banished §7(${Math.ceil(ws.xBanishTicks / 1200)} min left)`);
   else lines.push(c.xEnabled ? "§7Xoniezer: §5LOOSE. Every dimension is his." : "§7Xoniezer: §8switched off");
   lines.push(`§7Times Sonic.exe killed you: §4${pdata(player).exeDeaths ?? 0}§7   Xoniezer: §5${pdata(player).xDeaths ?? 0}`);
+  if (ws.awakened || ws.xAwakened) {
+    const st = stageOf(player);
+    lines.push(`§7Dread: ${["", "§8stage 1 - they keep their distance", "§6stage 2 - they're getting closer", "§4stage 3 - they're done hiding"][st]} §8(${Math.round(dreadOf(player))}%)`);
+  }
   return lines.join("\n");
 }
 
@@ -73,6 +78,7 @@ export function openConfig(player) {
         clearAll();
         clearAllX();
         closeAllPortals();
+        for (const p of allPlayers()) addDread(p, -20);
         if (ws.awakened) exeSays(player, "...Fine. Thirty minutes.");
         if (ws.xAwakened) xSays(player, "Thirty minutes. Count them.");
         return;
@@ -149,7 +155,10 @@ function endCurse(player) {
       giveItem(player, DISC_ID, 1);
     }
     closeAllPortals();
-    for (const p of allPlayers()) safe(() => p.stopMusic());
+    for (const p of allPlayers()) {
+      safe(() => p.stopMusic());
+      setDread(p, 0);
+    }
     exeSays(player, "You'll let me back in. They always do.");
     sound(player, "sonicexe.laugh", 1, 0.8);
     giveItem(player, CARTRIDGE_ID, 1);

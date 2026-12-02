@@ -29,7 +29,10 @@ def err(msg):
 
 # ---------------------------------------------------------------- inventories
 sounds = set(load(os.path.join(RP, "sounds", "sound_definitions.json"))["sound_definitions"])
-VANILLA_SOUNDS = {"mob.warden.heartbeat", "ambient.weather.thunder", "random.fizz", "random.door_open", "random.door_close"}
+VANILLA_SOUNDS = {"mob.warden.heartbeat", "ambient.weather.thunder", "random.fizz", "random.door_open", "random.door_close",
+                  "ambient.weather.lightning.impact", "random.chestopen", "random.chestclosed", "random.fuse", "random.break",
+                  "random.burp", "random.bow", "random.eat", "mob.cow.say", "mob.villager.idle", "mob.zombie.say", "mob.spider.step",
+                  "dig.stone", "game.player.hurt", "step.grass", "step.sand", "step.gravel", "step.wood", "step.snow", "step.stone"}
 animations = set()
 for p in glob.glob(os.path.join(RP, "animations", "*.json")):
     animations |= set(load(p)["animations"])
@@ -146,7 +149,8 @@ for v in sorted(used_voices - voice_keys):
 for ent in set(re.findall(r'"(sonicexe:[a-z_]+)"', js)):
     known = set(bp_entities) | set(items) | set(blocks) | particles | fogs
     known |= {"sonicexe:state", "sonicexe:action", "sonicexe:screen", "sonicexe:exit", "sonicexe:spared", "sonicexe:config",
-              "sonicexe:world", "sonicexe:p", "sonicexe:insert_cartridge", "sonicexe:reset", "sonicexe:wheel", "sonicexe:event"}
+              "sonicexe:world", "sonicexe:p", "sonicexe:insert_cartridge", "sonicexe:reset", "sonicexe:wheel", "sonicexe:event",
+              "sonicexe:dread", "sonicexe:shrine"}
     known |= {e for d in bp_entities.values() for e in d["minecraft:entity"].get("events", {})}
     # every entity property, and the dimensions the script registers at startup
     known |= {k for d in bp_entities.values() for k in d["minecraft:entity"]["description"].get("properties", {})}

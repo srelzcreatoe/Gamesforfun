@@ -1,5 +1,5 @@
-pack.name=Sonic.exe Horror v3 [Resources]
-pack.description=v3.0.0 - Sonic.exe and Xoniezer: models, voices, music, and their two worlds.
+pack.name=Sonic.exe Horror v3.1 [Resources]
+pack.description=v3.1.0 - Sonic.exe and Xoniezer: models, voices, music, their two worlds and their loot.
 entity.sonicexe:sonic_exe.name=Sonic.exe
 entity.sonicexe:exe_illusion.name=Sonic.exe
 entity.sonicexe:haunted_tv.name=Haunted TV
@@ -27,6 +27,8 @@ entity.sonicexe:sky_eye.name=The Eye
 entity.sonicexe:x_gateway.name=Gateway
 item.spawn_egg.entity.sonicexe:xoniezer.name=Spawn Xoniezer
 item.sonicexe:xoniezer_disc.name=§5Xoniezer's Disc
+item.sonicexe:dark_emerald.name=§4Corrupted Chaos Emerald
+item.sonicexe:void_eye.name=§5Xoniezer's Eye
 tile.sonicexe:blood_puddle.name=Blood
 tile.sonicexe:blood_splatter.name=Blood Splatter
 tile.sonicexe:dead_grass.name=Dead Grass
