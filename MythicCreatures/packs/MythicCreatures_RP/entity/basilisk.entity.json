@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:basilisk",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/basilisk"
+      },
+      "geometry": {
+        "default": "geometry.mythic.basilisk"
+      },
+      "animations": {
+        "slither": "animation.mythic.basilisk.slither",
+        "idle": "animation.mythic.basilisk.idle",
+        "look": "animation.mythic.basilisk.look",
+        "attack": "animation.mythic.basilisk.attack",
+        "attack_controller": "controller.animation.mythic.basilisk.attack"
+      },
+      "scripts": {
+        "animate": [
+          "slither",
+          "idle",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.default"
+      ],
+      "spawn_egg": {
+        "base_color": "#355c2c",
+        "overlay_color": "#d6c15a"
+      }
+    }
+  }
+}

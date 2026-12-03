@@ -1,0 +1,30 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythic:wendigo_antler",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "mythic_wendigo_antler"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.mythic:wendigo_antler.name"
+      },
+      "minecraft:max_stack_size": {
+        "value": 16
+      },
+      "minecraft:rarity": {
+        "value": "uncommon"
+      },
+      "minecraft:allow_off_hand": {
+        "value": true
+      }
+    }
+  }
+}

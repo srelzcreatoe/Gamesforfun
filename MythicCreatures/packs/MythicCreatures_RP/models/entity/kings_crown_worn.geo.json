@@ -1,0 +1,185 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.mythic.kings_crown_worn",
+        "texture_width": 32,
+        "texture_height": 32,
+        "visible_bounds_width": 1,
+        "visible_bounds_height": 1,
+        "visible_bounds_offset": [
+          0,
+          1.5,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "head",
+          "pivot": [
+            0,
+            24,
+            0
+          ]
+        },
+        {
+          "name": "crown",
+          "pivot": [
+            0,
+            32,
+            0
+          ],
+          "parent": "head",
+          "cubes": [
+            {
+              "origin": [
+                -4,
+                31,
+                -4
+              ],
+              "size": [
+                8,
+                2,
+                8
+              ],
+              "uv": [
+                0,
+                0
+              ],
+              "inflate": 0.6
+            },
+            {
+              "origin": [
+                -4.6,
+                33.6,
+                -4.6
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                0,
+                10
+              ]
+            },
+            {
+              "origin": [
+                -4.6,
+                33.6,
+                3.6
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                4,
+                10
+              ]
+            },
+            {
+              "origin": [
+                -0.5,
+                33.6,
+                -4.6
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                8,
+                10
+              ]
+            },
+            {
+              "origin": [
+                -0.5,
+                33.6,
+                3.6
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                12,
+                10
+              ]
+            },
+            {
+              "origin": [
+                3.6,
+                33.6,
+                -4.6
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                16,
+                10
+              ]
+            },
+            {
+              "origin": [
+                3.6,
+                33.6,
+                3.6
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                20,
+                10
+              ]
+            },
+            {
+              "origin": [
+                -4.6,
+                33.6,
+                -0.5
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                24,
+                10
+              ]
+            },
+            {
+              "origin": [
+                3.6,
+                33.6,
+                -0.5
+              ],
+              "size": [
+                1,
+                2,
+                1
+              ],
+              "uv": [
+                28,
+                10
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

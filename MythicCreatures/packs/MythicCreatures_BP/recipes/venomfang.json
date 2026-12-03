@@ -1,0 +1,36 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "mythic:venomfang"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "F",
+      "C",
+      "S"
+    ],
+    "key": {
+      "F": {
+        "item": "mythic:basilisk_fang"
+      },
+      "C": {
+        "item": "mythic:basilisk_scale"
+      },
+      "S": {
+        "item": "minecraft:stick"
+      }
+    },
+    "unlock": [
+      {
+        "item": "mythic:basilisk_fang"
+      }
+    ],
+    "result": {
+      "item": "mythic:venomfang",
+      "count": 1
+    }
+  }
+}

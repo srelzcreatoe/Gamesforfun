@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:fallen_king",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/fallen_king"
+      },
+      "geometry": {
+        "default": "geometry.mythic.fallen_king"
+      },
+      "animations": {
+        "idle": "animation.mythic.fallen_king.idle",
+        "walk": "animation.mythic.fallen_king.walk",
+        "look": "animation.mythic.fallen_king.look",
+        "attack": "animation.mythic.fallen_king.attack",
+        "attack_controller": "controller.animation.mythic.fallen_king.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "walk",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.default"
+      ],
+      "spawn_egg": {
+        "base_color": "#3d4049",
+        "overlay_color": "#e2b53c"
+      }
+    }
+  }
+}

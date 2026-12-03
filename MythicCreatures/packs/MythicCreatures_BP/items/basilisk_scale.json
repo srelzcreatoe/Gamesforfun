@@ -1,0 +1,32 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythic:basilisk_scale",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "mythic_basilisk_scale"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.mythic:basilisk_scale.name"
+      },
+      "minecraft:max_stack_size": {
+        "value": 64
+      },
+      "minecraft:rarity": {
+        "value": "uncommon"
+      },
+      "minecraft:cooldown": {
+        "category": "mythic:scale_ward",
+        "duration": 20,
+        "type": "use"
+      }
+    }
+  }
+}

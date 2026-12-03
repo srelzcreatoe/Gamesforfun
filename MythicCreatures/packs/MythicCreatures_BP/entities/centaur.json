@@ -1,0 +1,250 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "mythic:centaur",
+      "is_spawnable": true,
+      "is_summonable": true
+    },
+    "component_groups": {
+      "mythic:wild": {
+        "minecraft:despawn": {
+          "despawn_from_distance": {
+            "min_distance": 54,
+            "max_distance": 128
+          }
+        }
+      },
+      "mythic:persistent": {
+        "minecraft:persistent": {}
+      },
+      "mythic:coat_bay": {
+        "minecraft:variant": {
+          "value": 0
+        }
+      },
+      "mythic:coat_grey": {
+        "minecraft:variant": {
+          "value": 1
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "centaur",
+          "mythic",
+          "mob"
+        ]
+      },
+      "minecraft:health": {
+        "value": 80,
+        "max": 80
+      },
+      "minecraft:attack": {
+        "damage": 7
+      },
+      "minecraft:collision_box": {
+        "width": 1.2,
+        "height": 2.6
+      },
+      "minecraft:movement": {
+        "value": 0.3
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:nameable": {},
+      "minecraft:follow_range": {
+        "value": 32,
+        "max": 32
+      },
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "breathes_water": false,
+        "breathes_air": true,
+        "generates_bubbles": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.0625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.5
+      },
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true,
+        "can_pass_doors": true,
+        "can_jump": true,
+        "can_walk": true,
+        "can_sink": false,
+        "avoid_portals": true
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:loot": {
+        "table": "loot_tables/entities/mythic/centaur.json"
+      },
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 20 : 0"
+      },
+      "minecraft:shooter": {
+        "def": "minecraft:arrow",
+        "power": 1.8
+      },
+      "minecraft:variant": {
+        "value": 0
+      },
+      "minecraft:healable": {
+        "items": [
+          {
+            "item": "minecraft:apple",
+            "heal_amount": 6
+          },
+          {
+            "item": "minecraft:golden_apple",
+            "heal_amount": 20
+          },
+          {
+            "item": "minecraft:golden_carrot",
+            "heal_amount": 10
+          }
+        ]
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "alert_same_type": true
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": true,
+        "reselect_targets": true,
+        "within_radius": 24,
+        "entity_types": [
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "monster"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "creeper"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "enderman"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "mythic_boss"
+                }
+              ]
+            },
+            "max_dist": 24
+          }
+        ]
+      },
+      "minecraft:behavior.ranged_attack": {
+        "priority": 3,
+        "attack_interval_min": 1.0,
+        "attack_interval_max": 2.0,
+        "attack_radius": 20.0,
+        "speed_multiplier": 1.1
+      },
+      "minecraft:behavior.follow_mob": {
+        "priority": 6,
+        "speed_multiplier": 1.0,
+        "stop_distance": 5,
+        "search_range": 16
+      },
+      "minecraft:behavior.tempt": {
+        "priority": 5,
+        "speed_multiplier": 1.0,
+        "within_radius": 10,
+        "items": [
+          "minecraft:golden_apple",
+          "minecraft:golden_carrot"
+        ]
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 7,
+        "speed_multiplier": 0.8,
+        "interval": 120,
+        "xz_dist": 18,
+        "y_dist": 7
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 8,
+        "look_distance": 12,
+        "probability": 0.03
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 9
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "sequence": [
+          {
+            "add": {
+              "component_groups": [
+                "mythic:wild"
+              ]
+            }
+          },
+          {
+            "randomize": [
+              {
+                "weight": 3,
+                "add": {
+                  "component_groups": [
+                    "mythic:coat_bay"
+                  ]
+                }
+              },
+              {
+                "weight": 2,
+                "add": {
+                  "component_groups": [
+                    "mythic:coat_grey"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "mythic:persist": {
+        "remove": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "mythic:persistent"
+          ]
+        }
+      }
+    }
+  }
+}

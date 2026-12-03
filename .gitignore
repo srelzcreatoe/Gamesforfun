@@ -9,3 +9,6 @@ captures/
 out/
 assets/worlds/
 CubicWorld_Source.zip
+MythicCreatures/tools/node_modules/
+MythicCreatures/tools/package-lock.json
+__pycache__/

@@ -1,0 +1,41 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythic:unicorn_horn",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "mythic_unicorn_horn"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.mythic:unicorn_horn.name"
+      },
+      "minecraft:max_stack_size": {
+        "value": 1
+      },
+      "minecraft:rarity": {
+        "value": "epic"
+      },
+      "minecraft:glint": {
+        "value": true
+      },
+      "minecraft:cooldown": {
+        "category": "mythic:purify",
+        "duration": 40,
+        "type": "use"
+      },
+      "minecraft:hand_equipped": {
+        "value": true
+      },
+      "minecraft:damage": {
+        "value": 7
+      }
+    }
+  }
+}

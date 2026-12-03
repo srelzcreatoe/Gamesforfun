@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:kraken",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/kraken"
+      },
+      "geometry": {
+        "default": "geometry.mythic.kraken"
+      },
+      "animations": {
+        "idle": "animation.mythic.kraken.idle",
+        "swim": "animation.mythic.kraken.swim",
+        "look": "animation.mythic.kraken.look",
+        "attack": "animation.mythic.kraken.attack",
+        "attack_controller": "controller.animation.mythic.kraken.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "swim",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.default"
+      ],
+      "spawn_egg": {
+        "base_color": "#6e1f33",
+        "overlay_color": "#ffb52e"
+      }
+    }
+  }
+}

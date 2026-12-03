@@ -1,0 +1,341 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "mythic:unicorn",
+      "is_spawnable": true,
+      "is_summonable": true
+    },
+    "component_groups": {
+      "mythic:wild": {
+        "minecraft:despawn": {
+          "despawn_from_distance": {
+            "min_distance": 54,
+            "max_distance": 128
+          }
+        },
+        "minecraft:tameable": {
+          "probability": 0.34,
+          "tame_items": [
+            "minecraft:golden_apple",
+            "minecraft:golden_carrot",
+            "minecraft:enchanted_golden_apple"
+          ],
+          "tame_event": {
+            "event": "mythic:on_tame",
+            "target": "self"
+          }
+        },
+        "minecraft:behavior.tempt": {
+          "priority": 4,
+          "speed_multiplier": 0.9,
+          "items": [
+            "minecraft:golden_apple",
+            "minecraft:golden_carrot",
+            "minecraft:enchanted_golden_apple"
+          ],
+          "within_radius": 12,
+          "can_tempt_while_ridden": false
+        },
+        "minecraft:behavior.avoid_mob_type": {
+          "priority": 2,
+          "entity_types": [
+            {
+              "filters": {
+                "all_of": [
+                  {
+                    "test": "is_family",
+                    "subject": "other",
+                    "value": "player"
+                  },
+                  {
+                    "test": "is_sneaking",
+                    "subject": "other",
+                    "value": false
+                  }
+                ]
+              },
+              "max_dist": 10,
+              "walk_speed_multiplier": 1.1,
+              "sprint_speed_multiplier": 1.5
+            }
+          ]
+        }
+      },
+      "mythic:tamed": {
+        "minecraft:is_tamed": {},
+        "minecraft:persistent": {},
+        "minecraft:behavior.follow_owner": {
+          "priority": 5,
+          "speed_multiplier": 1.2,
+          "start_distance": 12,
+          "stop_distance": 4,
+          "can_teleport": true
+        },
+        "minecraft:behavior.owner_hurt_by_target": {
+          "priority": 1
+        },
+        "minecraft:behavior.owner_hurt_target": {
+          "priority": 2
+        },
+        "minecraft:interact": {
+          "interactions": [
+            {
+              "on_interact": {
+                "filters": {
+                  "all_of": [
+                    {
+                      "test": "has_equipment",
+                      "subject": "other",
+                      "domain": "hand",
+                      "value": "saddle"
+                    },
+                    {
+                      "test": "is_family",
+                      "subject": "other",
+                      "value": "player"
+                    }
+                  ]
+                },
+                "event": "mythic:saddle",
+                "target": "self"
+              },
+              "use_item": true,
+              "play_sounds": "saddle",
+              "interact_text": "action.interact.saddle"
+            }
+          ]
+        }
+      },
+      "mythic:saddled": {
+        "minecraft:is_saddled": {},
+        "minecraft:loot": {
+          "table": "loot_tables/entities/mythic/unicorn_saddled.json"
+        },
+        "minecraft:input_ground_controlled": {},
+        "minecraft:rideable": {
+          "seat_count": 1,
+          "crouching_skip_interact": true,
+          "family_types": [
+            "player"
+          ],
+          "interact_text": "action.interact.ride.horse",
+          "seats": {
+            "position": [
+              0.0,
+              1.3,
+              -0.15
+            ]
+          }
+        },
+        "minecraft:behavior.player_ride_tamed": {}
+      },
+      "mythic:coat_pure": {
+        "minecraft:variant": {
+          "value": 0
+        }
+      },
+      "mythic:coat_celestial": {
+        "minecraft:variant": {
+          "value": 1
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "unicorn",
+          "mythic",
+          "mythic_mount",
+          "animal",
+          "mob"
+        ]
+      },
+      "minecraft:health": {
+        "value": 70,
+        "max": 70
+      },
+      "minecraft:attack": {
+        "damage": 9
+      },
+      "minecraft:collision_box": {
+        "width": 1.3,
+        "height": 1.8
+      },
+      "minecraft:movement": {
+        "value": 0.32
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:nameable": {},
+      "minecraft:follow_range": {
+        "value": 24,
+        "max": 24
+      },
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "breathes_water": false,
+        "breathes_air": true,
+        "generates_bubbles": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.0625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.3
+      },
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true,
+        "can_pass_doors": true,
+        "can_jump": true,
+        "can_walk": true,
+        "can_sink": false,
+        "avoid_portals": true
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:leashable": {
+        "soft_distance": 4.0,
+        "hard_distance": 6.0,
+        "max_distance": 10.0
+      },
+      "minecraft:variant": {
+        "value": 0
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entities/mythic/unicorn.json"
+      },
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 15 : 0"
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "damage_multiplier": 0.4
+          },
+          {
+            "cause": "magic",
+            "damage_multiplier": 0.25
+          },
+          {
+            "cause": "wither",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:healable": {
+        "items": [
+          {
+            "item": "minecraft:apple",
+            "heal_amount": 4
+          },
+          {
+            "item": "minecraft:sugar",
+            "heal_amount": 2
+          },
+          {
+            "item": "minecraft:golden_carrot",
+            "heal_amount": 8
+          },
+          {
+            "item": "minecraft:golden_apple",
+            "heal_amount": 20
+          },
+          {
+            "item": "minecraft:enchanted_golden_apple",
+            "heal_amount": 70
+          }
+        ]
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "alert_same_type": true
+      },
+      "minecraft:behavior.melee_box_attack": {
+        "priority": 3,
+        "speed_multiplier": 1.4,
+        "track_target": true
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 7,
+        "speed_multiplier": 0.8,
+        "interval": 120,
+        "xz_dist": 16,
+        "y_dist": 7
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 8,
+        "look_distance": 10,
+        "probability": 0.03
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 9
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "sequence": [
+          {
+            "add": {
+              "component_groups": [
+                "mythic:wild"
+              ]
+            }
+          },
+          {
+            "randomize": [
+              {
+                "weight": 85,
+                "add": {
+                  "component_groups": [
+                    "mythic:coat_pure"
+                  ]
+                }
+              },
+              {
+                "weight": 15,
+                "add": {
+                  "component_groups": [
+                    "mythic:coat_celestial"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "mythic:on_tame": {
+        "remove": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "mythic:tamed"
+          ]
+        }
+      },
+      "mythic:saddle": {
+        "add": {
+          "component_groups": [
+            "mythic:saddled"
+          ]
+        }
+      }
+    }
+  }
+}

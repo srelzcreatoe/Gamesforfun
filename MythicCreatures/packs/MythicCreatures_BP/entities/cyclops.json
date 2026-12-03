@@ -1,0 +1,225 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "mythic:cyclops",
+      "is_spawnable": true,
+      "is_summonable": true
+    },
+    "component_groups": {
+      "mythic:wild": {
+        "minecraft:despawn": {
+          "despawn_from_distance": {
+            "min_distance": 54,
+            "max_distance": 128
+          }
+        }
+      },
+      "mythic:persistent": {
+        "minecraft:persistent": {}
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "cyclops",
+          "giant",
+          "mythic",
+          "mythic_boss",
+          "monster",
+          "mob"
+        ]
+      },
+      "minecraft:health": {
+        "value": 230,
+        "max": 230
+      },
+      "minecraft:attack": {
+        "damage": 16
+      },
+      "minecraft:collision_box": {
+        "width": 1.7,
+        "height": 3.7
+      },
+      "minecraft:movement": {
+        "value": 0.25
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:nameable": {},
+      "minecraft:follow_range": {
+        "value": 40,
+        "max": 40
+      },
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "breathes_water": false,
+        "breathes_air": true,
+        "generates_bubbles": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.0625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true,
+        "can_pass_doors": true,
+        "can_jump": true,
+        "can_walk": true,
+        "can_sink": false,
+        "avoid_portals": true
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:boss": {
+        "name": "Cyclops",
+        "hud_range": 40,
+        "should_darken_sky": false
+      },
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 170 : 0"
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entities/mythic/cyclops.json"
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1
+      },
+      "minecraft:behavior.nearest_prioritized_attackable_target": {
+        "priority": 2,
+        "must_see": true,
+        "must_see_forget_duration": 6.0,
+        "reselect_targets": true,
+        "scan_interval": 10,
+        "within_radius": 30,
+        "persist_time": 2.0,
+        "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "value": "player"
+            },
+            "max_dist": 30,
+            "priority": 0
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "value": "irongolem"
+            },
+            "max_dist": 18.0,
+            "priority": 1
+          },
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "villager"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "wandering_trader"
+                }
+              ]
+            },
+            "max_dist": 18.0,
+            "priority": 2
+          },
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "goat"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "sheep"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "cow"
+                }
+              ]
+            },
+            "max_dist": 12,
+            "priority": 3
+          }
+        ]
+      },
+      "minecraft:behavior.melee_box_attack": {
+        "priority": 3,
+        "speed_multiplier": 1.25,
+        "track_target": true,
+        "horizontal_reach": 1.8,
+        "cooldown_time": 1.5
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 7,
+        "speed_multiplier": 0.65,
+        "interval": 120,
+        "xz_dist": 14,
+        "y_dist": 7
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 8,
+        "look_distance": 24,
+        "probability": 0.03
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 9
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        }
+      },
+      "mythic:persist": {
+        "remove": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "mythic:persistent"
+          ]
+        }
+      }
+    }
+  }
+}

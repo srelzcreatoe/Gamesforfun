@@ -1,0 +1,27 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:item": {
+    "description": {
+      "identifier": "mythic:giants_effigy",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "mythic_giants_effigy"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "item.mythic:giants_effigy.name"
+      },
+      "minecraft:max_stack_size": {
+        "value": 16
+      },
+      "minecraft:rarity": {
+        "value": "epic"
+      }
+    }
+  }
+}

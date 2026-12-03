@@ -1,0 +1,45 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Mythic Creatures (Resources)",
+    "description": "\u00a76Mythic Creatures\u00a7r - Minotaur, Basilisk, Fallen King, Kraken, Cyclops, Griffin, Phoenix, Wendigo, Centaur & Unicorn with scripted boss AI. No experiments needed.",
+    "uuid": "1f00833a-f28c-4e3c-ad6f-078bd535083a",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      90
+    ]
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "edb6b3cd-42af-4f1e-8e30-6163d0639bcb",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "559ba467-b01b-4748-9438-33a4ae6f71b3",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "metadata": {
+    "authors": [
+      "Mythic Creatures"
+    ],
+    "product_type": "addon"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.mythic.boulder",
+        "texture_width": 64,
+        "texture_height": 128,
+        "visible_bounds_width": 2,
+        "visible_bounds_height": 2,
+        "visible_bounds_offset": [
+          0,
+          0.3,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "body",
+          "pivot": [
+            0,
+            5,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -5,
+                0,
+                -5
+              ],
+              "size": [
+                10,
+                10,
+                10
+              ],
+              "uv": [
+                0,
+                0
+              ]
+            },
+            {
+              "origin": [
+                -4,
+                -1,
+                -4
+              ],
+              "size": [
+                8,
+                12,
+                8
+              ],
+              "uv": [
+                0,
+                40
+              ]
+            },
+            {
+              "origin": [
+                -6,
+                1,
+                -4
+              ],
+              "size": [
+                12,
+                8,
+                8
+              ],
+              "uv": [
+                0,
+                60
+              ]
+            },
+            {
+              "origin": [
+                -4,
+                1,
+                -6
+              ],
+              "size": [
+                8,
+                8,
+                12
+              ],
+              "uv": [
+                0,
+                20
+              ]
+            },
+            {
+              "origin": [
+                -3,
+                10.5,
+                -2
+              ],
+              "size": [
+                5,
+                1,
+                4
+              ],
+              "uv": [
+                40,
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

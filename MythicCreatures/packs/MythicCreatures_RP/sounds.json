@@ -1,0 +1,289 @@
+{
+  "entity_sounds": {
+    "entities": {
+      "mythic:minotaur": {
+        "volume": 1.0,
+        "pitch": [
+          0.68,
+          0.8
+        ],
+        "events": {
+          "ambient": "mob.ravager.ambient",
+          "hurt": "mob.ravager.hurt",
+          "death": "mob.ravager.death",
+          "step": {
+            "sound": "mob.ravager.step",
+            "volume": 0.55
+          }
+        }
+      },
+      "mythic:basilisk": {
+        "volume": 1.2,
+        "pitch": [
+          0.45,
+          0.6
+        ],
+        "events": {
+          "ambient": "mob.cat.hiss",
+          "hurt": {
+            "sound": "mob.hoglin.hurt",
+            "pitch": [
+              0.6,
+              0.7
+            ]
+          },
+          "death": {
+            "sound": "mob.ravager.death",
+            "pitch": [
+              1.1,
+              1.2
+            ]
+          },
+          "step": {
+            "sound": "mob.silverfish.step",
+            "volume": 0.3,
+            "pitch": 0.5
+          }
+        }
+      },
+      "mythic:fallen_king": {
+        "volume": 1.0,
+        "pitch": [
+          0.55,
+          0.65
+        ],
+        "events": {
+          "ambient": "mob.wither.ambient",
+          "hurt": "entity.wither_skeleton.hurt",
+          "death": "mob.wither.death",
+          "step": {
+            "sound": "entity.wither_skeleton.step",
+            "volume": 0.7
+          }
+        }
+      },
+      "mythic:royal_guard": {
+        "volume": 1.0,
+        "pitch": [
+          0.8,
+          0.95
+        ],
+        "events": {
+          "ambient": "mob.skeleton.say",
+          "hurt": "mob.skeleton.hurt",
+          "death": "mob.skeleton.death",
+          "step": {
+            "sound": "armor.equip_iron",
+            "volume": 0.25,
+            "pitch": [
+              1.1,
+              1.3
+            ]
+          }
+        }
+      },
+      "mythic:kraken": {
+        "volume": 1.6,
+        "pitch": [
+          0.4,
+          0.5
+        ],
+        "events": {
+          "ambient": "mob.elderguardian.idle",
+          "hurt": "mob.elderguardian.hit",
+          "death": "mob.elderguardian.death"
+        }
+      },
+      "mythic:cyclops": {
+        "volume": 1.3,
+        "pitch": [
+          0.5,
+          0.6
+        ],
+        "events": {
+          "ambient": "mob.polarbear.warning",
+          "hurt": "mob.irongolem.hit",
+          "death": "mob.irongolem.death",
+          "step": {
+            "sound": "mob.irongolem.walk",
+            "volume": 0.9,
+            "pitch": [
+              0.5,
+              0.6
+            ]
+          }
+        }
+      },
+      "mythic:griffin": {
+        "volume": 1.0,
+        "pitch": [
+          0.7,
+          0.85
+        ],
+        "events": {
+          "ambient": "mob.parrot.idle",
+          "hurt": {
+            "sound": "mob.phantom.hurt",
+            "pitch": [
+              1.2,
+              1.4
+            ]
+          },
+          "death": {
+            "sound": "mob.phantom.death",
+            "pitch": [
+              1.1,
+              1.3
+            ]
+          },
+          "step": {
+            "sound": "mob.wolf.step",
+            "volume": 0.4
+          }
+        }
+      },
+      "mythic:phoenix": {
+        "volume": 1.2,
+        "pitch": [
+          1.1,
+          1.3
+        ],
+        "events": {
+          "ambient": {
+            "sound": "mob.parrot.idle",
+            "pitch": [
+              0.55,
+              0.7
+            ]
+          },
+          "hurt": {
+            "sound": "mob.blaze.hit",
+            "pitch": [
+              1.0,
+              1.2
+            ]
+          },
+          "death": {
+            "sound": "mob.blaze.death",
+            "pitch": [
+              0.6,
+              0.7
+            ]
+          },
+          "shoot": {
+            "sound": "mob.blaze.shoot",
+            "pitch": [
+              0.8,
+              1.0
+            ]
+          },
+          "flap": {
+            "sound": "mob.enderdragon.flap",
+            "volume": 0.6,
+            "pitch": [
+              1.5,
+              1.7
+            ]
+          }
+        }
+      },
+      "mythic:wendigo": {
+        "volume": 1.0,
+        "pitch": [
+          0.6,
+          0.75
+        ],
+        "events": {
+          "ambient": {
+            "sound": "mob.warden.idle",
+            "pitch": [
+              1.2,
+              1.4
+            ],
+            "volume": 0.7
+          },
+          "hurt": {
+            "sound": "mob.zombie.hurt",
+            "pitch": [
+              0.6,
+              0.7
+            ]
+          },
+          "death": {
+            "sound": "mob.warden.death",
+            "pitch": [
+              1.3,
+              1.5
+            ]
+          },
+          "step": {
+            "sound": "mob.skeleton.step",
+            "volume": 0.4,
+            "pitch": [
+              0.6,
+              0.7
+            ]
+          }
+        }
+      },
+      "mythic:centaur": {
+        "volume": 1.0,
+        "pitch": [
+          0.85,
+          1.0
+        ],
+        "events": {
+          "ambient": {
+            "sound": "mob.horse.idle",
+            "pitch": [
+              0.7,
+              0.8
+            ]
+          },
+          "hurt": {
+            "sound": "mob.horse.hit",
+            "pitch": [
+              0.8,
+              0.9
+            ]
+          },
+          "death": {
+            "sound": "mob.horse.death",
+            "pitch": [
+              0.8,
+              0.9
+            ]
+          },
+          "step": {
+            "sound": "mob.horse.soft",
+            "volume": 0.4
+          },
+          "shoot": {
+            "sound": "random.bow",
+            "pitch": [
+              0.9,
+              1.1
+            ]
+          }
+        }
+      },
+      "mythic:unicorn": {
+        "volume": 1.0,
+        "pitch": [
+          1.1,
+          1.25
+        ],
+        "events": {
+          "ambient": "mob.horse.idle",
+          "hurt": "mob.horse.hit",
+          "death": "mob.horse.death",
+          "step": {
+            "sound": "mob.horse.soft",
+            "volume": 0.4
+          },
+          "eat": "mob.horse.eat"
+        }
+      }
+    }
+  }
+}

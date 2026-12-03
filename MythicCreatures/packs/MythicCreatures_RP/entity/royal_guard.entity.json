@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:royal_guard",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/royal_guard"
+      },
+      "geometry": {
+        "default": "geometry.mythic.royal_guard"
+      },
+      "animations": {
+        "idle": "animation.mythic.royal_guard.idle",
+        "walk": "animation.mythic.royal_guard.walk",
+        "look": "animation.mythic.royal_guard.look",
+        "attack": "animation.mythic.royal_guard.attack",
+        "attack_controller": "controller.animation.mythic.royal_guard.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "walk",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.default"
+      ],
+      "spawn_egg": {
+        "base_color": "#7f858d",
+        "overlay_color": "#5a2468"
+      }
+    }
+  }
+}

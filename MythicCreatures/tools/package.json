@@ -1,0 +1,17 @@
+{
+  "name": "mythic-creatures-tools",
+  "private": true,
+  "description": "Build, validation and preview tooling for the Mythic Creatures Bedrock add-on",
+  "scripts": {
+    "typecheck": "tsc -p jsconfig.json",
+    "validate": "node validate.mjs",
+    "preview": "node preview/render.mjs"
+  },
+  "devDependencies": {
+    "@minecraft/bedrock-schemas": "1.26.60",
+    "@minecraft/server": "2.0.0",
+    "ajv": "^8.17.1",
+    "three": "0.160.0",
+    "typescript": "^5.6.0"
+  }
+}

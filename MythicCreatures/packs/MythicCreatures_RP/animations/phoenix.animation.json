@@ -1,0 +1,558 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.mythic.phoenix.fly": {
+      "loop": true,
+      "bones": {
+        "body": {
+          "rotation": [
+            "-6 + query.modified_move_speed * 14",
+            0,
+            0
+          ],
+          "position": [
+            0,
+            "math.sin(query.life_time * 300 - 90) * 0.8",
+            0
+          ]
+        },
+        "leg_r": {
+          "rotation": [
+            70,
+            0,
+            0
+          ]
+        },
+        "leg_l": {
+          "rotation": [
+            70,
+            0,
+            0
+          ]
+        },
+        "feather_tail": {
+          "rotation": [
+            "math.sin(query.life_time * 300 - 60) * 6",
+            "math.sin(query.life_time * 90) * 8",
+            0
+          ]
+        },
+        "feather_tail2": {
+          "rotation": [
+            "math.sin(query.life_time * 300 - 120) * 10",
+            "math.sin(query.life_time * 90 - 40) * 10",
+            0
+          ]
+        },
+        "crest": {
+          "rotation": [
+            "math.sin(query.life_time * 300) * 5",
+            0,
+            0
+          ]
+        },
+        "wing_r": {
+          "rotation": [
+            0,
+            0,
+            "math.sin(query.life_time * 300) * 38 + 4"
+          ]
+        },
+        "wing_l": {
+          "rotation": [
+            0,
+            0,
+            "-(math.sin(query.life_time * 300) * 38 + 4)"
+          ]
+        },
+        "wing_tip_r": {
+          "rotation": [
+            0,
+            0,
+            "math.sin(query.life_time - 0.12 * 300) * 26"
+          ]
+        },
+        "wing_tip_l": {
+          "rotation": [
+            0,
+            0,
+            "-(math.sin(query.life_time - 0.12 * 300) * 26)"
+          ]
+        },
+        "feather_side_r": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 120) * 6",
+            0
+          ]
+        },
+        "feather_side_l": {
+          "rotation": [
+            0,
+            "-(math.sin(query.life_time * 120) * 6)",
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.phoenix.perch": {
+      "loop": true,
+      "bones": {
+        "leg_r": {
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        "feather_tail": {
+          "rotation": [
+            25,
+            0,
+            0
+          ]
+        },
+        "feather_tail2": {
+          "rotation": [
+            15,
+            0,
+            0
+          ]
+        },
+        "wing_r": {
+          "rotation": [
+            0,
+            80,
+            70
+          ]
+        },
+        "wing_l": {
+          "rotation": [
+            0,
+            -80,
+            -70
+          ]
+        },
+        "wing_tip_r": {
+          "rotation": [
+            0,
+            0,
+            168
+          ]
+        },
+        "wing_tip_l": {
+          "rotation": [
+            0,
+            0,
+            -168
+          ]
+        }
+      }
+    },
+    "animation.mythic.phoenix.look": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            "math.clamp(query.target_x_rotation, -30, 30)",
+            "math.clamp(query.target_y_rotation, -60, 60)",
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.phoenix.embers": {
+      "loop": true,
+      "animation_length": 0.6,
+      "bones": {},
+      "particle_effects": {
+        "0.0": [
+          {
+            "effect": "flame",
+            "locator": "tail_tip"
+          },
+          {
+            "effect": "smoke",
+            "locator": "core"
+          }
+        ],
+        "0.3": [
+          {
+            "effect": "flame",
+            "locator": "wingtip_r"
+          },
+          {
+            "effect": "flame",
+            "locator": "wingtip_l"
+          }
+        ]
+      }
+    },
+    "animation.mythic.phoenix.nova": {
+      "animation_length": 1.4,
+      "bones": {
+        "body": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.5": [
+              -35,
+              0,
+              0
+            ],
+            "0.8": [
+              10,
+              0,
+              0
+            ],
+            "1.4": [
+              0,
+              0,
+              0
+            ]
+          },
+          "scale": {
+            "0.0": [
+              1,
+              1,
+              1
+            ],
+            "0.5": [
+              1.08,
+              1.08,
+              1.08
+            ],
+            "0.8": [
+              0.95,
+              0.95,
+              0.95
+            ],
+            "1.4": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "wing_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.5": [
+              0,
+              -25,
+              -55
+            ],
+            "0.8": [
+              0,
+              10,
+              40
+            ],
+            "1.4": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "wing_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.5": [
+              0,
+              25,
+              55
+            ],
+            "0.8": [
+              0,
+              -10,
+              -40
+            ],
+            "1.4": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.phoenix.dive": {
+      "animation_length": 1.5,
+      "bones": {
+        "body": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              45,
+              0,
+              0
+            ],
+            "1.2": [
+              45,
+              0,
+              0
+            ],
+            "1.5": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "wing_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              60,
+              30
+            ],
+            "1.2": [
+              0,
+              60,
+              30
+            ],
+            "1.5": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "wing_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -60,
+              -30
+            ],
+            "1.2": [
+              0,
+              -60,
+              -30
+            ],
+            "1.5": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "wing_tip_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              30,
+              0
+            ],
+            "1.2": [
+              0,
+              30,
+              0
+            ],
+            "1.5": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "wing_tip_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -30,
+              0
+            ],
+            "1.2": [
+              0,
+              -30,
+              0
+            ],
+            "1.5": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.phoenix.rebirth": {
+      "animation_length": 1.6,
+      "bones": {
+        "root": {
+          "scale": {
+            "0.0": [
+              0.2,
+              0.2,
+              0.2
+            ],
+            "1.2": [
+              1.1,
+              1.1,
+              1.1
+            ],
+            "1.6": [
+              1,
+              1,
+              1
+            ]
+          },
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "1.2": [
+              0,
+              720,
+              0
+            ],
+            "1.6": [
+              0,
+              720,
+              0
+            ]
+          }
+        },
+        "wing_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              80,
+              70
+            ],
+            "1.0": [
+              0,
+              80,
+              70
+            ],
+            "1.4": [
+              0,
+              0,
+              -30
+            ],
+            "1.6": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "wing_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              -80,
+              -70
+            ],
+            "1.0": [
+              0,
+              -80,
+              -70
+            ],
+            "1.4": [
+              0,
+              0,
+              30
+            ],
+            "1.6": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.phoenix.screech": {
+      "animation_length": 1.1,
+      "bones": {
+        "neck": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.25": [
+              -20,
+              0,
+              0
+            ],
+            "0.9": [
+              -20,
+              0,
+              0
+            ],
+            "1.1": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "head": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.25": [
+              -25,
+              0,
+              0
+            ],
+            "0.9": [
+              -25,
+              0,
+              0
+            ],
+            "1.1": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

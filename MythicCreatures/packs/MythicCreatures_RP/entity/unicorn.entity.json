@@ -1,0 +1,46 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:unicorn",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/unicorn",
+        "variant": "textures/entity/mythic/unicorn_celestial"
+      },
+      "geometry": {
+        "default": "geometry.mythic.unicorn"
+      },
+      "animations": {
+        "idle": "animation.mythic.unicorn.idle",
+        "walk": "animation.mythic.unicorn.walk",
+        "look": "animation.mythic.unicorn.look",
+        "attack": "animation.mythic.unicorn.attack",
+        "sparkle": "animation.mythic.unicorn.sparkle",
+        "attack_controller": "controller.animation.mythic.unicorn.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "walk",
+          "look",
+          "attack_controller",
+          "sparkle"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.unicorn"
+      ],
+      "spawn_egg": {
+        "base_color": "#eceaf4",
+        "overlay_color": "#d9a6e6"
+      },
+      "particle_effects": {
+        "sparkle": "minecraft:villager_happy"
+      }
+    }
+  }
+}

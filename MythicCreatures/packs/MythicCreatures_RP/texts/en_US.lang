@@ -1,0 +1,54 @@
+## Mythic Creatures
+pack.name=Mythic Creatures
+pack.description=Mythical creatures and bosses
+
+entity.mythic:minotaur.name=Minotaur
+item.spawn_egg.entity.mythic:minotaur.name=Spawn Minotaur
+entity.mythic:basilisk.name=Basilisk
+item.spawn_egg.entity.mythic:basilisk.name=Spawn Basilisk
+entity.mythic:fallen_king.name=Fallen King
+item.spawn_egg.entity.mythic:fallen_king.name=Spawn Fallen King
+entity.mythic:royal_guard.name=Royal Guard
+item.spawn_egg.entity.mythic:royal_guard.name=Spawn Royal Guard
+entity.mythic:kraken.name=Kraken
+item.spawn_egg.entity.mythic:kraken.name=Spawn Kraken
+entity.mythic:cyclops.name=Cyclops
+item.spawn_egg.entity.mythic:cyclops.name=Spawn Cyclops
+entity.mythic:griffin.name=Griffin
+item.spawn_egg.entity.mythic:griffin.name=Spawn Griffin
+entity.mythic:phoenix.name=Phoenix
+item.spawn_egg.entity.mythic:phoenix.name=Spawn Phoenix
+entity.mythic:wendigo.name=Wendigo
+item.spawn_egg.entity.mythic:wendigo.name=Spawn Wendigo
+entity.mythic:centaur.name=Centaur
+item.spawn_egg.entity.mythic:centaur.name=Spawn Centaur
+entity.mythic:unicorn.name=Unicorn
+item.spawn_egg.entity.mythic:unicorn.name=Spawn Unicorn
+entity.mythic:venom_spit.name=Venom Spit
+entity.mythic:boulder.name=Boulder
+
+## Items
+item.mythic:minotaur_horn.name=Minotaur War Horn
+item.mythic:labrys.name=Labrys
+item.mythic:basilisk_scale.name=Basilisk Scale
+item.mythic:basilisk_fang.name=Basilisk Fang
+item.mythic:venomfang.name=Venomfang
+item.mythic:kings_crown.name=Fallen King's Crown
+item.mythic:royal_greatsword.name=Royal Greatsword
+item.mythic:royal_sigil.name=Royal Sigil
+item.mythic:kraken_tentacle.name=Kraken Tentacle
+item.mythic:abyssal_pearl.name=Abyssal Pearl
+item.mythic:cyclops_eye.name=Cyclops Eye
+item.mythic:griffin_feather.name=Griffin Feather
+item.mythic:phoenix_feather.name=Phoenix Feather
+item.mythic:unicorn_horn.name=Unicorn Horn
+item.mythic:wendigo_heart.name=Wendigo Heart
+item.mythic:wendigo_antler.name=Wendigo Antler
+item.mythic:centaur_hoof.name=Centaur Hoof
+item.mythic:minotaur_totem.name=Labyrinth Totem
+item.mythic:basilisk_egg.name=Basilisk Egg
+item.mythic:royal_decree.name=Royal Decree
+item.mythic:kraken_lure.name=Abyssal Lure
+item.mythic:giants_effigy.name=Giant's Effigy
+item.mythic:phoenix_ember.name=Phoenix Ember
+item.mythic:wendigo_effigy.name=Wendigo Effigy

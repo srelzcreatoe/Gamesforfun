@@ -1,0 +1,941 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.mythic.basilisk.slither": {
+      "loop": true,
+      "bones": {
+        "seg1": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 0) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg2": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 42) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg3": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 84) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg4": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 126) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg5": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 168) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg6": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 210) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg7": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 252) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg8": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 294) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg9": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 336) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "seg10": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 378) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "tail_spike": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 - 420) * (6 + 16 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "body": {
+          "rotation": [
+            0,
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 + 40) * (3 + 6 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "neck1": {
+          "rotation": [
+            "math.sin(query.life_time * 70) * 3",
+            "math.sin(query.life_time * 160 + query.modified_distance_moved * 55 + 80) * (2 + 5 * query.modified_move_speed)",
+            0
+          ]
+        },
+        "neck2": {
+          "rotation": [
+            "math.sin(query.life_time * 70 - 40) * 3",
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.basilisk.idle": {
+      "loop": true,
+      "bones": {
+        "tongue": {
+          "scale": [
+            1,
+            1,
+            "(math.mod(query.life_time, 2.6) < 0.35) ? 1 : 0.05"
+          ],
+          "rotation": [
+            "math.sin(query.life_time * 1400) * 6",
+            0,
+            0
+          ]
+        },
+        "jaw": {
+          "rotation": [
+            "(math.mod(query.life_time, 2.6) < 0.35) ? 6 : 0",
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.basilisk.look": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            "math.clamp(query.target_x_rotation, -30, 30)",
+            "math.clamp(query.target_y_rotation, -50, 50)",
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.basilisk.attack": {
+      "loop": true,
+      "bones": {
+        "neck1": {
+          "rotation": [
+            "math.sin(variable.attack_time * 180) * 22",
+            0,
+            0
+          ]
+        },
+        "neck2": {
+          "rotation": [
+            "math.sin(variable.attack_time * 180) * 25",
+            0,
+            0
+          ]
+        },
+        "head": {
+          "rotation": [
+            "-math.sin(variable.attack_time * 180) * 20",
+            0,
+            0
+          ]
+        },
+        "jaw": {
+          "rotation": [
+            "math.sin(variable.attack_time * 180) * 45",
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.basilisk.spit": {
+      "animation_length": 1,
+      "bones": {
+        "neck1": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.45": [
+              -14,
+              0,
+              0
+            ],
+            "0.6": [
+              18,
+              0,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "neck2": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.45": [
+              -10,
+              0,
+              0
+            ],
+            "0.6": [
+              12,
+              0,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "jaw": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              40,
+              0,
+              0
+            ],
+            "0.75": [
+              40,
+              0,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "frill_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -55,
+              0
+            ],
+            "0.8": [
+              0,
+              -55,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "frill_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              55,
+              0
+            ],
+            "0.8": [
+              0,
+              55,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.basilisk.gaze": {
+      "animation_length": 2.2,
+      "bones": {
+        "neck1": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              -10,
+              0,
+              0
+            ],
+            "1.8": [
+              -10,
+              0,
+              0
+            ],
+            "2.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "head": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              10,
+              0,
+              0
+            ],
+            "1.8": [
+              10,
+              0,
+              0
+            ],
+            "2.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "jaw": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              30,
+              0,
+              0
+            ],
+            "1.8": [
+              30,
+              0,
+              0
+            ],
+            "2.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "frill_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -60,
+              -10
+            ],
+            "1.8": [
+              0,
+              -60,
+              -10
+            ],
+            "2.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "frill_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              60,
+              10
+            ],
+            "1.8": [
+              0,
+              60,
+              10
+            ],
+            "2.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.basilisk.constrict": {
+      "animation_length": 3.3,
+      "bones": {
+        "neck1": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              25,
+              0,
+              0
+            ],
+            "3.0": [
+              25,
+              0,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "neck2": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              20,
+              0,
+              0
+            ],
+            "3.0": [
+              20,
+              0,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "jaw": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.2": [
+              45,
+              0,
+              0
+            ],
+            "0.4": [
+              8,
+              0,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg3": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg4": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg5": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg6": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg7": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg8": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg9": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg10": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.4": [
+              0,
+              -32,
+              0
+            ],
+            "3.0": [
+              0,
+              -32,
+              0
+            ],
+            "3.3": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.basilisk.tail_sweep": {
+      "animation_length": 1,
+      "bones": {
+        "seg1": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -12,
+              0
+            ],
+            "0.6": [
+              0,
+              19.2,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg2": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -14,
+              0
+            ],
+            "0.6": [
+              0,
+              22.4,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg3": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -16,
+              0
+            ],
+            "0.6": [
+              0,
+              25.6,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg4": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -18,
+              0
+            ],
+            "0.6": [
+              0,
+              28.8,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg5": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -20,
+              0
+            ],
+            "0.6": [
+              0,
+              32,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg6": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -22,
+              0
+            ],
+            "0.6": [
+              0,
+              35.2,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg7": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -24,
+              0
+            ],
+            "0.6": [
+              0,
+              38.4,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg8": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -26,
+              0
+            ],
+            "0.6": [
+              0,
+              41.6,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg9": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -28,
+              0
+            ],
+            "0.6": [
+              0,
+              44.8,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "seg10": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              0,
+              -30,
+              0
+            ],
+            "0.6": [
+              0,
+              48,
+              0
+            ],
+            "1.0": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

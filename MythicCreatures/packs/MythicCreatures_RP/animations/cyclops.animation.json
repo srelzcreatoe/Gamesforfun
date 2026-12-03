@@ -1,0 +1,410 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.mythic.cyclops.idle": {
+      "loop": true,
+      "bones": {
+        "torso": {
+          "scale": [
+            "1 + math.sin(query.life_time * 70) * 0.015",
+            1,
+            "1 + math.sin(query.life_time * 70) * 0.03"
+          ]
+        },
+        "eyelid": {
+          "position": [
+            0,
+            0,
+            "(math.mod(query.life_time, 4.5) < 0.18) ? -0.3 : 0"
+          ]
+        },
+        "jaw": {
+          "rotation": [
+            "2 + math.sin(query.life_time * 70) * 2",
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.cyclops.walk": {
+      "loop": true,
+      "bones": {
+        "leg_r": {
+          "rotation": [
+            "math.cos(query.modified_distance_moved * 20) * 30 * query.modified_move_speed",
+            0,
+            0
+          ]
+        },
+        "leg_l": {
+          "rotation": [
+            "-math.cos(query.modified_distance_moved * 20) * 30 * query.modified_move_speed",
+            0,
+            0
+          ]
+        },
+        "shin_r": {
+          "rotation": [
+            "math.max(0, math.sin(query.modified_distance_moved * 20)) * 30 * query.modified_move_speed",
+            0,
+            0
+          ]
+        },
+        "shin_l": {
+          "rotation": [
+            "math.max(0, -math.sin(query.modified_distance_moved * 20)) * 30 * query.modified_move_speed",
+            0,
+            0
+          ]
+        },
+        "arm_r": {
+          "rotation": [
+            "-(math.cos(query.modified_distance_moved * 20)) * 20 * query.modified_move_speed",
+            0,
+            0
+          ]
+        },
+        "arm_l": {
+          "rotation": [
+            "-(-math.cos(query.modified_distance_moved * 20)) * 20 * query.modified_move_speed",
+            0,
+            0
+          ]
+        },
+        "body": {
+          "position": [
+            0,
+            "math.abs(math.sin(query.modified_distance_moved * 20)) * 1.2 * query.modified_move_speed",
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            "math.cos(query.modified_distance_moved * 20) * 4 * query.modified_move_speed"
+          ]
+        }
+      }
+    },
+    "animation.mythic.cyclops.look": {
+      "loop": true,
+      "bones": {
+        "head": {
+          "rotation": [
+            "math.clamp(query.target_x_rotation, -35, 35)",
+            "math.clamp(query.target_y_rotation, -60, 60)",
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.cyclops.attack": {
+      "loop": true,
+      "bones": {
+        "arm_r": {
+          "rotation": [
+            "-math.sin(variable.attack_time * 180) * 150 + math.sin(variable.attack_time * 360) * 30",
+            0,
+            0
+          ]
+        },
+        "torso": {
+          "rotation": [
+            "math.sin(variable.attack_time * 180) * 15",
+            "-math.sin(variable.attack_time * 180) * 15",
+            0
+          ]
+        }
+      }
+    },
+    "animation.mythic.cyclops.throw": {
+      "animation_length": 1.4,
+      "bones": {
+        "torso": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.6": [
+              -18,
+              0,
+              0
+            ],
+            "0.85": [
+              22,
+              0,
+              0
+            ],
+            "1.4": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "arm_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.6": [
+              -170,
+              0,
+              20
+            ],
+            "0.85": [
+              -60,
+              0,
+              10
+            ],
+            "1.4": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "arm_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.6": [
+              -170,
+              0,
+              -20
+            ],
+            "0.85": [
+              -60,
+              0,
+              -10
+            ],
+            "1.4": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.cyclops.stomp": {
+      "animation_length": 1.2,
+      "bones": {
+        "leg_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.5": [
+              -60,
+              0,
+              0
+            ],
+            "0.7": [
+              0,
+              0,
+              0
+            ],
+            "1.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "shin_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.5": [
+              50,
+              0,
+              0
+            ],
+            "0.7": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "torso": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.5": [
+              -10,
+              0,
+              0
+            ],
+            "0.7": [
+              14,
+              0,
+              0
+            ],
+            "1.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "body": {
+          "position": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.7": [
+              0,
+              -2,
+              0
+            ],
+            "1.2": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.cyclops.roar": {
+      "animation_length": 1.7,
+      "bones": {
+        "head": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              -30,
+              0,
+              0
+            ],
+            "1.4": [
+              -30,
+              0,
+              0
+            ],
+            "1.7": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "jaw": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              35,
+              0,
+              0
+            ],
+            "1.4": [
+              35,
+              0,
+              0
+            ],
+            "1.7": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "arm_r": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              -30,
+              0,
+              45
+            ],
+            "1.4": [
+              -30,
+              0,
+              45
+            ],
+            "1.7": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "arm_l": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "0.3": [
+              -30,
+              0,
+              -45
+            ],
+            "1.4": [
+              -30,
+              0,
+              -45
+            ],
+            "1.7": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    "animation.mythic.cyclops.stunned": {
+      "loop": true,
+      "animation_length": 1,
+      "bones": {
+        "head": {
+          "rotation": [
+            "20 + math.sin(query.life_time * 150) * 10",
+            "math.sin(query.life_time * 110) * 20",
+            0
+          ]
+        },
+        "eyelid": {
+          "position": [
+            0,
+            0,
+            -0.3
+          ]
+        }
+      }
+    }
+  }
+}

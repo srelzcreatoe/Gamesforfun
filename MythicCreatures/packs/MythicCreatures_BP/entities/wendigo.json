@@ -1,0 +1,253 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "mythic:wendigo",
+      "is_spawnable": true,
+      "is_summonable": true
+    },
+    "component_groups": {
+      "mythic:wild": {
+        "minecraft:despawn": {
+          "despawn_from_distance": {
+            "min_distance": 54,
+            "max_distance": 128
+          }
+        }
+      },
+      "mythic:persistent": {
+        "minecraft:persistent": {}
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "wendigo",
+          "mythic",
+          "mythic_boss",
+          "monster",
+          "mob"
+        ]
+      },
+      "minecraft:health": {
+        "value": 140,
+        "max": 140
+      },
+      "minecraft:attack": {
+        "damage": 10
+      },
+      "minecraft:collision_box": {
+        "width": 0.9,
+        "height": 2.9
+      },
+      "minecraft:movement": {
+        "value": 0.33
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:nameable": {},
+      "minecraft:follow_range": {
+        "value": 48,
+        "max": 48
+      },
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "breathes_water": false,
+        "breathes_air": true,
+        "generates_bubbles": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.0625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.5
+      },
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true,
+        "can_pass_doors": true,
+        "can_jump": true,
+        "can_walk": true,
+        "can_sink": false,
+        "avoid_portals": true,
+        "can_open_doors": true,
+        "can_break_doors": true,
+        "avoid_sun": false
+      },
+      "minecraft:annotation.break_door": {},
+      "minecraft:movement.basic": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "damage_multiplier": 0.3
+          },
+          {
+            "cause": "freezing",
+            "deals_damage": "no"
+          },
+          {
+            "cause": "fire",
+            "damage_multiplier": 2.0
+          },
+          {
+            "cause": "fire_tick",
+            "damage_multiplier": 2.0
+          }
+        ]
+      },
+      "minecraft:boss": {
+        "name": "Wendigo",
+        "hud_range": 40,
+        "should_darken_sky": true
+      },
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 90 : 0"
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entities/mythic/wendigo.json"
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.break_door": {
+        "priority": 1
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1
+      },
+      "minecraft:behavior.nearest_prioritized_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "must_see_forget_duration": 6.0,
+        "reselect_targets": true,
+        "scan_interval": 10,
+        "within_radius": 40,
+        "persist_time": 2.0,
+        "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "value": "player"
+            },
+            "max_dist": 40,
+            "priority": 0
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "value": "irongolem"
+            },
+            "max_dist": 24.0,
+            "priority": 1
+          },
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "villager"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "wandering_trader"
+                }
+              ]
+            },
+            "max_dist": 24.0,
+            "priority": 2
+          },
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "sheep"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "cow"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "pig"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "fox"
+                }
+              ]
+            },
+            "max_dist": 20,
+            "priority": 3
+          }
+        ]
+      },
+      "minecraft:behavior.leap_at_target": {
+        "priority": 3,
+        "yd": 0.55,
+        "must_be_on_ground": true,
+        "set_persistent": false
+      },
+      "minecraft:behavior.melee_box_attack": {
+        "priority": 4,
+        "speed_multiplier": 1.45,
+        "track_target": true,
+        "horizontal_reach": 1.1
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 7,
+        "speed_multiplier": 0.7,
+        "interval": 120,
+        "xz_dist": 20,
+        "y_dist": 7
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 8,
+        "look_distance": 24,
+        "probability": 0.03
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 9
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        }
+      },
+      "mythic:persist": {
+        "remove": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "mythic:persistent"
+          ]
+        }
+      }
+    }
+  }
+}

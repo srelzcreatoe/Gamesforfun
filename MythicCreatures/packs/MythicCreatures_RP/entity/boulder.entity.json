@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:boulder",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/boulder"
+      },
+      "geometry": {
+        "default": "geometry.mythic.boulder"
+      },
+      "animations": {
+        "tumble": "animation.mythic.boulder.tumble"
+      },
+      "scripts": {
+        "animate": [
+          "tumble"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.projectile"
+      ]
+    }
+  }
+}

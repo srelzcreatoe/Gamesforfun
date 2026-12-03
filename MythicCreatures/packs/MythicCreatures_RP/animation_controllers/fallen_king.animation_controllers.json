@@ -1,0 +1,28 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.mythic.fallen_king.attack": {
+      "initial_state": "default",
+      "states": {
+        "default": {
+          "transitions": [
+            {
+              "attacking": "variable.attack_time > 0"
+            }
+          ]
+        },
+        "attacking": {
+          "blend_transition": 0.12,
+          "animations": [
+            "attack"
+          ],
+          "transitions": [
+            {
+              "default": "variable.attack_time <= 0"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

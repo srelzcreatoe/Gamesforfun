@@ -1,0 +1,55 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.mythic.griffin.attack": {
+      "initial_state": "default",
+      "states": {
+        "default": {
+          "transitions": [
+            {
+              "attacking": "variable.attack_time > 0"
+            }
+          ]
+        },
+        "attacking": {
+          "blend_transition": 0.12,
+          "animations": [
+            "attack"
+          ],
+          "transitions": [
+            {
+              "default": "variable.attack_time <= 0"
+            }
+          ]
+        }
+      }
+    },
+    "controller.animation.mythic.griffin.move": {
+      "initial_state": "ground",
+      "states": {
+        "ground": {
+          "animations": [
+            "walk"
+          ],
+          "transitions": [
+            {
+              "flying": "!query.is_on_ground && !query.is_in_water"
+            }
+          ],
+          "blend_transition": 0.25
+        },
+        "flying": {
+          "animations": [
+            "fly"
+          ],
+          "transitions": [
+            {
+              "ground": "query.is_on_ground || query.is_in_water"
+            }
+          ],
+          "blend_transition": 0.25
+        }
+      }
+    }
+  }
+}

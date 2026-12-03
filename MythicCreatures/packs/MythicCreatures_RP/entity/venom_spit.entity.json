@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:venom_spit",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/venom_spit"
+      },
+      "geometry": {
+        "default": "geometry.mythic.venom_spit"
+      },
+      "animations": {
+        "wobble": "animation.mythic.venom_spit.wobble"
+      },
+      "scripts": {
+        "animate": [
+          "wobble"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.projectile"
+      ]
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "resource_pack_name": "mythic",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "mythic_minotaur_horn": {
+      "textures": "textures/items/mythic/minotaur_horn"
+    },
+    "mythic_labrys": {
+      "textures": "textures/items/mythic/labrys"
+    },
+    "mythic_basilisk_scale": {
+      "textures": "textures/items/mythic/basilisk_scale"
+    },
+    "mythic_basilisk_fang": {
+      "textures": "textures/items/mythic/basilisk_fang"
+    },
+    "mythic_venomfang": {
+      "textures": "textures/items/mythic/venomfang"
+    },
+    "mythic_kings_crown": {
+      "textures": "textures/items/mythic/kings_crown"
+    },
+    "mythic_royal_greatsword": {
+      "textures": "textures/items/mythic/royal_greatsword"
+    },
+    "mythic_royal_sigil": {
+      "textures": "textures/items/mythic/royal_sigil"
+    },
+    "mythic_kraken_tentacle": {
+      "textures": "textures/items/mythic/kraken_tentacle"
+    },
+    "mythic_griffin_feather": {
+      "textures": "textures/items/mythic/griffin_feather"
+    },
+    "mythic_phoenix_feather": {
+      "textures": "textures/items/mythic/phoenix_feather"
+    },
+    "mythic_unicorn_horn": {
+      "textures": "textures/items/mythic/unicorn_horn"
+    },
+    "mythic_wendigo_heart": {
+      "textures": "textures/items/mythic/wendigo_heart"
+    },
+    "mythic_wendigo_antler": {
+      "textures": "textures/items/mythic/wendigo_antler"
+    },
+    "mythic_centaur_hoof": {
+      "textures": "textures/items/mythic/centaur_hoof"
+    },
+    "mythic_minotaur_totem": {
+      "textures": "textures/items/mythic/minotaur_totem"
+    },
+    "mythic_royal_decree": {
+      "textures": "textures/items/mythic/royal_decree"
+    },
+    "mythic_kraken_lure": {
+      "textures": "textures/items/mythic/kraken_lure"
+    },
+    "mythic_giants_effigy": {
+      "textures": "textures/items/mythic/giants_effigy"
+    },
+    "mythic_wendigo_effigy": {
+      "textures": "textures/items/mythic/wendigo_effigy"
+    },
+    "mythic_abyssal_pearl": {
+      "textures": "textures/items/mythic/abyssal_pearl"
+    },
+    "mythic_cyclops_eye": {
+      "textures": "textures/items/mythic/cyclops_eye"
+    },
+    "mythic_basilisk_egg": {
+      "textures": "textures/items/mythic/basilisk_egg"
+    },
+    "mythic_phoenix_ember": {
+      "textures": "textures/items/mythic/phoenix_ember"
+    }
+  }
+}

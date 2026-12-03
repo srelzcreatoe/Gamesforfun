@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:wendigo",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/wendigo"
+      },
+      "geometry": {
+        "default": "geometry.mythic.wendigo"
+      },
+      "animations": {
+        "idle": "animation.mythic.wendigo.idle",
+        "walk": "animation.mythic.wendigo.walk",
+        "look": "animation.mythic.wendigo.look",
+        "attack": "animation.mythic.wendigo.attack",
+        "attack_controller": "controller.animation.mythic.wendigo.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "walk",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.default"
+      ],
+      "spawn_egg": {
+        "base_color": "#3a312b",
+        "overlay_color": "#d6cfba"
+      }
+    }
+  }
+}

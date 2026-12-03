@@ -1,0 +1,39 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "mythic:royal_decree"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "GDG",
+      "SCS",
+      "GDG"
+    ],
+    "key": {
+      "G": {
+        "item": "minecraft:gold_ingot"
+      },
+      "D": {
+        "item": "minecraft:diamond"
+      },
+      "S": {
+        "item": "mythic:royal_sigil"
+      },
+      "C": {
+        "item": "minecraft:skeleton_skull"
+      }
+    },
+    "unlock": [
+      {
+        "item": "mythic:royal_sigil"
+      }
+    ],
+    "result": {
+      "item": "mythic:royal_decree",
+      "count": 1
+    }
+  }
+}

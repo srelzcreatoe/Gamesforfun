@@ -1,0 +1,60 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Mythic Creatures (Behavior)",
+    "description": "\u00a76Mythic Creatures\u00a7r - Minotaur, Basilisk, Fallen King, Kraken, Cyclops, Griffin, Phoenix, Wendigo, Centaur & Unicorn with scripted boss AI. No experiments needed.",
+    "uuid": "559ba467-b01b-4748-9438-33a4ae6f71b3",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      90
+    ]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "d706cc82-1e83-42fc-a25b-eb1ca183cd90",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "4b57905e-5bed-4c26-9937-915f454e2121",
+      "version": [
+        1,
+        0,
+        0
+      ],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "1f00833a-f28c-4e3c-ad6f-078bd535083a",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.0.0"
+    }
+  ],
+  "metadata": {
+    "authors": [
+      "Mythic Creatures"
+    ],
+    "product_type": "addon"
+  }
+}

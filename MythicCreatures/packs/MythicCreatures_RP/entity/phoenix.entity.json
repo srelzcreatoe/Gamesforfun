@@ -1,0 +1,46 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:phoenix",
+      "materials": {
+        "default": "entity_emissive_alpha",
+        "wings": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/phoenix",
+        "variant": "textures/entity/mythic/phoenix_soul"
+      },
+      "geometry": {
+        "default": "geometry.mythic.phoenix"
+      },
+      "animations": {
+        "fly": "animation.mythic.phoenix.fly",
+        "perch": "animation.mythic.phoenix.perch",
+        "look": "animation.mythic.phoenix.look",
+        "embers": "animation.mythic.phoenix.embers",
+        "move_controller": "controller.animation.mythic.phoenix.move"
+      },
+      "scripts": {
+        "animate": [
+          "move_controller",
+          "look",
+          "embers"
+        ],
+        "scale": "1.3",
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.winged_variant"
+      ],
+      "spawn_egg": {
+        "base_color": "#c8401c",
+        "overlay_color": "#ffc436"
+      },
+      "particle_effects": {
+        "flame": "minecraft:basic_flame_particle",
+        "smoke": "minecraft:basic_smoke_particle"
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:centaur",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/centaur",
+        "variant": "textures/entity/mythic/centaur_grey"
+      },
+      "geometry": {
+        "default": "geometry.mythic.centaur"
+      },
+      "animations": {
+        "idle": "animation.mythic.centaur.idle",
+        "walk": "animation.mythic.centaur.walk",
+        "look": "animation.mythic.centaur.look",
+        "aim": "animation.mythic.centaur.aim",
+        "aim_controller": "controller.animation.mythic.centaur.aim"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "walk",
+          "look",
+          "aim_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.variant"
+      ],
+      "spawn_egg": {
+        "base_color": "#7a4e2d",
+        "overlay_color": "#c8916a"
+      }
+    }
+  }
+}

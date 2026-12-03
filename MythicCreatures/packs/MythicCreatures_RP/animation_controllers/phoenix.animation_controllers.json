@@ -1,0 +1,32 @@
+{
+  "format_version": "1.10.0",
+  "animation_controllers": {
+    "controller.animation.mythic.phoenix.move": {
+      "initial_state": "flying",
+      "states": {
+        "flying": {
+          "animations": [
+            "fly"
+          ],
+          "blend_transition": 0.3,
+          "transitions": [
+            {
+              "perched": "query.is_on_ground && query.modified_move_speed < 0.05"
+            }
+          ]
+        },
+        "perched": {
+          "animations": [
+            "perch"
+          ],
+          "blend_transition": 0.3,
+          "transitions": [
+            {
+              "flying": "!query.is_on_ground || query.modified_move_speed > 0.05"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

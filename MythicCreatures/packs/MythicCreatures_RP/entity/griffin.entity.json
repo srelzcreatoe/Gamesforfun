@@ -1,0 +1,43 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:griffin",
+      "materials": {
+        "default": "entity_alphatest",
+        "wings": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/griffin"
+      },
+      "geometry": {
+        "default": "geometry.mythic.griffin"
+      },
+      "animations": {
+        "idle": "animation.mythic.griffin.idle",
+        "walk": "animation.mythic.griffin.walk",
+        "fly": "animation.mythic.griffin.fly",
+        "look": "animation.mythic.griffin.look",
+        "attack": "animation.mythic.griffin.attack",
+        "move_controller": "controller.animation.mythic.griffin.move",
+        "attack_controller": "controller.animation.mythic.griffin.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "move_controller",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.mount"
+      ],
+      "spawn_egg": {
+        "base_color": "#efe7d6",
+        "overlay_color": "#c08a45"
+      }
+    }
+  }
+}

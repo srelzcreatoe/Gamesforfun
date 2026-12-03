@@ -1,0 +1,207 @@
+{
+  "format_version": "1.21.90",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "mythic:kraken",
+      "is_spawnable": true,
+      "is_summonable": true
+    },
+    "component_groups": {
+      "mythic:wild": {
+        "minecraft:despawn": {
+          "despawn_from_distance": {
+            "min_distance": 54,
+            "max_distance": 128
+          }
+        }
+      },
+      "mythic:persistent": {
+        "minecraft:persistent": {}
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "kraken",
+          "mythic",
+          "mythic_boss",
+          "monster",
+          "aquatic",
+          "mob"
+        ]
+      },
+      "minecraft:health": {
+        "value": 320,
+        "max": 320
+      },
+      "minecraft:attack": {
+        "damage": 12
+      },
+      "minecraft:collision_box": {
+        "width": 2.6,
+        "height": 2.8
+      },
+      "minecraft:movement": {
+        "value": 0.2
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:nameable": {},
+      "minecraft:follow_range": {
+        "value": 48,
+        "max": 48
+      },
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:breathable": {
+        "total_supply": 15,
+        "suffocate_time": 0,
+        "breathes_water": true,
+        "breathes_air": true,
+        "generates_bubbles": false
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.0625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:navigation.generic": {
+        "is_amphibious": true,
+        "can_path_over_water": false,
+        "can_swim": true,
+        "can_walk": true,
+        "can_breach": true,
+        "can_sink": false,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:underwater_movement": {
+        "value": 0.16
+      },
+      "minecraft:fire_immune": true,
+      "minecraft:boss": {
+        "name": "Kraken",
+        "hud_range": 56,
+        "should_darken_sky": false
+      },
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 260 : 0"
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entities/mythic/kraken.json"
+      },
+      "minecraft:behavior.move_to_water": {
+        "priority": 1,
+        "search_range": 24,
+        "search_height": 6,
+        "goal_radius": 2
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1
+      },
+      "minecraft:behavior.nearest_prioritized_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "must_see_forget_duration": 6.0,
+        "reselect_targets": true,
+        "scan_interval": 10,
+        "within_radius": 36,
+        "persist_time": 2.0,
+        "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "value": "player"
+            },
+            "max_dist": 36,
+            "priority": 0
+          },
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "dolphin"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "squid"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "turtle"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "drowned"
+                }
+              ]
+            },
+            "max_dist": 20,
+            "priority": 3
+          }
+        ]
+      },
+      "minecraft:behavior.melee_box_attack": {
+        "priority": 3,
+        "speed_multiplier": 1.4,
+        "track_target": true,
+        "horizontal_reach": 2.0
+      },
+      "minecraft:behavior.random_swim": {
+        "priority": 7,
+        "speed_multiplier": 1.0,
+        "xz_dist": 16,
+        "y_dist": 6,
+        "interval": 60,
+        "avoid_surface": true
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 8,
+        "look_distance": 20,
+        "probability": 0.03
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 9
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        }
+      },
+      "mythic:persist": {
+        "remove": {
+          "component_groups": [
+            "mythic:wild"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "mythic:persistent"
+          ]
+        }
+      }
+    }
+  }
+}

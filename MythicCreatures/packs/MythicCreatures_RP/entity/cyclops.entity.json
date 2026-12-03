@@ -1,0 +1,40 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "mythic:cyclops",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/mythic/cyclops"
+      },
+      "geometry": {
+        "default": "geometry.mythic.cyclops"
+      },
+      "animations": {
+        "idle": "animation.mythic.cyclops.idle",
+        "walk": "animation.mythic.cyclops.walk",
+        "look": "animation.mythic.cyclops.look",
+        "attack": "animation.mythic.cyclops.attack",
+        "attack_controller": "controller.animation.mythic.cyclops.attack"
+      },
+      "scripts": {
+        "animate": [
+          "idle",
+          "walk",
+          "look",
+          "attack_controller"
+        ],
+        "should_update_bones_and_effects_offscreen": 1.0
+      },
+      "render_controllers": [
+        "controller.render.mythic.default"
+      ],
+      "spawn_egg": {
+        "base_color": "#8b9a9c",
+        "overlay_color": "#ffae1a"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.mythic.venom_spit.wobble": {
+      "loop": true,
+      "bones": {
+        "body": {
+          "scale": [
+            "1 + math.sin(query.life_time * 1400) * 0.15",
+            "1 - math.sin(query.life_time * 1400) * 0.15",
+            1
+          ]
+        }
+      }
+    }
+  }
+}
