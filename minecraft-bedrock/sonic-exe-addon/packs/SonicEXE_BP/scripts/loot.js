@@ -61,7 +61,7 @@ function chestContents(tier, w, slot) {
     if (slot === 0) out.push(GEAR.helmet(w), GEAR.chest(w), GEAR.legs(w), GEAR.boots(w), stack("minecraft:totem_of_undying", 1, 2));
     if (slot === 1) out.push(GEAR.sword(w), GEAR.pickaxe(w), GEAR.axe(w), GEAR.bow(w), make("minecraft:arrow", 1), chance(0.5) ? GEAR.mace(w) : GEAR.trident(w));
     if (slot === 2) out.push(stack("minecraft:enchanted_golden_apple", 3, 6), stack("minecraft:golden_carrot", 16, 32), stack("minecraft:experience_bottle", 32, 64),
-      stack("minecraft:totem_of_undying", 1, 2), stack("minecraft:ender_pearl", 8, 16));
+      stack("minecraft:totem_of_undying", 1, 2), stack("minecraft:ender_pearl", 8, 16), stack("sonicexe:ring", 48, 64));
     if (slot === 3) {
       out.push(stack("minecraft:netherite_ingot", 3, 6), stack("minecraft:diamond_block", 4, 9), stack("minecraft:emerald_block", 3, 8),
         make("minecraft:nether_star", 1), opItem(w));
@@ -73,6 +73,7 @@ function chestContents(tier, w, slot) {
       () => stack("minecraft:experience_bottle", 8, 24), () => stack("minecraft:golden_apple", 2, 5), () => make("minecraft:totem_of_undying", 1),
       () => stack("minecraft:ender_pearl", 3, 8), () => stack("minecraft:emerald", 6, 16), () => GEAR[pick(Object.keys(GEAR))](w),
       () => GEAR[pick(["sword", "pickaxe", "helmet", "chest", "legs", "boots"])](w),
+      () => stack("sonicexe:ring", 8, 24), () => stack("sonicexe:ring", 8, 24),
     ];
     for (let i = randInt(3, 6); i > 0; i--) out.push(pick(pool)());
     if (chance(0.07)) out.push(opItem(w));

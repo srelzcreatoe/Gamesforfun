@@ -16,11 +16,11 @@
     "controller.render.sonicexe_default"
    ],
    "animations": {
-    "maw": "animation.sonicexe.x_gateway.maw"
+    "open": "animation.sonicexe.gateway.open"
    },
    "scripts": {
     "animate": [
-     "maw"
+     "open"
     ]
    }
   }

@@ -6,7 +6,9 @@
    "states": {
     "idle": {
      "animations": [
-      "idle"
+      {
+       "idle": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash')"
+      }
      ],
      "transitions": [
       {
@@ -16,11 +18,13 @@
        "walk": "query.modified_move_speed > 0.1"
       }
      ],
-     "blend_transition": 0.25
+     "blend_transition": 0.3
     },
     "walk": {
      "animations": [
-      "walk"
+      {
+       "walk": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash')"
+      }
      ],
      "transitions": [
       {
@@ -34,7 +38,9 @@
     },
     "run": {
      "animations": [
-      "run"
+      {
+       "run": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash')"
+      }
      ],
      "transitions": [
       {

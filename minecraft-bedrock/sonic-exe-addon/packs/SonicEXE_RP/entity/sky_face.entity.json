@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:sky_face",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "default": "textures/entity/sky_face"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_sky_face"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "stare": "animation.sonicexe.sky_face.stare"
+   },
+   "scripts": {
+    "animate": [
+     "stare"
+    ]
+   }
+  }
+ }
+}

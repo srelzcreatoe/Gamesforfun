@@ -599,7 +599,7 @@ def item_icons():
 
 
 def main():
-    for fn in (build_tv, build_portal, build_sky, build_palm, build_eye_flower, build_corpses, build_totem, build_tentacle, block_textures, item_icons):
+    for fn in (build_tv, build_sky, build_palm, build_eye_flower, build_corpses, build_totem, build_tentacle, block_textures, item_icons):
         fn()
         print("built", fn.__name__)
 

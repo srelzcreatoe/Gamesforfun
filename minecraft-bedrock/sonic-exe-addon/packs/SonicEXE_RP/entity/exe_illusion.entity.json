@@ -17,31 +17,43 @@
    ],
    "animations": {
     "look_at_target": "animation.sonic_exe.look_at_target",
+    "breathe": "animation.sonic_exe.breathe",
+    "ears": "animation.sonic_exe.ears",
+    "fingers_idle": "animation.sonic_exe.fingers_idle",
+    "fluff": "animation.sonic_exe.fluff",
+    "quill_flow": "animation.sonic_exe.quill_flow",
     "idle": "animation.sonic_exe.idle",
     "walk": "animation.sonic_exe.walk",
     "run": "animation.sonic_exe.run",
     "attack": "animation.sonic_exe.attack",
     "stalk_twitch": "animation.sonic_exe.stalk_twitch",
+    "hide_tentacles": "animation.sonic_exe.hide_tentacles",
+    "tentacles": "animation.sonic_exe.tentacles",
+    "hide_ball": "animation.sonic_exe.hide_ball",
+    "spindash": "animation.sonic_exe.spindash",
     "laugh": "animation.sonic_exe.laugh",
     "point": "animation.sonic_exe.point",
     "float": "animation.sonic_exe.float",
     "grab": "animation.sonic_exe.grab",
     "glitch": "animation.sonic_exe.glitch",
-    "hide_tentacles": "animation.sonic_exe.hide_tentacles",
-    "tentacles": "animation.sonic_exe.tentacles",
-    "hide_ball": "animation.sonic_exe.hide_ball",
-    "spindash": "animation.sonic_exe.spindash",
-    "quill_flow": "animation.sonic_exe.quill_flow",
     "peek": "animation.sonic_exe.peek",
     "crawl": "animation.sonic_exe.crawl",
+    "scream": "animation.sonic_exe.scream",
+    "too_slow": "animation.sonic_exe.too_slow",
+    "stretch": "animation.sonic_exe.stretch",
+    "slam": "animation.sonic_exe.slam",
     "move": "controller.animation.sonic_exe.move",
     "flicker": "animation.sonicexe.illusion_flicker"
    },
    "scripts": {
     "animate": [
      "look_at_target",
-     "move",
+     "breathe",
+     "ears",
+     "fingers_idle",
+     "fluff",
      "quill_flow",
+     "move",
      {
       "stalk_twitch": "query.property('sonicexe:state') == 'stalk' && query.property('sonicexe:action') == 'none'"
      },
@@ -80,6 +92,18 @@
      },
      {
       "crawl": "query.property('sonicexe:action') == 'crawl'"
+     },
+     {
+      "scream": "query.property('sonicexe:action') == 'scream'"
+     },
+     {
+      "too_slow": "query.property('sonicexe:action') == 'too_slow'"
+     },
+     {
+      "stretch": "query.property('sonicexe:action') == 'stretch'"
+     },
+     {
+      "slam": "query.property('sonicexe:action') == 'slam'"
      },
      "flicker"
     ]

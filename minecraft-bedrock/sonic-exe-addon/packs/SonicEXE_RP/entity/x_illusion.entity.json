@@ -17,6 +17,10 @@
    ],
    "animations": {
     "look_at_target": "animation.xoniezer.look_at_target",
+    "breathe": "animation.xoniezer.breathe",
+    "ears": "animation.xoniezer.ears",
+    "fingers_idle": "animation.xoniezer.fingers_idle",
+    "fluff": "animation.xoniezer.fluff",
     "quill_flow": "animation.xoniezer.quill_flow",
     "idle_crossed": "animation.xoniezer.idle_crossed",
     "idle_eye": "animation.xoniezer.idle_eye",
@@ -25,6 +29,9 @@
     "run": "animation.xoniezer.run",
     "attack": "animation.xoniezer.attack",
     "jaw_idle": "animation.xoniezer.jaw_idle",
+    "spasm": "animation.xoniezer.spasm",
+    "hide_form2": "animation.xoniezer.hide_form2",
+    "tentacles": "animation.xoniezer.tentacles",
     "talk": "animation.xoniezer.talk",
     "laugh": "animation.xoniezer.laugh",
     "point": "animation.xoniezer.point",
@@ -34,17 +41,22 @@
     "lunge": "animation.xoniezer.lunge",
     "glitch": "animation.xoniezer.glitch",
     "transform": "animation.xoniezer.transform",
-    "spasm": "animation.xoniezer.spasm",
-    "hide_form2": "animation.xoniezer.hide_form2",
     "peek": "animation.xoniezer.peek",
     "crawl": "animation.xoniezer.crawl",
-    "tentacles": "animation.xoniezer.tentacles",
+    "scream": "animation.xoniezer.scream",
+    "too_slow": "animation.xoniezer.too_slow",
+    "stretch": "animation.xoniezer.stretch",
+    "slam": "animation.xoniezer.slam",
     "move": "controller.animation.xoniezer.move",
     "flicker": "animation.sonicexe.illusion_flicker"
    },
    "scripts": {
     "animate": [
      "look_at_target",
+     "breathe",
+     "ears",
+     "fingers_idle",
+     "fluff",
      "quill_flow",
      "move",
      "jaw_idle",
@@ -95,6 +107,18 @@
      },
      {
       "crawl": "query.property('sonicexe:action') == 'crawl'"
+     },
+     {
+      "scream": "query.property('sonicexe:action') == 'scream'"
+     },
+     {
+      "too_slow": "query.property('sonicexe:action') == 'too_slow'"
+     },
+     {
+      "stretch": "query.property('sonicexe:action') == 'stretch'"
+     },
+     {
+      "slam": "query.property('sonicexe:action') == 'slam'"
      },
      "flicker"
     ]

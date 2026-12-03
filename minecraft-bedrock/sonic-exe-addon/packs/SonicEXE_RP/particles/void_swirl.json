@@ -1,0 +1,63 @@
+{
+ "format_version": "1.10.0",
+ "particle_effect": {
+  "description": {
+   "identifier": "sonicexe:void_swirl",
+   "basic_render_parameters": {
+    "material": "particles_blend",
+    "texture": "textures/particle/sonicexe_glow"
+   }
+  },
+  "components": {
+   "minecraft:emitter_rate_instant": {
+    "num_particles": 14
+   },
+   "minecraft:emitter_lifetime_once": {
+    "active_time": 0.1
+   },
+   "minecraft:emitter_shape_sphere": {
+    "offset": [
+     0,
+     2.2,
+     0
+    ],
+    "radius": 2.8,
+    "surface_only": true,
+    "direction": "inwards"
+   },
+   "minecraft:particle_lifetime_expression": {
+    "max_lifetime": "math.random(0.7, 1.1)"
+   },
+   "minecraft:particle_initial_speed": "math.random(2.0, 3.2)",
+   "minecraft:particle_appearance_billboard": {
+    "size": [
+     "0.08 + variable.particle_random_1 * 0.14",
+     "0.08 + variable.particle_random_1 * 0.14"
+    ],
+    "facing_camera_mode": "lookat_xyz",
+    "uv": {
+     "texture_width": 32,
+     "texture_height": 32,
+     "uv": [
+      0,
+      0
+     ],
+     "uv_size": [
+      32,
+      32
+     ]
+    }
+   },
+   "minecraft:particle_appearance_tinting": {
+    "color": {
+     "interpolant": "variable.particle_age / variable.particle_lifetime",
+     "gradient": {
+      "0.0": "#FFE0B0FF",
+      "0.5": "#FF8020D0",
+      "1.0": "#00100018"
+     }
+    }
+   }
+  }
+ }
+}

@@ -56,10 +56,11 @@ def validate():
 
 def main():
     if "--regen" in sys.argv:
-        for script in ("build_model.py", "build_xoniezer.py", "build_props.py", "build_xrealm.py", "build_anims.py", "build_defs.py"):
+        for script in ("build_model.py", "build_xoniezer.py", "build_props.py", "build_xrealm.py", "build_portals.py", "build_horror.py", "build_anims.py", "build_defs.py"):
             run(script)
     if "--audio" in sys.argv:
         run("build_audio.py")
+        run("build_audio_extra.py")
     if validate():
         sys.exit("validation failed")
     run("check_refs.py")

@@ -32,7 +32,7 @@ sounds = set(load(os.path.join(RP, "sounds", "sound_definitions.json"))["sound_d
 VANILLA_SOUNDS = {"mob.warden.heartbeat", "ambient.weather.thunder", "random.fizz", "random.door_open", "random.door_close",
                   "ambient.weather.lightning.impact", "random.chestopen", "random.chestclosed", "random.fuse", "random.break",
                   "random.burp", "random.bow", "random.eat", "mob.cow.say", "mob.villager.idle", "mob.zombie.say", "mob.spider.step",
-                  "dig.stone", "game.player.hurt", "step.grass", "step.sand", "step.gravel", "step.wood", "step.snow", "step.stone"}
+                  "dig.stone", "game.player.hurt", "random.levelup", "step.grass", "step.sand", "step.gravel", "step.wood", "step.snow", "step.stone"}
 animations = set()
 for p in glob.glob(os.path.join(RP, "animations", "*.json")):
     animations |= set(load(p)["animations"])

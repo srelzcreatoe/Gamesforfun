@@ -4,7 +4,7 @@ import { world, system, HudVisibility } from "@minecraft/server";
 import {
   EXE_ID, ILLUSION_ID, TENTACLE_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir,
   isWatching, lineOfSight, spotAround, findGround, moveTo, sound, soundAt, voice, title, actionBar, exeSays,
-  effect, clearEffect, redFlash, fade, glitchBurst, particle, setMovement, setCameraLock, playersIn, giveItem, allPlayers, knock,
+  effect, clearEffect, redFlash, fade, glitchBurst, particle, setMovement, setCameraLock, playersIn, giveItem, allPlayers, knock, shake,
 } from "./util.js";
 import { config, pdata, markDirty } from "./store.js";
 
@@ -13,6 +13,8 @@ const TAUNTS = ["§4YOU CAN'T RUN", "§4YOU'RE TOO SLOW", "§4FOUND YOU", "§4I 
 
 /** exe entity id -> scene */
 export const scenes = new Map();
+/** Set by other modules: onHuntSurvived(player, "exe"). */
+export const exeHooks = {};
 /** player id -> tick until which a scene owns that player */
 const locks = new Map();
 const actions = new Map(); // exe id -> tick to reset action
@@ -120,6 +122,7 @@ export function jumpscare(player, exe) {
   if (!config().jumpscares) return;
   title(player, "§4FOUND YOU", "§7run.", 30);
   sound(player, "sonicexe.fx.jumpscare", 1, 1);
+  shake(player, 0.9, 0.7);
   voice(player, "found_you");
   effect(player, "darkness", 80);
   effect(player, "slowness", 30, 2);
@@ -224,6 +227,7 @@ function huntTick(exe, sc, player) {
   const rage = stateOf(exe) === "rage";
   if (t > sc.until) {
     for (const p of playersIn(exe.dimension, exe.location, 48)) exeSays(p, pick(["Next time.", "This was fun.", "I'll be back.", "Run while you can."]));
+    safe(() => exeHooks.onHuntSurvived?.(player, "exe"));
     return endScene(exe, true);
   }
   if (t >= sc.nextPulse) {

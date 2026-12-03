@@ -24,6 +24,7 @@ import random
 from PIL import Image
 
 from modelkit import Model, write_geo, save, in_ellipse, clamp
+from charkit import fluffy_quill, glove_hand, fluff_ring, side_fns
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RP = os.path.join(os.path.dirname(HERE), "packs", "SonicEXE_RP")
@@ -60,7 +61,7 @@ def vpix(pal, x, y, s, shade=0):
     return pal[i] + (255,)
 
 
-M = Model("geometry.sonicexe_xoniezer", 128, 192, scale=2, seed=6669, bounds=(6, 6, (0, 1.6, 0)))
+M = Model("geometry.sonicexe_xoniezer", 128, 256, scale=2, seed=6669, bounds=(6, 6, (0, 1.6, 0)))
 SEED = [0]
 
 
@@ -82,16 +83,20 @@ def mirror_origin(origin, size):
 
 
 # ----------------------------------------------------------------- skeleton
+# Body proportions like a Minecraft player skin (the owner's reference): an 8x12x4
+# torso, 4-wide limbs with elbows and knees, big boxy gloves with real fingers,
+# thick fluffy glove cuffs and socks, chunky shoes. The head is Sonic.exe's head.
 root = M.bone("root", None, [0, 0, 0])
-body = M.bone("body", root, [0, 17, 0], [14, 0, 0])
-M.cube(body, [-3, 17, -2], [6, 10, 4], "fur", tag="torso")
-M.cube(body, [-1, 22, 1], [2, 2, 3], "fur", rotation=[-35, 0, 0], pivot=[0, 23, 2], tag="spike")
+body = M.bone("body", root, [0, 15, 0], [4, 0, 0])
+M.cube(body, [-4, 15, -2], [8, 12, 4], "fur", tag="torso")
+M.cube(body, [-1, 22, 1.5], [2, 2, 3], "fur", rotation=[-35, 0, 0], pivot=[0, 23, 2], tag="spike")
+M.cube(body, [-1, 18.5, 1.5], [2, 2, 3], "fur", rotation=[-40, 0, 0], pivot=[0, 19.5, 2], tag="spike")
 
-head = M.bone("head", body, [0, 27, 0], [-12, 0, 0])
+head = M.bone("head", body, [0, 27, 0], [-4, 0, 0])
 # Same head as Sonic.exe (the 2011X head), repainted. The muzzle is split so the
 # lower half can hinge open; closed, it looks exactly like his.
 M.cube(head, [-5, 28, -4.5], [10, 10, 9], "fur", tag="skull")
-M.cube(head, [-1.5, 25.5, -1.5], [3, 3, 3], "fur", tag="neck")
+M.cube(head, [-1.5, 25.5, -1.5], [3, 3, 3], "tan", tag="neck")
 M.cube(head, [-4, 30, -6.5], [8, 2, 2], "tan", tag="muzzle_top")
 M.cube(head, [-3.5, 28.3, -5.6], [7, 2, 1], "black", tag="mouth")
 M.cube(head, [-1, 31.5, -7.5], [2, 1, 1], "black", tag="nose")
@@ -111,49 +116,32 @@ def ear(side):
 ear("right")
 ear("left")
 
-
-def flow_quill(name, pivot, rot, segs, curl):
-    parent = head
-    z = pivot[2]
-    n = len(segs)
-    for i, (w, h, ln) in enumerate(segs):
-        r = rot if i == 0 else [curl[i - 1], 0, 0]
-        b = M.bone(f"{name}_s{i}", parent, [pivot[0], pivot[1], z], r)
-        M.cube(b, [pivot[0] - w / 2, pivot[1] - h / 2, z], [w, h, ln], "quill", tag=f"q{i}/{n}")
-        parent = b
-        z += ln
-
-
-# Same flowing quills as Sonic.exe's head.
-BIG = [(8, 3, 5), (7, 3, 5), (6, 2, 5), (4, 2, 4), (2, 1, 3)]
-MED = [(7, 3, 4), (6, 2, 4), (5, 2, 4), (3, 1, 4), (2, 1, 3)]
-flow_quill("quill_top", [0, 37, 0], [26, 0, 0], BIG, [-14, -18, -20, -16])
-flow_quill("quill_ur", [-3, 35.5, 2], [10, -20, 10], BIG, [-14, -18, -20, -14])
-flow_quill("quill_ul", [3, 35.5, 2], [10, 20, -10], BIG, [-14, -18, -20, -14])
-flow_quill("quill_mr", [-3.5, 32.5, 3], [-4, -28, 14], MED, [-16, -18, -16, -12])
-flow_quill("quill_ml", [3.5, 32.5, 3], [-4, 28, -14], MED, [-16, -18, -16, -12])
-flow_quill("quill_lr", [-2.5, 29.5, 3.5], [-24, -18, 10], MED, [-12, -14, -12, -8])
-flow_quill("quill_ll", [2.5, 29.5, 3.5], [-24, 18, -10], MED, [-12, -14, -12, -8])
-flow_quill("quill_back", [0, 31.5, 4], [-12, 0, 0], BIG, [-14, -16, -14, -10])
+# Long, fluffy, flowing quills (the same set Sonic.exe has), ink-black at the tips.
+BIG = [(8, 3, 4), (8, 3, 4), (7, 3, 4), (6, 2, 4), (5, 2, 3), (3, 2, 3), (2, 1, 3)]
+MED = [(7, 3, 4), (6, 3, 4), (6, 2, 3), (5, 2, 3), (4, 2, 3), (3, 1, 3), (2, 1, 2)]
+QUILLS = [
+    ("quill_top", [0, 37, 0], [26, 0, 0], BIG, [-10, -12, -14, -14, -12, -10]),
+    ("quill_ur", [-3, 35.5, 2], [10, -20, 10], BIG, [-10, -12, -14, -14, -12, -8]),
+    ("quill_ul", [3, 35.5, 2], [10, 20, -10], BIG, [-10, -12, -14, -14, -12, -8]),
+    ("quill_mr", [-3.5, 32.5, 3], [-4, -28, 14], MED, [-12, -13, -13, -12, -10, -8]),
+    ("quill_ml", [3.5, 32.5, 3], [-4, 28, -14], MED, [-12, -13, -13, -12, -10, -8]),
+    ("quill_lr", [-2.5, 29.5, 3.5], [-24, -18, 10], MED, [-9, -10, -10, -9, -7, -6]),
+    ("quill_ll", [2.5, 29.5, 3.5], [-24, 18, -10], MED, [-9, -10, -10, -9, -7, -6]),
+    ("quill_back", [0, 31.5, 4], [-12, 0, 0], BIG, [-10, -12, -12, -10, -9, -8]),
+]
+for name, piv, rot, segs, curl in QUILLS:
+    fluffy_quill(M, head, name, piv, rot, segs, curl)
 
 
 def arm(side):
-    m = side == "left"
-    o = (lambda origin, size: mirror_origin(origin, size)) if m else (lambda origin, size: origin)
-    p = (lambda v: [-v[0], v[1], v[2]]) if m else (lambda v: v)
-    r = (lambda v: [v[0], -v[1], -v[2]]) if m else (lambda v: v)
-    a = M.bone(f"{side}_arm", body, p([-4, 26, 0]), r([-6, 0, 7]))
-    M.cube(a, o([-5, 19, -1], [2, 8, 2]), [2, 8, 2], "tan", tag="arm")
-    f = M.bone(f"{side}_forearm", a, p([-4, 19.5, 0]), r([-12, 0, 0]))
-    M.cube(f, o([-5, 13, -1], [2, 7, 2]), [2, 7, 2], "tan", tag="arm")
-    M.cube(f, o([-6, 11, -2], [4, 3, 4]), [4, 3, 4], "glove", tag="cuff")
-    h = M.bone(f"{side}_hand", f, p([-4, 11, 0]))
-    M.cube(h, o([-5.5, 8, -2], [3, 3, 4]), [3, 3, 4], "glove", tag="palm")
-    idx = M.bone(f"{side}_index", h, p([-4, 8, -1.5]))
-    M.cube(idx, o([-4.5, 4, -2], [1, 4, 1]), [1, 4, 1], "glove", tag="finger")
-    M.cube(h, o([-4.5, 3, -0.5], [1, 5, 1]), [1, 5, 1], "glove", tag="finger")
-    M.cube(h, o([-4.5, 4, 1], [1, 4, 1]), [1, 4, 1], "glove", rotation=r([14, 0, 0]), pivot=p([-4, 8, 1.5]), tag="finger")
-    M.cube(h, o([-3, 6, -2.5], [1, 3, 1]), [1, 3, 1], "glove", rotation=r([-25, 0, -20]), pivot=p([-2.5, 9, -2]), tag="finger")
+    o, p, r = side_fns(side)
+    a = M.bone(f"{side}_arm", body, p([-6.5, 26, 0]), r([0, 0, 3]))
+    M.cube(a, o([-8.5, 20, -2], [4, 7, 4]), [4, 7, 4], "tan", tag="upper_arm")
+    f = M.bone(f"{side}_forearm", a, p([-6.5, 20.5, 0]), r([-6, 0, 0]))
+    M.cube(f, o([-8.5, 16, -2], [4, 5, 4]), [4, 5, 4], "tan", tag="forearm")
+    cuff = M.bone(f"{side}_cuff", f, p([-6.5, 17.5, 0]))
+    fluff_ring(M, cuff, side, (-6.5, 0), 15.5, 2, 6, "cuff", tag="cuff")
+    glove_hand(M, side, f, (-6.5, 16), (5, 4, 5), finger=(1, 2, 2), mat="glove", finger_mat="finger")
 
 
 arm("right")
@@ -161,13 +149,16 @@ arm("left")
 
 
 def leg(side):
-    m = side == "left"
-    o = (lambda origin, size: mirror_origin(origin, size)) if m else (lambda origin, size: origin)
-    lg = M.bone(f"{side}_leg", root, [2, 17, 0] if m else [-2, 17, 0])
-    M.cube(lg, o([-3, 5, -1], [2, 12, 2]), [2, 12, 2], "fur_d", tag="leg")
-    M.cube(lg, o([-3.5, 3, -1.5], [3, 2, 3]), [3, 2, 3], "sock", tag="sock")
-    M.cube(lg, o([-4, 0, -5.5], [4, 3, 8]), [4, 3, 8], "shoe", tag="shoe")
-    M.cube(lg, o([-3.5, 0, -6.5], [3, 2, 1]), [3, 2, 1], "shoe", tag="toe")
+    o, p, r = side_fns(side)
+    lg = M.bone(f"{side}_leg", root, p([-2.5, 15, 0]))
+    M.cube(lg, o([-4.5, 10, -2], [4, 5, 4]), [4, 5, 4], "fur_leg", tag="thigh")
+    shin = M.bone(f"{side}_shin", lg, p([-2.5, 10, 0]))
+    M.cube(shin, o([-4.5, 6, -2], [4, 4, 4]), [4, 4, 4], "fur_leg", tag="shin")
+    sock = M.bone(f"{side}_sock", shin, p([-2.5, 6, 0]))
+    fluff_ring(M, sock, side, (-2.5, 0), 4, 2, 5, "sock", tag="sock")
+    foot = M.bone(f"{side}_foot", shin, p([-2.5, 4, 0]))
+    M.cube(foot, o([-5, 0, -6], [5, 4, 9]), [5, 4, 9], "shoe", tag="shoe")
+    M.cube(foot, o([-4.5, 0, -7], [4, 3, 1]), [4, 3, 1], "shoe", tag="toe")
 
 
 leg("right")
@@ -219,14 +210,14 @@ SKULL_FRONT = [  # 20 x 20; rows 12-19 (cols 2-17) sit behind the muzzle
     "BBTTTTTTTTTTTTTTTTBB",
     "BBBTTTTTTTTTTTTTTBBB",
 ]
-MUZZLE_FRONT = [  # 16 x 8 ; rows 0-3 on the upper muzzle, rows 4-7 on the jaw. Sharp interlocking teeth.
+MUZZLE_FRONT = [  # 16 x 8 ; rows 0-3 on the upper muzzle, rows 4-7 on the jaw. Pitch-black grin like Sonic.exe's.
     "KTxTTTTTTTTTTxTK",
     "KKxTTTTTTTTTTxKK",
-    "KWKTTTTTTTTTTKWK",
-    "rKWKWWWWWWWWKWKr",
-    "TrKWKWKWKWKWKWrT",
-    "TTKKWKWKWKWKWKTT",
-    "TTrWWWWWWWWWWrTT",
+    "KKKTTTTTTTTTTKKK",
+    "rKKKKTTTTTTKKKKr",
+    "TrKKKKKKKKKKKKrT",
+    "TTKKKKKKKKKKKKTT",
+    "TTrKKKKKKKKKKrTT",
     "TTTrrKKKKKKrrTTT",
 ]
 MUZZLE_RIGHT = [  # 4 x 8, image right edge touches the front
@@ -255,7 +246,7 @@ def legend(s):
         "T": lambda px, py: vpix(PAL["tan"], px, py, s),
         "W": lambda px, py: vpix(PAL["white"], px, py, s, 1),
         "w": lambda px, py: vpix(PAL["white"], px, py, s, -3),
-        "x": lambda px, py: vpix(PAL["ink"], px, py, s),
+        "x": lambda px, py: vpix(PAL["blood"], px, py, s, -1),  # bloody tears
     }
 
 
@@ -276,25 +267,64 @@ def paint_quill(c):
             M.paint(c, f, lambda px, py, fw, fh: vpix(PAL["ink"], px, py, s) if vh(px, py // 2, s) < 0.35 + py / max(1, fh) * 0.4 else None)
 
 
+TORSO_FRONT = [  # 16 x 24: a wide tan belly patch, his stitched X, and the ribcage torn open under it
+    "FFFFFFFFFFFFFFFF",
+    "FFFFFFFFFFFFFFFF",
+    "FFtTTTTTTTTTTtFF",
+    "FtTKTTTTTTTTKTtF",
+    "FtTTKTTTTTTKTTtF",
+    "FtTTTKTTTTKTTTtF",
+    "FtTTTTKTTKTTTTtF",
+    "FtTTTTTKKTTTTTtF",
+    "FtTTTTKTTKTTTTtF",
+    "FtTTTKTTTTKTTTtF",
+    "FtTTKrRRRRrKTTtF",
+    "FtTtRWWRRWWRtTtF",
+    "FtTtRRRWWRRRtTtF",
+    "FtTtRWWWWWWRtTtF",
+    "FtTtRRRWWRRRtTtF",
+    "FtTTtRWWWWRtTTtF",
+    "FFtTtrRWWRrtTtFF",
+    "FFtTTtrRRrtTTtFF",
+    "FFFtTTtrrtTTtFFF",
+    "FFFFtTTrTTTtFFFF",
+    "FFFFFttrttFFFFFF",
+    "FFFFFFFDFFFFFFFF",
+    "FFFFFFFDFFFFFFFF",
+    "ffffffffffffffff",
+]
+GORE = {
+    "R": [(46, 0, 4), (60, 2, 6), (74, 4, 8)],     # the cavity
+    "r": [(110, 6, 12), (132, 10, 16)],             # fresh blood
+    "W": [(222, 212, 196), (232, 224, 210)],        # ribs
+    "w": [(176, 164, 146), (190, 178, 160)],
+    "D": [(92, 4, 10), (110, 8, 14)],               # drips on the fur
+}
+
+
 def paint_torso(c):
     fill(c, PAL["fur"])
+    lg = {
+        "F": lambda px, py: vpix(PAL["fur"], px, py, 31),
+        "f": lambda px, py: vpix(PAL["fur_d"], px, py, 31),
+        "T": lambda px, py: vpix(PAL["tan"], px, py, 32),
+        "t": lambda px, py: vpix(PAL["tan"], px, py, 33, -2),
+        "K": lambda px, py: BLACK + (255,),
+    }
+    for k, pal in GORE.items():
+        lg[k] = (lambda pal: lambda px, py: vpix(pal, px, py, 34))(pal)
+    M.paint(c, "front", lambda px, py, fw, fh: lg[TORSO_FRONT[py][px]](px, py))
+    # blood running down the back from the spikes
+    M.paint(c, "back", lambda px, py, fw, fh: vpix(GORE["D"], px, py, 35) if px in (7, 8) and 4 <= py <= 4 + (px * 3) % 7 else None)
 
-    def front(px, py, fw, fh):  # 12 x 20 ; tan plate with a pointed bottom and a stitched X
-        inside = 1 <= px <= 10 and 2 <= py <= 15
-        if 16 <= py <= 18 and abs(px + 0.5 - 6) <= (19.5 - py - 0.5) * 1.3:
-            inside = True
-        if not inside:
-            return None
-        u, v = (px + 0.5 - 1) / 10, (py + 0.5 - 2) / 13
-        if (abs(u - v) < 0.09 or abs(u - (1 - v)) < 0.09) and 0.04 < v < 0.98:
-            return BLACK + (255,)
-        if (abs(u - v) < 0.2 or abs(u - (1 - v)) < 0.2) and (px + py) % 3 == 0 and 0.05 < v < 0.95:
-            return (46, 26, 22, 255)
-        if px in (3, 8) and 13 <= py <= 15:
-            return vpix(PAL["ink"], px, py, 31)
-        return vpix(PAL["tan"], px, py, 32)
 
-    M.paint(c, "front", front)
+def paint_limb(c, pal, scratches=0.0):
+    fill(c, pal)
+    if scratches:
+        SEED[0] += 1
+        s2 = SEED[0]
+        for f in ("front", "right", "left", "back"):
+            M.paint(c, f, lambda px, py, fw, fh: vpix(GORE["r"], px, py, s2) if vh(px, py // 3, s2) < scratches else None)
 
 
 def paint_glove(c):
@@ -302,20 +332,52 @@ def paint_glove(c):
     SEED[0] += 1
     s = SEED[0]
     for f in ("front", "back", "left", "right", "top", "bottom"):
-        M.paint(c, f, lambda px, py, fw, fh: vpix(PAL["blood"], px, py, s) if vh(px, py, s) < 0.28 else None)
+        M.paint(c, f, lambda px, py, fw, fh: vpix(PAL["blood"], px, py, s) if vh(px, py, s) < 0.22 + 0.25 * (py / max(1, fh)) else None)
+
+
+def paint_finger(c):
+    fill(c, PAL["white"])
+    SEED[0] += 1
+    s = SEED[0]
+    tip = c.tag == "fingertip"
+    for f in ("front", "back", "left", "right", "bottom"):
+        M.paint(c, f, lambda px, py, fw, fh: vpix(PAL["blood"], px, py, s) if (tip and py >= fh // 2) or vh(px, py, s) < 0.15 else None)
+
+
+def paint_fluff(c, blood=0.12):
+    """Thick white fluff: lighter on top, gray in the folds, a few blood flecks."""
+    SEED[0] += 1
+    s = SEED[0]
+    for face in ("right", "front", "left", "back", "top", "bottom"):
+        def fn(px, py, fw, fh, face=face):
+            if vh(px, py, s + 3) < blood:
+                return vpix(PAL["blood"], px, py, s)
+            if face == "bottom":
+                return vpix(PAL["white"], px, py, s, -3)
+            if face != "top" and (py == fh - 1 or vh(px // 2, py, s) < 0.18):
+                return vpix(PAL["white"], px, py, s, -2)
+            return vpix(PAL["white"], px, py, s, 1 if face == "top" else 0)
+        M.paint(c, face, fn)
 
 
 def paint_shoe(c):
     fill(c, PAL["red"])
+    SEED[0] += 1
+    s = SEED[0]
+    sole = lambda px, py, fh: vpix([(60, 4, 10), (74, 6, 12)], px, py, s) if py >= fh - 1 else None
     if c.tag == "toe":
-        M.paint(c, "front", lambda px, py, fw, fh: vpix(PAL["white"], px, py, 41) if py == fh - 1 else None)
+        M.paint(c, "front", lambda px, py, fw, fh: vpix(PAL["red"], px, py, s, 1) if py < fh - 1 else sole(px, py, fh))
         return
-    band = range(5, 9)
-    edge = lambda px, py, fh: vpix(PAL["white"], px, py, 42) if py == fh - 1 else None
-    M.paint(c, "top", lambda px, py, fw, fh: vpix(PAL["white"], px, py, 43) if (fh - 1 - py) in band else None)
-    M.paint(c, "right", lambda px, py, fw, fh: vpix(PAL["white"], px, py, 44) if (fw - 1 - px) in band else edge(px, py, fh))
-    M.paint(c, "left", lambda px, py, fw, fh: vpix(PAL["white"], px, py, 45) if px in band else edge(px, py, fh))
-    M.paint(c, "back", lambda px, py, fw, fh: vpix(PAL["white"], px, py, 46) if py >= fh - 2 else None)
+    # gold strap across the middle and a white tongue at the back, like the reference
+    gold = lambda px, py: vpix(PAL["gold"], px, py, s)
+    M.paint(c, "top", lambda px, py, fw, fh: gold(px, py) if 7 <= py <= 10
+            else (vpix(PAL["white"], px, py, s) if py <= 2 else None))
+    M.paint(c, "right", lambda px, py, fw, fh: gold(px, py) if 7 <= px <= 10 and py <= 4 else sole(px, py, fh))
+    M.paint(c, "left", lambda px, py, fw, fh: gold(px, py) if 7 <= fw - 1 - px <= 10 and py <= 4 else sole(px, py, fh))
+    M.paint(c, "back", lambda px, py, fw, fh: vpix(PAL["white"], px, py, s) if py <= 2 else sole(px, py, fh))
+    M.paint(c, "front", lambda px, py, fw, fh: sole(px, py, fh))
+    # dried blood splashed on the toes
+    M.paint(c, "top", lambda px, py, fw, fh: vpix(PAL["blood"], px, py, s) if py <= 3 and vh(px, py, s + 9) < 0.25 else None)
 
 
 def paint_eyeball(c):
@@ -361,6 +423,14 @@ def paint(form):
             M.paint(c, "top", lambda px, py, fw, fh: BLACK + (255,))
         elif t == "torso":
             paint_torso(c)
+        elif t in ("upper_arm", "forearm"):
+            paint_limb(c, PAL["tan"], scratches=0.12 if t == "forearm" else 0.05)
+        elif t in ("thigh", "shin"):
+            paint_limb(c, PAL["fur"])
+        elif c.mat in ("cuff", "sock"):
+            paint_fluff(c, blood=0.14 if c.mat == "cuff" else 0.08)
+        elif c.mat == "finger":
+            paint_finger(c)
         elif t.startswith("ear"):
             fill(c, PAL["fur"])
             if t in ("ear3", "ear2"):
@@ -387,9 +457,7 @@ def paint(form):
             fill(c, PAL["tent"])
         elif c.mat == "black":
             fill(c, [BLACK, (14, 12, 18)])
-            if t == "mouth":
-                M.paint(c, "front", lambda px, py, fw, fh: vpix(PAL["white"], px, py, 88, 1)
-                        if (py == 0 and px % 2 == 0) or (py == 1 and px % 4 == 0) else None)
+            # pitch black inside, nothing else
         else:
             fill(c, PAL["fur"])
 

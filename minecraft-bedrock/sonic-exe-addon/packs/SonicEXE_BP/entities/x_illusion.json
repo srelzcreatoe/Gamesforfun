@@ -31,7 +31,11 @@
       "glitch",
       "transform",
       "peek",
-      "crawl"
+      "crawl",
+      "scream",
+      "too_slow",
+      "stretch",
+      "slam"
      ],
      "default": "none",
      "client_sync": true

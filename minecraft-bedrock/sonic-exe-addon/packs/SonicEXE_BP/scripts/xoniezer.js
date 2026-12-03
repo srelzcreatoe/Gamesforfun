@@ -15,7 +15,7 @@ import { world, system } from "@minecraft/server";
 import {
   ILLUSION_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir, facing, isWatching, lineOfSight,
   findGround, spotAround, moveTo, sound, voice, title, actionBar, say, effect, clearEffect, fade, redFlash, particle,
-  setMovement, setCameraLock, playersIn, giveItem, allPlayers, knock,
+  setMovement, setCameraLock, playersIn, giveItem, allPlayers, knock, shake,
 } from "./util.js";
 import { config, worldState, saveWorld, pdata, markDirty } from "./store.js";
 import { lock, unlock, isBusy, spawnTentacles, startHunt as exeHunt } from "./exe.js";
@@ -25,6 +25,8 @@ export const X_ID = "sonicexe:xoniezer";
 export const X_ILLUSION = "sonicexe:x_illusion";
 const scenes = new Map(); // xoniezer id -> scene
 export const xScenes = scenes;
+/** Set by other modules: onHuntSurvived(player, "x"). */
+export const xHooks = {};
 /** Scene kinds handled by other modules (dread.js): kind -> fn(x, scene, player). */
 const extKinds = new Map();
 export function registerXSceneKind(kind, fn) {
@@ -205,6 +207,7 @@ export function xHunt(player, seconds, scare = true, existing) {
     if (front) moveTo(x, front, player.dimension, player.getHeadLocation());
     title(player, "§5THERE YOU ARE", "§8no mercy", 30);
     voice(player, "x_found");
+    shake(player, 0.8, 0.7);
     sound(player, "sonicexe.fx.jumpscare", 0.8, 1);
     effect(player, "darkness", 100);
     fade(player, 0.25, 0, 0.35, 0.05, 0.3, 0.6);
@@ -274,6 +277,7 @@ function huntTick(x, sc, player) {
   const rage = formOf(x) === 2;
   if (t > sc.until) {
     xSays(player, pick(["I let you live. Remember that.", "Not yet. I want you to suffer longer.", "Next time I won't stop."]));
+    safe(() => xHooks.onHuntSurvived?.(player, "x"));
     return vanishX(x, true);
   }
   if (t < sc.retreatUntil) return; // hit and run: he is gone for a moment

@@ -198,6 +198,11 @@ export function cmd(target, command) {
   }
 }
 
+/** Shake the player's camera (Bedrock /camerashake). */
+export function shake(player, intensity = 0.3, seconds = 0.6, type = "rotational") {
+  return cmd(player, `camerashake add @s ${Math.min(4, Math.max(0.01, intensity)).toFixed(2)} ${seconds.toFixed(2)} ${type}`);
+}
+
 export function setMovement(player, enabled) {
   safe(() => player.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, enabled));
 }

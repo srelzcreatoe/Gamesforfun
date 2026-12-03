@@ -17,6 +17,7 @@ import {
 import { directorTick, delayPlayer, runEventById, eventIds, addEvents, setStageFn, tvTalk } from "./director.js";
 import {
   portalTick, sessionTick, followTick, onRespawnAfterDeath, onRejoin, closeAllPortals, openRiftNear, registerDimensions,
+  cleanPortalLights,
 } from "./rift.js";
 import {
   X_ID, X_ILLUSION, xTick, xFastTick, xRealmTick, isXHunting, onXHurt, onXProjectile, onPlayerHurtByX, onPlayerKilledByX,
@@ -27,6 +28,8 @@ import {
   stageOf, addDread, setDread, summonBehind,
 } from "./dread.js";
 import { onGodItemUse } from "./loot.js";
+import { powersFastTick, EXE_POWER_EVENTS, X_POWER_EVENTS, goreHit, goreDeath, bossDrops } from "./powers.js";
+import { setupRings } from "./rings.js";
 import { remember } from "./lines.js";
 import { onTvInsert, onTvDisc } from "./tv.js";
 import { openConfig } from "./ui.js";
@@ -36,6 +39,9 @@ const DISC_ID = "sonicexe:xoniezer_disc";
 // Both directors pick from the dread events too, weighted by how far the dread has gone.
 addEvents(EXE_DREAD_EVENTS);
 addXEvents(X_DREAD_EVENTS);
+addEvents(EXE_POWER_EVENTS);
+addXEvents(X_POWER_EVENTS);
+setupRings();
 setStageFn(stageOf);
 setXStageFn(stageOf);
 setDreadHooks({ tvTalk });
@@ -58,6 +64,7 @@ system.runInterval(guard("fast2", () => {
   xFastTick();
   followTick();
   dreadFastTick();
+  powersFastTick();
 }), 2);
 system.runInterval(guard("fast4", () => {
   fastTick();
@@ -70,6 +77,8 @@ system.runInterval(guard("director", () => {
   sessionTick({ xRealmTick, isHunted: isXHunting });
 }), 20);
 system.runInterval(guard("save", flushPlayers), 100);
+// light blocks left by portals that were open when the world was closed
+system.runTimeout(guard("lights", cleanPortalLights), 40);
 
 // ---------------------------------------------------------------- players
 world.afterEvents.playerSpawn.subscribe((ev) => {
@@ -127,6 +136,7 @@ world.afterEvents.entityHurt.subscribe((ev) => {
   if (hurt.typeId === "minecraft:player" && by) {
     if (by.typeId === EXE_ID) onPlayerHurtByExe(hurt, by);
     else if (by.typeId === X_ID) onPlayerHurtByX(hurt, by);
+    if (by.typeId.startsWith("sonicexe:")) goreHit(hurt);
   }
 });
 
@@ -152,6 +162,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
     onExeKilled(dead, by);
     if (by?.typeId === "minecraft:player") {
       addDread(by, -25);
+      bossDrops(dead, "exe");
       const ws = worldState();
       ws.defeats = (ws.defeats ?? 0) + 1;
       if (ws.awakened) ws.banishTicks = 20 * 60 * (10 + Math.floor(Math.random() * 10));
@@ -164,7 +175,10 @@ world.afterEvents.entityDie.subscribe((ev) => {
     return;
   }
   if (dead.typeId === X_ID) {
-    if (by?.typeId === "minecraft:player") addDread(by, -20);
+    if (by?.typeId === "minecraft:player") {
+      addDread(by, -20);
+      bossDrops(dead, "x");
+    }
     return onXKilled(dead, by);
   }
   if (dead.typeId === "minecraft:player") {
@@ -178,6 +192,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
       onPlayerKilledByX(dead);
       addDread(dead, 3);
     }
+    if (by?.typeId?.startsWith("sonicexe:")) goreDeath(dead);
     return;
   }
   if (by?.typeId === "minecraft:player") {

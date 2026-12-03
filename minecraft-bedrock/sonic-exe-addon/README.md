@@ -1,4 +1,4 @@
-# Sonic.exe Horror — Minecraft Bedrock Add-on (v3.1)
+# Sonic.exe Horror — Minecraft Bedrock Add-on (v3.2)
 
 A fan-made horror add-on for Minecraft **Bedrock Edition** (Windows, Android,
 iOS, consoles). You start the world with a strange cartridge. Craft a little TV,
@@ -14,6 +14,10 @@ you through every dimension into his own gray kingdom.
 ![Sonic.exe](docs/preview.png)
 
 ![Xoniezer](docs/xoniezer.png)
+
+![How they move](docs/xoniezer_moves.gif)
+
+![Sonic.exe moving](docs/sonic_moves.gif)
 
 ![Xoniezer's world](docs/xoniezer_world.png)
 
@@ -182,6 +186,75 @@ North of where you land stands his **castle**:
 
 The only way out is the TV on his throne. He'll be waiting.
 
+## Nightmare fuel (v3.2)
+
+**New bodies.**
+- **Xoniezer** keeps his head but now has the proportions of a Minecraft
+  player skin:
+  - a blocky torso and 4-wide limbs with elbows and knees;
+  - big boxy bloody gloves with real fingers;
+  - thick fluffy glove cuffs and socks;
+  - chunky red shoes with a gold strap;
+  - a pitch-black grin like Sonic.exe's;
+  - his stitched X over a chest torn open down to the ribs.
+- **Sonic.exe** is the same model, improved:
+  - fluffier quills that ripple and stream back as he runs;
+  - a jaw that drops open;
+  - fingered gloves and knees;
+  - a torn-open ribcage and bloody fingertips.
+
+**Every part of them moves.**
+- **Always:** they breathe, their ears twitch, their fingers curl and
+  twitch on their own, and the fluff on their cuffs flutters.
+- **Walking:** with knee bends and toe roll.
+- **Running:** Sonic.exe with his arms swept back, Xoniezer hunched with his
+  claws out.
+- **Hands in every action:** pointing, clawing, gripping the corner they
+  peek around, Xoniezer's fingers each pulling their own string, and
+  Sonic.exe's "too slow" finger wag.
+
+**New powers, for both of them**, from Sonic.exe, Lord X and Sonic.OMT:
+
+| Event | What happens |
+|---|---|
+| `too_slow` | An arm's length from your face, wagging his finger: *"You're too slow."* |
+| `one_more_time` | **GAME OVER**. Then: *ONE MORE TIME?* Yes puts him behind you. No means he screams in your face. |
+| `sky_face` | *look up.* His face fills the sky, grinning, coming closer, and its jaw slowly drops open. |
+| `grab` | Lord X: one arm stretches across the room, grabs you and drags you to him. He holds you up to his face and throws you. |
+| `spikes` | Both fists into the ground and a wave of bone spikes runs at you. Step sideways! |
+| `hill_act` | **HILL ACT 1**. The ground dies around you and the sky turns orange. Natural blocks only. |
+| `blood_rain` | The sky bleeds and blood pools around you. |
+| `static` | **PLEASE STAND BY**. The screen fills with static, and when the picture comes back he's right there. |
+| `scream` | In your face, screaming. |
+| `x_puppet_dance` | Xoniezer only. You dance on his strings. |
+
+They're more gruesome too:
+- every hit sprays blood;
+- when they kill you, they leave your mangled body behind in a pool of blood;
+- the classic jumpscares now shake your screen.
+
+![Nightmares](docs/nightmares.png)
+
+**Rings fight back.** Like in his games:
+- Carry rings and a hit from either of them doesn't hurt you. Your rings burst
+  out around you instead. Grab them back before they blink away.
+- Craft 8 rings from one gold ingot, or find them in their worlds' chests.
+- Surviving a whole hunt pays rings and experience.
+- Killing one of them showers you with rings and experience, and sometimes
+  drops their cursed item.
+
+**Portals.** Both portals are new and much flashier:
+- **Sonic.exe's rift:** a burning vortex in crackling flame rings, with his
+  eyes opening inside, obsidian shards orbiting it and a scorched, glowing
+  scar on the ground.
+- **Xoniezer's gateway:** a flesh mouth ringed with fangs, with a bloodshot
+  eye darting around in the void, tentacles, puppet strings and a pool of
+  blood.
+- **Both:** they tear open with a flash and a screen shake, light up the
+  area around them, and suck everything inward.
+
+![Portals](docs/portals.gif)
+
 ## The dread (v3.1)
 
 ![Peeking and crawling](docs/dread.png)
@@ -287,6 +360,10 @@ The first runs any event by name:
   `glimpse`, `peek`, `eyes`, `crawl`, `footsteps`, `sounds`, `house`,
   `doorway`, `stare`, `lightning`, `sky`, `strip_trees`, `tunnel`, `pyramid`,
   `shrine`, `grave`, `words`;
+- the v3.2 powers, which also work for either of them (add `x_`):
+  `too_slow`, `one_more_time`, `sky_face`, `grab`, `spikes`, `blood_rain`,
+  `scream`;
+- Sonic.exe only: `static` and `hill_act`. Xoniezer only: `x_puppet_dance`;
 - `rift` and `xrift` open the two worlds.
 
 `sonicexe:dread <0-100>` sets your dread. Without a number it shows your
@@ -301,7 +378,8 @@ Everything except the main laugh was made for this add-on in code:
 - the 60+ cube Sonic.exe model with the hollow black eyes and toothless
   grin;
 - the Xoniezer model: Sonic.exe's head repainted with white pinpoint pupils
-  and painted-on sharp teeth, flowing ink-tipped quills, and a second form;
+  and a pitch-black grin, on a body with Minecraft-skin proportions, flowing
+  ink-tipped quills, and a second form;
 - every prop and texture, in a vanilla Minecraft style;
 - the eight music tracks:
   - for Sonic.exe: the haunt ambience, his world's broken lament, the chase,
@@ -351,11 +429,14 @@ packs/SonicEXE_BP/scripts/
   rift.js       both worlds as custom dimensions: terrain generation, castle, altar, rifts in and out
   dread.js      the dread stages, Herobrine-style signs, omniscience and omnipotence (both of them)
   loot.js       god loot chests and the two cursed items
+  powers.js     v3.2 powers (too slow, one more time, sky face, Lord X grab, bone spikes, Hill Act...), gore, rewards
+  rings.js      rings: they take the hit for you
   tv.js         Small TV + cartridge and disc summoning ceremonies
   ui.js         EXE Config Wheel
   lines.js      what he says and asks
   store.js      settings and saved state
-tools/          generators for models, props, animations, definitions and audio; build and checks
+tools/          generators for models (charkit.py: quills, hands, fluff), portals, horror props, animations,
+                definitions and audio; build and checks
 assets/         the supplied main laugh
 ```
 

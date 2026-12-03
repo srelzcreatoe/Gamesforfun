@@ -19,6 +19,9 @@
   },
   "sonicexe_void_eye": {
    "textures": "textures/items/void_eye"
+  },
+  "sonicexe_ring": {
+   "textures": "textures/items/ring"
   }
  }
 }

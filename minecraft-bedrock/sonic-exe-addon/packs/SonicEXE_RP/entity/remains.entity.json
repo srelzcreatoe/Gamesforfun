@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:remains",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/remains"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_remains"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "twitch": "animation.sonicexe.remains.twitch"
+   },
+   "scripts": {
+    "animate": [
+     "twitch"
+    ]
+   }
+  }
+ }
+}

@@ -287,52 +287,6 @@
     }
    }
   },
-  "animation.sonicexe.portal.spin": {
-   "loop": true,
-   "bones": {
-    "face": {
-     "rotation": [
-      0.0,
-      "query.target_y_rotation",
-      0.0
-     ],
-     "scale": [
-      "math.min(1.0, query.anim_time * 1.5) * (1.0 + math.sin(query.life_time * 220.0) * 0.06)",
-      "math.min(1.0, query.anim_time * 1.5) * (1.0 + math.cos(query.life_time * 180.0) * 0.05)",
-      1.0
-     ]
-    },
-    "outer": {
-     "rotation": [
-      0.0,
-      0.0,
-      "query.life_time * 40.0"
-     ]
-    },
-    "mid": {
-     "rotation": [
-      0.0,
-      0.0,
-      "-query.life_time * 70.0"
-     ]
-    },
-    "inner": {
-     "rotation": [
-      0.0,
-      0.0,
-      "query.life_time * 110.0"
-     ]
-    },
-    "core": {
-     "rotation": [
-      0.0,
-      0.0,
-      "-query.life_time * 160.0"
-     ],
-     "scale": "1.0 + math.sin(query.life_time * 600.0) * 0.12"
-    }
-   }
-  },
   "animation.sonicexe.x_tree.sway": {
    "loop": true,
    "bones": {
@@ -523,43 +477,6 @@
     },
     "pupil": {
      "scale": "0.8 + math.sin(query.life_time * 40.0) * 0.25"
-    }
-   }
-  },
-  "animation.sonicexe.x_gateway.maw": {
-   "loop": true,
-   "bones": {
-    "face": {
-     "rotation": [
-      0.0,
-      "query.target_y_rotation",
-      0.0
-     ],
-     "scale": [
-      "math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin(query.life_time * 90.0) * 0.07)",
-      "math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin(query.life_time * 90.0 + 40.0) * 0.09)",
-      1.0
-     ]
-    },
-    "teeth": {
-     "rotation": [
-      0.0,
-      0.0,
-      "query.life_time * 12.0"
-     ],
-     "scale": "1.0 + math.sin(query.life_time * 600.0) * 0.03"
-    },
-    "inner_eye": {
-     "scale": [
-      1.0,
-      "(math.mod(query.life_time, 4.3) < 0.2) ? 0.1 : 1.0",
-      1.0
-     ],
-     "position": [
-      "math.sin(query.life_time * 30.0) * 3.0",
-      0.0,
-      0.0
-     ]
     }
    }
   }

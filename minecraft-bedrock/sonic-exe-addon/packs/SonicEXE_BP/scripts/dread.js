@@ -25,7 +25,7 @@ export function setDreadHooks(h) {
   hooks = { ...hooks, ...h };
 }
 
-const WHO = {
+export const WHO = {
   exe: {
     summon: (p, spot) => summonExeAt(p, spot),
     scenes: exeScenes,
@@ -111,7 +111,7 @@ export function dreadTick() {
 }
 
 // ================================================================ helpers
-function hideHud(player, ticks) {
+export function hideHud(player, ticks) {
   safe(() => player.onScreenDisplay.setHudVisibility(HudVisibility.Hide));
   after(ticks, () => isValid(player) && safe(() => player.onScreenDisplay.setHudVisibility(HudVisibility.Reset)));
 }
@@ -126,7 +126,7 @@ function sees(player, e, cos = 0.965) {
 }
 
 /** He is suddenly in your face. */
-function scareFace(player, who, e) {
+export function scareFace(player, who, e) {
   if (!config().jumpscares) return;
   if (who === "exe") return jumpscare(player, e);
   title(player, "§5THERE YOU ARE", "§8no mercy", 25);
@@ -138,7 +138,7 @@ function scareFace(player, who, e) {
   if (e) setXAction(e, "lunge", 14);
 }
 
-function hurt(player, e, amount) {
+export function hurt(player, e, amount) {
   if (isCreative(player)) return;
   safe(() => player.applyDamage(amount, { cause: "entityAttack", damagingEntity: e }));
 }
@@ -259,7 +259,7 @@ function runAway(player, from) {
 }
 
 /** He waits somewhere: by your bed, outside your door, right behind you. */
-function standAt(player, who, spot, opts = {}) {
+export function standAt(player, who, spot, opts = {}) {
   if (!spot) return false;
   const e = WHO[who].summon(player, spot);
   if (!e) return false;

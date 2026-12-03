@@ -1189,6 +1189,174 @@
    ],
    "max_distance": 24,
    "min_distance": 2
+  },
+  "sonicexe.fx.ring_loss": {
+   "category": "hostile",
+   "max_distance": 24,
+   "min_distance": 2,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/fx/ring_loss",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.fx.scream": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 2,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/fx/scream",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.fx.bones": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 2,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/fx/bones",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.one_more_time": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/one_more_time",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.game_over": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/game_over",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.play_again": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/play_again",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.look_up": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/look_up",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.run_from_god": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/run_from_god",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.youre_mine": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/youre_mine",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.hill_act": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/hill_act",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.dont_look_up": {
+   "category": "hostile",
+   "max_distance": 48,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/dont_look_up",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.x_dance": {
+   "category": "hostile",
+   "max_distance": 64,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/x_dance",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.x_come_here": {
+   "category": "hostile",
+   "max_distance": 64,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/x_come_here",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
+  },
+  "sonicexe.voice.x_mouth": {
+   "category": "hostile",
+   "max_distance": 64,
+   "min_distance": 4,
+   "sounds": [
+    {
+     "name": "sounds/sonicexe/voice/x_mouth",
+     "volume": 1.0,
+     "load_on_low_memory": true
+    }
+   ]
   }
  }
 }

@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "header": {
-    "name": "Sonic.exe Horror \u00a7cv3.1 \u00a74[Resources]",
-    "description": "v3.1.0 - Sonic.exe and Xoniezer: models, voices, music, their two worlds and their loot.",
+    "name": "Sonic.exe Horror \u00a7cv3.2 \u00a74[Resources]",
+    "description": "v3.2.0 - Sonic.exe and Xoniezer: models, animations, voices, music, portals, their worlds and their loot.",
     "uuid": "edad0d3c-4c72-4312-8a14-12edd5973fb1",
     "version": [
       3,
-      1,
+      2,
       0
     ],
     "min_engine_version": [
@@ -21,7 +21,7 @@
       "uuid": "97389589-49c0-45bc-892d-1568f113715b",
       "version": [
         3,
-        1,
+        2,
         0
       ]
     }
@@ -31,7 +31,7 @@
       "uuid": "9c7aec54-bc86-4558-9d59-25c448c6e7e1",
       "version": [
         3,
-        1,
+        2,
         0
       ]
     }

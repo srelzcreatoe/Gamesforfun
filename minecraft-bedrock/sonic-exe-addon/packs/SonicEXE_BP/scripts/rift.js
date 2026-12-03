@@ -9,7 +9,7 @@ import { placeLootChest } from "./loot.js";
 import { realmScare } from "./dread.js";
 import {
   TV_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir, findGround, spotAround,
-  sound, voice, say, title, actionBar, exeSays, exeWhispers, effect, clearEffect, fade, particle,
+  sound, voice, say, title, actionBar, exeSays, exeWhispers, effect, clearEffect, fade, particle, shake,
   perm, setBlock, setMovement, playersIn, allPlayers, knock,
 } from "./util.js";
 import { config, worldState, saveWorld, pdata, savePlayer } from "./store.js";
@@ -34,7 +34,7 @@ const GEN_RADIUS = 4; // chunks around each player
 const PROP_TYPES = ["sonicexe:dead_palm", "sonicexe:eye_flower", "sonicexe:x_eye_flower", "sonicexe:corpse", "sonicexe:totem",
   "sonicexe:x_tree", "sonicexe:hanging_body", "sonicexe:flesh_tentacle"];
 
-const portals = new Map(); // portal id -> { playerId, realm, until, nextPull, nextFx }
+const portals = new Map(); // portal id -> { playerId, realm, until, nextPull, nextFx, nextHum, lights }
 const sessions = new Map(); // player id -> session
 const followers = new Map(); // player id -> { sky, eye }
 const generated = new Set(); // "realm:cx:cz" known generated this run
@@ -464,14 +464,78 @@ export function openRiftNear(player, realm = "exe") {
   if (!spot) return false;
   const e = safe(() => player.dimension.spawnEntity(REALMS[realm].portal, { x: spot.x, y: spot.y + 0.2, z: spot.z }));
   if (!e) return false;
-  portals.set(e.id, { playerId: player.id, realm, until: now() + 20 * 45, nextPull: now() + 20, nextFx: now() });
+  const lights = lightUp(player.dimension, spot);
+  portals.set(e.id, { playerId: player.id, realm, until: now() + 20 * 45, nextPull: now() + 20, nextFx: now(), nextHum: now() + 40, lights });
+  // it tears open: a flash, the ground shakes, thunder
+  particle(player.dimension, "sonicexe:rift_flash", spot);
+  particle(player.dimension, realm === "x" ? "sonicexe:gate_spray" : "sonicexe:rift_sparks", spot);
   for (const p of playersIn(player.dimension, spot, 32)) {
+    const near = dist(p.location, spot) < 14;
     sound(p, realm === "x" ? "sonicexe.fx.x_gateway" : "sonicexe.fx.rift_open", 1, 1, spot);
+    sound(p, "ambient.weather.thunder", 0.6, 0.8);
     title(p, " ", realm === "x" ? "§5something opened its mouth..." : "§8something tore open...", 50);
+    shake(p, near ? 0.55 : 0.25, 1.4);
+    if (near) {
+      if (realm === "x") fade(p, 0.45, 0.05, 0.7, 0.04, 0.12, 0.7);
+      else fade(p, 1.0, 0.55, 0.2, 0.04, 0.12, 0.7);
+    }
   }
   if (realm === "x") xLine(player, "Come. I've been waiting.");
   else exeWhispers(player, "Come with me.");
   return true;
+}
+
+// ---------------------------------------------------------------- real light around open portals
+const LIGHT = () => perm("minecraft:light_block_15", ["minecraft:light_block", { block_light_level: 15 }]);
+
+function lightUp(dim, spot) {
+  const out = [];
+  const pm = LIGHT();
+  if (!pm) return out;
+  for (const dy of [1, 3]) {
+    const loc = { x: Math.floor(spot.x), y: Math.floor(spot.y) + dy, z: Math.floor(spot.z) };
+    const b = safe(() => dim.getBlock(loc));
+    if (b && b.isAir && setBlock(dim, loc, pm)) out.push({ dim: dim.id, ...loc });
+  }
+  if (out.length) {
+    const ws = worldState();
+    ws.portalLights = [...(ws.portalLights ?? []), ...out];
+    saveWorld();
+  }
+  return out;
+}
+
+function lightsOff(list) {
+  const air = perm("minecraft:air");
+  for (const l of list ?? []) {
+    const dim = safe(() => world.getDimension(l.dim));
+    const b = dim && safe(() => dim.getBlock(l));
+    if (b && /light_block/.test(b.typeId)) setBlock(dim, l, air);
+  }
+  const ws = worldState();
+  if (ws.portalLights?.length) {
+    const keys = new Set((list ?? []).map((l) => `${l.dim}|${l.x}|${l.y}|${l.z}`));
+    ws.portalLights = ws.portalLights.filter((l) => !keys.has(`${l.dim}|${l.x}|${l.y}|${l.z}`));
+    saveWorld();
+  }
+}
+
+/** Lights left behind by portals that were open when the world closed. */
+export function cleanPortalLights() {
+  const list = worldState().portalLights;
+  if (list?.length) lightsOff([...list]);
+}
+
+function closePortal(id, pt, e, implode = true) {
+  portals.delete(id);
+  lightsOff(pt.lights);
+  if (isValid(e)) {
+    if (implode) {
+      particle(e.dimension, "sonicexe:rift_flash", e.location);
+      for (const p of playersIn(e.dimension, e.location, 24)) sound(p, "sonicexe.fx.teleport", 0.6, 1, e.location);
+    }
+    safe(() => e.remove());
+  }
 }
 
 /** Runs every 4 ticks. */
@@ -480,14 +544,13 @@ export function portalTick() {
     const e = world.getEntity(id);
     if (!isValid(e)) {
       portals.delete(id);
+      lightsOff(pt.lights);
       continue;
     }
     const t = now();
     if (t > pt.until) {
-      portals.delete(id);
-      particle(e.dimension, "sonicexe:glitch_burst", e.location);
+      closePortal(id, pt, e);
       const victim = world.getEntity(pt.playerId);
-      safe(() => e.remove());
       if (isValid(victim) && config().brutality >= 4 && chance(0.5) && !pdata(victim).inRift) {
         if (pt.realm === "x") xLine(victim, "You don't get to say no.", "x_never");
         else exeSays(victim, "You can't refuse me.", "join_me");
@@ -495,15 +558,26 @@ export function portalTick() {
       }
       continue;
     }
+    // everything around it gets sucked in
+    particle(e.dimension, pt.realm === "x" ? "sonicexe:void_swirl" : "sonicexe:rift_swirl", e.location);
     if (t >= pt.nextFx) {
       pt.nextFx = t + 12;
       particle(e.dimension, pt.realm === "x" ? "sonicexe:blood_drip" : "sonicexe:rift_embers", { x: e.location.x, y: e.location.y + 2, z: e.location.z });
+      particle(e.dimension, pt.realm === "x" ? "sonicexe:gate_spray" : "sonicexe:rift_sparks", e.location);
+    }
+    if (t >= pt.nextHum) {
+      pt.nextHum = t + 40;
+      for (const p of playersIn(e.dimension, e.location, 20)) {
+        sound(p, pt.realm === "x" ? "sonicexe.fx.x_strings" : "sonicexe.fx.glitch", 0.5, 0.7, e.location);
+        if (dist(p.location, e.location) < 10) shake(p, 0.08, 1.8);
+      }
     }
     for (const p of playersIn(e.dimension, e.location, 12)) {
       const d = dist(p.location, e.location);
       if (d < 1.8) {
-        portals.delete(id);
-        safe(() => e.remove());
+        closePortal(id, pt, e, false);
+        shake(p, 0.8, 1.0);
+        fade(p, 1, 1, 1, 0.02, 0.25, 0.8);
         enterRift(p, "portal", pt.realm);
         break;
       }
@@ -821,10 +895,7 @@ export function onRejoin(player) {
 }
 
 export function closeAllPortals() {
-  for (const id of portals.keys()) {
-    const e = world.getEntity(id);
-    if (e) safe(() => e.remove());
-  }
+  for (const [id, pt] of [...portals]) closePortal(id, pt, world.getEntity(id), false);
   portals.clear();
 }
 

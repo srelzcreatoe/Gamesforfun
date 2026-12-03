@@ -7,7 +7,7 @@ Hand-tuned values live here so every file stays consistent.
 import json
 import os
 
-from build_anims import exe_client_animate
+from build_anims import exe_client_animate, EXE_ANIMS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -49,7 +49,8 @@ def entity(identifier, components, groups=None, events=None, properties=None, sp
 
 EXE_PROPS = {
     "sonicexe:state": {"type": "enum", "values": ["stalk", "chase", "rage"], "default": "stalk", "client_sync": True},
-    "sonicexe:action": {"type": "enum", "values": ["none", "laugh", "point", "spindash", "tentacles", "grab", "float", "glitch", "peek", "crawl"],
+    "sonicexe:action": {"type": "enum", "values": ["none", "laugh", "point", "spindash", "tentacles", "grab", "float", "glitch", "peek", "crawl",
+                                                    "scream", "too_slow", "stretch", "slam"],
                         "default": "none", "client_sync": True},
 }
 
@@ -267,13 +268,19 @@ def bp_entities():
     prop("sonicexe:flesh_tentacle", look=True, collision=(0.6, 2.6))
     prop("sonicexe:x_sky", collision=(0.1, 0.1), persistent=False, family="sonicexe_sky")
     prop("sonicexe:sky_eye", look=True, collision=(0.1, 0.1), persistent=False, family="sonicexe_sky", look_dist=160)
+    # v3.2 nightmares
+    prop("sonicexe:bone_spike", collision=(0.5, 2.2), persistent=False, timer=4)
+    prop("sonicexe:sky_face", look=True, collision=(0.1, 0.1), persistent=False, timer=40, family="sonicexe_sky", look_dist=200)
+    prop("sonicexe:sky_face_x", look=True, collision=(0.1, 0.1), persistent=False, timer=40, family="sonicexe_sky", look_dist=200)
+    prop("sonicexe:remains", collision=(0.8, 0.4), timer=300)
     prop("sonicexe:x_gateway", look=True, collision=(0.1, 0.1), persistent=False, timer=90, family="sonicexe_portal")
     bp_xoniezer()
 
 
 X_PROPS = {
     "sonicexe:state": {"type": "enum", "values": ["stalk", "chase", "rage"], "default": "stalk", "client_sync": True},
-    "sonicexe:action": {"type": "enum", "values": ["none", "talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform", "peek", "crawl"],
+    "sonicexe:action": {"type": "enum", "values": ["none", "talk", "laugh", "point", "float", "grab", "strings", "lunge", "glitch", "transform", "peek", "crawl",
+                                                    "scream", "too_slow", "stretch", "slam"],
                         "default": "none", "client_sync": True},
     "sonicexe:form": {"type": "int", "range": [1, 2], "default": 1, "client_sync": True},
 }
@@ -421,6 +428,7 @@ def bp_misc():
     # the two cursed god items found in their worlds (script: loot.js)
     item("sonicexe:dark_emerald", "sonicexe_dark_emerald", {"minecraft:glint": True})
     item("sonicexe:void_eye", "sonicexe_void_eye", {"minecraft:glint": True})
+    item("sonicexe:ring", "sonicexe_ring", stack=64)
 
     def block(ident, geo, tex, sel_h=1, solid=False, color="#7a0000"):
         comps = {
@@ -461,9 +469,7 @@ def client(identifier, textures, geometry, material, animations=None, animate=No
 
 
 def rp_entities():
-    exe_anims = {k: f"animation.sonic_exe.{k}" for k in (
-        "look_at_target", "idle", "walk", "run", "attack", "stalk_twitch", "laugh", "point", "float", "grab",
-        "glitch", "hide_tentacles", "tentacles", "hide_ball", "spindash", "quill_flow", "peek", "crawl")}
+    exe_anims = {k: f"animation.sonic_exe.{k}" for k in EXE_ANIMS}
     exe_anims["move"] = "controller.animation.sonic_exe.move"
     write(RP, "entity/sonic_exe.entity.json", client(
         "sonicexe:sonic_exe", {"default": "textures/entity/sonic_exe"}, {"default": "geometry.sonic_exe"},
@@ -502,7 +508,7 @@ def rp_entities():
         "sonicexe:rift_sky", {"default": "textures/entity/rift_sky"}, {"default": "geometry.sonicexe_rift_sky"}, "entity_alphatest"))
     write(RP, "entity/rift_portal.entity.json", client(
         "sonicexe:rift_portal", {"default": "textures/entity/rift_portal"}, {"default": "geometry.sonicexe_rift_portal"},
-        "entity_emissive_alpha", {"spin": "animation.sonicexe.portal.spin"}, ["spin"]))
+        "entity_emissive_alpha", {"open": "animation.sonicexe.rift.open"}, ["open"]))
 
     write(RP, "render_controllers/sonicexe.render_controllers.json", {"format_version": "1.8.0", "render_controllers": {
         "controller.render.sonicexe_default": {
@@ -560,9 +566,19 @@ def rp_xoniezer():
     write(RP, "entity/sky_eye.entity.json", client(
         "sonicexe:sky_eye", {"default": "textures/entity/sky_eye"}, {"default": "geometry.sonicexe_sky_eye"},
         "entity_alphatest", {"watch": "animation.sonicexe.sky_eye.watch"}, ["watch"]))
+    write(RP, "entity/bone_spike.entity.json", client(
+        "sonicexe:bone_spike", {"default": "textures/entity/bone_spike"}, {"default": "geometry.sonicexe_bone_spike"},
+        "entity_alphatest", {"erupt": "animation.sonicexe.spike.erupt"}, ["erupt"]))
+    for ident, tex in (("sonicexe:sky_face", "sky_face"), ("sonicexe:sky_face_x", "sky_face_x")):
+        write(RP, f"entity/{tex}.entity.json", client(
+            ident, {"default": f"textures/entity/{tex}"}, {"default": f"geometry.sonicexe_{tex}"},
+            "entity_emissive_alpha", {"stare": "animation.sonicexe.sky_face.stare"}, ["stare"]))
+    write(RP, "entity/remains.entity.json", client(
+        "sonicexe:remains", {"default": "textures/entity/remains"}, {"default": "geometry.sonicexe_remains"},
+        "entity_alphatest", {"twitch": "animation.sonicexe.remains.twitch"}, ["twitch"]))
     write(RP, "entity/x_gateway.entity.json", client(
         "sonicexe:x_gateway", {"default": "textures/entity/x_gateway"}, {"default": "geometry.sonicexe_x_gateway"},
-        "entity_emissive_alpha", {"maw": "animation.sonicexe.x_gateway.maw"}, ["maw"]))
+        "entity_emissive_alpha", {"open": "animation.sonicexe.gateway.open"}, ["open"]))
 
 
 def rp_prop_animations():
@@ -593,16 +609,6 @@ def rp_prop_animations():
         "rotation": [0.0, 0.0, f"(math.mod({LT}, 6.7) < 0.2) ? math.sin({LT} * 3000.0) * 6.0 : 0.0"]}}}
     a["animation.sonicexe.totem.flap"] = {"loop": True, "bones": {"wings": {
         "rotation": [0.0, 0.0, 0.0], "scale": [f"1.0 + math.sin({LT} * 40.0) * 0.04", 1.0, 1.0]}}}
-    a["animation.sonicexe.portal.spin"] = {"loop": True, "bones": {
-        "face": {"rotation": [0.0, "query.target_y_rotation", 0.0],
-                 "scale": [f"math.min(1.0, query.anim_time * 1.5) * (1.0 + math.sin({LT} * 220.0) * 0.06)",
-                           f"math.min(1.0, query.anim_time * 1.5) * (1.0 + math.cos({LT} * 180.0) * 0.05)", 1.0]},
-        "outer": {"rotation": [0.0, 0.0, f"{LT} * 40.0"]},
-        "mid": {"rotation": [0.0, 0.0, f"-{LT} * 70.0"]},
-        "inner": {"rotation": [0.0, 0.0, f"{LT} * 110.0"]},
-        "core": {"rotation": [0.0, 0.0, f"-{LT} * 160.0"],
-                 "scale": f"1.0 + math.sin({LT} * 600.0) * 0.12"},
-    }}
     tsway = {f"trunk{i}": {"rotation": [f"math.sin({LT} * 22.0 + {i * 12}) * 0.5", 0.0, f"math.cos({LT} * 18.0 + {i * 7}) * 0.4"]} for i in range(12)}
     for k in range(9):
         tsway[f"frond{k}"] = {"rotation": [f"math.sin({LT} * 60.0 + {k * 45}) * 4.0", 0.0, f"math.cos({LT} * 48.0 + {k * 30}) * 3.0"]}
@@ -616,14 +622,6 @@ def rp_prop_animations():
         "iris": {"position": [f"(math.mod({LT}, 3.1) < 0.4) ? math.random(-6.0, 6.0) : 0.0",
                               f"(math.mod({LT}, 3.1) < 0.4) ? math.random(-6.0, 6.0) : 0.0", 0.0]},
         "pupil": {"scale": f"0.8 + math.sin({LT} * 40.0) * 0.25"},
-    }}
-    a["animation.sonicexe.x_gateway.maw"] = {"loop": True, "bones": {
-        "face": {"rotation": [0.0, "query.target_y_rotation", 0.0],
-                 "scale": [f"math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin({LT} * 90.0) * 0.07)",
-                           f"math.min(1.0, query.anim_time * 1.2) * (1.0 + math.sin({LT} * 90.0 + 40.0) * 0.09)", 1.0]},
-        "teeth": {"rotation": [0.0, 0.0, f"{LT} * 12.0"], "scale": f"1.0 + math.sin({LT} * 600.0) * 0.03"},
-        "inner_eye": {"scale": [1.0, f"(math.mod({LT}, 4.3) < 0.2) ? 0.1 : 1.0", 1.0],
-                      "position": [f"math.sin({LT} * 30.0) * 3.0", 0.0, 0.0]},
     }}
     write(RP, "animations/sonicexe_props.animation.json", {"format_version": "1.8.0", "animations": a})
 
@@ -644,6 +642,7 @@ def rp_blocks():
             "sonicexe_xoniezer_disc": {"textures": "textures/items/xoniezer_disc"},
             "sonicexe_dark_emerald": {"textures": "textures/items/dark_emerald"},
             "sonicexe_void_eye": {"textures": "textures/items/void_eye"},
+            "sonicexe_ring": {"textures": "textures/items/ring"},
         }})
     write(RP, "blocks.json", {"format_version": [1, 1, 0],
                               "sonicexe:blood_puddle": {"sound": "slime"},
@@ -756,8 +755,8 @@ def rp_fx():
 
 def texts():
     rp_lang = {
-        "pack.name": "Sonic.exe Horror v3.1 [Resources]",
-        "pack.description": "v3.1.0 - Sonic.exe and Xoniezer: models, voices, music, their two worlds and their loot.",
+        "pack.name": "Sonic.exe Horror v3.2 [Resources]",
+        "pack.description": "v3.2.0 - Sonic.exe and Xoniezer: models, animations, voices, music, portals, their worlds and their loot.",
         "entity.sonicexe:sonic_exe.name": "Sonic.exe",
         "entity.sonicexe:exe_illusion.name": "Sonic.exe",
         "entity.sonicexe:haunted_tv.name": "Haunted TV",
@@ -787,6 +786,11 @@ def texts():
         "item.sonicexe:xoniezer_disc.name": "§5Xoniezer's Disc",
         "item.sonicexe:dark_emerald.name": "§4Corrupted Chaos Emerald",
         "item.sonicexe:void_eye.name": "§5Xoniezer's Eye",
+        "item.sonicexe:ring.name": "§eRing",
+        "entity.sonicexe:bone_spike.name": "Bone Spike",
+        "entity.sonicexe:sky_face.name": "Look Up",
+        "entity.sonicexe:sky_face_x.name": "Look Up",
+        "entity.sonicexe:remains.name": "Remains",
         "tile.sonicexe:blood_puddle.name": "Blood",
         "tile.sonicexe:blood_splatter.name": "Blood Splatter",
         "tile.sonicexe:dead_grass.name": "Dead Grass",
@@ -795,8 +799,8 @@ def texts():
         for k, v in rp_lang.items():
             f.write(f"{k}={v}\n")
     with open(os.path.join(BP, "texts", "en_US.lang"), "w") as f:
-        f.write("pack.name=Sonic.exe Horror v3.1 [Behavior]\n")
-        f.write("pack.description=v3.1.0 - Sonic.exe and Xoniezer. They stalk, they watch, they know.\n")
+        f.write("pack.name=Sonic.exe Horror v3.2 [Behavior]\n")
+        f.write("pack.description=v3.2.0 - Sonic.exe and Xoniezer. Nightmare fuel.\n")
 
 
 def main():

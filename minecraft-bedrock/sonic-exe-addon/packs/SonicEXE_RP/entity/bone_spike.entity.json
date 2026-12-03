@@ -1,0 +1,28 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:bone_spike",
+   "materials": {
+    "default": "entity_alphatest"
+   },
+   "textures": {
+    "default": "textures/entity/bone_spike"
+   },
+   "geometry": {
+    "default": "geometry.sonicexe_bone_spike"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_default"
+   ],
+   "animations": {
+    "erupt": "animation.sonicexe.spike.erupt"
+   },
+   "scripts": {
+    "animate": [
+     "erupt"
+    ]
+   }
+  }
+ }
+}

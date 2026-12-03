@@ -16,11 +16,11 @@
     "controller.render.sonicexe_default"
    ],
    "animations": {
-    "spin": "animation.sonicexe.portal.spin"
+    "open": "animation.sonicexe.rift.open"
    },
    "scripts": {
     "animate": [
-     "spin"
+     "open"
     ]
    }
   }

@@ -1,0 +1,85 @@
+{
+ "format_version": "1.20.50",
+ "minecraft:entity": {
+  "description": {
+   "identifier": "sonicexe:remains",
+   "is_spawnable": false,
+   "is_summonable": true,
+   "is_experimental": false
+  },
+  "components": {
+   "minecraft:type_family": {
+    "family": [
+     "sonicexe_prop",
+     "sonicexe_prop",
+     "inanimate"
+    ]
+   },
+   "minecraft:health": {
+    "value": 1000,
+    "max": 1000
+   },
+   "minecraft:collision_box": {
+    "width": 0.8,
+    "height": 0.4
+   },
+   "minecraft:damage_sensor": {
+    "triggers": [
+     {
+      "cause": "all",
+      "deals_damage": false
+     }
+    ]
+   },
+   "minecraft:physics": {
+    "has_gravity": false,
+    "has_collision": true
+   },
+   "minecraft:pushable": {
+    "is_pushable": false,
+    "is_pushable_by_piston": false
+   },
+   "minecraft:knockback_resistance": {
+    "value": 1.0
+   },
+   "minecraft:persistent": {},
+   "minecraft:timer": {
+    "time": 300,
+    "looping": false,
+    "time_down_event": {
+     "event": "sonicexe:vanish"
+    }
+   }
+  },
+  "component_groups": {
+   "sonicexe:vanish": {
+    "minecraft:instant_despawn": {}
+   },
+   "sonicexe:temporary": {
+    "minecraft:timer": {
+     "time": 300,
+     "looping": false,
+     "time_down_event": {
+      "event": "sonicexe:vanish"
+     }
+    }
+   }
+  },
+  "events": {
+   "sonicexe:vanish": {
+    "add": {
+     "component_groups": [
+      "sonicexe:vanish"
+     ]
+    }
+   },
+   "sonicexe:make_temporary": {
+    "add": {
+     "component_groups": [
+      "sonicexe:temporary"
+     ]
+    }
+   }
+  }
+ }
+}

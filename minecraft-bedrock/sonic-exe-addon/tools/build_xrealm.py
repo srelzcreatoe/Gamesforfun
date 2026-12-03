@@ -454,7 +454,7 @@ def god_textures():
 
 
 def main():
-    for fn in (build_x_sky, build_sky_eye, build_x_tree, build_hanging_body, build_gateway, red_flower, god_textures):
+    for fn in (build_x_sky, build_sky_eye, build_x_tree, build_hanging_body, red_flower, god_textures):
         fn()
         print("built", fn.__name__)
 

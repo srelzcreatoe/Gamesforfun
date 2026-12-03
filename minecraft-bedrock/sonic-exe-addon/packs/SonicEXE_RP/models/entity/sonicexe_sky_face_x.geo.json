@@ -1,0 +1,126 @@
+{
+ "format_version": "1.12.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.sonicexe_sky_face_x",
+    "texture_width": 256,
+    "texture_height": 192,
+    "visible_bounds_width": 40,
+    "visible_bounds_height": 40,
+    "visible_bounds_offset": [
+     0,
+     0,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "face",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "parent": "root",
+     "cubes": [
+      {
+       "origin": [
+        -32,
+        -32,
+        0
+       ],
+       "size": [
+        64,
+        64,
+        0
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -20,
+        -24,
+        1.5
+       ],
+       "size": [
+        40,
+        20,
+        0
+       ],
+       "uv": [
+        128,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "pupils",
+     "pivot": [
+      0,
+      3,
+      -0.4
+     ],
+     "parent": "face",
+     "cubes": [
+      {
+       "origin": [
+        -14,
+        0,
+        -0.4
+       ],
+       "size": [
+        28,
+        6,
+        0
+       ],
+       "uv": [
+        96,
+        64
+       ]
+      }
+     ]
+    },
+    {
+     "name": "jaw",
+     "pivot": [
+      0,
+      -12,
+      -0.6
+     ],
+     "parent": "face",
+     "cubes": [
+      {
+       "origin": [
+        -24,
+        -30,
+        -0.6
+       ],
+       "size": [
+        48,
+        18,
+        0
+       ],
+       "uv": [
+        0,
+        64
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
