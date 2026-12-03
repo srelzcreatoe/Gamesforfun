@@ -25,7 +25,7 @@ export const X_ID = "sonicexe:xoniezer";
 export const X_ILLUSION = "sonicexe:x_illusion";
 const scenes = new Map(); // xoniezer id -> scene
 export const xScenes = scenes;
-/** Set by other modules: onHuntSurvived(player, "x"). */
+/** Set by other modules: onHuntSurvived(player, "x"), useMove / moveBusy / endMove (moves.js). */
 export const xHooks = {};
 /** Scene kinds handled by other modules (dread.js): kind -> fn(x, scene, player). */
 const extKinds = new Map();
@@ -80,7 +80,10 @@ export function dismissX(x, withLaugh = true, silent = false) {
 
 function vanishX(x, withLaugh = true, silent = false) {
   if (!isValid(x)) return;
-  if (!silent) particle(x.dimension, "sonicexe:glitch_burst", x.location);
+  if (!silent) {
+    particle(x.dimension, "sonicexe:glitch_burst", x.location);
+    particle(x.dimension, "sonicexe:black_smoke", x.location);
+  }
   if (withLaugh) for (const p of playersIn(x.dimension, x.location, 48)) laugh(p, x.location);
   const sc = scenes.get(x.id);
   if (sc) {
@@ -176,10 +179,12 @@ export function xLurk(player, escalate = 0.4) {
 }
 
 const HUNT_TAUNTS = [
-  ["You're weak.", "x_weak"], ["No mercy.", "x_nomercy"], ["I feel nothing.", "x_remorse"],
-  ["I see everything.", "x_see"], ["Every world is mine.", "x_every"], ["I pull the strings.", "x_strings"],
-  ["You are my puppet now.", "x_puppet"], ["You can't hide. Not here. Not anywhere.", "x_cant_hide"],
-  ["Closer.", "x_closer"], ["Behind you.", "x_behind"], ["Kneel.", "x_kneel"],
+  ["How fragile. How beautiful.", "x_weak"], ["Mercy is a mortal weakness.", "x_nomercy"], ["I feel nothing. That is divinity.", "x_remorse"],
+  ["I see all. Every vein. Every lie.", "x_see"], ["Every world is mine. I simply haven't emptied them yet.", "x_every"],
+  ["Every string in this world ends in my hand.", "x_strings"], ["Dance, puppet. Your tendons are my strings.", "x_puppet"],
+  ["Hiding? How very mortal.", "x_cant_hide"], ["Come. Let me watch you bleed up close.", "x_closer"], ["Behind you, mortal.", "x_behind"],
+  ["Kneel before a god.", "x_kneel"], ["Your blood is the only beautiful thing about you.", "x_beautiful"], ["This is justice.", "x_justice"],
+  ["A world without mortals. How ideal.", "x_ideal"], ["Your existence is the sin.", "x_sin"], ["Gods do not bleed. You do.", "x_gods"],
 ];
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -295,6 +300,7 @@ function huntTick(x, sc, player) {
     sc.nextBeat = t + (d < 10 ? 12 : 22);
     sound(player, "mob.warden.heartbeat", d < 10 ? 1.35 : 0.9, 1);
   }
+  if (xHooks.moveBusy?.(x)) return; // in the middle of a move (moves.js)
   const v = velocityOf(player);
   const hp = safe(() => player.getComponent("minecraft:health").currentValue, 20);
   const weak = hp <= 8;
@@ -310,7 +316,7 @@ function huntTick(x, sc, player) {
     const ahead = { x: player.location.x + (v.x / v.speed) * 9, z: player.location.z + (v.z / v.speed) * 9 };
     const spot = findGround(player.dimension, ahead.x, player.location.y, ahead.z, 4, 6);
     if (relocate(x, player, spot)) {
-      xSays(player, "Wrong way.", "x_run");
+      xSays(player, "Predictable.", "x_predictable");
       setXAction(x, "point", 24);
     }
     return;
@@ -349,6 +355,7 @@ function huntTick(x, sc, player) {
 }
 
 function ability(x, sc, player, d, rage, weak) {
+  if (xHooks.useMove?.(x, player, d, rage, weak)) return; // Outcome Memories / PC2 moves
   const c = config();
   const opts = [];
   if (d > 4 && d < 16) opts.push("lunge", "lunge");
@@ -366,7 +373,7 @@ function ability(x, sc, player, d, rage, weak) {
   else if (a === "decoys") decoys(x, player);
   else if (a === "puppet") {
     sc.puppetCalled = true;
-    xSays(player, "Did you think HE was the one in control? Go, my puppet.", "x_exe");
+    xSays(player, "Did you think HE was the god here? Go, my puppet.", "x_exe");
     after(40, () => isValid(player) && exeHunt(player, 30 + brut() * 5, false));
   } else {
     setXAction(x, "laugh", 40);
@@ -503,8 +510,8 @@ export function xTick() {
     if (player.dimension.id !== x.dimension.id) {
       if (!sc.followAt) {
         sc.followAt = now() + 50;
-        const where = player.dimension.id.includes("nether") ? ["The Nether won't save you.", "x_nether"]
-          : player.dimension.id.includes("end") ? ["Even the End belongs to me.", "x_end"] : ["There is no dimension I can't reach.", "x_dimension"];
+        const where = player.dimension.id.includes("nether") ? ["Even hell kneels to me.", "x_nether"]
+          : player.dimension.id.includes("end") ? ["The End is merely my doorstep.", "x_end"] : ["No world is beyond my reach, mortal.", "x_dimension"];
         after(20, () => isValid(player) && xSays(player, where[0], where[1]));
       } else if (now() >= sc.followAt) {
         sc.followAt = 0;
@@ -532,16 +539,16 @@ export function onXHurt(x, attacker) {
   const player = attacker?.typeId === "minecraft:player" ? attacker : undefined;
   const sc = scenes.get(x.id);
   if (player && (!sc || sc.kind !== "hunt")) {
-    xSays(player, "You shouldn't have touched me.", "x_found");
+    xSays(player, "Gods do not bleed. You do.", "x_gods");
     xHunt(player, undefined, false, x);
     return;
   }
   const hp = safe(() => x.getComponent("minecraft:health"));
   if (hp && formOf(x) === 1 && hp.currentValue <= hp.effectiveMax * 0.5) return transform(x);
   // Arrows and hits: sometimes he is simply not there anymore.
-  if (player && chance(0.18 + brut() * 0.03)) {
+  if (player && !xHooks.moveBusy?.(x) && chance(0.18 + brut() * 0.03)) {
     after(3, () => {
-      if (isValid(x) && isValid(player)) relocate(x, player, spotAround(player, 3, rand(100, 260), 30));
+      if (isValid(x) && isValid(player) && !xHooks.moveBusy?.(x)) relocate(x, player, spotAround(player, 3, rand(100, 260), 30));
     });
   }
 }
@@ -562,6 +569,7 @@ const transforming = new Set();
 function transform(x) {
   if (transforming.has(x.id)) return;
   transforming.add(x.id);
+  safe(() => xHooks.endMove?.(x));
   setXAction(x, "transform", 60);
   for (const p of playersIn(x.dimension, x.location, 64)) {
     sound(p, "sonicexe.fx.x_transform", 1, 1, x.location);
@@ -590,8 +598,8 @@ export function onPlayerHurtByX(player, x) {
   if (brut() >= 3) effect(player, "slowness", 30 + brut() * 10, 1);
   if (brut() >= 4) effect(player, "wither", 60, 1);
   const sc = scenes.get(x?.id);
-  // Hit and run: vanish and come back from somewhere else.
-  if (sc && sc.kind === "hunt" && chance(0.35)) {
+  // Hit and run: vanish and come back from somewhere else (not in the middle of a move).
+  if (sc && sc.kind === "hunt" && !xHooks.moveBusy?.(x) && chance(0.35)) {
     sc.retreatUntil = now() + randInt(50, 100);
     after(4, () => {
       if (!isValid(x)) return;
@@ -606,7 +614,7 @@ export function onPlayerKilledByX(player) {
   d.xDeaths = (d.xDeaths ?? 0) + 1;
   markDirty(player);
   sound(player, "sonicexe.music.gameover", 0.8, 1);
-  after(30, () => xSays(player, "Again.", "x_again"));
+  after(30, () => xSays(player, "Again. I'm not finished with you.", "x_again"));
   for (const [id, sc] of [...scenes]) {
     if (sc.playerId === player.id) {
       const x = world.getEntity(id);
@@ -638,8 +646,9 @@ const xNext = new Map();
 
 const X_EVENTS = [
   { id: "x_whisper", w: 10, run: (p) => {
-    const lines = [["I see everything.", "x_see"], ["Closer.", "x_closer"], ["Behind you.", "x_behind"], ["I hate all of you.", "x_hate"],
-      ["The void answered me.", "x_void"], ["I drank every drop.", "x_poison"], ["Watch closely.", "x_watch"]];
+    const lines = [["I see all. Every vein. Every lie.", "x_see"], ["Come. Let me watch you bleed up close.", "x_closer"], ["Behind you, mortal.", "x_behind"],
+      ["Mortals. Such noisy, ugly things.", "x_hate"], ["The void chose me. It chose well.", "x_void"], ["I drank death once. It tasted like freedom.", "x_poison"],
+      ["Watch closely. This is justice.", "x_watch"], ["You trespass in my garden.", "x_garden"], ["Mortal.", "x_mortal"]];
     const [txt, key] = pick(lines);
     sound(p, `sonicexe.voice.${key}`, 1, 0.6, spotAround(p, 3, 180, 50) ?? p.location);
     if (config().chat) say(p, `§8§o<Xoniezer> whispers to you: ${txt}`);
@@ -648,10 +657,11 @@ const X_EVENTS = [
   { id: "x_chat", w: 8, ok: (c) => c.chat, run: (p) => {
     const loc = p.location;
     const lines = [
-      `I know where you sleep, ${p.name}.`, `${Math.round(loc.x)} ${Math.round(loc.y)} ${Math.round(loc.z)}. I'm close.`,
-      "He was never the one in control. I was.", "Every dimension is mine. Every world. Every save file.",
-      "I drank it all. I felt nothing. I still feel nothing.", "You can close your eyes. I'll still be here.",
-      `${p.name}, why are you shaking?`, "Did you think the cartridge was the worst thing you could find?",
+      `I know where you sleep, ${p.name}. Mortals always sleep.`, `${Math.round(loc.x)} ${Math.round(loc.y)} ${Math.round(loc.z)}. Such a small, fragile place.`,
+      "He was never the god here. I am.", "Every dimension is mine. Every world. Every save file.",
+      "I drank death once. I felt nothing. I still feel nothing.", "Close your eyes, mortal. I will still be here.",
+      `${p.name}, why are you trembling? A god is watching you. Be honored.`, "Did you think the cartridge was the worst thing you could find?",
+      "You build. You dig. You breed. Insects do the same.", "I will make this world clean. It begins with you.",
     ];
     xSays(p, Math.random() < 0.55 ? xOmniscientLine(p) : pick(lines));
     return true;
@@ -684,7 +694,7 @@ const X_EVENTS = [
   } },
   { id: "x_tentacles", w: 3, st: [0.3, 1, 1.5], ok: (c) => c.tentacles, cd: 3000, run: (p) => spawnTentacles(p, randInt(4, 6), 3) > 0 },
   { id: "x_puppet", w: 3, st: [0, 1, 1.5], big: true, ok: () => worldState().awakened, cd: 6000, run: (p) => {
-    xSays(p, "Go, my puppet. Bring them to me.", "x_strings");
+    xSays(p, "Every string in this world ends in my hand. Go, my puppet.", "x_strings");
     return exeHunt(p, 30 + brut() * 6, true);
   } },
 ];

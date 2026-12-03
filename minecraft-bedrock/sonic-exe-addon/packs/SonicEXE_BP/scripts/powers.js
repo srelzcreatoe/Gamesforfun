@@ -169,7 +169,7 @@ export function lordGrab(player, who) {
   grabs.set(e.id, { who, playerId: player.id });
   lock(player, 20 * 11);
   if (who === "x") WHO.x.say(player, "Come here, puppet.", "x_come_here");
-  else if (chance(0.5)) WHO.exe.say(player, "Did you really think you could run from a god?", "run_from_god");
+  else if (chance(0.5)) WHO.exe.say(player, "Run from God? Cute.", "run_from_god");
   else WHO.exe.say(player, "You're mine.", "youre_mine");
   sound(player, "sonicexe.fx.tentacle", 0.6, 1, e.location);
   return true;
@@ -398,7 +398,7 @@ function danceStep(player, d) {
     if (isValid(player)) {
       setMovement(player, true);
       effect(player, "slowness", 60, 1);
-      WHO.x.say(player, "...Boring. Again later.");
+      WHO.x.say(player, "Hm. Disappointing. Again, later.");
     }
     return;
   }

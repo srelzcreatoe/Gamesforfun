@@ -1,0 +1,28 @@
+{
+ "format_version": "1.16.100",
+ "minecraft:fog_settings": {
+  "description": {
+   "identifier": "sonicexe:x_zone_fog"
+  },
+  "distance": {
+   "air": {
+    "fog_start": 6.0,
+    "fog_end": 56.0,
+    "fog_color": "#57575e",
+    "render_distance_type": "fixed"
+   },
+   "weather": {
+    "fog_start": 4.199999999999999,
+    "fog_end": 42.0,
+    "fog_color": "#57575e",
+    "render_distance_type": "fixed"
+   },
+   "water": {
+    "fog_start": 0.0,
+    "fog_end": 22.400000000000002,
+    "fog_color": "#57575e",
+    "render_distance_type": "fixed"
+   }
+  }
+ }
+}

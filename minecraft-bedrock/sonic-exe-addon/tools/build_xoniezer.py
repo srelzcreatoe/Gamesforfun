@@ -24,7 +24,7 @@ import random
 from PIL import Image
 
 from modelkit import Model, write_geo, save, in_ellipse, clamp
-from charkit import fluffy_quill, glove_hand, fluff_ring, side_fns
+from charkit import fluffy_quill, glove_hand, fluff_ring, side_fns, invisible_skin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RP = os.path.join(os.path.dirname(HERE), "packs", "SonicEXE_RP")
@@ -488,6 +488,7 @@ def main():
     used = M.pack()
     paint(1)
     save(M.img, os.path.join(RP, "textures", "entity", "xoniezer.png"))
+    save(invisible_skin(M.img, seed=11), os.path.join(RP, "textures", "entity", "xoniezer_invis.png"))
     write_geo(os.path.join(RP, "models", "entity", "sonicexe_xoniezer.geo.json"), [M.geometry()])
     save(disc_icon(), os.path.join(RP, "textures", "items", "xoniezer_disc.png"))
     print(f"xoniezer: bones={len(M.bones)} cubes={len(M.cubes)} uv_rows={used}/{M.uv_h}")

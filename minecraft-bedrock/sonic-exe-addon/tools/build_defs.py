@@ -7,7 +7,7 @@ Hand-tuned values live here so every file stays consistent.
 import json
 import os
 
-from build_anims import exe_client_animate, EXE_ANIMS
+from build_anims import exe_client_animate, EXE_ANIMS, MOVES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -47,11 +47,18 @@ def entity(identifier, components, groups=None, events=None, properties=None, sp
     return {"format_version": "1.20.50", "minecraft:entity": e}
 
 
+MOVE_PROPS = {
+    # v3.3: hunt moves and powers (a second channel; enums hold at most 16 values)
+    "sonicexe:move": {"type": "enum", "values": ["none"] + MOVES, "default": "none", "client_sync": True},
+    # invisible: only the eyes render
+    "sonicexe:invis": {"type": "bool", "default": False, "client_sync": True},
+}
 EXE_PROPS = {
     "sonicexe:state": {"type": "enum", "values": ["stalk", "chase", "rage"], "default": "stalk", "client_sync": True},
     "sonicexe:action": {"type": "enum", "values": ["none", "laugh", "point", "spindash", "tentacles", "grab", "float", "glitch", "peek", "crawl",
                                                     "scream", "too_slow", "stretch", "slam"],
                         "default": "none", "client_sync": True},
+    **MOVE_PROPS,
 }
 
 
@@ -166,6 +173,26 @@ def bp_entities():
         properties=EXE_PROPS,
     )
     write(BP, "entities/exe_illusion.json", ill)
+
+    # ------------------------------------------------------------- the fake (v3.3): normal Sonic, waving. It isn't.
+    fake = entity(
+        "sonicexe:fake_sonic",
+        {
+            "minecraft:type_family": {"family": ["sonicexe", "sonicexe_illusion", "inanimate"]},
+            "minecraft:health": {"value": 20, "max": 20},
+            "minecraft:collision_box": {"width": 0.7, "height": 2.4},
+            "minecraft:movement": {"value": 0.0},
+            "minecraft:movement.basic": {},
+            "minecraft:behavior.look_at_player": {"priority": 0, "look_distance": 96, "probability": 1.0,
+                                                  "angle_of_view_horizontal": 360, "look_time": [1000, 1000]},
+            "minecraft:timer": {"time": 150, "looping": False, "time_down_event": {"event": "sonicexe:vanish"}},
+            **IMMUNE, **STATIC_BODY,
+        },
+        groups={"sonicexe:vanish": {"minecraft:instant_despawn": {}}},
+        events={"sonicexe:vanish": {"add": {"component_groups": ["sonicexe:vanish"]}}},
+        properties={"sonicexe:turn": {"type": "bool", "default": False, "client_sync": True}},
+    )
+    write(BP, "entities/fake_sonic.json", fake)
 
     # ------------------------------------------------------------- haunted TV
     tv = entity(
@@ -283,6 +310,7 @@ X_PROPS = {
                                                     "scream", "too_slow", "stretch", "slam"],
                         "default": "none", "client_sync": True},
     "sonicexe:form": {"type": "int", "range": [1, 2], "default": 1, "client_sync": True},
+    **MOVE_PROPS,
 }
 
 
@@ -472,9 +500,17 @@ def rp_entities():
     exe_anims = {k: f"animation.sonic_exe.{k}" for k in EXE_ANIMS}
     exe_anims["move"] = "controller.animation.sonic_exe.move"
     write(RP, "entity/sonic_exe.entity.json", client(
-        "sonicexe:sonic_exe", {"default": "textures/entity/sonic_exe"}, {"default": "geometry.sonic_exe"},
-        "entity_emissive_alpha", exe_anims, exe_client_animate(),
+        "sonicexe:sonic_exe", {"default": "textures/entity/sonic_exe", "invis": "textures/entity/sonic_exe_invis"}, {"default": "geometry.sonic_exe"},
+        "entity_emissive_alpha", exe_anims, exe_client_animate(), rc="controller.render.sonicexe_invis",
         extra={"spawn_egg": {"base_color": "#1b2a9c", "overlay_color": "#a00000"}}))
+    fake_anims = {k: f"animation.sonic_exe.{k}" for k in
+                  ["look_at_target", "breathe", "ears", "fingers_idle", "fluff", "quill_flow", "hide_tentacles", "hide_ball", "fake_wave", "glitch"]}
+    turn = "query.property('sonicexe:turn')"
+    write(RP, "entity/fake_sonic.entity.json", client(
+        "sonicexe:fake_sonic", {"fake": "textures/entity/fake_sonic", "exe": "textures/entity/sonic_exe"}, {"default": "geometry.sonic_exe"},
+        "entity_emissive_alpha", fake_anims,
+        ["look_at_target", "breathe", "ears", "fingers_idle", "fluff", "quill_flow", "hide_tentacles", "hide_ball",
+         {"fake_wave": f"!{turn}"}, {"glitch": turn}], rc="controller.render.sonicexe_fake"))
     ill_anims = dict(exe_anims)
     ill_anims["flicker"] = "animation.sonicexe.illusion_flicker"
     write(RP, "entity/exe_illusion.entity.json", client(
@@ -513,6 +549,14 @@ def rp_entities():
     write(RP, "render_controllers/sonicexe.render_controllers.json", {"format_version": "1.8.0", "render_controllers": {
         "controller.render.sonicexe_default": {
             "geometry": "Geometry.default", "materials": [{"*": "Material.default"}], "textures": ["Texture.default"]},
+        "controller.render.sonicexe_invis": {
+            "arrays": {"textures": {"Array.skins": ["Texture.default", "Texture.invis"]}},
+            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+            "textures": ["Array.skins[query.property('sonicexe:invis') ? 1 : 0]"]},
+        "controller.render.sonicexe_fake": {
+            "arrays": {"textures": {"Array.skins": ["Texture.fake", "Texture.exe"]}},
+            "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
+            "textures": ["Array.skins[query.property('sonicexe:turn') ? ((math.mod(math.floor(query.life_time * 14.0), 4.0) == 0.0) ? 0 : 1) : 0]"]},
         "controller.render.sonicexe_tv": {
             "arrays": {"textures": {"Array.screen": ["Texture.off", "Texture.static_a", "Texture.static_b", "Texture.face_a", "Texture.face_b"]}},
             "geometry": "Geometry.default", "materials": [{"*": "Material.default"}],
@@ -539,8 +583,8 @@ def rp_xoniezer():
     anims = {k: f"animation.xoniezer.{k}" for k in XONIEZER_ANIMS}
     anims["move"] = "controller.animation.xoniezer.move"
     write(RP, "entity/xoniezer.entity.json", client(
-        "sonicexe:xoniezer", {"default": "textures/entity/xoniezer"}, {"default": "geometry.sonicexe_xoniezer"},
-        "entity_emissive_alpha", anims, xoniezer_client_animate(),
+        "sonicexe:xoniezer", {"default": "textures/entity/xoniezer", "invis": "textures/entity/xoniezer_invis"}, {"default": "geometry.sonicexe_xoniezer"},
+        "entity_emissive_alpha", anims, xoniezer_client_animate(), rc="controller.render.sonicexe_invis",
         extra={"spawn_egg": {"base_color": "#3a1670", "overlay_color": "#c01020"}}))
     ill = dict(anims)
     ill["flicker"] = "animation.sonicexe.illusion_flicker"
@@ -679,6 +723,14 @@ def rp_fx():
     write(RP, "fogs/haunt_fog.json", {"format_version": "1.16.100", "minecraft:fog_settings": {
         "description": {"identifier": "sonicexe:haunt_fog"},
         "distance": {"air": {"fog_start": 6.0, "fog_end": 48.0, "fog_color": "#0a0608", "render_distance_type": "fixed"}}}})
+    # v3.3: their zones in the overworld, the nightmare, and the reality warp
+    for ident, start, end, color in (("zone_fog", 8.0, 64.0, "#2e0907"), ("x_zone_fog", 6.0, 56.0, "#57575e"),
+                                     ("dream_fog", 1.5, 20.0, "#040206"), ("hell_fog", 3.0, 36.0, "#3a0000")):
+        write(RP, f"fogs/{ident}.json", {"format_version": "1.16.100", "minecraft:fog_settings": {
+            "description": {"identifier": f"sonicexe:{ident}"},
+            "distance": {"air": {"fog_start": start, "fog_end": end, "fog_color": color, "render_distance_type": "fixed"},
+                         "weather": {"fog_start": start * 0.7, "fog_end": end * 0.75, "fog_color": color, "render_distance_type": "fixed"},
+                         "water": {"fog_start": 0.0, "fog_end": end * 0.4, "fog_color": color, "render_distance_type": "fixed"}}}})
 
     smoke_uv = {"texture_width": 128, "texture_height": 128, "flipbook": {
         "base_UV": [56, 0], "size_UV": [8, 8], "step_UV": [-8, 0], "frames_per_second": 8, "max_frame": 8,
@@ -739,6 +791,72 @@ def rp_fx():
         "minecraft:particle_appearance_tinting": {"color": ["0.25 + variable.particle_random_1 * 0.2", "0.25 + variable.particle_random_1 * 0.2",
                                                             "0.27 + variable.particle_random_1 * 0.2", "1.0 - variable.particle_age / variable.particle_lifetime"]},
     })
+    # v3.3: black smoke when they vanish or travel, souls, the red flashes before a charge
+    particle("sonicexe:black_smoke", {
+        "minecraft:emitter_rate_instant": {"num_particles": 46},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.1},
+        "minecraft:emitter_shape_box": {"offset": [0, 0.2, 0], "half_dimensions": [0.4, 1.1, 0.4], "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.9, 2.0)"},
+        "minecraft:particle_initial_speed": "math.random(0.6, 1.8)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": ["math.sin(variable.particle_age * 200 + variable.particle_random_3 * 360) * 0.5", 1.1, 0],
+                                              "linear_drag_coefficient": 2.2},
+        "minecraft:particle_appearance_billboard": {"size": ["(0.22 + variable.particle_random_1 * 0.3) * (1 + variable.particle_age)",
+                                                             "(0.22 + variable.particle_random_1 * 0.3) * (1 + variable.particle_age)"],
+                                                    "facing_camera_mode": "lookat_xyz", "uv": smoke_uv},
+        "minecraft:particle_appearance_tinting": {"color": [
+            "variable.particle_random_2 > 0.93 ? 0.75 : 0.03 + variable.particle_random_1 * 0.04",
+            "variable.particle_random_2 > 0.93 ? 0.0 : 0.02 + variable.particle_random_1 * 0.03",
+            "variable.particle_random_2 > 0.93 ? 0.0 : 0.03 + variable.particle_random_1 * 0.05",
+            "math.clamp(1.4 - variable.particle_age / variable.particle_lifetime * 1.4, 0, 1)"]},
+    })
+    particle("sonicexe:smoke_trail", {
+        "minecraft:emitter_rate_instant": {"num_particles": 10},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_sphere": {"offset": [0, 1.0, 0], "radius": 0.5, "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.5, 1.1)"},
+        "minecraft:particle_initial_speed": 0.4,
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 0.5, 0], "linear_drag_coefficient": 1.5},
+        "minecraft:particle_appearance_billboard": {"size": ["0.18 + variable.particle_random_1 * 0.2", "0.18 + variable.particle_random_1 * 0.2"],
+                                                    "facing_camera_mode": "lookat_xyz", "uv": smoke_uv},
+        "minecraft:particle_appearance_tinting": {"color": [0.04, 0.03, 0.05, "1.0 - variable.particle_age / variable.particle_lifetime"]},
+    })
+    particle("sonicexe:soul_wisp", {
+        "minecraft:emitter_rate_instant": {"num_particles": 24},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.1},
+        "minecraft:emitter_shape_sphere": {"offset": [0, 1.1, 0], "radius": 0.35, "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(1.2, 2.4)"},
+        "minecraft:particle_initial_speed": "math.random(0.2, 0.7)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": ["math.sin(variable.particle_age * 300) * 0.8", 0.9,
+                                                                      "math.cos(variable.particle_age * 300) * 0.8"], "linear_drag_coefficient": 0.8},
+        "minecraft:particle_appearance_billboard": {"size": ["0.06 + variable.particle_random_1 * 0.1", "0.06 + variable.particle_random_1 * 0.1"],
+                                                    "facing_camera_mode": "lookat_xyz",
+                                                    "uv": {"texture_width": 128, "texture_height": 128, "uv": [0, 24], "uv_size": [8, 8]}},
+        "minecraft:particle_appearance_lighting": {},
+        "minecraft:particle_appearance_tinting": {"color": ["0.55 + variable.particle_random_1 * 0.3", "0.85 + variable.particle_random_2 * 0.15", 1.0,
+                                                            "1.0 - variable.particle_age / variable.particle_lifetime"]},
+    })
+    particle("sonicexe:red_pulse", {
+        "minecraft:emitter_rate_instant": {"num_particles": 36},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_sphere": {"offset": [0, 1.1, 0], "radius": 1.3, "surface_only": True, "direction": "inwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": 0.35},
+        "minecraft:particle_initial_speed": 3.5,
+        "minecraft:particle_appearance_billboard": {"size": [0.12, 0.12], "facing_camera_mode": "lookat_xyz",
+                                                    "uv": {"texture_width": 128, "texture_height": 128, "uv": [0, 24], "uv_size": [8, 8]}},
+        "minecraft:particle_appearance_tinting": {"color": [0.95, 0.02, 0.02, "1.0 - variable.particle_age / variable.particle_lifetime"]},
+    })
+    particle("sonicexe:x_motes", {
+        "minecraft:emitter_rate_instant": {"num_particles": 16},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.1},
+        "minecraft:emitter_shape_disc": {"offset": [0, 2, 0], "radius": 9.0, "direction": [0, 1, 0]},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(3.0, 5.0)"},
+        "minecraft:particle_initial_speed": "math.random(0.05, 0.25)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": ["math.sin(variable.particle_age * 70) * 0.2", 0.08, "math.cos(variable.particle_age * 50) * 0.2"]},
+        "minecraft:particle_appearance_billboard": {"size": [0.05, 0.05], "facing_camera_mode": "lookat_xyz",
+                                                    "uv": {"texture_width": 128, "texture_height": 128, "uv": [0, 24], "uv_size": [8, 8]}},
+        "minecraft:particle_appearance_tinting": {"color": ["0.75 + variable.particle_random_1 * 0.2", "0.75 + variable.particle_random_1 * 0.2", 0.8,
+                                                            "math.clamp(math.sin(variable.particle_age / variable.particle_lifetime * 180), 0, 1)"]},
+    })
     particle("sonicexe:rift_embers", {
         "minecraft:emitter_rate_instant": {"num_particles": 18},
         "minecraft:emitter_lifetime_once": {"active_time": 0.1},
@@ -759,6 +877,7 @@ def texts():
         "pack.description": "v3.2.0 - Sonic.exe and Xoniezer: models, animations, voices, music, portals, their worlds and their loot.",
         "entity.sonicexe:sonic_exe.name": "Sonic.exe",
         "entity.sonicexe:exe_illusion.name": "Sonic.exe",
+        "entity.sonicexe:fake_sonic.name": "Sonic",
         "entity.sonicexe:haunted_tv.name": "Haunted TV",
         "entity.sonicexe:tentacle.name": "Tentacle",
         "entity.sonicexe:dead_palm.name": "Dead Palm",

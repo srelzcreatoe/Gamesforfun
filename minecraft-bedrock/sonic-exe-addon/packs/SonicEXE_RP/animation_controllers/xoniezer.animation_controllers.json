@@ -7,10 +7,10 @@
     "idle": {
      "animations": [
       {
-       "idle_crossed": "query.property('sonicexe:form') == 1 && query.property('sonicexe:action') == 'none'"
+       "idle_crossed": "query.property('sonicexe:form') == 1 && query.property('sonicexe:action') == 'none' && query.property('sonicexe:move') == 'none' && !query.property('sonicexe:invis')"
       },
       {
-       "idle_eye": "query.property('sonicexe:form') == 2"
+       "idle_eye": "query.property('sonicexe:form') == 2 && query.property('sonicexe:move') == 'none'"
       }
      ],
      "transitions": [
@@ -26,7 +26,7 @@
     "walk": {
      "animations": [
       {
-       "walk": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash')"
+       "walk": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash' && query.property('sonicexe:move') == 'none' && !query.property('sonicexe:invis'))"
       }
      ],
      "transitions": [
@@ -42,7 +42,7 @@
     "run": {
      "animations": [
       {
-       "run": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash')"
+       "run": "(query.property('sonicexe:action') != 'crawl' && query.property('sonicexe:action') != 'float' && query.property('sonicexe:action') != 'peek' && query.property('sonicexe:action') != 'spindash' && query.property('sonicexe:move') == 'none' && !query.property('sonicexe:invis'))"
       }
      ],
      "transitions": [

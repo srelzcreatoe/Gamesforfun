@@ -98,3 +98,18 @@ def fluff_ring(M, bone, side, center, y0, h, w, mat, tag="fluff"):
     ]
     for org, size, rot, piv in tufts:
         M.cube(bone, o(org, size), size, mat, rotation=r(rot), pivot=p(piv), tag=tag + "_tuft")
+
+
+def invisible_skin(img, seed=7, shimmer=0.035):
+    """Only what glows survives (the eyes); everything else is gone except a faint dark shimmer."""
+    import random as _r
+    rng = _r.Random(seed)
+    out = img.copy()
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = px[x, y]
+            if a == 0 or a < 255:
+                continue  # clear stays clear, glowing pixels (eyes) stay
+            px[x, y] = (24, 22, 30, 46) if rng.random() < shimmer else (0, 0, 0, 0)
+    return out

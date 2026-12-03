@@ -20,7 +20,7 @@ import random
 from PIL import Image
 
 from modelkit import Model, write_geo, save, mul, lerp, in_ellipse, clamp
-from charkit import fluffy_quill, glove_hand, fluff_ring, side_fns
+from charkit import fluffy_quill, glove_hand, fluff_ring, side_fns, invisible_skin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -83,8 +83,8 @@ ear("left")
 
 
 # Long fluffy quills that sweep back and flow down, dark at the tips.
-BIG = [(8, 3, 4), (8, 3, 4), (7, 3, 4), (6, 2, 4), (5, 2, 3), (3, 2, 3), (2, 1, 3)]
-MED = [(7, 3, 4), (6, 3, 4), (6, 2, 3), (5, 2, 3), (4, 2, 3), (3, 1, 3), (2, 1, 2)]
+BIG = [(9, 5, 4), (9, 5, 4), (8, 5, 4), (7, 4, 4), (6, 3, 3), (4, 3, 3), (3, 2, 3)]
+MED = [(8, 4, 4), (7, 4, 4), (7, 4, 3), (6, 3, 3), (5, 3, 3), (4, 2, 3), (2, 2, 2)]
 QUILLS = [
     ("quill_top", [0, 37, 0], [26, 0, 0], BIG, [-10, -12, -14, -14, -12, -10]),
     ("quill_ur", [-3, 35.5, 2], [10, -20, 10], BIG, [-10, -12, -14, -14, -12, -8]),
@@ -208,6 +208,45 @@ MUZZLE_RIGHT = [  # 4 x 8, image right edge touches the front
 ]
 MUZZLE_LEFT = [row[::-1] for row in MUZZLE_RIGHT]
 
+# The fake (v3.3): what he looks like when he wants you to come closer. Big friendly eyes, a smile,
+# a clean belly, clean gloves, red shoes. Legend adds W white, G green iris, k pupil.
+FAKE = False
+FAKE_SKULL = [
+    "BBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBBBBBB",
+    "BBBBWWWWBBBBWWWWBBBB",
+    "BBBWWWWWWBBWWWWWWBBB",
+    "BBWWWWWWWWWWWWWWWWBB",
+    "BBWWWWGGGWWGGGWWWWBB",
+    "BWWWWWGkGWWGkGWWWWWB",
+    "BWWWWWGkGWWGkGWWWWWB",
+    "BWWWWWGGGWWGGGWWWWWB",
+    "BWWWWWWWWWWWWWWWWWWB",
+    "BTWWWWWWWWWWWWWWWWTB",
+    "TTTTTTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTTTTTT",
+    "BTTTTTTTTTTTTTTTTTTB",
+    "BTTTTTTTTTTTTTTTTTTB",
+    "BTTTTTTTTTTTTTTTTTTB",
+    "BBTTTTTTTTTTTTTTTTBB",
+    "BBTTTTTTTTTTTTTTTTBB",
+    "BBBTTTTTTTTTTTTTTBBB",
+]
+FAKE_MUZZLE = [
+    "TTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTT",
+    "TTTTTTTTTTTTTTTT",
+    "TTKTTTTTTTTTTKTT",
+    "TTTKKKKKKKKKKTTT",
+    "TTTTTTTTTTTTTTTT",
+]
+FAKE_SIDE = ["TTTT"] * 8
+FAKE_TORSO = (["BBBBBBBBBBBB", "BBBBBBBBBBBB", "BBBTTTTTTBBB", "BBTTTTTTTTBB"] + ["BTTTTTTTTTTB"] * 9 +
+              ["BBTTTTTTTTBB", "BBTTTTTTTTBB", "BBBTTTTTTBBB", "BBBBTTTTBBBB", "BBBBBBBBBBBB", "BBBBBBBBBBBB", "BBBBBBBBBBBB"])
+
 
 def legend(base):
     return {
@@ -219,13 +258,16 @@ def legend(base):
         "X": lambda px, py: M.noisy(BLOOD, 0.08),
         "x": lambda px, py: M.noisy(BLOOD_D, 0.06),
         "r": lambda px, py: M.noisy(RIM, 0.1),
+        "W": lambda px, py: M.noisy((240, 240, 236), 0.02, speck=0.0),
+        "G": lambda px, py: M.noisy((40, 170, 60), 0.05, speck=0.0),
+        "k": lambda px, py: (10, 10, 14, 255),
     }
 
 
 # ----------------------------------------------------------------- painters
 def paint_skull(m, c):
     m.fill(c, BLUE)
-    m.paint(c, "front", m.map_painter(SKULL_FRONT, legend(BLUE)))
+    m.paint(c, "front", m.map_painter(FAKE_SKULL if FAKE else SKULL_FRONT, legend(BLUE)))
 
     def side(edge_at_right):
         def fn(px, py, fw, fh):
@@ -242,12 +284,13 @@ def paint_skull(m, c):
 def paint_muzzle(m, c, rows):
     m.fill(c, TAN, amt=0.05, grad=0.12)
     if c.tag == "muzzle_top":
-        m.paint(c, "top", lambda px, py, fw, fh: m.noisy(BLOOD, 0.08) if px in (2, 13) else None)
+        if not FAKE:
+            m.paint(c, "top", lambda px, py, fw, fh: m.noisy(BLOOD, 0.08) if px in (2, 13) else None)
     else:
         m.paint(c, "top", lambda px, py, fw, fh: BLACK + (255,))
-    m.paint(c, "front", m.map_painter(MUZZLE_FRONT[rows], legend(TAN)))
-    m.paint(c, "right", m.map_painter(MUZZLE_RIGHT[rows], legend(TAN)))
-    m.paint(c, "left", m.map_painter(MUZZLE_LEFT[rows], legend(TAN)))
+    m.paint(c, "front", m.map_painter((FAKE_MUZZLE if FAKE else MUZZLE_FRONT)[rows], legend(TAN)))
+    m.paint(c, "right", m.map_painter((FAKE_SIDE if FAKE else MUZZLE_RIGHT)[rows], legend(TAN)))
+    m.paint(c, "left", m.map_painter((FAKE_SIDE if FAKE else MUZZLE_LEFT)[rows], legend(TAN)))
 
 
 TORSO_FRONT = [  # 12 x 20: tan belly torn open, ribs showing, blood running down
@@ -284,7 +327,7 @@ def paint_torso(m, c):
         "R": lambda px, py: m.noisy((52, 0, 4), 0.15),
         "W": lambda px, py: m.noisy((226, 216, 200), 0.05),
     }
-    m.paint(c, "front", lambda px, py, fw, fh: lg[TORSO_FRONT[py][px]](px, py))
+    m.paint(c, "front", lambda px, py, fw, fh: lg[(FAKE_TORSO if FAKE else TORSO_FRONT)[py][px]](px, py))
 
 
 def paint_ear(m, c):
@@ -317,6 +360,8 @@ def paint_shoe(m, c):
 
 def paint_glove(m, c):
     m.fill(c, WHITE, amt=0.04, speck=0.03, top=1.0, bottom=0.8, grad=0.18)
+    if FAKE:
+        return
     tip = c.tag in ("fingertip", "thumb")
     for face in ("front", "back", "left", "right", "bottom"):
         # blood soaked into the fingertips and splashed on the palm
@@ -410,11 +455,23 @@ def cartridge_icon():
     return img
 
 
+def paint_fake():
+    """Repaint the same UV layout as the friendly fake."""
+    global FAKE, SHOE, SHOE_BAND, SOLE
+    FAKE = True
+    SHOE, SHOE_BAND, SOLE = (196, 22, 30), (236, 236, 236), (120, 30, 30)
+    M.img = Image.new("RGBA", M.img.size, (0, 0, 0, 0))
+    paint_all()
+    return M.img
+
+
 def main():
     used = M.pack()
     paint_all()
     write_geo(os.path.join(RP, "models", "entity", "sonic_exe.geo.json"), [M.geometry()])
     save(M.img, os.path.join(RP, "textures", "entity", "sonic_exe.png"))
+    save(invisible_skin(M.img), os.path.join(RP, "textures", "entity", "sonic_exe_invis.png"))
+    save(paint_fake(), os.path.join(RP, "textures", "entity", "fake_sonic.png"))
     save(cartridge_icon(), os.path.join(RP, "textures", "items", "cursed_cartridge.png"))
     print(f"sonic_exe: bones={len(M.bones)} cubes={len(M.cubes)} uv_rows={used}/{M.uv_h}")
 

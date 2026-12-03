@@ -1,7 +1,8 @@
-pack.name=Sonic.exe Horror v3.2 [Resources]
-pack.description=v3.2.0 - Sonic.exe and Xoniezer: models, animations, voices, music, portals, their worlds and their loot.
+pack.name=Sonic.exe Horror v3.3 [Resources]
+pack.description=v3.3.0 - Sonic.exe and Xoniezer: models, animations, bitcrushed voices and music, portals, their worlds, zones and loot.
 entity.sonicexe:sonic_exe.name=Sonic.exe
 entity.sonicexe:exe_illusion.name=Sonic.exe
+entity.sonicexe:fake_sonic.name=Sonic
 entity.sonicexe:haunted_tv.name=Haunted TV
 entity.sonicexe:tentacle.name=Tentacle
 entity.sonicexe:dead_palm.name=Dead Palm

@@ -1,0 +1,28 @@
+{
+ "format_version": "1.16.100",
+ "minecraft:fog_settings": {
+  "description": {
+   "identifier": "sonicexe:hell_fog"
+  },
+  "distance": {
+   "air": {
+    "fog_start": 3.0,
+    "fog_end": 36.0,
+    "fog_color": "#3a0000",
+    "render_distance_type": "fixed"
+   },
+   "weather": {
+    "fog_start": 2.0999999999999996,
+    "fog_end": 27.0,
+    "fog_color": "#3a0000",
+    "render_distance_type": "fixed"
+   },
+   "water": {
+    "fog_start": 0.0,
+    "fog_end": 14.4,
+    "fog_color": "#3a0000",
+    "render_distance_type": "fixed"
+   }
+  }
+ }
+}

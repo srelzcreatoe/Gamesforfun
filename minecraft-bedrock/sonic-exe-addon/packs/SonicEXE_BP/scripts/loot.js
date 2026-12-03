@@ -1,8 +1,9 @@
 // God loot: what waits in their worlds' chests, and the two cursed items you can find there.
-//   Corrupted Chaos Emerald (Sonic.exe)  - god-mode for 45 s. He feels every use.
+//   Corrupted Chaos Emerald (Sonic.exe)  - his powers, one per level, up to omnipotence (chaos.js). He feels every use.
 //   Xoniezer's Eye                       - blink where you look and pull nearby monsters on strings.
 import { system, ItemStack, EnchantmentTypes } from "@minecraft/server";
-import { randInt, pick, chance, safe, after, isValid, sound, title, actionBar, exeSays, effect, fade, particle, perm, setBlock } from "./util.js";
+import { randInt, pick, chance, safe, after, isValid, sound, actionBar, effect, particle, perm, setBlock } from "./util.js";
+import { useChaosEmerald } from "./chaos.js";
 
 export const EMERALD_ID = "sonicexe:dark_emerald";
 export const EYE_ID = "sonicexe:void_eye";
@@ -49,11 +50,12 @@ const GEAR = {
 
 const opItem = (w) => w === "x"
   ? make(EYE_ID, 1, undefined, ["§8Use: blink where you look,", "§8and pull everything near you on strings.", "§5He can see through it too."])
-  : make(EMERALD_ID, 1, undefined, ["§8Use: become a god for 45 seconds.", "§4Every use, he gets closer."]);
+  : make(EMERALD_ID, 1, undefined, ["§7Level §c1§7/8", "§8Use: unleash it. Sneak + use: choose.", "§8It grows every time you use it.", "§4Every use, he gets closer."]);
 
 const stack = (id, a, b) => make(id, randInt(a, b));
 
-/** The contents of one chest. tier: "god" (the altar / throne room) or "cache" (scattered across his world). */
+/** The contents of one chest. tier: "god" (the altar / throne room), "cache" (scattered across his world),
+ *  "zone_main" (the heart of one of his zones in the Overworld) or "zone" (the rest of a zone). */
 function chestContents(tier, w, slot) {
   const out = [];
   if (tier === "god") {
@@ -67,6 +69,26 @@ function chestContents(tier, w, slot) {
         make("minecraft:nether_star", 1), opItem(w));
       out.push(w === "x" ? make("minecraft:elytra", 1, "§5Wings Made of Strings", ["§8Taken from his world."], [UNB, MEND]) : make("minecraft:beacon", 1));
     }
+  } else if (tier === "zone_main") {
+    // the treasure at the heart of one of his zones: two pieces of his kit, and maybe the cursed item itself
+    const keys = Object.keys(GEAR);
+    const a = pick(keys);
+    let b = pick(keys);
+    if (b === a) b = pick(keys);
+    out.push(GEAR[a](w), GEAR[b](w), stack("minecraft:enchanted_golden_apple", 1, 3), make("minecraft:totem_of_undying", 1),
+      stack("minecraft:diamond", 6, 14), stack("minecraft:netherite_ingot", 1, 2), stack("minecraft:experience_bottle", 16, 32),
+      stack("sonicexe:ring", 24, 48));
+    if (chance(0.3)) out.push(opItem(w));
+  } else if (tier === "zone") {
+    const pool = [
+      () => stack("minecraft:diamond", 3, 9), () => stack("minecraft:emerald", 8, 20), () => stack("minecraft:golden_apple", 2, 5),
+      () => stack("minecraft:enchanted_golden_apple", 1, 1), () => stack("minecraft:netherite_scrap", 1, 3), () => stack("minecraft:ender_pearl", 4, 10),
+      () => stack("minecraft:experience_bottle", 10, 24), () => stack("minecraft:golden_carrot", 8, 20), () => make("minecraft:totem_of_undying", 1),
+      () => stack("sonicexe:ring", 12, 32), () => stack("sonicexe:ring", 12, 32), () => GEAR[pick(Object.keys(GEAR))](w),
+      () => stack("minecraft:iron_ingot", 8, 20), () => stack("minecraft:gold_ingot", 6, 16),
+    ];
+    for (let i = randInt(4, 7); i > 0; i--) out.push(pick(pool)());
+    if (chance(0.04)) out.push(opItem(w));
   } else {
     const pool = [
       () => stack("minecraft:enchanted_golden_apple", 1, 2), () => stack("minecraft:diamond", 4, 12), () => stack("minecraft:netherite_ingot", 1, 2),
@@ -99,46 +121,25 @@ export function placeLootChest(dim, loc, tier = "cache", w = "exe", slot = 0) {
 // ---------------------------------------------------------------- using the cursed items
 const lastUse = new Map(); // `${player.id}:${item id}` -> tick it was last used
 
-/** Returns true when the item was one of ours. hooks.addDread(player, n), hooks.summonBehind(player, who). */
+/** Returns true when the item was one of ours. hooks.addDread(player, n), hooks.summonBehind(player, who), hooks.hunt(player). */
 export function onGodItemUse(player, item, hooks = {}) {
   const id = item?.typeId;
   if (id !== EMERALD_ID && id !== EYE_ID) return false;
+  if (id === EMERALD_ID) {
+    // every power keeps its own cooldown
+    useChaosEmerald(player, hooks);
+    return true;
+  }
   const key = `${player.id}:${id}`;
-  const cd = id === EMERALD_ID ? 20 * 240 : 20 * 8;
+  const cd = 20 * 8;
   const left = (lastUse.get(key) ?? -1e9) + cd - system.currentTick;
   if (left > 0) {
     actionBar(player, `§8It's not ready. ${Math.ceil(left / 20)}s.`);
     return true;
   }
   lastUse.set(key, system.currentTick);
-  if (id === EMERALD_ID) useEmerald(player, hooks);
-  else useEye(player, hooks);
+  useEye(player, hooks);
   return true;
-}
-
-function useEmerald(player, hooks) {
-  const t = 20 * 45;
-  effect(player, "strength", t, 2);
-  effect(player, "speed", t, 2);
-  effect(player, "resistance", t, 1);
-  effect(player, "regeneration", t, 1);
-  effect(player, "jump_boost", t, 1);
-  effect(player, "fire_resistance", t, 0);
-  effect(player, "night_vision", t, 0);
-  fade(player, 0.55, 0, 0, 0.05, 0.2, 0.8);
-  sound(player, "sonicexe.fx.glitch", 0.7, 1);
-  title(player, "§4POWER", "§8it has a price", 30);
-  after(30, () => isValid(player) && exeSays(player, pick([
-    "Do you feel it? That's me, inside you.", "Power has a price. I'll collect it later.", "You're starting to look like me.",
-    "Every time you use it, I get a little closer.", "Go on. Become a god. I'll be watching.",
-  ])));
-  hooks.addDread?.(player, 8);
-  // When it wears off, he is right behind you.
-  after(t + 10, () => {
-    if (!isValid(player)) return;
-    sound(player, "sonicexe.giggle", 0.8, 1);
-    if (chance(0.25)) hooks.summonBehind?.(player, "exe");
-  });
 }
 
 function useEye(player, hooks) {

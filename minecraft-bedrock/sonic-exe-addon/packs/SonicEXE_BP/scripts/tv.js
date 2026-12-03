@@ -32,7 +32,7 @@ export function onTvInsert(tv) {
   const ws = worldState();
   if (ws.awakened) {
     if (player) {
-      exeSays(player, "You already let me in.", "let_me_in");
+      exeSays(player, "You let me in. Mistake. You don't get to do it twice.", "let_me_in");
       giveItem(player, CARTRIDGE_ID, 1);
     }
     tvTalk(tv, player);
@@ -59,13 +59,13 @@ function ceremony(tv, player) {
   after(60, () => {
     screen("face");
     for (const p of near()) {
-      title(p, "§4HELLO.", "", 40);
+      title(p, "§4WELL. HELLO.", "", 40);
       voice(p, "hello", at());
     }
   });
   after(120, () => {
     for (const p of near()) {
-      exeSays(p, "Do you want to play with me?");
+      exeSays(p, "Play with me.");
       voice(p, "play_with_me", at());
     }
   });
@@ -130,7 +130,7 @@ export function onTvDisc(tv) {
   const ws = worldState();
   if (ws.xAwakened) {
     if (player) {
-      xSays(player, "You already played it. It plays forever.", "x_disc");
+      xSays(player, "You played the disc. How foolish. It plays forever.", "x_disc");
       giveItem(player, DISC_ID, 1);
     }
     tvTalk(tv, player);
@@ -182,7 +182,7 @@ export function onTvDisc(tv) {
       title(p, "§5I AM XONIEZER", "§8and every world is mine", 60);
       voice(p, "x_iam", at());
     }
-    if (worldState().awakened) after(70, () => { for (const p of near()) xSays(p, "Did you think HE was the one in control?", "x_exe"); });
+    if (worldState().awakened) after(70, () => { for (const p of near()) xSays(p, "Did you think HE was the god here?", "x_exe"); });
   });
   after(430, () => {
     if (isValid(x)) {

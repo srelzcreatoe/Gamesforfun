@@ -78,7 +78,7 @@ export function lineOfSight(dim, from, to) {
   }, true);
 }
 
-const PASSABLE = /short_grass|tall_grass|tallgrass|fern|flower|poppy|dandelion|tulip|orchid|allium|bluet|daisy|cornflower|lily_of_the_valley|deadbush|dead_bush|double_plant|snow_layer|leaf_litter|sapling|vine|torch|button|carpet|pressure_plate|_rail|^minecraft:rail$|red_mushroom$|brown_mushroom$|sonicexe:|light_block|^minecraft:light/;
+const PASSABLE = /short_grass|tall_grass|tallgrass|fern|flower|poppy|dandelion|tulip|orchid|allium|bluet|daisy|cornflower|lily_of_the_valley|deadbush|dead_bush|double_plant|snow_layer|leaf_litter|sapling|vine|torch|button|carpet|pressure_plate|_rail|^minecraft:rail$|red_mushroom$|brown_mushroom$|sonicexe:|light_block|^minecraft:light|dry_grass|wither_rose|eyeblossom|:bush$|firefly_bush|pale_hanging_moss|hanging_roots|glow_lichen|sculk_vein/;
 const BAD_GROUND = /leaves|water|lava|fire|magma|cactus|sweet_berry|powder_snow|campfire|barrier/;
 
 export function passable(block) {
@@ -173,12 +173,24 @@ export function clearEffect(entity, id) {
   safe(() => entity.removeEffect(id));
 }
 
+let gentle = () => false;
+/** main.js tells us when "Flashing lights" is switched off. */
+export function setGentleFlashes(fn) {
+  gentle = fn;
+}
+
 export function fade(player, r, g, b, inT = 0.1, hold = 0.3, outT = 0.6) {
+  // "Flashing lights" off: no sudden flashes. Every fade comes in and goes out slowly, and bright ones are dimmer.
+  if (safe(gentle, false)) {
+    const k = Math.max(r, g, b) > 0.5 ? 0.5 / Math.max(r, g, b) : 1;
+    [r, g, b, inT, outT] = [r * k, g * k, b * k, Math.max(inT, 0.3), Math.max(outT, 0.6)];
+  }
   safe(() => player.camera.fade({ fadeColor: { red: r, green: g, blue: b }, fadeTime: { fadeInTime: inT, holdTime: hold, fadeOutTime: outT } }));
 }
 
 export function redFlash(player) {
-  fade(player, 0.45, 0, 0, 0.05, 0.25, 0.6);
+  if (safe(gentle, false)) fade(player, 0.3, 0, 0, 0.4, 0.4, 0.9); // a slow red tint instead of a flash
+  else fade(player, 0.45, 0, 0, 0.05, 0.25, 0.6);
 }
 
 export function particle(dim, id, loc) {
@@ -205,6 +217,12 @@ export function shake(player, intensity = 0.3, seconds = 0.6, type = "rotational
 
 export function setMovement(player, enabled) {
   safe(() => player.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, enabled));
+}
+
+/** Stop a player walking but keep sneak and jump working (so they can struggle). */
+export function setPinned(player, pinned) {
+  const cat = InputPermissionCategory.LateralMovement;
+  if (cat !== undefined) safe(() => player.inputPermissions.setPermissionCategory(cat, !pinned));
 }
 
 export function setCameraLock(player, locked) {
@@ -254,7 +272,8 @@ export function prettyItem(typeId) {
 }
 
 export function isCreative(player) {
-  return safe(() => player.getGameMode() === "creative", false);
+  // GameMode values are "Creative" in @minecraft/server 2.x (they were "creative" in 1.x)
+  return safe(() => String(player.getGameMode()).toLowerCase() === "creative", false);
 }
 
 export function playersIn(dim, location, radius) {

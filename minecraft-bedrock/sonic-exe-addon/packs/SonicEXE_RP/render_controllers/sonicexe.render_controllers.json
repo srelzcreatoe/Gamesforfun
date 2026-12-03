@@ -12,6 +12,44 @@
     "Texture.default"
    ]
   },
+  "controller.render.sonicexe_invis": {
+   "arrays": {
+    "textures": {
+     "Array.skins": [
+      "Texture.default",
+      "Texture.invis"
+     ]
+    }
+   },
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Array.skins[query.property('sonicexe:invis') ? 1 : 0]"
+   ]
+  },
+  "controller.render.sonicexe_fake": {
+   "arrays": {
+    "textures": {
+     "Array.skins": [
+      "Texture.fake",
+      "Texture.exe"
+     ]
+    }
+   },
+   "geometry": "Geometry.default",
+   "materials": [
+    {
+     "*": "Material.default"
+    }
+   ],
+   "textures": [
+    "Array.skins[query.property('sonicexe:turn') ? ((math.mod(math.floor(query.life_time * 14.0), 4.0) == 0.0) ? 0 : 1) : 0]"
+   ]
+  },
   "controller.render.sonicexe_tv": {
    "arrays": {
     "textures": {

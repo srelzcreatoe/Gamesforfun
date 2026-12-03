@@ -1,4 +1,4 @@
-# Sonic.exe Horror — Minecraft Bedrock Add-on (v3.2)
+# Sonic.exe Horror — Minecraft Bedrock Add-on (v3.3)
 
 A fan-made horror add-on for Minecraft **Bedrock Edition** (Windows, Android,
 iOS, consoles). You start the world with a strange cartridge. Craft a little TV,
@@ -186,6 +186,138 @@ North of where you land stands his **castle**:
 
 The only way out is the TV on his throne. He'll be waiting.
 
+## They are getting closer (v3.3)
+
+**You catch glimpses of them.** Even when nothing is happening, they are
+around. Each glimpse lasts until you look straight at it or walk toward it,
+and then he's gone:
+- half of him behind a tree trunk, leaning out with his head tipped over,
+  staring at you;
+- standing perfectly still on a hill far away (Xoniezer stands on top of the
+  trees);
+- at the very edge of your sight;
+- outside your window, looking in;
+- both of them, side by side, in the distance.
+
+Look away from one for long enough and he's behind a closer tree.
+
+**Their zones.** Rotten pieces of the Overworld, one kind for each of them.
+Each zone is roughly 150 to 200 blocks across: big enough to wander, about
+half a biome. A zone rots whatever biome it lands on (forest, desert, snow,
+mountains) and its edge frays into the land around it. Only natural blocks
+change, never your builds.
+
+- **Sonic.exe's zones** are dead hill country:
+  - blood-soaked grass and black and flesh-red trees;
+  - eye flowers that watch you, totems and wither roses;
+  - a ruined checkered shrine, **HILL, ACT 1**, at the heart;
+  - pillars with heads on pikes, graves, a spike pit and an abandoned camp.
+- **Xoniezer's zones** are a gray garden:
+  - pale moss and pale dead trees full of cobwebs;
+  - his tall trees with bodies hanging from them;
+  - a puppet theatre at the heart;
+  - gallows, cages, a well, and the room where the disc was played.
+
+The chests are worth robbing: diamonds, netherite, totems, rings, pieces of
+their god kit, and sometimes their cursed item. But he always knows. Take
+something and **THIEF** fills your screen, and then he comes for you. In a zone
+its owner is never far away. The Config Wheel status shows the nearest
+zone and which way it is.
+
+**Sonic.exe looks different.** His quills are much thicker. Each of them now
+floats in his own way:
+- **Sonic.exe:** twitchy, his head snapping to the side;
+- **Xoniezer:** slow and still, arms folded.
+
+![Two different floats](docs/floats.gif)
+
+**Hunt moves** from Outcome Memories, Pillar Chase 2 and Abyssal Escape.
+They use these mid-chase:
+
+| Move | Sonic.exe | Xoniezer |
+|---|---|---|
+| Charge | Three red flashes, then a straight flight. A slash, or he keeps you: mash SNEAK or JUMP to tear free. | An upright glide that turns with you: a knife-hand thrust, or he lifts you by the throat and throws you. |
+| Trickery | The screen goes black and there are four of him. Then a color: orange = keep moving, blue = stand still, gray = jump. Or Peekaboo: hit the real one. | Four of him bow to you. *"Which of us is real?"* |
+| Counter | A crouched stance, wrists crossed. Hit him and he's behind you. | Two fingers raised. *"Predictable."* A spinning backhand, then the strings. |
+| Invisible | Only his eyes, and he's fast. | He walks unseen with his hands behind his back. *"Ah. There you are."* |
+| Special | Thorns: a grave of thorns around your feet. Struggle. | Kneel: one finger at the ground, and you kneel. |
+| Smoke | He sinks into black smoke and rises behind you. | He rises, stretches thin and is gone. Then he's behind you. |
+| Swap | He points, and you trade places. You arrive burning. | |
+
+![Hunt moves](docs/hunt_moves.png)
+
+**Core powers**, for both of them:
+- **Reality warping:**
+  - *Hellscape:* the ground around you turns into hell, then back.
+  - *The endless loop:* walk out one side and in the other. ACT 1, ACT 11,
+    ACT 111...
+  - *Time stop:* the world freezes and he walks up to you.
+- **Souls:**
+  - *Soul steal:* your soul leaves your body. Mash to pull it back.
+  - *Corruption:* fail, and it stays with you. It fades a little each day,
+    or all at once when you kill one of them. Let it fill up and they come to
+    collect.
+  - *Corrupted animals:* they stop, stare at you and beg for help. On higher
+    brutality, they burst.
+- **Shapeshifting and illusions:**
+  - *The fake:* a normal, smiling Sonic waves at you from far away. It isn't
+    him.
+  - *Disguises:* a cow (or a pig, a sheep, a villager...) creeps toward you,
+    faster when you look away, then opens up.
+  - *A fake death screen:* "Respawn" puts him in your face.
+  - *Statues* that only move when you don't look.
+- **Smoke and flight:** they come and go in black smoke, smoke-hop toward you
+  when you look away, and fly over the treetops.
+- **Mind and dreams:**
+  - *Sleep:* you wake up in a copy of your bedroom floating in the dark. The
+    lights go out one by one, and something knocks.
+  - *Domination:* Sonic.exe puts a hand on your head and forces you down.
+    Xoniezer says "Look at me." and pulls you to him on his strings.
+
+**The Corrupted Chaos Emerald** (Sonic.exe's cursed item: found in his chests,
+in his world and in his zones, or dropped when you kill him) now levels up as
+you use it. Each level unlocks a new
+power. Sneak + use to choose one:
+
+| Level | Power |
+|---|---|
+| 1 | Super Form: 45 seconds of god-mode |
+| 2 | Chaos Blink: black smoke, and you're wherever you look |
+| 3 | Hallucinate: monsters see him in each other and tear each other apart |
+| 4 | Chaos Control: time stops for everything but you |
+| 5 | Soul Drain: the souls of everything near you, into you |
+| 6 | Smoke Flight: fly where you look |
+| 7 | Reality Rend: tear the world open where you look |
+| 8 | Omnipotence: look at something and it dies. Then he comes to take it back. |
+
+He feels every use.
+
+**From the fan games.**
+
+| Source | What happens |
+|---|---|
+| Sonic.pendrive | Chat floods with **RIP**. **PARALYSIS**: you can't move or look away while it counts down. Your eyes bleed. |
+| Pillar Chase 2 | *"I can smell you."* Red marks show where you are. **FINAL ACT**: a hunt where he's faster, with a countdown to survive. |
+| Abyssal Escape | A trail of rings. Each one throws you somewhere else, and he's closer every time. |
+| Spirits of Hell | A friend asks you to come to some coordinates. Your friend never said that. |
+| One More Time | The floor opens under you, and he's waiting at the edge. |
+| Lord X | The trees bite. |
+| EYX | It gets worse every time you come back to the world. |
+| Nightmare Beginning | The burning swap (in the table above). |
+
+**New voices and music.**
+- **Sonic.exe** sounds like Lord X: short, menacing lines. *"I am God."*
+  *"Too slow."* *"I'll wear your bones."*
+- **Xoniezer** sounds like Goku Black: calm and polite. *"Kneel before a
+  god."* *"Your blood is the only beautiful thing about you."*
+- Every voice line was re-recorded, with 30+ new ones.
+- The music is heavily bit-crushed and distorted.
+- New tracks for both zones, the dream and the fake.
+
+**Flashing lights setting.** Turn off **Flashing lights** in the Config
+Wheel if flashing bothers you. It removes the strobing (PARALYSIS, the
+glitches), and every other screen flash becomes a slow, dimmer fade.
+
 ## Nightmare fuel (v3.2)
 
 **New bodies.**
@@ -330,7 +462,9 @@ Use the wheel to open its menu:
   - brutality (1–5);
   - rift interval in minutes (0 = never);
   - chat messages, questions, jump scares, tentacles, world manipulation,
-    inventory pranks, music, and fake messages, each switchable.
+    inventory pranks, music, and fake messages, each switchable;
+  - their zones in the Overworld, on/off;
+  - flashing lights, on/off (turn it off if flashing bothers you).
 - **Open a rift to his world** / **Open Xoniezer's gateway**.
 - **Sonic.exe hunts me now** / **Xoniezer hunts me now**.
 - **Banish them (30 min)**.
@@ -349,6 +483,8 @@ Testing commands (cheats on):
 /scriptevent sonicexe:event xrift
 /scriptevent sonicexe:event list
 /scriptevent sonicexe:dread 80
+/scriptevent sonicexe:zone where
+/scriptevent sonicexe:move exe swap
 /scriptevent sonicexe:reset
 ```
 
@@ -364,10 +500,24 @@ The first runs any event by name:
   `too_slow`, `one_more_time`, `sky_face`, `grab`, `spikes`, `blood_rain`,
   `scream`;
 - Sonic.exe only: `static` and `hill_act`. Xoniezer only: `x_puppet_dance`;
+- the v3.3 core powers (add `x_` for Xoniezer): `hellscape`, `loop`,
+  `time_stop`, `soul`, `corrupt`, `disguise`, `death_screen`, `statues`,
+  `smoke_stalk`, `flyover`, `dominate`, `dream`; Sonic.exe only: `fake_sonic`;
+- the fan-game events: `rip_flood`, `paralysis`, `bleeding_eyes`, `sniff`,
+  `final_act`, `ring_trap`, `fake_friend`, `trapdoor`, `biting_tree` (all but
+  `rip_flood`, `final_act` and `biting_tree` also have an `x_` version);
 - `rift` and `xrift` open the two worlds.
 
 `sonicexe:dread <0-100>` sets your dread. Without a number it shows your
 current level.
+
+`sonicexe:zone exe` or `sonicexe:zone x` makes a zone around you, `off`
+removes it (the land stays rotten), and `where` points to the nearest one.
+
+`sonicexe:move <exe|x> <move>` makes him do one hunt move right now:
+- Sonic.exe: `charge`, `trickery`, `counter`, `invisible`, `thorns`, `smoke`,
+  `swap`;
+- Xoniezer: `charge`, `trickery`, `counter`, `invisible`, `kneel`, `smoke`.
 
 `list` (any unknown name) prints every event name. `sonicexe:reset` puts
 both of them back to sleep.
@@ -381,15 +531,21 @@ Everything except the main laugh was made for this add-on in code:
   and a pitch-black grin, on a body with Minecraft-skin proportions, flowing
   ink-tipped quills, and a second form;
 - every prop and texture, in a vanilla Minecraft style;
-- the eight music tracks:
+- the twelve music tracks:
   - for Sonic.exe: the haunt ambience, his world's broken lament, the chase,
-    the TV jingle and the game-over sting;
-  - for Xoniezer: his kingdom, his chase and his disc. All original compositions,
-  detuned, bit-crushed, tape-warped and distorted. None of the games' music
-  is sampled or transcribed.
+    his zone, the TV jingle, the game-over sting and the fake's too-happy
+    hill tune;
+  - for Xoniezer: his kingdom, his chase, his zone and his disc;
+  - the dream.
 
-The voice is synthesized speech pitched down into layered demonic octaves with
-growl, distortion and reverse-reverb swells.
+  All of them are original compositions, detuned, heavily bit-crushed,
+  tape-warped and distorted. None of the games' music is sampled or
+  transcribed.
+
+The voices are synthesized speech pitched down into layered demonic octaves,
+with growl, distortion and reverse-reverb swells. Sonic.exe's lines are
+short and menacing, in the style of Lord X. Xoniezer's are calm and
+grandiose, in the style of Goku Black.
 
 The main laugh is your own recording, `assets/exe_main_laugh.mp3`. Xoniezer's
 laugh is that recording twisted deeper and glitched, layered with a
@@ -430,6 +586,12 @@ packs/SonicEXE_BP/scripts/
   dread.js      the dread stages, Herobrine-style signs, omniscience and omnipotence (both of them)
   loot.js       god loot chests and the two cursed items
   powers.js     v3.2 powers (too slow, one more time, sky face, Lord X grab, bone spikes, Hill Act...), gore, rewards
+  presence.js   glimpses: behind trees, far away, at the edge of your sight, outside your window
+  zones.js      their zones in the Overworld: the rot, the structures, the chests, the thief
+  moves.js      hunt moves: charge, trickery, counter, invisible, thorns, kneel, smoke, the burning swap
+  core.js       core powers: hellscape, the loop, time stop, souls, the fake, disguises, statues, smoke, dreams
+  chaos.js      the Corrupted Chaos Emerald and its eight levels
+  fangame.js    from the fan games: RIP, paralysis, bleeding eyes, the sniff, FINAL ACT, ring traps, the floor
   rings.js      rings: they take the hit for you
   tv.js         Small TV + cartridge and disc summoning ceremonies
   ui.js         EXE Config Wheel

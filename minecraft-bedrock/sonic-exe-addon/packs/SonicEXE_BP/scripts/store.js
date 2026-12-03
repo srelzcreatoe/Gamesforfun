@@ -20,6 +20,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   music: true,
   fakeMessages: true, // fake joins / fake deaths
   xEnabled: true,     // Xoniezer haunts too (once his disc is played)
+  zones: true,        // their zones rot pieces of the Overworld
+  flashes: true,      // strobing screen flashes (turn off for photosensitivity)
 });
 
 const DEFAULT_WORLD = { awakened: false, awakenedAt: 0, banishTicks: 0, riftCountdown: 0, riftVersion: 0, defeats: 0,

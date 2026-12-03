@@ -7,13 +7,14 @@
     "default": "entity_emissive_alpha"
    },
    "textures": {
-    "default": "textures/entity/sonic_exe"
+    "default": "textures/entity/sonic_exe",
+    "invis": "textures/entity/sonic_exe_invis"
    },
    "geometry": {
     "default": "geometry.sonic_exe"
    },
    "render_controllers": [
-    "controller.render.sonicexe_default"
+    "controller.render.sonicexe_invis"
    ],
    "animations": {
     "look_at_target": "animation.sonic_exe.look_at_target",
@@ -31,6 +32,7 @@
     "tentacles": "animation.sonic_exe.tentacles",
     "hide_ball": "animation.sonic_exe.hide_ball",
     "spindash": "animation.sonic_exe.spindash",
+    "fake_wave": "animation.sonic_exe.fake_wave",
     "laugh": "animation.sonic_exe.laugh",
     "point": "animation.sonic_exe.point",
     "float": "animation.sonic_exe.float",
@@ -42,6 +44,18 @@
     "too_slow": "animation.sonic_exe.too_slow",
     "stretch": "animation.sonic_exe.stretch",
     "slam": "animation.sonic_exe.slam",
+    "m_charge": "animation.sonic_exe.m_charge",
+    "m_charge_grab": "animation.sonic_exe.m_charge_grab",
+    "m_charge_hit": "animation.sonic_exe.m_charge_hit",
+    "m_trickery": "animation.sonic_exe.m_trickery",
+    "m_counter": "animation.sonic_exe.m_counter",
+    "m_counter_hit": "animation.sonic_exe.m_counter_hit",
+    "m_smoke": "animation.sonic_exe.m_smoke",
+    "m_soul": "animation.sonic_exe.m_soul",
+    "m_warp": "animation.sonic_exe.m_warp",
+    "m_dominate": "animation.sonic_exe.m_dominate",
+    "invis_idle": "animation.sonic_exe.invis_idle",
+    "invis_run": "animation.sonic_exe.invis_run",
     "move": "controller.animation.sonic_exe.move"
    },
    "scripts": {
@@ -54,7 +68,7 @@
      "quill_flow",
      "move",
      {
-      "stalk_twitch": "query.property('sonicexe:state') == 'stalk' && query.property('sonicexe:action') == 'none'"
+      "stalk_twitch": "query.property('sonicexe:state') == 'stalk' && query.property('sonicexe:action') == 'none' && query.property('sonicexe:move') == 'none' && !query.property('sonicexe:invis')"
      },
      {
       "attack": "variable.attack_time > 0.0"
@@ -103,6 +117,42 @@
      },
      {
       "slam": "query.property('sonicexe:action') == 'slam'"
+     },
+     {
+      "m_charge": "query.property('sonicexe:move') == 'charge'"
+     },
+     {
+      "m_charge_grab": "query.property('sonicexe:move') == 'charge_grab'"
+     },
+     {
+      "m_charge_hit": "query.property('sonicexe:move') == 'charge_hit'"
+     },
+     {
+      "m_trickery": "query.property('sonicexe:move') == 'trickery'"
+     },
+     {
+      "m_counter": "query.property('sonicexe:move') == 'counter'"
+     },
+     {
+      "m_counter_hit": "query.property('sonicexe:move') == 'counter_hit'"
+     },
+     {
+      "m_smoke": "query.property('sonicexe:move') == 'smoke'"
+     },
+     {
+      "m_soul": "query.property('sonicexe:move') == 'soul'"
+     },
+     {
+      "m_warp": "query.property('sonicexe:move') == 'warp'"
+     },
+     {
+      "m_dominate": "query.property('sonicexe:move') == 'dominate'"
+     },
+     {
+      "invis_idle": "query.property('sonicexe:invis') && query.modified_move_speed <= 0.1 && query.property('sonicexe:action') == 'none' && query.property('sonicexe:move') == 'none'"
+     },
+     {
+      "invis_run": "query.property('sonicexe:invis') && query.modified_move_speed > 0.1 && query.property('sonicexe:action') == 'none' && query.property('sonicexe:move') == 'none'"
      }
     ]
    },

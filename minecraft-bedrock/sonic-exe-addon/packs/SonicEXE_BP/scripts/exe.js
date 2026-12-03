@@ -4,16 +4,17 @@ import { world, system, HudVisibility } from "@minecraft/server";
 import {
   EXE_ID, ILLUSION_ID, TENTACLE_ID, rand, randInt, pick, chance, now, safe, after, isValid, dist, flatDir,
   isWatching, lineOfSight, spotAround, findGround, moveTo, sound, soundAt, voice, title, actionBar, exeSays,
-  effect, clearEffect, redFlash, fade, glitchBurst, particle, setMovement, setCameraLock, playersIn, giveItem, allPlayers, knock, shake,
+  effect, clearEffect, redFlash, fade, glitchBurst, particle, setMovement, setCameraLock, setPinned, playersIn, giveItem, allPlayers, knock, shake,
 } from "./util.js";
 import { config, pdata, markDirty } from "./store.js";
 
-const TAUNTS = ["§4YOU CAN'T RUN", "§4YOU'RE TOO SLOW", "§4FOUND YOU", "§4I AM GOD", "§4HELLO.", "§4THERE'S NO ESCAPE",
-  "§4WHY ARE YOU RUNNING?", "§4I'M EVERYWHERE", "§4LET'S PLAY", "§4ISN'T THIS FUN?"];
+const TAUNTS = ["§4TOO SLOW.", "§4RUN. YOUR LEGS GIVE OUT FIRST.", "§4I CAN SMELL YOU.", "§4I AM GOD.", "§4WELL. HELLO.",
+  "§4NO WAY OUT. ONLY THROUGH ME.", "§4WHY RUN? YOU'LL JUST DIE TIRED.", "§4I'M IN EVERY SHADOW.", "§4I'LL WEAR YOUR BONES.",
+  "§4FUN, ISN'T IT?", "§4SO FRAGILE.", "§4LOOK. AT. ME."];
 
 /** exe entity id -> scene */
 export const scenes = new Map();
-/** Set by other modules: onHuntSurvived(player, "exe"). */
+/** Set by other modules: onHuntSurvived(player, "exe"), useMove / moveBusy / endMove (moves.js). */
 export const exeHooks = {};
 /** player id -> tick until which a scene owns that player */
 const locks = new Map();
@@ -67,7 +68,10 @@ export function summonExe(player, distance = 24, angle = 180, spread = 60) {
 
 export function vanish(exe, laugh = true, silent = false) {
   if (!isValid(exe)) return;
-  if (!silent) glitchBurst(exe);
+  if (!silent) {
+    glitchBurst(exe);
+    safe(() => exe.dimension.spawnParticle("sonicexe:black_smoke", exe.location));
+  }
   if (laugh) for (const p of playersIn(exe.dimension, exe.location, 40)) sound(p, "sonicexe.laugh_glitch", 1, 0.8, exe.location);
   scenes.delete(exe.id);
   actions.delete(exe.id);
@@ -238,6 +242,7 @@ function huntTick(exe, sc, player) {
     sc.nextBeat = t + (d < 10 ? 14 : 24);
     sound(player, "mob.warden.heartbeat", d < 10 ? 1.3 : 0.9, 1);
   }
+  if (exeHooks.moveBusy?.(exe)) return; // in the middle of a move (moves.js)
   if (d > 40) {
     relocate(exe, player, 14, 180, 40);
     actionBar(player, "§4YOU CAN'T RUN");
@@ -266,6 +271,7 @@ function huntTick(exe, sc, player) {
 }
 
 function useAbility(exe, player, d, rage) {
+  if (exeHooks.useMove?.(exe, player, d, rage)) return; // Outcome Memories / PC2 moves
   const cfg = config();
   const options = [];
   if (d > 5 && d < 18) options.push("spindash", "spindash");
@@ -423,7 +429,7 @@ function tagTick(exe, sc, player) {
 export function onExeHitByPlayer(exe, player) {
   const sc = scenes.get(exe.id);
   if (sc && sc.kind === "tag" && sc.playerId === player.id) {
-    exeSays(player, "...lucky. Keep these.", "good");
+    exeSays(player, "Good. ...Lucky. Keep these.", "good");
     giveItem(player, "minecraft:gold_nugget", randInt(8, 20));
     endScene(exe, true);
     return true;
@@ -626,9 +632,9 @@ export function onExeHurt(exe, attacker) {
     sc.until = Math.max(sc.until, now() + 20 * 60);
     return;
   }
-  if (Math.random() < 0.2 + brut() * 0.03) {
+  if (!exeHooks.moveBusy?.(exe) && Math.random() < 0.2 + brut() * 0.03) {
     after(4, () => {
-      if (!isValid(exe) || !isValid(player)) return;
+      if (!isValid(exe) || !isValid(player) || exeHooks.moveBusy?.(exe)) return;
       glitchBurst(exe);
       if (relocate(exe, player, 2.6, 180, 25)) {
         sound(player, "sonicexe.fx.teleport", 1, 1);
@@ -655,7 +661,7 @@ export function onPlayerKilledByExe(player) {
   markDirty(player);
   sound(player, "sonicexe.music.gameover", 1, 1);
   voice(player, "too_slow");
-  after(50, () => voice(player, "try_again"));
+  after(50, () => voice(player, chance(0.5) ? "try_again" : "again"));
   for (const [id, sc] of [...scenes]) {
     if (sc.playerId === player.id) {
       const e = world.getEntity(id);
@@ -676,6 +682,7 @@ export function onExeKilled(exe, killer) {
 
 export function resetPlayerControls(player) {
   setMovement(player, true);
+  setPinned(player, false);
   setCameraLock(player, false);
   safe(() => player.camera.clear());
   safe(() => player.onScreenDisplay.setHudVisibility(HudVisibility.Reset));

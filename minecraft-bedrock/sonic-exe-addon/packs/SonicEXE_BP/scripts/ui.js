@@ -6,6 +6,7 @@ import { startHunt, clearAll } from "./exe.js";
 import { openRiftNear, closeAllPortals } from "./rift.js";
 import { xHunt, clearAllX, xSays } from "./xoniezer.js";
 import { dreadOf, stageOf, addDread, setDread } from "./dread.js";
+import { nearestZone } from "./zones.js";
 const DISC_ID = "sonicexe:xoniezer_disc";
 
 function show(player, form, cb, tries = 0) {
@@ -32,6 +33,10 @@ function status(player) {
   else if ((ws.xBanishTicks ?? 0) > 0) lines.push(`§7Xoniezer: §6banished §7(${Math.ceil(ws.xBanishTicks / 1200)} min left)`);
   else lines.push(c.xEnabled ? "§7Xoniezer: §5LOOSE. Every dimension is his." : "§7Xoniezer: §8switched off");
   lines.push(`§7Times Sonic.exe killed you: §4${pdata(player).exeDeaths ?? 0}§7   Xoniezer: §5${pdata(player).xDeaths ?? 0}`);
+  if (c.zones !== false) {
+    const z = safe(() => nearestZone(player));
+    if (z) lines.push(`§7Nearest zone: ${z.zo.type === "x" ? "§5Xoniezer's" : "§4Sonic.exe's"} ${z.zo.name}§7, about ${Math.round(z.d / 10) * 10} blocks ${z.dir}.`);
+  }
   if (ws.awakened || ws.xAwakened) {
     const st = stageOf(player);
     lines.push(`§7Dread: ${["", "§8stage 1 - they keep their distance", "§6stage 2 - they're getting closer", "§4stage 3 - they're done hiding"][st]} §8(${Math.round(dreadOf(player))}%)`);
@@ -79,8 +84,8 @@ export function openConfig(player) {
         clearAllX();
         closeAllPortals();
         for (const p of allPlayers()) addDread(p, -20);
-        if (ws.awakened) exeSays(player, "...Fine. Thirty minutes.");
-        if (ws.xAwakened) xSays(player, "Thirty minutes. Count them.");
+        if (ws.awakened) exeSays(player, "...Fine. Thirty minutes. Then I come back hungry.");
+        if (ws.xAwakened) xSays(player, "Thirty minutes. A god can wait.");
         return;
       case 6:
         return endCurse(player);
@@ -107,10 +112,12 @@ function settings(player) {
     .toggle("Music", { defaultValue: c.music })
     .toggle("Fake join / death messages", { defaultValue: c.fakeMessages })
     .toggle("Xoniezer (once his disc is played)", { defaultValue: c.xEnabled })
+    .toggle("Their zones in the Overworld", { defaultValue: c.zones !== false })
+    .toggle("Flashing lights (turn off if flashing bothers you)", { defaultValue: c.flashes !== false })
     .toggle("Reset everything to defaults", { defaultValue: false });
   show(player, form, (res) => {
     const v = res.formValues ?? [];
-    if (v[13] === true) {
+    if (v[15] === true) {
       saveConfig({ ...DEFAULT_CONFIG });
       player.sendMessage("§7Settings reset.");
       return;
@@ -118,7 +125,7 @@ function settings(player) {
     const next = saveConfig({
       enabled: !!v[0], frequency: v[1], brutality: v[2], riftMinutes: v[3], chat: !!v[4], questions: !!v[5],
       jumpscares: !!v[6], tentacles: !!v[7], manipulation: !!v[8], pranks: !!v[9], music: !!v[10], fakeMessages: !!v[11],
-      xEnabled: !!v[12],
+      xEnabled: !!v[12], zones: !!v[13], flashes: !!v[14],
     });
     const ws = worldState();
     if (next.riftMinutes > 0 && (ws.riftCountdown ?? 0) > next.riftMinutes * 1200) {
@@ -151,7 +158,7 @@ function endCurse(player) {
     clearAll();
     clearAllX();
     if (hadX) {
-      xSays(player, "Strings can be tied again.");
+      xSays(player, "Strings can be tied again, mortal.");
       giveItem(player, DISC_ID, 1);
     }
     closeAllPortals();

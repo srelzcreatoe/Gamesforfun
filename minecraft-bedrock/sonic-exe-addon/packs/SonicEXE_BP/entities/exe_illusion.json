@@ -37,6 +37,29 @@
      ],
      "default": "none",
      "client_sync": true
+    },
+    "sonicexe:move": {
+     "type": "enum",
+     "values": [
+      "none",
+      "charge",
+      "charge_grab",
+      "charge_hit",
+      "trickery",
+      "counter",
+      "counter_hit",
+      "smoke",
+      "soul",
+      "warp",
+      "dominate"
+     ],
+     "default": "none",
+     "client_sync": true
+    },
+    "sonicexe:invis": {
+     "type": "bool",
+     "default": false,
+     "client_sync": true
     }
    }
   },

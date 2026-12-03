@@ -480,8 +480,8 @@ export function openRiftNear(player, realm = "exe") {
       else fade(p, 1.0, 0.55, 0.2, 0.04, 0.12, 0.7);
     }
   }
-  if (realm === "x") xLine(player, "Come. I've been waiting.");
-  else exeWhispers(player, "Come with me.");
+  if (realm === "x") xLine(player, "Come, mortal. Paradise awaits.");
+  else exeWhispers(player, "Come. My world. Your grave.");
   return true;
 }
 
@@ -552,8 +552,8 @@ export function portalTick() {
       closePortal(id, pt, e);
       const victim = world.getEntity(pt.playerId);
       if (isValid(victim) && config().brutality >= 4 && chance(0.5) && !pdata(victim).inRift) {
-        if (pt.realm === "x") xLine(victim, "You don't get to say no.", "x_never");
-        else exeSays(victim, "You can't refuse me.", "join_me");
+        if (pt.realm === "x") xLine(victim, "Never. You don't get to say no, mortal.", "x_never");
+        else exeSays(victim, "Join the others. In pieces.", "join_me");
         after(30, () => enterRift(victim, "dragged", pt.realm));
       }
       continue;
@@ -852,8 +852,8 @@ export function leaveRift(player, reason) {
     cleanupPlayer(player);
     if (!ret) effect(player, "slow_falling", 200);
     const who = s?.realm === "x" ? "x" : "exe";
-    if (reason === "escaped") after(30, () => who === "x" ? xLine(player, "Run. It won't matter.", "x_run") : exeSays(player, "Fine. Run back to your little world. I'll visit.", "for_now"));
-    else if (reason === "released") after(30, () => who === "x" ? xLine(player, "I let you go. Remember that.", "x_again") : exeSays(player, "That's enough for today. I'll be back.", "for_now"));
+    if (reason === "escaped") after(30, () => who === "x" ? xLine(player, "Run. A god has patience.", "x_run") : exeSays(player, "Run home. Enjoy it. It won't last.", "for_now"));
+    else if (reason === "released") after(30, () => who === "x" ? xLine(player, "Again. I'm not finished with you.", "x_again") : exeSays(player, "Enjoy it. It won't last. I'll visit.", "for_now"));
   });
 }
 

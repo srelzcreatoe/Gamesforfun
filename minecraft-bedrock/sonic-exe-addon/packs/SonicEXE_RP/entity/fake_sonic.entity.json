@@ -1,0 +1,51 @@
+{
+ "format_version": "1.10.0",
+ "minecraft:client_entity": {
+  "description": {
+   "identifier": "sonicexe:fake_sonic",
+   "materials": {
+    "default": "entity_emissive_alpha"
+   },
+   "textures": {
+    "fake": "textures/entity/fake_sonic",
+    "exe": "textures/entity/sonic_exe"
+   },
+   "geometry": {
+    "default": "geometry.sonic_exe"
+   },
+   "render_controllers": [
+    "controller.render.sonicexe_fake"
+   ],
+   "animations": {
+    "look_at_target": "animation.sonic_exe.look_at_target",
+    "breathe": "animation.sonic_exe.breathe",
+    "ears": "animation.sonic_exe.ears",
+    "fingers_idle": "animation.sonic_exe.fingers_idle",
+    "fluff": "animation.sonic_exe.fluff",
+    "quill_flow": "animation.sonic_exe.quill_flow",
+    "hide_tentacles": "animation.sonic_exe.hide_tentacles",
+    "hide_ball": "animation.sonic_exe.hide_ball",
+    "fake_wave": "animation.sonic_exe.fake_wave",
+    "glitch": "animation.sonic_exe.glitch"
+   },
+   "scripts": {
+    "animate": [
+     "look_at_target",
+     "breathe",
+     "ears",
+     "fingers_idle",
+     "fluff",
+     "quill_flow",
+     "hide_tentacles",
+     "hide_ball",
+     {
+      "fake_wave": "!query.property('sonicexe:turn')"
+     },
+     {
+      "glitch": "query.property('sonicexe:turn')"
+     }
+    ]
+   }
+  }
+ }
+}

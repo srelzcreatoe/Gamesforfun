@@ -23,9 +23,15 @@ let saveCounter = 0;
 
 const WHISPER_VOICES = ["behind_you", "i_see_you", "come_closer", "join_me", "not_alone", "why_run", "look_at_me", "too_late", "hello", "watching", "hear_me"];
 const WHISPER_TEXT = {
-  behind_you: "Behind you.", i_see_you: "I see you.", come_closer: "Come closer.", join_me: "Join me.",
-  not_alone: "You are not alone.", why_run: "Why are you running?", look_at_me: "Look at me.", too_late: "It's too late.",
-  hello: "Hello.", watching: "I'm watching you.", hear_me: "Can you hear me?",
+  behind_you: "Behind you.", i_see_you: "I see you.", come_closer: "Come closer.", join_me: "Join the others. In pieces.",
+  not_alone: "Never alone. Not anymore.", why_run: "Why run? You'll just die tired.", look_at_me: "Look. At. Me.", too_late: "Too late.",
+  hello: "Well. Hello.", watching: "Watching. Always.", hear_me: "Hear that? Your heart. Racing.",
+};
+/** Chat lines that are also recorded voice lines: say them out loud too. */
+const SPOKEN = {
+  "Nobody's coming.": "nobody", "Hear that? Your heart. Racing.": "hear_me", "I can smell you.": "smell_you", "You let me in. Mistake.": "let_me_in",
+  "So fragile.": "fragile", "I'll wear your bones.": "your_bones", "None of this is real. Except me.": "not_real", "Watching. Always.": "watching",
+  "I'm in every shadow.": "everywhere", "You're mine.": "youre_mine", "Fun, isn't it?": "fun",
 };
 
 const EVENTS = [
@@ -69,6 +75,11 @@ export function addEvents(list) {
   for (const e of list) if (!EVENTS.some((o) => o.id === e.id)) EVENTS.push(e);
 }
 let stageFn = () => 1;
+let zoneFn = () => undefined;
+/** main.js passes zones.js's zoneAt(player): inside one of their zones the owner takes nearly every event. */
+export function setDirectorZoneFn(fn) {
+  zoneFn = fn;
+}
 export function setStageFn(fn) {
   stageFn = fn;
 }
@@ -105,7 +116,7 @@ export function directorTick() {
     ws.xBanishTicks -= 20;
     if (ws.xBanishTicks <= 0) {
       ws.xBanishTicks = 0;
-      for (const p of allPlayers()) xSays(p, "Did you really think I could die?", "x_hello");
+      for (const p of allPlayers()) xSays(p, "Hello again, mortal. Gods do not die. They wait.", "x_hello");
     }
   }
   if ((ws.banishTicks ?? 0) > 0) {
@@ -114,7 +125,7 @@ export function directorTick() {
       ws.banishTicks = 0;
       saveWorld();
       for (const p of allPlayers()) {
-        exeSays(p, "Did you miss me?", "hello");
+        exeSays(p, "Well. Hello. Did you miss me?", "hello");
         sound(p, "sonicexe.laugh", 1, 0.8);
       }
     } else if (++saveCounter % 15 === 0) saveWorld();
@@ -130,9 +141,14 @@ export function directorTick() {
     }
     if (now() < nextEvent.get(p.id)) continue;
     // Xoniezer pulls the strings: when both are awake he takes a bigger share.
-    if (xActive && (!exeActive || chance(0.55))) xEvent(p);
+    // In one of their zones the owner takes nearly every event, and they come twice as often.
+    const zone = safe(() => zoneFn(p));
+    let useX = xActive && (!exeActive || chance(0.55));
+    if (zone?.type === "x" && xActive) useX = !exeActive || chance(0.85);
+    else if (zone?.type === "exe" && exeActive) useX = xActive && chance(0.15);
+    if (useX) xEvent(p);
     else runRandomEvent(p);
-    nextEvent.set(p.id, now() + interval());
+    nextEvent.set(p.id, now() + Math.round(interval() * (zone ? 0.5 : 1)));
   }
   // Rifts tear open roughly every N minutes of play.
   if (cfg.riftMinutes > 0) {
@@ -178,14 +194,15 @@ function whisper(player) {
 }
 
 function chatLine(player) {
-  exeSays(player, omniscientLine(player));
+  const line = omniscientLine(player);
+  exeSays(player, line, SPOKEN[line]);
   if (chance(0.4)) sound(player, "sonicexe.giggle", 1, 0.5, spotAround(player, 4, 180, 60) ?? player.location);
   return true;
 }
 
 const QUESTION_VOICE = {
-  "Do you want to play with me?": "play_with_me", "Isn't this fun?": "fun", "Why are you running?": "why_run",
-  "Can you hear me?": "hear_me", "Want to see my world?": "welcome",
+  "Play with me.": "play_with_me", "Fun, isn't it?": "fun", "Why run? You'll just die tired.": "why_run",
+  "Hear that? Your heart. Racing.": "hear_me", "Want to see my world? My world. Your grave.": "welcome",
 };
 
 function showForm(player, form, cb, tries = 0) {
@@ -207,7 +224,8 @@ export function askQuestion(player) {
   lock(player, 20 * 20);
   showForm(player, form, (res) => {
     if (res.canceled) {
-      exeSays(player, "Don't ignore me.", "wrong");
+      if (chance(0.5)) exeSays(player, "Wrong answer. Silence is an answer too.", "wrong");
+      else exeSays(player, "Boring. Scream louder.", "boring");
       after(30, () => (brut() >= 3 ? glitch(player) : whisper(player)));
       return;
     }
@@ -228,20 +246,24 @@ function doOutcome(player, outcome) {
     case "possess": return possess(player);
     case "liar":
       sound(player, "sonicexe.laugh", 1, 1);
+      if (xAwake() && chance(0.5)) after(50, () => isValid(player) && xSays(player, "Liar. Mortals always lie.", "x_liar"));
       return possess(player);
     case "gift":
       giveItem(player, "minecraft:gold_nugget", randInt(3, 12));
-      exeSays(player, "Rings. You'll want to collect them.", "gift");
+      exeSays(player, "A gift. Still warm.", "gift");
       return sound(player, "sonicexe.giggle", 1, 0.8);
     case "laugh": return sound(player, "sonicexe.laugh", 1, 1);
-    case "game": return pick([gameRun, gameDontTurn, gameHide, gameTag])(player);
+    case "game":
+      exeSays(player, "A game. The loser gets opened up.", "lets_play");
+      after(60, () => isValid(player) && pick([gameRun, gameDontTurn, gameHide, gameTag])(player));
+      return true;
     case "glitch": return glitch(player);
     case "scare": return behindYou(player, true);
     case "heal_wither":
       effect(player, "regeneration", 80, 1);
       after(90, () => {
         effect(player, "wither", 60 + brut() * 20, 0);
-        exeSays(player, "I told you not to trust me.");
+        exeSays(player, "I told you. You shouldn't.");
       });
       return true;
     default: return true;
@@ -375,7 +397,7 @@ function fakeJoin() {
 function fakeDeath(player) {
   safe(() => world.sendMessage(`${player.name} was slain by Sonic.exe`));
   sound(player, "sonicexe.music.gameover", 1, 0.8);
-  after(80, () => exeSays(player, "Just kidding. Not yet.", "for_now"));
+  after(80, () => exeSays(player, "Not yet. Enjoy it. It won't last.", "for_now"));
   return true;
 }
 
@@ -411,7 +433,8 @@ export function glitch(player) {
   sound(player, "sonicexe.fx.glitch", 1, 1);
   effect(player, "nausea", 140);
   title(player, "§k|||||||||||", "§4§kxx§r §4I AM IN YOUR GAME §kxx", 30);
-  for (let i = 0; i < 4; i++) after(i * 7, () => fade(player, i % 2 ? 0 : 0.5, 0, 0, 0.02, 0.08, 0.15));
+  if (config().flashes === false) fade(player, 0.35, 0, 0, 0.4, 0.6, 0.8);
+  else for (let i = 0; i < 4; i++) after(i * 7, () => fade(player, i % 2 ? 0 : 0.5, 0, 0, 0.02, 0.08, 0.15));
   after(30, () => actionBar(player, "§k|||||||||||||||||||||||"));
   if (config().chat) {
     after(40, () => say(player, "§c[ERROR] world.exe has stopped responding"));
@@ -513,7 +536,7 @@ function countdown(player, label, seconds, done) {
 
 export function gameRun(player) {
   lock(player, 260);
-  exeSays(player, "I'll give you ten seconds. RUN.", "ten_seconds");
+  exeSays(player, "Ten seconds. Then I start cutting.", "ten_seconds");
   after(50, () => voice(player, "run"));
   countdown(player, "RUN", 10, () => isValid(player) && startHunt(player, undefined, false));
   return true;
@@ -521,7 +544,7 @@ export function gameRun(player) {
 
 export function gameDontTurn(player) {
   lock(player, 200);
-  exeSays(player, "Don't turn around.", "dont_turn");
+  exeSays(player, "Don't. Turn. Around.", "dont_turn");
   const start = facing(player);
   const spot = spotAround(player, 2.5, 180, 15) ?? player.location;
   sound(player, "sonicexe.fx.breath", 1, 1, spot);
@@ -546,7 +569,7 @@ export function gameDontTurn(player) {
     }
     if (ticks >= 160) {
       system.clearRun(iv);
-      exeSays(player, "Good. You listen.", "good");
+      exeSays(player, "Good.", "good");
     }
   }, 4);
   return true;
@@ -554,7 +577,7 @@ export function gameDontTurn(player) {
 
 export function gameHide(player) {
   lock(player, 20 * 75);
-  exeSays(player, "Let's play hide and seek. I'll count to ten.", "hide_seek");
+  exeSays(player, "Hide. I'll follow the blood. Ten seconds.", "hide_seek");
   countdown(player, "HIDE", 10, () => {
     if (!isValid(player)) return;
     voice(player, "ready");
@@ -564,6 +587,6 @@ export function gameHide(player) {
 }
 
 export function gameTag(player) {
-  exeSays(player, "Tag. You're it. Hit me before time runs out.", "youre_it");
+  exeSays(player, "You're it. Touch me before time runs out.", "youre_it");
   return startTag(player);
 }

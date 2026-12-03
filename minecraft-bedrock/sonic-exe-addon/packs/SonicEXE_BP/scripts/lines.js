@@ -110,33 +110,40 @@ const fill = (s, k) => s.replace(/\{(\w+)\}/g, (_, key) => String(k[key] ?? ""))
 /** A chat line that proves he is watching. */
 export function omniscientLine(player) {
   const k = knowledge(player);
+  // Lord X: short, slow, close to your ear
   const lines = [
     "I see you, {name}.",
-    "Nice place at {x} {y} {z}.",
+    "{x} {y} {z}. Nice place. Thin walls.",
     "Turn around, {name}.",
-    "Why did you let me in?",
+    "You let me in. Mistake.",
     "You can't close the game. I am the game.",
     "{name}. {name}. {name}.",
-    "I'm closer than you think.",
-    "Do you hear that? That's me.",
-    "Stop running. It only makes it more fun.",
-    "Day {day}. I haven't blinked once.",
-    "Your heart is beating so fast.",
+    "Closer than you think.",
+    "Hear that? Your heart. Racing.",
+    "Run. It makes the meat tender.",
+    "Day {day}. I haven't blinked.",
+    "Your pulse. I can taste it from here.",
     "Don't look behind you.",
+    "I can smell you.",
+    "So fragile.",
+    "I'll wear your bones.",
+    "None of this is real. Except me.",
+    "I'm in every shadow.",
+    "Watching. Always.",
   ];
-  if (k.held) lines.push("That {held} won't save you.", "Put the {held} down. It won't help.");
-  if (k.deaths > 0) lines.push("You've died {deaths} times. Want to try again?");
-  if (k.exeDeaths > 0) lines.push("I've killed you {exeDeaths} times. I counted.");
-  if (k.mined > 30) lines.push("{mined} blocks mined... are you digging your own grave?");
-  if (k.placed > 30) lines.push("{placed} blocks placed. Walls won't keep me out.");
-  if (k.kills > 5) lines.push("{kills} things killed. You're just like me.");
-  if (k.hp <= 8) lines.push("Only {hp} health left. Shame.");
-  if (k.bed) lines.push("Your bed is at {bed}. I like it there.", "I sat on your bed at {bed}. It's still warm.");
-  if (k.underground) lines.push("It's so dark down there, isn't it?", "Hiding underground? I can see through stone.");
-  if (k.other) lines.push("I can see {other} too.", "{other} can't help you.");
-  if (k.alone) lines.push("You're all alone, {name}.", "Nobody is coming to save you.");
-  if (k.dim === "nether") lines.push("You think fire scares me?");
-  if (k.since > 0) lines.push("I've been with you for {since} days now.");
+  if (k.held) lines.push("That {held} won't save you.", "Drop the {held}. It's embarrassing.");
+  if (k.deaths > 0) lines.push("Died {deaths} times. Again? Bleed slower this time.");
+  if (k.exeDeaths > 0) lines.push("I've opened you up {exeDeaths} times. I counted every one.");
+  if (k.mined > 30) lines.push("{mined} blocks dug. Dig one more. Your size.");
+  if (k.placed > 30) lines.push("{placed} blocks placed. Walls. Cute.");
+  if (k.kills > 5) lines.push("{kills} kills. You're starting to look like me.");
+  if (k.hp <= 8) lines.push("{hp} health. I can smell the blood.");
+  if (k.bed) lines.push("Your bed is at {bed}. I sleep there when you don't.", "I sat on your bed at {bed}. It's still warm.");
+  if (k.underground) lines.push("Dark down there. Good. Nobody hears you.", "Hiding in stone? I can smell you through it.");
+  if (k.other) lines.push("I can see {other} too.", "{other} can't help you. {other} can't even help themself.");
+  if (k.alone) lines.push("All alone, {name}.", "Nobody's coming.");
+  if (k.dim === "nether") lines.push("Fire? I was born in worse.");
+  if (k.since > 0) lines.push("{since} days together. I haven't left once.");
   // half the time, something only he could possibly know
   const knowing = knowingLines(k);
   return fill(pick(Math.random() < 0.5 && knowing.length ? knowing : lines), k);
@@ -145,14 +152,18 @@ export function omniscientLine(player) {
 /** Xoniezer's version: colder, and he knows the same things. */
 export function xOmniscientLine(player) {
   const k = knowledge(player);
+  // Goku Black: calm, elegant, a god looking down at an insect
   const lines = knowingLines(k).concat([
-    "I know where you sleep, {name}.", "{x} {y} {z}. I'm close.", "Every save file. Every world. Every dimension.",
-    "I counted your heartbeats today, {name}. {deaths} times you stopped.", "You can close the game. My strings go further than that.",
+    "I know where you sleep, {name}. Mortals always sleep.", "{x} {y} {z}. Such a small world you've built.",
+    "Every save file. Every world. Every dimension. Mine.", "Your heart stopped {deaths} times, {name}. Each time, I watched.",
+    "Close the game, mortal. My strings reach further than that.", "A world without mortals. How ideal.",
+    "Your existence is the sin, {name}.", "I watch you the way you watch ants.",
   ]);
   return fill(pick(lines), k);
 }
 
-export const WHISPERS = ["behind you", "i see you", "come closer", "join me", "you are not alone", "why are you running", "look at me", "it's too late", "hello"];
+export const WHISPERS = ["behind you", "i see you", "come closer", "join the others", "never alone", "why run", "look. at. me.", "too late", "hello",
+  "i can smell you", "so fragile", "your bones", "open up"];
 
 export const SIGN_TEXTS = [
   "I SEE YOU\n{name}",
@@ -163,6 +174,9 @@ export const SIGN_TEXTS = [
   "WANT TO\nPLAY?",
   "NO\nESCAPE",
   "I WAS\nHERE",
+  "MY WORLD\nYOUR GRAVE",
+  "I'LL WEAR\nYOUR BONES",
+  "ONLY\nTHROUGH ME",
 ];
 
 export function signText(player) {
@@ -177,17 +191,17 @@ export function signText(player) {
 export function questions(player) {
   const k = knowledge(player);
   const qs = [
-    { q: "Do you want to play with me?", a: [["Yes", "game", "Good. Let's play."], ["No", "hunt", "That wasn't a question."]] },
-    { q: "Are you scared?", a: [["Yes", "laugh", "You should be."], ["No", "scare", "Let's change that."]] },
-    { q: "Why are you running?", a: [["I'm not.", "illusions", "Liar."], ["Leave me alone!", "glitch", "Never."]] },
-    { q: "Can you hear me?", a: [["Yes", "scare", "Good. Then listen: I'm right behind you."], ["...", "possess", "Look at me when I talk to you."]] },
-    { q: "Do you trust me?", a: [["Yes", "heal_wither", "You shouldn't."], ["No", "nothing", "Smart. For now."]] },
+    { q: "Play with me.", a: [["Yes", "game", "Good. Don't break too fast."], ["No", "hunt", "That wasn't a question."]] },
+    { q: "Are you scared?", a: [["Yes", "laugh", "Good. Fear makes the meat tender."], ["No", "scare", "We'll fix that."]] },
+    { q: "Why run? You'll just die tired.", a: [["I'm not running.", "illusions", "Liar."], ["Leave me alone!", "glitch", "Never."]] },
+    { q: "Hear that? Your heart. Racing.", a: [["...yes", "scare", "Now hear this."], ["I don't hear anything.", "possess", "Liar. Look. At. Me."]] },
+    { q: "Do you trust me?", a: [["Yes", "heal_wither", "You shouldn't."], ["No", "nothing", "Smart. It won't save you."]] },
     { q: "Which hand?", a: [["Left", Math.random() < 0.5 ? "gift" : "tentacles", "Hehe..."], ["Right", Math.random() < 0.5 ? "gift" : "tentacles", "Hehe..."]] },
-    { q: "Want to see my world?", a: [["Yes", "rift", "Welcome."], ["No", "rift", "I wasn't asking."]] },
-    { q: "What's your name?", a: [[k.name, "laugh", `I know, ${k.name}. I've always known.`], ["I won't tell you.", "laugh", `You don't have to, ${k.name}.`]] },
+    { q: "Want to see my world? My world. Your grave.", a: [["Yes", "rift", "Welcome home."], ["No", "rift", "I wasn't asking."]] },
+    { q: "What's your name?", a: [[k.name, "laugh", `I know, ${k.name}. I'll carve it somewhere.`], ["I won't tell you.", "laugh", `You don't have to, ${k.name}.`]] },
     { q: "Is anyone with you?", a: [["Yes", k.alone ? "liar" : "laugh", k.alone ? "Liar. You're all alone." : `I know. I can see ${k.other}.`],
-      ["No", k.alone ? "laugh" : "liar", k.alone ? "I know." : `Liar. I can see ${k.other}.`]] },
-    { q: "Isn't this fun?", a: [["Yes", "game", "Then let's keep going."], ["No", "hunt", "Then let me make it fun."]] },
+      ["No", k.alone ? "laugh" : "liar", k.alone ? "I know. Nobody's coming." : `Liar. I can see ${k.other}.`]] },
+    { q: "Fun, isn't it?", a: [["Yes", "game", "Then let's keep going."], ["No", "hunt", "Then scream. It helps. Me."]] },
   ];
   return qs;
 }

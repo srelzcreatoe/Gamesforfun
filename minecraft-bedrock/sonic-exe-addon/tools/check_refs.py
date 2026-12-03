@@ -32,7 +32,8 @@ sounds = set(load(os.path.join(RP, "sounds", "sound_definitions.json"))["sound_d
 VANILLA_SOUNDS = {"mob.warden.heartbeat", "ambient.weather.thunder", "random.fizz", "random.door_open", "random.door_close",
                   "ambient.weather.lightning.impact", "random.chestopen", "random.chestclosed", "random.fuse", "random.break",
                   "random.burp", "random.bow", "random.eat", "mob.cow.say", "mob.villager.idle", "mob.zombie.say", "mob.spider.step",
-                  "dig.stone", "game.player.hurt", "random.levelup", "step.grass", "step.sand", "step.gravel", "step.wood", "step.snow", "step.stone"}
+                  "dig.stone", "game.player.hurt", "random.levelup", "step.grass", "step.sand", "step.gravel", "step.wood", "step.snow", "step.stone",
+                  "mob.ghast.moan", "mob.chicken.say", "mob.goat.ambient", "random.click", "mob.pig.say", "random.anvil_land", "mob.sheep.say"}
 animations = set()
 for p in glob.glob(os.path.join(RP, "animations", "*.json")):
     animations |= set(load(p)["animations"])
@@ -136,6 +137,9 @@ for sid in set(re.findall(r'"((?:mob|ambient|random)\.[a-z_.]+)"', js)):
         err(f"script plays unverified vanilla sound {sid}")
 used_voices = set(re.findall(r'voice\(\w+, "([a-z_]+)"', js))
 used_voices |= set(re.findall(r'exeSays\([^;]*?, "([a-z_]+)"\)', js))
+# xSays / W.say / WHO.x.say / xLine(player, "text", "key") and ["text", "key"] pairs
+used_voices |= set(re.findall(r'(?:Says|\.say|xLine)\([^;]*?, "([a-z_0-9]+)"\)', js))
+used_voices |= set(re.findall(r'\["[^"\]]+", "(x_[a-z_0-9]+)"\]', js))
 for arr in re.findall(r'voice\(\w+, pick\(\[([^\]]*)\]\)', js):
     used_voices |= set(re.findall(r'"([a-z_]+)"', arr))
 m = re.search(r"WHISPER_VOICES = \[([^\]]*)\]", js)
@@ -150,7 +154,7 @@ for ent in set(re.findall(r'"(sonicexe:[a-z_]+)"', js)):
     known = set(bp_entities) | set(items) | set(blocks) | particles | fogs
     known |= {"sonicexe:state", "sonicexe:action", "sonicexe:screen", "sonicexe:exit", "sonicexe:spared", "sonicexe:config",
               "sonicexe:world", "sonicexe:p", "sonicexe:insert_cartridge", "sonicexe:reset", "sonicexe:wheel", "sonicexe:event",
-              "sonicexe:dread", "sonicexe:shrine"}
+              "sonicexe:dread", "sonicexe:shrine", "sonicexe:zone", "sonicexe:move", "sonicexe:disguise", "sonicexe:warps"}
     known |= {e for d in bp_entities.values() for e in d["minecraft:entity"].get("events", {})}
     # every entity property, and the dimensions the script registers at startup
     known |= {k for d in bp_entities.values() for k in d["minecraft:entity"]["description"].get("properties", {})}
