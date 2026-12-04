@@ -257,7 +257,8 @@ def xref():
     # ---- every script: particle / entity / item / block ids and sound events
     known_any = set(parts) | bp_ids | known_items | block_ids | set(dims)
     for ef in glob.glob(f'{BP}/entities/*.json'):   # entity events the scripts trigger
-        known_any |= set(json.load(open(ef))['minecraft:entity'].get('events', {}))
+        ent = json.load(open(ef))['minecraft:entity']
+        known_any |= set(ent.get('events', {})) | set(ent['description'].get('properties', {}))
     for jf in glob.glob(f'{BP}/scripts/*.js'):
         js = open(jf).read()
         base = os.path.basename(jf)

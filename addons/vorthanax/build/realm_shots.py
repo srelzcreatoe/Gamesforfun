@@ -164,10 +164,9 @@ def yaw_to(src, dst):
     return math.degrees(math.atan2(-(dst[0] - src[0]), -(dst[2] - src[2])))
 
 
-def rift_shot(out, W=1920, H=1080):
-    sh = Shot(W, H, 'void')
+def throne_scene(sh):
+    """the Throne of Vorthanax at its real coordinates, with isles and cloud banks around it"""
     R = gen_world.build_rift_structures()
-    site = gen_world  # noqa
     place(sh.blocks, R['rift_throne'], (-32, 64, 228))
     for name, o in (('rift_isle_3', (38, 58, 292)), ('rift_isle_2', (-104, 52, 236)), ('rift_isle_1', (-58, 92, 328)),
                     ('rift_isle_0', (56, 96, 196)), ('rift_isle_4', (-86, 80, 160)), ('rift_isle_2', (96, 70, 150)),
@@ -175,7 +174,24 @@ def rift_shot(out, W=1920, H=1080):
                     ('rift_cloud_1', (-12, 104, 168)), ('rift_cloud_0', (14, 96, 176)), ('rift_cloud_2', (70, 140, 330))):
         place(sh.blocks, R[name], o)
     sh.build()
-    floor = top_at(sh.blocks, 0, 260)
+    return top_at(sh.blocks, 0, 260)
+
+
+def caldera_scene(sh):
+    """the Caldera of the Ember Abyss at its real coordinates, with ash clouds and isles"""
+    A = gen_world.build_abyss_structures()
+    place(sh.blocks, A['abyss_caldera'], (-32, 61, -272))
+    for name, o in (('abyss_isle_2', (44, 50, -230)), ('abyss_isle_1', (-104, 58, -250)), ('abyss_isle_3', (-70, 74, -330)),
+                    ('abyss_isle_0', (60, 88, -320)), ('abyss_cloud_1', (-40, 110, -300)), ('abyss_cloud_0', (30, 118, -250)),
+                    ('abyss_cloud_1', (-80, 104, -200)), ('abyss_isle_2', (-20, 40, -370))):
+        place(sh.blocks, A[name], o)
+    sh.build()
+    return top_at(sh.blocks, 0, -248)
+
+
+def rift_shot(out, W=1920, H=1080):
+    sh = Shot(W, H, 'void')
+    floor = throne_scene(sh)
     hp = (0.0, floor + 14.0, 266.0)
     eye = (-40.0, floor + 12.0, 222.0)
     target = np.array([26.0, floor, 238.0])
@@ -220,14 +236,7 @@ def rift_vista(out, W=1920, H=1080):
 
 def abyss_shot(out, W=1920, H=1080):
     sh = Shot(W, H, 'ember')
-    A = gen_world.build_abyss_structures()
-    place(sh.blocks, A['abyss_caldera'], (-32, 61, -272))
-    for name, o in (('abyss_isle_2', (44, 50, -230)), ('abyss_isle_1', (-104, 58, -250)), ('abyss_isle_3', (-70, 74, -330)),
-                    ('abyss_isle_0', (60, 88, -320)), ('abyss_cloud_1', (-40, 110, -300)), ('abyss_cloud_0', (30, 118, -250)),
-                    ('abyss_cloud_1', (-80, 104, -200)), ('abyss_isle_2', (-20, 40, -370))):
-        place(sh.blocks, A[name], o)
-    sh.build()
-    floor = top_at(sh.blocks, 0, -248)
+    floor = caldera_scene(sh)
     hp = (2.0, float(floor), -252.0)
     eye = (-22.0, floor + 21.0, -204.0)
     dyn, mouths = sh.hydra(hp, yaw_to(hp, eye) - 14, [('ground', 0.0, 1.0), ('roar', 0.9, 1.0)], 1.2, 3.6 / 16, 2)

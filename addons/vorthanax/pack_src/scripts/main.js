@@ -22,6 +22,7 @@ import { bossBars } from "./bossbar.js";
 import { realmOf, arenaCenter } from "./realm.js";
 import "./gear.js";       // Hydra Armor v2 (wing gliding, night glow) + the six weapons
 import "./pet.js";        // hatchable pet hydra: growth, riding, lasers, Rift Waypoints
+import { titanNear } from "./titan.js";   // Gorgauth, the Cinder Colossus (Ember Abyss titan)
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;
@@ -1669,6 +1670,10 @@ function trySummon(player, at) {
   }
   if (bossNear(dim, L, 200)) {
     player.sendMessage("§dA hydra already hunts nearby. Defeat it first.");
+    return;
+  }
+  if (safe(() => titanNear(dim, L, 200))) {
+    player.sendMessage("§6Gorgauth's tremors drown out the egg. Defeat the colossus first.");
     return;
   }
   if (!consumeHeld(player, EGG)) return;

@@ -8,3 +8,5 @@ __pycache__/
 *.pyc
 # dev audio renders (make_sounds.py); the montage is kept as .ogg
 preview/dev/*.wav
+preview/*.wav
+preview/frames*/

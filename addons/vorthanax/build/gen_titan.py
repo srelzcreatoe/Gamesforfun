@@ -1,0 +1,505 @@
+"""Pack files for GORGAUTH, THE CINDER COLOSSUS (titan of the Ember Abyss).
+build(BP, RP) writes every titan file into the two pack folders (all names prefixed
+vorthanax_titan...) and returns the shared entries the main builder merges:
+{'lang': {...}, 'sounds': {...}, 'item_textures': {...}, 'terrain_textures': {}}"""
+import json, os, shutil, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths as P
+import titan_model, titan_paint, titan_anims
+from geo import bone_matrices, to3
+from molang import pose_from_anims
+
+NS = 'vorthanax'
+SCALE = titan_anims.SCALE
+MAX_HP = 3200
+ICON_SRC = os.path.join(P.ROOT, 'assets_src', 'textures', 'items', 'titan_core.png')
+
+
+def W(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        if isinstance(obj, str):
+            f.write(obj)
+        else:
+            json.dump(obj, f, indent=2)
+
+
+# ===================================================================== HITBOXES (every body part)
+# name, bone, point (bedrock px, rest layout of that bone), (width, height) in blocks, damage multiplier
+PARTS = [
+    ('head', 'head', (0, 66, -63), (6.0, 4.8), 1.5),
+    ('snout', 'head', (0, 61, -80), (4.2, 3.0), 1.5),
+    ('jaw', 'jaw', (0, 51, -72), (5.0, 2.6), 1.4),
+    ('crown', 'head', (0, 86, -62), (5.6, 4.0), 1.2),
+    ('neck', 'neck', (0, 65, -45), (5.2, 5.0), 1.1),
+    ('core', 'chest', (0, 62, -42), (4.6, 5.6), 2.0),
+    ('chest_l', 'chest', (13, 64, -27), (6.6, 8.6), 1.0),
+    ('chest_r', 'chest', (-13, 64, -27), (6.6, 8.6), 1.0),
+    ('back', 'chest', (0, 90, -28), (8.0, 3.6), 0.8),
+    ('belly', 'torso', (0, 53, -6), (6.6, 6.6), 1.0),
+    ('hips', 'pelvis', (0, 46, 15), (6.8, 5.6), 1.0),
+    ('shoulder_l', 'arm_l', (31, 72, -28), (5.4, 4.4), 0.8),
+    ('arm_l', 'arm_l', (31, 50, -28), (3.8, 5.2), 0.9),
+    ('forearm_l', 'forearm_l', (31, 24, -28), (3.6, 7.4), 0.9),
+    ('fist_l', 'fist_l', (31, 2, -29), (4.2, 3.6), 0.9),
+    ('shoulder_r', 'arm_r', (-31, 72, -28), (5.4, 4.4), 0.8),
+    ('arm_r', 'arm_r', (-31, 50, -28), (3.8, 5.2), 0.9),
+    ('forearm_r', 'forearm_r', (-31, 24, -28), (3.6, 7.4), 0.9),
+    ('fist_r', 'fist_r', (-31, 2, -29), (4.2, 3.6), 0.9),
+    ('thigh_l', 'thigh_l', (14, 33, 16), (3.8, 5.8), 0.9),
+    ('shin_l', 'shin_l', (14, 14, 16), (3.2, 4.4), 0.9),
+    ('foot_l', 'foot_l', (14, 2, 12), (3.8, 1.6), 0.8),
+    ('thigh_r', 'thigh_r', (-14, 33, 16), (3.8, 5.8), 0.9),
+    ('shin_r', 'shin_r', (-14, 14, 16), (3.2, 4.4), 0.9),
+    ('foot_r', 'foot_r', (-14, 2, 12), (3.8, 1.6), 0.8),
+    ('tail0', 'tail0', (0, 50, 36), (5.2, 4.6), 0.9),
+    ('tail1', 'tail1', (0, 50, 50), (4.4, 3.8), 0.9),
+    ('tail2', 'tail2', (0, 50, 63), (3.4, 3.0), 0.9),
+    ('tail3', 'tail3', (0, 50, 75), (2.8, 2.4), 0.9),
+    ('club', 'club', (0, 50, 96), (6.4, 4.6), 0.8),
+]
+# extra anchors the script uses for effects (appended after the parts, in this order)
+ANCHORS = [('mouth', 'head', 'mouth'), ('eye', 'head', 'eye'), ('fist_l', 'fist_l', 'fist_l'),
+           ('fist_r', 'fist_r', 'fist_r'), ('club', 'club', 'club'), ('core', 'chest', 'core'),
+           ('boulder', 'boulder', 'boulder'), ('foot_l', 'foot_l', 'foot_l'), ('foot_r', 'foot_r', 'foot_r')]
+SIZE_CLASSES = sorted({p[3] for p in PARTS})
+
+
+def part_points(M):
+    pts = [(bone, p) for _, bone, p, _, _ in PARTS]
+    for _, bone, loc in ANCHORS:
+        pts.append((bone, tuple(M.bones[bone].locators[loc])))
+    return pts
+
+
+def eval_points(M, pose, pts):
+    mats = bone_matrices(M, pose)
+    s = SCALE / 16.0
+    out = []
+    for bone, p in pts:
+        q = mats[bone] @ np.r_[to3(p), 1.0]
+        out.append([round(-q[0] * s, 2), round(q[1] * s, 2), round(-q[2] * s, 2)])   # x=left y=up z=forward
+    return out
+
+
+def pose_data(M, A):
+    pts = part_points(M)
+    poses = {}
+
+    def at(lst):
+        return eval_points(M, pose_from_anims([(A['base'], 0.0)] + lst, {'Q': {'life_time': 0.0}}), pts)
+
+    def avg(name, L, n=6):
+        acc = np.mean([np.array(at([(A[name], t)])) for t in np.linspace(0, L, n, endpoint=False)], 0)
+        return [np.round(acc, 2).tolist()]
+
+    poses['0:0'] = avg('idle', 4.0, 4)
+    poses['1:0'] = avg('walk', 2.4, 6)
+    for act, aid in titan_anims.ACTIONS.items():
+        an = A[act]
+        L = an['animation_length']
+        frames = []
+        t = 0.0
+        while t <= L + 1e-6:
+            frames.append(at([(A['idle'], t), (an, t)]))
+            t += 0.1
+        poses[f'0:{aid}'] = frames          # actions are played standing (the script stops the walk first)
+    # the corpse's death throes (every 0.5 s) - the death scene aims its camera and effects with these
+    death = [at([(A['idle'], 0.0), (A['death'], t)]) for t in np.arange(0, 9.01, 0.5)]
+    lens = {nm: int(round(A[nm]['animation_length'] * 20)) for nm in titan_anims.ACTIONS}
+    parts_js = [{"name": n, "cls": SIZE_CLASSES.index(sz), "mult": m, "h": sz[1]} for n, _, _, sz, m in PARTS]
+    js = "// generated by build/gen_titan.py - Gorgauth hitbox + effect anchors per pose (blocks, x=left y=up z=forward)\n"
+    js += "export const TITAN_PARTS = " + json.dumps(parts_js) + ";\n"
+    js += "export const TITAN_ANCHORS = " + json.dumps([a[0] for a in ANCHORS]) + ";\n"
+    js += "export const TITAN_MODES = " + json.dumps(titan_anims.MODES) + ";\n"
+    js += "export const TITAN_ACTIONS = " + json.dumps(titan_anims.ACTIONS) + ";\n"
+    js += "export const TITAN_TICKS = " + json.dumps(lens) + ";\n"
+    js += "export const TITAN_POSES = " + json.dumps(poses, separators=(',', ':')) + ";\n"
+    js += "export const TITAN_DEATH = " + json.dumps(death, separators=(',', ':')) + ";\n"
+    return js
+
+
+# ===================================================================== RESOURCE PACK
+def anim_json(A):
+    out = {}
+    for name, an in A.items():
+        a = dict(an)
+        if name == 'walk':
+            # touchdowns (lift = max(0, cos(150 t + off)) reaches 0): fore-left 0.0, hind-left 0.6, fore-right 1.2, hind-right 1.8
+            a['sound_effects'] = {f'{t:g}': {"effect": "step"} for t in (0.02, 0.6, 1.2, 1.8)}
+            a['particle_effects'] = {
+                "0.02": {"effect": "step_dust", "locator": "fist_l"}, "0.6": {"effect": "step_dust", "locator": "foot_l"},
+                "1.2": {"effect": "step_dust", "locator": "fist_r"}, "1.8": {"effect": "step_dust", "locator": "foot_r"}}
+        if name == 'ground_pound':
+            a['particle_effects'] = {"1.05": [{"effect": "step_dust", "locator": "fist_l"},
+                                              {"effect": "step_dust", "locator": "fist_r"}]}
+        if name in ('breath', 'roar', 'eruption'):
+            a['particle_effects'] = {"0.4": {"effect": "maw_glow", "locator": "mouth"}}
+        out[f'animation.{NS}.titan.{name}'] = a
+    return {"format_version": "1.8.0", "animations": out}
+
+
+def controllers():
+    st = {}
+    for nm, v in titan_anims.MODES.items():
+        st[nm] = {"animations": [nm],
+                  "transitions": [{o: f"q.property('{NS}:mode') == {ov}"} for o, ov in titan_anims.MODES.items() if o != nm],
+                  "blend_transition": 0.4}
+    ast = {"none": {"transitions": [{nm: f"q.property('{NS}:action') == {v}"} for nm, v in titan_anims.ACTIONS.items()]}}
+    for nm, v in titan_anims.ACTIONS.items():
+        ast[nm] = {"animations": [nm], "transitions": [{"none": f"q.property('{NS}:action') != {v}"}],
+                   "blend_transition": 0.3}
+    return {"format_version": "1.10.0", "animation_controllers": {
+        f"controller.animation.{NS}.titan.locomotion": {"initial_state": "idle", "states": st},
+        f"controller.animation.{NS}.titan.action": {"initial_state": "none", "states": ast}}}
+
+
+def render_controllers():
+    return {"format_version": "1.10.0", "render_controllers": {
+        f"controller.render.{NS}.titan": {
+            "arrays": {"textures": {"Array.skins": ["Texture.p1", "Texture.p1", "Texture.p2", "Texture.p3"]}},
+            "geometry": "Geometry.default",
+            "materials": [{"*": "Material.default"}],
+            "textures": [f"Array.skins[q.property('{NS}:phase')]"],
+            "part_visibility": [{"*": "q.is_alive"}, {"boulder": f"q.is_alive && q.property('{NS}:rock')"}]},
+        f"controller.render.{NS}.titan_corpse": {
+            "geometry": "Geometry.default",
+            "materials": [{"*": "Material.default"}],
+            "textures": ["Texture.default"],
+            "part_visibility": [{"boulder": "false"}]},
+    }}
+
+
+def rp_entities(A):
+    anims = {n: f"animation.{NS}.titan.{n}" for n in A}
+    anims["locomotion"] = f"controller.animation.{NS}.titan.locomotion"
+    anims["action"] = f"controller.animation.{NS}.titan.action"
+    titan = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+        "identifier": f"{NS}:titan",
+        "materials": {"default": "entity_emissive_alpha"},
+        "textures": {f"p{i}": f"textures/entity/{NS}/titan_stage{i}" for i in (1, 2, 3)},
+        "geometry": {"default": "geometry.vorthanax.titan"},
+        "scripts": {"scale": str(SCALE), "animate": ["base", "locomotion", "action"]},
+        "animations": anims,
+        "particle_effects": {"step_dust": f"{NS}:titan_step", "maw_glow": f"{NS}:titan_maw"},
+        "sound_effects": {"step": f"{NS}.titan.step"},
+        "render_controllers": [f"controller.render.{NS}.titan"],
+        "spawn_egg": {"base_color": "#1d1c21", "overlay_color": "#ff7a1e"},
+        "enable_attachables": False}}}
+    corpse = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+        "identifier": f"{NS}:titan_corpse",
+        "materials": {"default": "entity_emissive_alpha"},
+        "textures": {"default": f"textures/entity/{NS}/titan_stage3"},
+        "geometry": {"default": "geometry.vorthanax.titan"},
+        "scripts": {"scale": str(SCALE), "animate": ["death"]},
+        "animations": {"death": f"animation.{NS}.titan.death"},
+        "render_controllers": [f"controller.render.{NS}.titan_corpse"],
+        "enable_attachables": False}}}
+    part = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
+        "identifier": f"{NS}:titan_part",
+        "materials": {"default": "entity_alphatest"},
+        "textures": {"default": f"textures/entity/{NS}/titan_stage1"},
+        "geometry": {"default": "geometry.vorthanax.titan_part"},
+        "render_controllers": [f"controller.render.{NS}.titan_corpse"],
+        "enable_attachables": False}}}
+    return {'titan': titan, 'titan_corpse': corpse, 'titan_part': part}
+
+
+def part_geo():
+    return {"format_version": "1.12.0", "minecraft:geometry": [{
+        "description": {"identifier": "geometry.vorthanax.titan_part", "texture_width": 16, "texture_height": 16,
+                        "visible_bounds_width": 1, "visible_bounds_height": 1, "visible_bounds_offset": [0, 0.5, 0]},
+        "bones": [{"name": "boulder", "pivot": [0, 0, 0]}]}]}
+
+
+# ---------------------------------------------------------------- particles
+def _uv(cell, frames=None, fps=10):
+    pos = {'glow': (0, 0), 'ring': (32, 0), 'star': (64, 0), 'smoke': (96, 0), 'flame': (0, 32), 'bar': (0, 64),
+           'pixel': (32, 64)}[cell]
+    if frames:
+        return {"texture_width": 128, "texture_height": 128,
+                "flipbook": {"base_UV": list(pos), "size_UV": [32, 32], "step_UV": [32, 0], "frames_per_second": fps,
+                             "max_frame": frames, "stretch_to_lifetime": True}}
+    return {"texture_width": 128, "texture_height": 128, "uv": list(pos), "uv_size": [32, 32]}
+
+
+AGE = "v.particle_age / v.particle_lifetime"
+
+
+def _grad(*stops):
+    return {"color": {"gradient": {f"{t:.2f}": c for t, c in stops}, "interpolant": AGE}}
+
+
+def _p(ident, comps, material='particles_add'):
+    return {"format_version": "1.10.0", "particle_effect": {
+        "description": {"identifier": f"{NS}:{ident}",
+                        "basic_render_parameters": {"material": material,
+                                                    "texture": f"textures/particle/{NS}_particles"}},
+        "components": comps}}
+
+
+def particles():
+    """Colours are #AARRGGBB."""
+    out = {}
+    MAG = _grad((0, "#FFFFF0B0"), (0.25, "#FFFFB040"), (0.6, "#F0E0500E"), (1, "#00401000"))
+    out['titan_geyser'] = _p('titan_geyser', {
+        "minecraft:emitter_rate_steady": {"spawn_rate": 70, "max_particles": 140},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.15},
+        "minecraft:emitter_shape_disc": {"radius": 1.4, "plane_normal": "y", "direction": [0, 1, 0]},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.8, 1.4)"},
+        "minecraft:particle_initial_speed": "math.random(14, 24)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, -26, 0], "linear_drag_coefficient": 0.4},
+        "minecraft:particle_appearance_billboard": {"size": [f"1.1 - 0.7 * {AGE}", f"1.1 - 0.7 * {AGE}"],
+                                                    "facing_camera_mode": "rotate_xyz", "uv": _uv('flame', 4)},
+        "minecraft:particle_initial_spin": {"rotation": "math.random(0, 360)", "rotation_rate": "math.random(-90, 90)"},
+        "minecraft:particle_appearance_tinting": MAG,
+        "minecraft:particle_appearance_lighting": {}})
+    out['titan_geyser_warn'] = _p('titan_geyser_warn', {
+        "minecraft:emitter_rate_instant": {"num_particles": 8},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_disc": {"radius": 2.2, "plane_normal": "y", "direction": [0, 1, 0]},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.4, 0.7)"},
+        "minecraft:particle_initial_speed": "math.random(1, 3)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 1.5, 0]},
+        "minecraft:particle_appearance_billboard": {"size": [0.35, 0.35], "facing_camera_mode": "rotate_xyz",
+                                                    "uv": _uv('star')},
+        "minecraft:particle_appearance_tinting": _grad((0, "#FFFFD060"), (1, "#00FF5010"))})
+    out['titan_boulder'] = _p('titan_boulder', {
+        "minecraft:emitter_rate_instant": {"num_particles": 1},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_point": {},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": 0.11},
+        "minecraft:particle_appearance_billboard": {"size": [2.6, 2.6], "facing_camera_mode": "rotate_xyz",
+                                                    "uv": _uv('smoke')},
+        "minecraft:particle_initial_spin": {"rotation": "math.random(0, 360)", "rotation_rate": 0},
+        "minecraft:particle_appearance_tinting": {"color": [0.16, 0.14, 0.15, 1.0]}}, 'particles_alpha')
+    out['titan_boulder_trail'] = _p('titan_boulder_trail', {
+        "minecraft:emitter_rate_instant": {"num_particles": 3},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_sphere": {"radius": 1.2, "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.4, 0.8)"},
+        "minecraft:particle_initial_speed": "math.random(0.3, 1.2)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 1.2, 0]},
+        "minecraft:particle_appearance_billboard": {"size": [f"0.9 - 0.6 * {AGE}", f"0.9 - 0.6 * {AGE}"],
+                                                    "facing_camera_mode": "rotate_xyz", "uv": _uv('flame', 4)},
+        "minecraft:particle_appearance_tinting": MAG})
+    out['titan_step'] = _p('titan_step', {
+        "minecraft:emitter_rate_instant": {"num_particles": 14},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_disc": {"radius": 1.6, "plane_normal": "y", "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.8, 1.4)"},
+        "minecraft:particle_initial_speed": "math.random(2, 5)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 0.8, 0], "linear_drag_coefficient": 2.0},
+        "minecraft:particle_appearance_billboard": {"size": [f"0.9 + 1.4 * {AGE}", f"0.9 + 1.4 * {AGE}"],
+                                                    "facing_camera_mode": "rotate_xyz", "uv": _uv('smoke')},
+        "minecraft:particle_initial_spin": {"rotation": "math.random(0, 360)", "rotation_rate": "math.random(-40, 40)"},
+        "minecraft:particle_appearance_tinting": _grad((0, "#B0544A46"), (1, "#00302826"))}, 'particles_alpha')
+    out['titan_maw'] = _p('titan_maw', {
+        "minecraft:emitter_local_space": {"position": True, "rotation": False},
+        "minecraft:emitter_rate_steady": {"spawn_rate": 16, "max_particles": 30},
+        "minecraft:emitter_lifetime_once": {"active_time": 1.6},
+        "minecraft:emitter_shape_sphere": {"radius": 1.4, "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": 0.5},
+        "minecraft:particle_initial_speed": 1.2,
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 2.0, 0]},
+        "minecraft:particle_appearance_billboard": {"size": [f"1.0 - 0.7 * {AGE}", f"1.0 - 0.7 * {AGE}"],
+                                                    "facing_camera_mode": "rotate_xyz", "uv": _uv('flame', 4)},
+        "minecraft:particle_appearance_tinting": MAG})
+    out['titan_quake'] = _p('titan_quake', {
+        "minecraft:emitter_rate_instant": {"num_particles": 1},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_point": {},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": 0.9},
+        "minecraft:particle_appearance_billboard": {"size": [f"3 + 26 * {AGE}", f"3 + 26 * {AGE}"],
+                                                    "facing_camera_mode": "emitter_transform_xz", "uv": _uv('ring')},
+        "minecraft:particle_appearance_tinting": _grad((0, "#FFFFE0A0"), (0.3, "#E0FF8030"), (1, "#00601000"))})
+    out['titan_lava_pool'] = _p('titan_lava_pool', {
+        "minecraft:emitter_rate_instant": {"num_particles": 5},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_disc": {"radius": 3.0, "plane_normal": "y", "direction": [0, 1, 0]},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(0.6, 1.0)"},
+        "minecraft:particle_initial_speed": "math.random(0.5, 2)",
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": [0, 2, 0]},
+        "minecraft:particle_appearance_billboard": {"size": [f"0.8 - 0.5 * {AGE}", f"0.8 - 0.5 * {AGE}"],
+                                                    "facing_camera_mode": "rotate_xyz", "uv": _uv('flame', 4)},
+        "minecraft:particle_appearance_tinting": MAG})
+    return out
+
+
+# ===================================================================== SOUNDS + TEXT
+def sounds():
+    def ev(files, pitch, vol=1.0, maxd=160.0, mind=24.0, cat="hostile"):
+        return {"category": cat, "max_distance": maxd, "min_distance": mind,
+                "sounds": [{"name": f, "pitch": pitch, "volume": vol} for f in files]}
+    g = lambda base, n, start=1, sep='': [f"sounds/{base}{sep}{i}" for i in range(start, start + n)]
+    return {
+        f"{NS}.titan.step": ev(g("mob/warden/step_", 4), 0.45, 1.0, 96.0, 16.0),
+        f"{NS}.titan.roar": ev(g("mob/ravager/roar", 4), 0.42, 1.0, 256.0, 48.0),
+        f"{NS}.titan.growl": ev(g("mob/warden/angry_", 6), 0.5, 1.0, 128.0, 24.0),
+        f"{NS}.titan.hurt": ev(g("mob/warden/hurt_", 4), 0.55, 1.0, 96.0, 16.0),
+        f"{NS}.titan.death": ev(g("mob/warden/death_", 2), 0.45, 1.0, 256.0, 48.0),
+        f"{NS}.titan.emerge": ev(["sounds/mob/warden/emerge"], 0.6, 1.0, 192.0, 32.0),
+        f"{NS}.titan.dig": ev(["sounds/mob/warden/dig"], 0.55, 1.0, 128.0, 24.0),
+        f"{NS}.titan.throw": ev(["sounds/mob/irongolem/throw"], 0.4, 1.0, 128.0, 24.0),
+        f"{NS}.titan.rock": ev(g("dig/stone", 4), 0.5, 1.0, 96.0, 16.0, "block"),
+        f"{NS}.titan.breath": ev(["sounds/mob/ghast/fireball4"], 0.45, 1.0, 128.0, 24.0),
+        f"{NS}.titan.charge": ev(g("mob/warden/sonic_charge", 4), 0.6, 1.0, 128.0, 24.0),
+        f"{NS}.titan.stun": ev(g("mob/ravager/stun", 3), 0.45, 1.0, 96.0, 16.0),
+    }
+
+
+LANG = {
+    f"entity.{NS}:titan.name": "§6Gorgauth, the Cinder Colossus",
+    f"item.spawn_egg.entity.{NS}:titan.name": "Spawn Gorgauth (Cinder Colossus)",
+    f"entity.{NS}:titan_part.name": "Gorgauth",
+    f"entity.{NS}:titan_corpse.name": "Fallen Colossus",
+    f"item.{NS}:titan_core.name": "§6Titan Core",
+}
+
+
+# ===================================================================== BEHAVIOR PACK
+def ds_triggers():
+    trig = [{"on_damage": {"filters": {"any_of": [
+        {"test": "is_family", "subject": "other", "value": "vorthanax"},
+        {"test": "is_family", "subject": "other", "value": "vorthanax_part"}]}}, "deals_damage": "no"}]
+    for c in ["fall", "fire", "fire_tick", "lava", "lightning", "drowning", "suffocation", "fly_into_wall", "magma",
+              "freezing", "contact", "falling_block", "anvil", "stalactite", "stalagmite", "campfire", "soul_campfire",
+              "temperature", "sonic_boom", "block_explosion"]:
+        trig.append({"cause": c, "deals_damage": "no"})
+    return trig
+
+
+def bp_entities():
+    titan = {"format_version": "1.21.100", "minecraft:entity": {
+        "description": {"identifier": f"{NS}:titan", "is_spawnable": True, "is_summonable": True,
+                        "properties": {
+                            f"{NS}:mode": {"type": "int", "range": [0, 3], "default": 0, "client_sync": True},
+                            f"{NS}:action": {"type": "int", "range": [0, 15], "default": 0, "client_sync": True},
+                            f"{NS}:phase": {"type": "int", "range": [0, 3], "default": 0, "client_sync": True},
+                            f"{NS}:rock": {"type": "bool", "default": False, "client_sync": True}}},
+        "component_groups": {
+            f"{NS}:vulnerable": {"minecraft:damage_sensor": {"triggers": ds_triggers()}},
+            f"{NS}:invulnerable": {"minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]}},
+        },
+        "components": {
+            "minecraft:type_family": {"family": ["vorthanax", "kaiju", "titan", "boss", "mob"]},
+            "minecraft:health": {"value": MAX_HP, "max": MAX_HP},
+            "minecraft:boss": {"hud_range": 128, "should_darken_sky": True},
+            "minecraft:collision_box": {"width": 3.0, "height": 6.0},
+            "minecraft:physics": {"has_gravity": True, "has_collision": True},
+            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+            "minecraft:push_through": {"value": 1},
+            "minecraft:knockback_resistance": {"value": 1.0},
+            "minecraft:fire_immune": {},
+            "minecraft:persistent": {},
+            "minecraft:movement": {"value": 0.0},
+            "minecraft:body_rotation_always_follows_head": {},
+            "minecraft:breathable": {"total_supply": 15, "suffocate_time": 0, "breathes_air": True, "breathes_water": True,
+                                     "breathes_lava": True},
+            "minecraft:conditional_bandwidth_optimization": {"default_values": {
+                "max_optimized_distance": 192.0, "max_dropped_ticks": 1, "use_motion_prediction_hints": True}},
+            "minecraft:tick_world": {"never_despawn": True, "radius": 3},
+            "minecraft:experience_reward": {"on_death": "0"},
+            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
+        },
+        "events": {
+            "minecraft:entity_spawned": {"add": {"component_groups": [f"{NS}:invulnerable"]}},
+            f"{NS}:make_vulnerable": {"remove": {"component_groups": [f"{NS}:invulnerable"]},
+                                      "add": {"component_groups": [f"{NS}:vulnerable"]}},
+            f"{NS}:make_invulnerable": {"remove": {"component_groups": [f"{NS}:vulnerable"]},
+                                        "add": {"component_groups": [f"{NS}:invulnerable"]}},
+        }}}
+    groups = {f"{NS}:ts{i}": {"minecraft:collision_box": {"width": w, "height": h}} for i, (w, h) in enumerate(SIZE_CLASSES)}
+    part = {"format_version": "1.21.100", "minecraft:entity": {
+        "description": {"identifier": f"{NS}:titan_part", "is_spawnable": False, "is_summonable": True},
+        "component_groups": groups,
+        "components": {
+            "minecraft:type_family": {"family": ["vorthanax_part", "inanimate"]},
+            "minecraft:health": {"value": 5000, "max": 5000},
+            "minecraft:collision_box": {"width": 2.0, "height": 2.0},
+            "minecraft:physics": {"has_gravity": False, "has_collision": False},
+            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+            "minecraft:knockback_resistance": {"value": 1.0},
+            "minecraft:fire_immune": {},
+            "minecraft:breathable": {"total_supply": 15, "suffocate_time": 0, "breathes_air": True, "breathes_water": True,
+                                     "breathes_lava": True},
+            "minecraft:damage_sensor": {"triggers": [
+                {"on_damage": {"filters": {"any_of": [
+                    {"test": "is_family", "subject": "other", "value": "vorthanax"},
+                    {"test": "is_family", "subject": "other", "value": "vorthanax_part"}]}}, "deals_damage": "no"},
+                {"cause": "entity_attack", "deals_damage": "yes"},
+                {"cause": "projectile", "deals_damage": "yes"},
+                {"cause": "magic", "deals_damage": "yes"},
+                {"cause": "all", "deals_damage": "no"}]},
+            "minecraft:conditional_bandwidth_optimization": {"default_values": {
+                "max_optimized_distance": 160.0, "max_dropped_ticks": 0, "use_motion_prediction_hints": False}},
+            "minecraft:experience_reward": {"on_death": "0"},
+        },
+        "events": {f"{NS}:tsize_{i}": {"add": {"component_groups": [f"{NS}:ts{i}"]}} for i in range(len(SIZE_CLASSES))}}}
+    corpse = {"format_version": "1.21.100", "minecraft:entity": {
+        "description": {"identifier": f"{NS}:titan_corpse", "is_spawnable": False, "is_summonable": True},
+        "components": {
+            "minecraft:type_family": {"family": ["vorthanax_corpse", "inanimate"]},
+            "minecraft:body_rotation_always_follows_head": {},
+            "minecraft:health": {"value": 100, "max": 100},
+            "minecraft:collision_box": {"width": 1.0, "height": 1.0},
+            "minecraft:physics": {"has_gravity": False, "has_collision": False},
+            "minecraft:pushable": {"is_pushable": False, "is_pushable_by_piston": False},
+            "minecraft:knockback_resistance": {"value": 1.0},
+            "minecraft:fire_immune": {},
+            "minecraft:persistent": {},
+            "minecraft:breathable": {"total_supply": 15, "suffocate_time": 0, "breathes_air": True, "breathes_water": True},
+            "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
+            "minecraft:experience_reward": {"on_death": "0"},
+        }}}
+    return {'titan': titan, 'titan_part': part, 'titan_corpse': corpse}
+
+
+def bp_item():
+    return {"format_version": "1.21.100", "minecraft:item": {
+        "description": {"identifier": f"{NS}:titan_core", "menu_category": {"category": "items"}},
+        "components": {
+            "minecraft:icon": {"textures": {"default": f"{NS}_titan_core"}},
+            "minecraft:display_name": {"value": f"item.{NS}:titan_core.name"},
+            "minecraft:max_stack_size": 16,
+            "minecraft:glint": True,
+            "minecraft:rarity": "epic",
+        }}}
+
+
+# ===================================================================== MAIN
+def build(BP, RP):
+    M = titan_model.build()
+    M.pack()
+    tex = titan_paint.paint_model(M, (1, 2, 3))
+    A = titan_anims.build_all()
+    # --- RP
+    W(f'{RP}/models/entity/{NS}_titan.geo.json', M.to_json(vis_w=64, vis_h=40, vis_off=(0, 12, 0)))
+    W(f'{RP}/models/entity/{NS}_titan_part.geo.json', part_geo())
+    os.makedirs(f'{RP}/textures/entity/{NS}', exist_ok=True)
+    for ph, im in tex.items():
+        im.save(f'{RP}/textures/entity/{NS}/titan_stage{ph}.png')
+    W(f'{RP}/animations/{NS}_titan.animation.json', anim_json(A))
+    W(f'{RP}/animation_controllers/{NS}_titan.animation_controllers.json', controllers())
+    W(f'{RP}/render_controllers/{NS}_titan.render_controllers.json', render_controllers())
+    for k, v in rp_entities(A).items():
+        W(f'{RP}/entity/{NS}_{k}.entity.json', v)
+    for k, v in particles().items():
+        W(f'{RP}/particles/{NS}_{k}.json', v)
+    os.makedirs(f'{RP}/textures/items', exist_ok=True)
+    shutil.copy(ICON_SRC, f'{RP}/textures/items/{NS}_titan_core.png')
+    # --- BP
+    for k, v in bp_entities().items():
+        W(f'{BP}/entities/{NS}_{k}.json', v)
+    W(f'{BP}/items/{NS}_titan_core.json', bp_item())
+    W(f'{BP}/scripts/titan_pose_data.js', pose_data(M, A))
+    return {'lang': dict(LANG), 'sounds': sounds(),
+            'item_textures': {f'{NS}_titan_core': f'textures/items/{NS}_titan_core'}, 'terrain_textures': {}}
+
+
+if __name__ == '__main__':
+    import tempfile
+    out = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()
+    r = build(f'{out}/BP', f'{out}/RP')
+    print(out, {k: len(v) for k, v in r.items()})

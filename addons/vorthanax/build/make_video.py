@@ -293,7 +293,7 @@ class Director:
             shake = 0.1 if k < 4.6 else 0.0
             if k > 4.9:
                 a = ss((k - 4.9) / 0.4)
-                title, sub = ('VORTHANAX HAS FALLEN', 'Loot: Dragon Egg  +  28-36 Hydra Scales  +  1500 XP'), a
+                title, sub = ('VORTHANAX HAS FALLEN', 'Hydra Egg  +  Hydra Scales  +  Void Heart  +  Rift Shards  +  60,000 XP'), a
         # acid pools + orbs
         for pool in self.pools:
             pool[1] += DT

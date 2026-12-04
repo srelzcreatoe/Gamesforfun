@@ -31,8 +31,8 @@ def stages_card():
     panels = []
     for ph, name, sub in ((1, 'STAGE I', 'THE AWAKENING'), (2, 'STAGE II', 'THE VOID AWAKENS'), (3, 'STAGE III', 'APOCALYPSE')):
         w.set_phase(ph)
-        dyn, m = w.hydra_mesh_w(pos, 180 + 22, [('ground', 0, 1), ('roar', 1.5, 1)], 1.3)
-        img = w.R.render((14, gy + 9, 44), (0, gy + 13, 6), dyn, env, fov=52, t=1.0)
+        dyn, m = w.hydra_mesh_w(pos, 180 + 22, [('ground', 0, 1), ('roar', 0.7, 1)], 1.3)
+        img = w.R.render((16, gy + 10, 54), (0, gy + 15, 6), dyn, env, fov=56, t=1.0)
         img = stills.overlay(img, name, sub, y=0.9, size=70)
         panels.append(Image.fromarray(img))
     card = Image.new('RGB', (1920, 720))
