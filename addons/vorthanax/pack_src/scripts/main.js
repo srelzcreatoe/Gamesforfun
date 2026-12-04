@@ -16,7 +16,7 @@ import {
   NS, RIFT, ABYSS, PART, DIMS, V, add, sub, mul, len, hlen, norm, dist, hdist, lerpV, clamp, rand, randInt, wrapDeg,
   yawTo, dirFromYaw, localToWorld, rotY, safe, valid, particle, sound, segment, beam, zigzag, groundBelow, rayDist,
   griefing, difficultyMult, isTargetablePlayer, isKaiju, victims, centerOf, shake, wearingFullSet, consumeHeld,
-  titleAll, OURS, SKIP_TYPES, SITES,
+  titleAll, OURS, SKIP_TYPES, SITES, registerBosses, setActing, rivalTargets, rivalHurt, isOurBoss, rivalryOn,
 } from "./lib.js";
 import { bossBars } from "./bossbar.js";
 import { realmOf, arenaCenter } from "./realm.js";
@@ -25,6 +25,7 @@ import "./pet.js";        // hatchable pet hydra: growth, riding, lasers, Rift W
 import { titanNear } from "./titan.js";   // Gorgauth, the Cinder Colossus (Ember Abyss titan)
 import "./cinderwake.js";  // Cinderwake, the Reef Leviathan (Tidewake Sea kaiju)
 import "./npc.js";         // the realm folk: Harbor Master Maren and Warden Kessa Vane
+import "./clash.js";       // Kaiju Rivalry: the Clash Horn sets the bosses against each other
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;
@@ -76,6 +77,10 @@ const isHydra = (e) => !!e && HYDRA_TYPES.includes(e.typeId);
 // ---------------------------------------------------------------- damage
 function hurt(h, target, amount, cause = EntityDamageCause.entityAttack, fireSecs = 0) {
   if (!valid(target)) return;
+  if (target.typeId !== "minecraft:player" && isOurBoss(target)) {   // Kaiju Rivalry: another of our bosses
+    if (!h || target.id !== h.e?.id) rivalHurt(target, amount * (h && h.phase ? phaseMult(h) : 1), h && valid(h.e) ? h.e : undefined);
+    return;
+  }
   let dmg = amount * difficultyMult() * (h && h.phase ? phaseMult(h) : 1) * (h && h.def ? h.def.partScale : 1);
   const player = target.typeId === "minecraft:player";
   if (!player) dmg *= isKaiju(target) ? 3.0 : 1.5;
@@ -228,12 +233,15 @@ class Hydra {
         if (k.typeId !== "minecraft:player" && (isKaiju(k) || (this.aggro.get(k.id) ?? 0) > 0)) cands.push(k);
       }
     }
+    const rivals = new Set();
+    for (const b of rivalTargets(this.e, 160)) { cands.push(b.e); rivals.add(b.e.id); }   // Kaiju Rivalry
     for (const c of cands) {
       const d = dist(c.location, here);
       let s = 120 / (d + 12);
       s += (this.aggro.get(c.id) ?? 0) * 0.6;
       if (this.target && c.id === this.target.id) s += 4;
-      if (c.typeId !== "minecraft:player") s *= isKaiju(c) ? 0.9 : 0.4;
+      if (rivals.has(c.id)) s *= 1.2;
+      else if (c.typeId !== "minecraft:player") s *= isKaiju(c) ? 0.9 : 0.4;
       if (s > bestScore) { bestScore = s; best = c; }
     }
     this.target = best;
@@ -1085,6 +1093,7 @@ function landingImpact(h) {
 function tickProjectiles() {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
+    setActing(p.h && valid(p.h.e) ? p.h.e : undefined);
     let dead = --p.life <= 0;
     if (!dead && p.homing && p.h.target && valid(p.h.target)) {
       const want = norm(sub(centerOf(p.h.target), p.pos));
@@ -1115,6 +1124,7 @@ function tickHazards() {
     z.t++;
     let done = false;
     const h = z.h;
+    setActing(h && valid(h.e) ? h.e : undefined);
     switch (z.kind) {
       case "acid": {
         if (z.t % 4 === 0) particle(z.dim, z.magma ? `${NS}:magma_pool` : `${NS}:acid_cloud`, add(z.at, V(rand(-2.5, 2.5), 0.3, rand(-2.5, 2.5))));
@@ -1670,11 +1680,11 @@ function trySummon(player, at) {
     }
     type = EMBER;
   }
-  if (bossNear(dim, L, 200)) {
+  if (!rivalryOn() && bossNear(dim, L, 200)) {   // (Kaiju Rivalry lifts the one-boss rule)
     player.sendMessage("§dA hydra already hunts nearby. Defeat it first.");
     return;
   }
-  if (safe(() => titanNear(dim, L, 200))) {
+  if (!rivalryOn() && safe(() => titanNear(dim, L, 200))) {
     player.sendMessage("§6Gorgauth's tremors drown out the egg. Defeat the colossus first.");
     return;
   }
@@ -1785,13 +1795,25 @@ function mainTick() {
       hydras.delete(id);
       continue;
     }
+    setActing(h.e);
     try { h.tick(); } catch (err) {
       if (system.currentTick % 200 === 0) console.warn(`[Vorthanax] tick error: ${err}`);
     }
+    setActing(undefined);
   }
   try { tickProjectiles(); } catch (_) { projectiles.length = 0; }
   try { tickHazards(); } catch (_) { hazards.length = 0; }
+  setActing(undefined);
 }
+// the hydras in the boss registry: with Kaiju Rivalry on they hunt (and are hunted by) the other bosses
+registerBosses(() => [...hydras.values()].filter((h) => h.state === "fight" && valid(h.e)).map((h) => ({
+  e: h.e, name: h.def.short,
+  points: () => [h.body, ...[...h.parts.values()].filter(valid).map((p) => p.location)],
+  onRivalHit: (attacker, dmg) => {
+    h.aggro.set(attacker.id, (h.aggro.get(attacker.id) ?? 0) + dmg * 2);
+    if (!h.target || h.target.typeId === "minecraft:player" && dist(h.target.location, h.pos) > 40) h.target = attacker;
+  },
+})));
 
 world.afterEvents.worldLoad.subscribe(() => {
   system.runInterval(mainTick, 1);

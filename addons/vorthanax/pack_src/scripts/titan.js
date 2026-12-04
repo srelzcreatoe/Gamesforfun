@@ -15,6 +15,7 @@ import {
   NS, ABYSS, DIMS, SITES, OURS, SKIP_TYPES, V, add, sub, mul, len, hlen, norm, dist, hdist, lerpV, clamp, rand, randInt,
   wrapDeg, yawTo, dirFromYaw, localToWorld, rotY, safe, valid, particle, sound, beam, zigzag, groundBelow, rayDist,
   difficultyMult, isTargetablePlayer, isKaiju, victims, centerOf, shake, wearingFullSet, consumeHeld, titleAll,
+  registerBosses, setActing, rivalTargets, rivalHurt, isOurBoss, rivalryOn,
 } from "./lib.js";
 import { TITAN_PARTS, TITAN_ANCHORS, TITAN_POSES, TITAN_DEATH } from "./titan_pose_data.js";
 import { bossNear, inCinematic } from "./main.js";
@@ -57,6 +58,10 @@ function hurt(T, target, amount, cause = EntityDamageCause.entityAttack, fireSec
   if (!valid(target)) return false;
   const player = target.typeId === "minecraft:player";
   if (player && (cine.has(target.id) || safe(() => inCinematic(target)))) return false;
+  if (!player && isOurBoss(target)) {   // Kaiju Rivalry: another of our bosses
+    if (T && target.id === T.e?.id) return false;
+    return rivalHurt(target, amount * phaseMult(T ? T.phase : 1), T && valid(T.e) ? T.e : undefined);
+  }
   let dmg = amount * difficultyMult() * phaseMult(T ? T.phase : 1);
   if (!player) dmg *= isKaiju(target) ? 3.0 : 1.5;
   if (player && wearingFullSet(target)) dmg *= 0.85;
@@ -206,11 +211,14 @@ class Titan {
         if (k.typeId !== "minecraft:player" && (isKaiju(k) || (this.aggro.get(k.id) ?? 0) > 0)) cands.push(k);
       }
     }
+    const rivals = new Set();
+    for (const b of rivalTargets(this.e, 160)) { cands.push(b.e); rivals.add(b.e.id); }   // Kaiju Rivalry
     for (const c of cands) {
       const d = dist(c.location, here);
       let s = 120 / (d + 12) + (this.aggro.get(c.id) ?? 0) * 0.6;
       if (this.target && c.id === this.target.id) s += 4;
-      if (c.typeId !== "minecraft:player") s *= isKaiju(c) ? 1.1 : 0.4;
+      if (rivals.has(c.id)) s *= 1.3;
+      else if (c.typeId !== "minecraft:player") s *= isKaiju(c) ? 1.1 : 0.4;
       if (s > bestScore) { bestScore = s; best = c; }
     }
     this.target = best;
@@ -680,6 +688,7 @@ function throwRock(T, from, target, size, splits, aimAt) {
 function tickProjectiles() {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
+    setActing(p.T && valid(p.T.e) ? p.T.e : undefined);
     p.t++;
     const dim = p.dim;
     const next = add(p.pos, p.vel);
@@ -727,6 +736,7 @@ function impactRock(p, at) {
 function tickHazards() {
   for (let i = hazards.length - 1; i >= 0; i--) {
     const h = hazards[i];
+    setActing(h.T && valid(h.T.e) ? h.T.e : undefined);
     h.t++;
     const dim = h.dim;
     let done = false;
@@ -1202,7 +1212,7 @@ function trySummon(player) {
       return;
     }
   }
-  if (safe(() => bossNear(dim, L0, 120))) {
+  if (!rivalryOn() && safe(() => bossNear(dim, L0, 120))) {   // (Kaiju Rivalry lifts the one-boss rule)
     player.sendMessage("§6A hydra hunts nearby - the colossus will not rise while it lives.");
     return;
   }
@@ -1302,13 +1312,25 @@ function titanTick() {
       titans.delete(id);
       continue;
     }
+    setActing(T.e);
     try { T.tick(); } catch (err) {
       if (system.currentTick % 200 === 0) console.warn(`[Vorthanax] titan tick error: ${err}`);
     }
+    setActing(undefined);
   }
   try { tickProjectiles(); } catch (_) { projectiles.length = 0; }
   try { tickHazards(); } catch (_) { hazards.length = 0; }
+  setActing(undefined);
 }
+// Gorgauth in the boss registry: with Kaiju Rivalry on it hunts (and is hunted by) the other bosses
+registerBosses(() => [...titans.values()].filter((T) => T.state === "fight" && valid(T.e)).map((T) => ({
+  e: T.e, name: "Gorgauth",
+  points: () => [T.pos, ...[...T.parts.values()].filter(valid).map((p) => p.location)],
+  onRivalHit: (attacker, dmg) => {
+    T.aggro.set(attacker.id, (T.aggro.get(attacker.id) ?? 0) + dmg * 2);
+    if (!T.target || T.target.typeId === "minecraft:player" && dist(T.target.location, T.pos) > 40) T.target = attacker;
+  },
+})));
 
 world.afterEvents.worldLoad.subscribe(() => {
   system.runInterval(titanTick, 1);

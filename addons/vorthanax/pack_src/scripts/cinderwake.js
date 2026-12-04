@@ -6,7 +6,7 @@
 import { world, system, ItemStack, EntityDamageCause, EasingType, Difficulty } from "@minecraft/server";
 import {
   NS, TIDE, SITES, V, add, sub, mul, len, norm, dist, hdist, lerpV, clamp, rand, randInt, yawTo, dirFromYaw, rotY,
-  safe, valid, particle, sound, beam, rayDist, victims, centerOf, shake, consumeHeld, titleAll, isKaiju, markSlain,
+  safe, valid, particle, sound, beam, rayDist, victims, centerOf, shake, consumeHeld, titleAll, isKaiju, markSlain, rivalryOn,
 } from "./lib.js";
 import {
   registerKaiju, adopt, kaijus, hurt, knock, solidAt, waterAt, groundAt, segDist, addHazard, ringHazard, geyserHazard,
@@ -576,7 +576,7 @@ function trySummon(player) {
       return;
     }
   }
-  if (summonBlocked(dim, L0, 120) || safe(() => bossNear(dim, L0, 120)) || safe(() => titanNear(dim, L0, 120))) {
+  if (summonBlocked(dim, L0, 120) || (!rivalryOn() && (safe(() => bossNear(dim, L0, 120)) || safe(() => titanNear(dim, L0, 120))))) {
     player.sendMessage("§bAnother titan fights nearby - the leviathan will not answer while it lives.");
     return;
   }
