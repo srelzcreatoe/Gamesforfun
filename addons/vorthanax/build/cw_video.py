@@ -204,7 +204,8 @@ def title_card(img, title, sub=None, alpha=1.0, y=0.80, size=96, sub_size=32, ba
     if sub:
         fs = _font(P.FONT_SUB, int(sub_size * k), 700)
         sw = d.textlength(sub, font=fs)
-        sx, sy = (Wd - sw) / 2, Hd * y + 16 * k
+        bottom = d.textbbox((x, yy), title, font=ft)[3]          # keep clear of the title's descent at large sizes
+        sx, sy = (Wd - sw) / 2, max(Hd * y + 16 * k, bottom + 6 * k)
         for ox, oy in ((2, 2), (-1, 1), (1, -1), (0, 2)):
             d.text((sx + ox * k, sy + oy * k), sub, font=fs, fill=(0, 22, 34, int(200 * alpha)))
         d.text((sx, sy), sub, font=fs, fill=SUB_RGB + (int(255 * alpha),))
@@ -327,12 +328,13 @@ def beam_rows(m, end, t, rng, width=1.0, aim=False):
     s = np.linspace(0, 1, k)[:, None]
     pts = m + (end - m) * s
     fl = 0.8 + 0.2 * math.sin(t * 130) * math.sin(t * 57 + 1)
-    halo = CW.glow_points(pts + (rng.random((k, 3)) - 0.5) * 0.25, 2.3 * width * fl, (0.10, 0.48, 0.72, 0.42))
+    halo = CW.glow_points(pts + (rng.random((k, 3)) - 0.5) * 0.25, 3.4 * width * fl, (0.04, 0.40, 0.72, 0.14))
+    outer = CW.glow_points(pts[::2] + (rng.random((len(pts[::2]), 3)) - 0.5) * 0.6, 5.5 * width * fl, (0.02, 0.22, 0.45, 0.07))
     k2 = max(2, int(Lb / 0.3))
     pts2 = m + (end - m) * np.linspace(0, 1, k2)[:, None]
-    core = CW.glow_points(pts2, 0.85 * width, (0.75, 0.92, 0.95, 0.5))
-    hot = CW.glow_points(pts2[::2], 0.42 * width, (1.4, 1.5, 1.5, 0.6))
-    return np.concatenate([halo, core, hot])
+    core = CW.glow_points(pts2, 0.8 * width, (0.45, 0.85, 0.95, 0.30))
+    hot = CW.glow_points(pts2[::2], 0.38 * width, (1.3, 1.4, 1.4, 0.45))
+    return np.concatenate([outer, halo, core, hot])
 
 
 # ===================================================================== shots
@@ -533,7 +535,7 @@ def shot_b2(st, sink=None, only=None):
             continue
         shake = 0.5 if 4.6 <= te < 5.6 else 0.12
         img = st.render(eye, tgt, dyn, env, t + 20, glow=sh.G, extra=sh.rings.rows(t), spr=sh.S, fov=62, shake=shake)
-        img = title_card(img, 'CINDERWAKE', 'The Reef Leviathan  ·  Terror of the Tidewake Sea', title_alpha(t, 0.75, 2.75),
+        img = title_card(img, 'CINDERWAKE', 'The Reef Leviathan  ·  Boss of the Tidewake Sea', title_alpha(t, 0.75, 2.75),
                          y=0.82, size=104)
         sh.out(i, img)
     return sh.n
@@ -610,7 +612,8 @@ def shot_c(st, sink=None, only=None):
 
 # ---------------------------------------------------------------- d. the Cinder Lance
 LANCE_POS = np.array([-7.5, 0.0, 335.5])
-LANCE_AIM = np.array([30.0, 64.0, 286.0])
+LANCE_AIM = np.array([30.0, 60.0, 286.0])      # a point on the far reef (the beam sweeps along it with the head)
+D2_CAM = dict(side=(27.0, 25.0), fwd=(-1.0, 0.5), up=(14.5, 13.5), tgt=(21.0, 65.0, 301.0), fov=60)
 
 
 class Lance:
@@ -658,7 +661,7 @@ def lance_frame(sh, st, bt, lance, at, i):
         m, d, Lb, end, blocked = lance.geo(at)
         rows.append(beam_rows(m, end, bt, rng))
         if i % 3 == 0:     # cw_lance_muzzle
-            G.emit(m, (0, 0, 0), 0.12, 5.0, 3.6, (1.8, 2.0, 2.0, 1.0), (0.3, 0.8, 0.95, 0.75))
+            G.emit(m, (0, 0, 0), 0.12, 3.4, 2.6, (0.9, 1.4, 1.5, 0.7), (0.1, 0.5, 0.75, 0.5))
         side = unit((-d[2], 0, d[0]))
         for j in range(3):  # sparks spiralling along the beam
             kk = rng.random()
@@ -667,11 +670,11 @@ def lance_frame(sh, st, bt, lance, at, i):
             G.emit(m + d * Lb * kk + off, (0, 0, 0), rng.uniform(0.25, 0.5), 0.45, 0.05, (2.0, 2.0, 2.0, 1.0), (0.13, 0.69, 0.87, 0.0),
                    kind=1, drag=2.0, n=2, vspread=2.5)
         # impact: cyan blast, sparks and rock flung up, steam, scorched glow
-        G.emit(end, (0, 0, 0), rng.uniform(0.4, 0.8), 1.4, 3.6, (1.6, 2.0, 2.0, 0.9), (0.03, 0.25, 0.4, 0.0), kind=0, grav=2.5,
-               drag=3.0, n=4, vspread=7)
+        G.emit(end, (0, 0, 0), rng.uniform(0.4, 0.8), 1.4, 3.6, (0.7, 1.3, 1.5, 0.55), (0.02, 0.2, 0.35, 0.0), kind=0, grav=2.5,
+               drag=3.0, n=3, vspread=7)
         G.emit(end, (0, 4, 0), 0.9, 0.35, 0.1, (2.0, 2.0, 1.9, 1), (0.2, 0.7, 0.9, 0), kind=1, grav=-16, drag=0.4, n=5,
                vspread=(7, 6, 7))
-        G.emit(end, (0, 0, 0), 0.1, 4.5 + rng.random() * 1.5, 3.0, (1.4, 1.8, 1.9, 0.8), (0.2, 0.6, 0.8, 0.0), kind=0)
+        G.emit(end, (0, 0, 0), 0.1, 4.0 + rng.random() * 1.5, 3.0, (0.9, 1.4, 1.6, 0.6), (0.1, 0.5, 0.7, 0.0), kind=0)
         if i % 3 == 0:
             steam(S, end + np.array([0, 0.5, 0]), n=2, size=(1.5, 4.5))
         # the water under the beam boils
@@ -755,15 +758,16 @@ def shot_d2(st, sink=None, only=None, stage=None):
         foam_line(sh.S, dyn, n=4, band=0.5)
         sh.step()
         m, d, Lb, end, _ = lance.geo(at)
-        fl = unit(LANCE_AIM - pos)
-        mid = pos + fl * 40                       # about halfway between the maw and the impact on the reef
-        perp = unit((-fl[2], 0, fl[0]))
+        f = fwd_of(yaw)
+        perp = np.array([-f[2], 0.0, f[0]])
         if perp[2] < 0:
             perp = -perp                          # the sun-lit side, inside the lagoon
         k = ss(t / sh.dur)
-        eye = mid + perp * lerp(33, 30, k) - fl * lerp(3, 1, k)
-        eye[1] = lerp(70.5, 69.0, k)
-        tgt = np.array([mid[0], 65.0, mid[2]]) - fl * 3
+        c = D2_CAM
+        # three-quarter rear, off its right shoulder: the maw, the beam and the impact sweeping along the far reef
+        eye = pos + perp * lerp(*c['side'], k) + f * lerp(*c['fwd'], k) + np.array([0, lerp(*c['up'], k), 0])
+        tgt = np.array(c['tgt'])
+        mid = (m + end) / 2
         env = env_for(shadow_center=tuple(mid + np.array([0, 4, 0])), shadow_radius=70)
         if pl is not None:
             env.update(plight=tuple(pl[0]), plight_col=pl[1], plight_rad=26, bloom=1.0)
@@ -772,7 +776,7 @@ def shot_d2(st, sink=None, only=None, stage=None):
         extra = np.concatenate(rows) if rows else None
         firing = bt <= 5.2
         shake = (0.55 * max(0.0, 1 - t / 0.5) + 0.22) if firing else 0.08
-        img = st.render(eye, tgt, dyn, env, t + 70, glow=sh.G, extra=extra, spr=sh.S, fov=56, shake=shake,
+        img = st.render(eye, tgt, dyn, env, t + 70, glow=sh.G, extra=extra, spr=sh.S, fov=D2_CAM['fov'], shake=shake,
                         flash=0.35 * max(0.0, 1 - t / 0.18))
         sh.out(i, img)
     return sh.n
@@ -941,7 +945,8 @@ def soundtrack_events():
            (D2 + 0.4, 'quake', 0.35, None, 0.8), (D2 + 2.9, 'cw_vent', 0.6, None, 0.8)]
     # the tidal crash
     ev += [(E + 0.3, 'cw_roar', 0.85, None, 1.1), (E + 0.3, 'cw_growl', 0.45, None, 0.88), (E + 1.58, 'cw_wave', 1.0, None, 0.8),
-           (E + 1.6, 'quake', 0.7, None, 0.6), (E + 2.1, 'cw_wave', 0.6, None, 1.2), (E + 2.6, 'cw_wave', 0.6, None, 1.2)]
+           (E + 1.6, 'quake', 0.7, None, 0.6), (E + 2.1, 'cw_wave', 0.6, None, 1.2), (E + 2.6, 'cw_wave', 0.6, None, 1.2),
+           (E + 3.15, 'cw_wave', 0.95, None, 0.85)]          # the wave washes over the camera
     # end card: the bell, and the leviathan far off
     ev += [(F + 0.3, 'cw_bell', 0.85, None, 0.8), (F + 0.9, 'cw_roar', 0.35, None, 0.75)]
     return ev
@@ -998,14 +1003,40 @@ def still_sink(store):
     return f
 
 
+SS = 2     # stills are rendered at 2x and downsampled (cheap: one frame each)
+
+
+class _BloomAtScale:
+    """render.py's bloom blur radii are in pixels; while a supersampled still renders, widen them by SS so the
+    glow looks the same as in the 1280x720 video (patches cv2 in this process only)"""
+
+    def __enter__(self):
+        import cv2
+        self.cv2, self.gb = cv2, cv2.GaussianBlur
+        cv2.GaussianBlur = lambda src, ks, sx, *a, **k: self.gb(src, ks, sx * SS, *a, **k)
+        return self
+
+    def __exit__(self, *exc):
+        self.cv2.GaussianBlur = self.gb
+
+
+def still_stage(where='arena', phase=2):
+    return Stage(1920 * SS, 1080 * SS, where, phase=phase)
+
+
+def down(img):
+    im = Image.fromarray(img) if isinstance(img, np.ndarray) else img
+    return np.asarray(im.resize((1920, 1080), Image.LANCZOS))
+
+
 def still_hero(path):
-    st = Stage(1920, 1080, 'arena', phase=2)
+    st = still_stage('arena', 2)
     L = np.array(CW.EMERGE)
     pos = np.array([L[0] - 4, float(st.floor(L[0], L[2])), L[2] + 6])
     yaw = yaw_to(pos, (pos[0] - 14, 0, pos[2] + 40))
     G = CW.Glow(1)
     S = CW.Sprites(2)
-    dyn, at, _, _ = st.L.build([('roar', 1.25)], pos, yaw, 31.0, charge=8)
+    dyn, at, _, _ = st.L.build([('roar', 1.0)], pos, yaw, 31.0, charge=8)
     for k in range(24):
         if k % 2 == 0:
             for v in range(7):
@@ -1017,32 +1048,40 @@ def still_hero(path):
         G.step(DT)
         S.step(DT)
     hd = at('head', 'eye')
+    core = at('torso', 'core')
     f = fwd_of(yaw)
-    eye = hd + f * 21 + np.array([-f[2], 0, f[0]]) * 13
-    eye[1] = 63.2
-    tgt = hd * 0.6 + at('torso', 'core') * 0.4 + np.array([0, 2.5, 0])
-    env = env_for(shadow_center=tuple(pos + np.array([0, 10, 0])), shadow_radius=55, plight=tuple(at('head', 'mouth')),
-                  plight_col=(0.25, 1.4, 1.8), plight_rad=18)
-    img = st.render(eye, tgt, dyn, env, 31.0, glow=G, spr=S, fov=60)
-    img = title_card(img, 'CINDERWAKE', 'The Reef Leviathan  ·  boss of the Tidewake Sea', 1.0, y=0.86, size=96)
+    side = np.array([-f[2], 0, f[0]])
+    if side[0] < 0:
+        side = -side                         # the sun-lit flank (open lagoon water on that side)
+    # low over the water, three-quarter side: the raised head mid-roar and the blazing vents along the back
+    eye = core + f * 16 + side * 35
+    eye[1] = 63.3
+    tgt = core * 0.5 + hd * 0.5 - f * 2 + np.array([0, 1.5, 0])
+    env = env_for(shadow_center=tuple(pos + np.array([0, 10, 0])), shadow_radius=60, plight=tuple(at('head', 'mouth')),
+                  plight_col=(0.25, 1.4, 1.8), plight_rad=18, glow_gain=1.15)
+    with _BloomAtScale():
+        img = down(st.render(eye, tgt, dyn, env, 31.0, glow=G, spr=S, fov=60))
+    img = title_card(img, 'CINDERWAKE', 'The Reef Leviathan  ·  Boss of the Tidewake Sea', 1.0, y=0.86, size=96)
     Image.fromarray(img).save(path)
     return path
 
 
 def still_lance(path):
-    st = Stage(1920, 1080, 'arena', phase=2)
+    st = still_stage('arena', 2)
     store = {}
     i = int(1.3 * FPS)
-    shot_d2(st, sink=still_sink(store), only={i})
-    Image.fromarray(store['img']).save(path)
+    with _BloomAtScale():
+        shot_d2(st, sink=still_sink(store), only={i})
+    Image.fromarray(down(store['img'])).save(path)
     return path
 
 
 def still_arena(path):
-    st = Stage(1920, 1080, 'arena', phase=2)
+    st = still_stage('arena', 2)
     L = np.array(CW.EMERGE)
     pos = np.array([L[0] + 2, float(st.floor(L[0], L[2])), L[2] + 2])
-    yaw = yaw_to(pos, st.altar) + 25
+    eye = np.array([-50.0, 96.0, 248.0])
+    yaw = yaw_to(pos, eye) + 62                  # three-quarter view: the head turned across the lagoon
     G = CW.Glow(3)
     S = CW.Sprites(4)
     dyn, at, _, _ = st.L.build([('idle', 1.3)], pos, yaw, 12.0, charge=0)
@@ -1052,27 +1091,29 @@ def still_arena(path):
             vt = k // 6 % 7
             S.emit(at(f'stack{vt}', f'stack{vt}_top'), (0, 1.2, 0), 1.6, 0.8, 2.6, 'steam', a0=2, grav=1.5, drag=1.0)
         S.step(DT)
-    eye = (-52.0, 108.0, 250.0)
-    tgt = (4.0, 58.0, 330.0)
+    tgt = (4.0, 61.0, 333.0)
     env = env_for(shadow_center=(0, 60, 325), shadow_radius=95)
-    img = st.render(eye, tgt, dyn, env, 12.0, glow=G, spr=S, fov=55)
-    img = title_card(img, 'THE LEVIATHAN REEF', 'Ring atoll, lagoon and Bell Altar  ·  the Tidewake Sea (sky #3C9BD6)', 1.0, y=0.14,
+    with _BloomAtScale():
+        img = down(st.render(eye, tgt, dyn, env, 12.0, glow=G, spr=S, fov=55))
+    # the end card's backdrop (same view, no text, 1280x720)
+    os.makedirs(OUT, exist_ok=True)
+    Image.fromarray(img).resize((W, H), Image.LANCZOS).save(os.path.join(OUT, 'endcard_bg.png'))
+    img = title_card(img, 'THE LEVIATHAN REEF', 'Ring atoll, lagoon and the Bell Altar  ·  the Tidewake Sea', 1.0, y=0.14,
                      size=72, sub_size=28)
     Image.fromarray(img).save(path)
-    # the end card's backdrop (same view, 1280x720)
-    Image.fromarray(img).resize((W, H), Image.LANCZOS).save(os.path.join(OUT, 'endcard_bg.png'))
     return path
 
 
 def still_harbor(path):
-    st = Stage(1920, 1080, 'harbor', phase=1)
+    st = still_stage('harbor', 1)
     S = CW.Sprites(5)
     G = CW.Glow(6)
-    eye = (34.0, 86.0, 66.0)
-    tgt = (-2.0, 64.0, -2.0)
+    eye = (-17.0, 77.0, 59.0)            # from the south-south-west: quays in front, the lighthouse to the right
+    tgt = (4.0, 67.5, 0.0)
     env = env_for(shadow_center=(0, 62, 4), shadow_radius=70, sun=(0.5, 0.78, 0.38))
-    img = st.render(eye, tgt, None, env, 5.0, glow=G, spr=S, fov=58)
-    img = title_card(img, 'BRINEWATCH', 'Arrival harbour of the Tidewake Sea  ·  lighthouse, quays and the Tide Gate', 1.0,
+    with _BloomAtScale():
+        img = down(st.render(eye, tgt, None, env, 5.0, glow=G, spr=S, fov=58))
+    img = title_card(img, 'BRINEWATCH', 'Arrival harbour of the Tidewake Sea  ·  lighthouse, quays and the Tide Gateway', 1.0,
                      y=0.14, size=72, sub_size=28)
     Image.fromarray(img).save(path)
     return path

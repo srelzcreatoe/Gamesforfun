@@ -926,7 +926,7 @@ def wave_arc(center, fwd, r, height, half_angle=55, n=26, thick=2.6):
     front = c + dirs * r
     back = c + dirs * (r - thick)
     top = c + dirs * (r - thick * 0.35)
-    quads, uvs = [], []
+    fq, fu, bq, bu = [], [], [], []
     for i in range(n - 1):
         u0, u1 = (256 + i / (n - 1) * 255) / 512, (256 + (i + 1) / (n - 1) * 255) / 512
         a0 = np.r_[front[i][0], base_y, front[i][2]]
@@ -935,11 +935,12 @@ def wave_arc(center, fwd, r, height, half_angle=55, n=26, thick=2.6):
         t1 = np.r_[top[i + 1][0], base_y + hgt[i + 1], top[i + 1][2]]
         b0 = np.r_[back[i][0], base_y, back[i][2]]
         b1 = np.r_[back[i + 1][0], base_y, back[i + 1][2]]
-        quads.append([t0, t1, a1, a0])
-        uvs.append([(u0, 128.5 / 256), (u1, 128.5 / 256), (u1, 255 / 256), (u0, 255 / 256)])
-        quads.append([b0, b1, t1, t0])
-        uvs.append([(u0, 200 / 256), (u1, 200 / 256), (u1, 130 / 256), (u0, 130 / 256)])
-    return _verts(np.array(quads, np.float32), np.array(uvs, np.float32), (0, 1, 0))
+        fq.append([t0, t1, a1, a0])
+        fu.append([(u0, 128.5 / 256), (u1, 128.5 / 256), (u1, 255 / 256), (u0, 255 / 256)])
+        bq.append([b0, b1, t1, t0])
+        bu.append([(u0, 200 / 256), (u1, 200 / 256), (u1, 130 / 256), (u0, 130 / 256)])
+    # blended without depth writes: the far (back) slope first, then the face rolling towards the viewer
+    return _verts(np.array(bq + fq, np.float32), np.array(bu + fu, np.float32), (0, 1, 0))
 
 
 # ===================================================================== additive particles (vectorised)
