@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DB Mons Dex</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700;6..12,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a game's field guide, cheerful but tidy
+   IDEA the in-game Dex: a sky-and-grass Minecraft world strip holding the starters, then the Dex grid
+   PICTURE the three animated starter lines standing on a grass block band
+   COLOUR sky blue band, grass green and dirt brown edge, capsule red accent, white ground (deep earth at night)
+   TYPE Pixelify Sans display + Nunito Sans text
+   LAYOUT title over the full-width starter band; filters then a dense card grid; phone stacks to 2 columns */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15130f);--ink:light-dark(#1d1a16,#f1ece2);--soft:light-dark(#5d564c,#b9b0a2);--card:light-dark(#f4f1ea,#221f19);--line:light-dark(#e2ddd2,#363027);--sky:light-dark(#8fd3ff,#1b2c48);--sky2:light-dark(#c8ecff,#243a5e);--grass:#5cb03c;--grass2:#3f8a2a;--dirt:#7a5232;--dirt2:#5c3c23;--red:#e2503c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Pixelify Sans","Nunito Sans",system-ui,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+.hero{background:linear-gradient(var(--sky2),var(--sky));padding-top:clamp(22px,3vw,40px)}
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:flex-end;justify-content:space-between}
+h1{font-size:clamp(40px,6vw,64px);color:light-dark(#10314f,#e9f4ff)}
+.lede{max-width:60ch;margin:6px 0 0;color:light-dark(#1f3f5c,#cfe3f7);font-size:17px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:800;color:light-dark(#10314f,#e9f4ff)}
+.facts b{font-family:"Pixelify Sans",sans-serif;font-size:26px;margin-right:4px}
+.lines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,24px);margin-top:18px}
+.line{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;background:#bcd8ee;border-radius:14px;padding:10px 8px 8px;box-shadow:inset 0 -6px 0 rgba(16,49,79,.12)}
+.line figure{margin:0;text-align:center}
+.line img{width:100%;max-width:200px;display:block;margin:0 auto -6px;image-rendering:auto}
+.line figcaption{font-weight:800;font-size:14px;color:#10314f}
+.linehead{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:800}
+.grass{height:34px;margin-top:10px;background:linear-gradient(var(--grass) 0 10px,var(--grass2) 10px 14px,var(--dirt) 14px 26px,var(--dirt2) 26px);position:relative}
+.grass::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(0,0,0,.12) 14px 16px,transparent 16px 30px,rgba(255,255,255,.12) 30px 32px)}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:1px 9px;border-radius:999px;color:#fff;font-size:13px;font-weight:800;white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.tools{background:var(--bg);border-bottom:1px solid var(--line);padding-block:12px}
+@media(min-width:900px){.tools{position:sticky;top:0;z-index:5}}
+.tools .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#q{font:16px "Nunito Sans",sans-serif;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:min(100%,260px)}
+#q:focus-visible,.chip:focus-visible,.card:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:2px solid transparent;border-radius:999px;padding:6px 12px;min-height:36px;font:800 13px "Nunito Sans",sans-serif;cursor:pointer;color:#fff}
+.chip[aria-pressed=false]{opacity:.45}
+.chip.all{background:var(--ink);color:var(--bg)}
+.count{margin-left:auto;color:var(--soft);font-weight:700}
+.dex{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding-block:20px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px 12px;text-align:left;cursor:pointer;font:inherit;color:inherit;display:flex;flex-direction:column;gap:2px}
+.card:hover{border-color:var(--soft)}
+.card img{width:100%;aspect-ratio:1;object-fit:contain}
+.num{color:var(--soft);font-size:13px;font-weight:700}
+.nm{font-weight:800;font-size:16px;line-height:1.2}
+.types{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.rar{font-size:13px;color:var(--soft)}
+.empty{padding:40px 0;color:var(--soft)}
+dialog{border:0;border-radius:18px;padding:0;width:min(720px,calc(100% - 24px));background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,8,4,.55)}
+.dl{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:20px;padding:22px}
+.dl .art{background:linear-gradient(var(--sky2),var(--sky));border-radius:14px;align-self:start}
+.dl .art img{width:100%;display:block}
+.dl h2{font-size:34px}
+.stat{display:grid;grid-template-columns:7em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px}
+.bar{height:10px;border-radius:5px;background:var(--line)}
+.bar i{display:block;height:100%;border-radius:5px}
+.evo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.evo button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:4px 8px 6px;cursor:pointer;font:700 13px "Nunito Sans",sans-serif;color:var(--ink);text-align:center}
+.evo button img{width:64px;height:64px;display:block;margin:0 auto}
+.evo .how{font-size:13px;color:var(--soft);white-space:nowrap}
+.close{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font-size:22px;cursor:pointer}
+.league{background:var(--dirt2);color:#f6efe4;padding-block:clamp(28px,4vw,56px)}
+.league h2{font-size:clamp(28px,4vw,40px)}
+.gyms{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:16px}
+.gym{background:rgba(255,255,255,.07);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center}
+.gym .n{font-family:"Pixelify Sans",sans-serif;font-size:30px;grid-row:span 2;color:#ffd36b}
+.gym small{color:#d9ccb8;font-size:13px}
+.foot{padding-block:22px;color:var(--soft);font-size:14px}
+@media(max-width:760px){.lines{grid-template-columns:minmax(0,1fr)}.line img{max-width:130px}}
+@media(max-width:600px){.dl{grid-template-columns:minmax(0,1fr)}.dl .art{max-width:220px}.dex{grid-template-columns:repeat(2,minmax(0,1fr))}.count{margin-left:0}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>DB Mons</h1>
+        <p class="lede">A creature-collecting add-on for Minecraft Bedrock: 200 original DB Mons, turn-based battles, capsules, gyms, the Elite Council and a Champion. No experimental toggles needed.</p>
+      </div>
+      <div class="facts"><span><b>200</b>creatures</span><span><b>16</b>types</span><span><b>179</b>moves</span><span><b>8</b>gyms</span></div>
+    </div>
+    <div class="lines" id="lines"></div>
+  </div>
+  <div class="grass"></div>
+</header>
+<nav class="tools" aria-label="Dex filters">
+  <div class="wrap">
+    <input id="q" type="search" placeholder="Search name, number or type" aria-label="Search the Dex">
+    <div class="chips" id="chips"></div>
+    <span class="count" id="count"></span>
+  </div>
+</nav>
+<main class="wrap"><div class="dex" id="dex"><p class="empty">Loading the Dex…</p></div></main>
+<section class="league">
+  <div class="wrap">
+    <h2>The road to Champion</h2>
+    <p style="margin:6px 0 0;max-width:68ch">Gyms are built around world spawn and get tougher the farther out they are. Earn all 8 badges, then beat the Elite Council in order, then Champion Aurelia.</p>
+    <div class="gyms" id="gyms"></div>
+  </div>
+</section>
+<footer class="wrap foot">Portraits and animations are rendered from the add-on's own models. Install: open <code>DBMons/dist/DBMons.mcaddon</code> on Minecraft Bedrock 1.21.130 or newer.</footer>
+<dialog id="dlg" aria-labelledby="dname"><div style="position:relative"><button class="close" id="x" aria-label="Close">×</button><div class="dl" id="dbody"></div></div></dialog>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RAR = { starter: 'Starter', common: 'Common', uncommon: 'Uncommon', rare: 'Rare', very_rare: 'Very rare', legendary: 'Legendary', mythic: 'Mythic' };
+const STAT = [['hp', 'HP'], ['atk', 'Attack'], ['def', 'Defense'], ['sat', 'Sp. Atk'], ['sdf', 'Sp. Def'], ['spd', 'Speed']];
+let D = null, active = new Set(), q = '';
+const lum = (h) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+const fg = (t) => (lum(D.types[t].color) > 0.62 ? '#1d1a16' : '#fff');
+const pill = (t) => `<span class="pill" style="background:${esc(D.types[t].color)};color:${fg(t)};text-shadow:none">${esc(D.types[t].name)}</span>`;
+const how = (e) => e.level ? `Lv ${e.level}` : e.item ? esc(D.items[e.item] || e.item) : e.friendship ? 'Friendship' : '';
+function chain(sp) {
+  const fam = D.species.filter((s) => s.family === sp.family).sort((a, b) => a.id - b.id);
+  return fam;
+}
+function render() {
+  const words = q.trim().toLowerCase();
+  const list = D.species.filter((s) => (!active.size || s.types.some((t) => active.has(t))) && (!words || s.name.toLowerCase().includes(words) || String(s.id) === words.replace('#', '') || s.types.some((t) => D.types[t].name.toLowerCase().startsWith(words))));
+  $('#count').textContent = `${list.length} of ${D.species.length}`;
+  $('#dex').innerHTML = list.length ? list.map((s) => `<button class="card" data-k="${esc(s.key)}"><img loading="lazy" src="icons/${esc(s.key)}.png" alt="${esc(s.name)}"><span class="num">#${String(s.id).padStart(3, '0')}</span><span class="nm">${esc(s.name)}</span><span class="types">${s.types.map(pill).join('')}</span><span class="rar">${esc(RAR[s.rarity] || s.rarity)}</span></button>`).join('') : '<p class="empty">No DB Mons match. Try another type or name.</p>';
+}
+function open(key) {
+  const s = D.species.find((x) => x.key === key);
+  if (!s) return;
+  const fam = chain(s);
+  const evo = fam.length > 1 ? `<h3 style="font-size:20px;margin-top:14px">Evolution</h3><div class="evo">${fam.map((f, i) => {
+    const from = fam.find((p) => p.evolves.some((e) => e.to === f.key));
+    const e = from && from.evolves.find((x) => x.to === f.key);
+    return `${i && e ? `<span class="how">→ ${how(e)}</span>` : ''}<button data-k="${esc(f.key)}"><img src="icons/${esc(f.key)}.png" alt="">${esc(f.name)}</button>`;
+  }).join('')}</div>` : '';
+  const max = 160;
+  $('#dbody').innerHTML = `<div class="art"><img src="icons/${esc(s.key)}.png" alt="${esc(s.name)}"></div><div><span class="num">#${String(s.id).padStart(3, '0')} · ${esc(RAR[s.rarity] || s.rarity)}</span><h2 id="dname">${esc(s.name)}</h2><div class="types" style="margin:8px 0">${s.types.map(pill).join('')}</div><p style="margin:0 0 12px">${esc(s.dex)}</p><p class="num" style="margin:0 0 10px">Height ${esc(s.height)} m · Weight ${esc(s.weight)} kg · Habitats: ${esc(s.habitats.join(', '))}${s.ride !== 'none' ? ' · Rideable (' + esc(s.ride) + ')' : ''}</p>${STAT.map(([k, n]) => `<div class="stat"><span>${n}</span><span class="bar"><i style="width:${Math.min(100, (s.stats[k] / max) * 100)}%;background:${esc(D.types[s.types[0]].color)}"></i></span><span style="text-align:right">${s.stats[k]}</span></div>`).join('')}${evo}</div>`;
+  const d = $('#dlg');
+  if (!d.open) d.showModal();
+}
+function boot(data) {
+  D = data;
+  $('#lines').innerHTML = D.starters.map((line) => {
+    const t = D.species.find((s) => s.key === line[0]).types[0];
+    return `<div class="line"><div class="linehead">${pill(t)}</div>${line.map((k) => { const s = D.species.find((x) => x.key === k); return `<figure><img src="gifs/${esc(k)}.gif" alt="${esc(s.name)} animated"><figcaption>${esc(s.name)}</figcaption></figure>`; }).join('')}</div>`;
+  }).join('');
+  $('#chips').innerHTML = `<button class="chip all" id="all">All types</button>` + D.typeOrder.map((t) => `<button class="chip" data-t="${esc(t)}" aria-pressed="true" style="background:${esc(D.types[t].color)};color:${fg(t)}">${esc(D.types[t].name)}</button>`).join('');
+  $('#gyms').innerHTML = D.gyms.map((g, i) => `<div class="gym"><span class="n">${i + 1}</span><b>${esc(g.gym)} · ${esc(g.leader)}</b><small>${esc(D.types[g.type].name)} · ${esc(g.badge)} · Lv ${g.levels[0]}–${g.levels[1]}</small></div>`).join('') + `<div class="gym"><span class="n">★</span><b>Elite Council &amp; Champion</b><small>${D.elite.map((e) => esc(e.name)).join(', ')} · then ${esc(D.champion)}</small></div>`;
+  render();
+}
+document.addEventListener('click', (ev) => {
+  const c = ev.target.closest('[data-k]');
+  if (c) { open(c.dataset.k); return; }
+  const chip = ev.target.closest('.chip');
+  if (chip) {
+    if (chip.id === 'all') { active.clear(); for (const b of document.querySelectorAll('.chip[data-t]')) b.setAttribute('aria-pressed', 'true'); }
+    else {
+      const t = chip.dataset.t;
+      if (!active.size) { active = new Set([t]); }
+      else if (active.has(t)) active.delete(t); else active.add(t);
+      for (const b of document.querySelectorAll('.chip[data-t]')) b.setAttribute('aria-pressed', String(!active.size || active.has(b.dataset.t)));
+    }
+    render();
+  }
+});
+$('#q').addEventListener('input', (e) => { q = e.target.value; render(); });
+$('#x').addEventListener('click', () => $('#dlg').close());
+$('#dlg').addEventListener('click', (e) => { if (e.target.id === 'dlg') e.target.close(); });
+fetch('dex.json').then((r) => r.json()).then(boot).catch(() => { $('#dex').innerHTML = '<p class="empty">The Dex data could not be loaded.</p>'; });
+}
+</script>
+</body>
+</html>
