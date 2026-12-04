@@ -24,6 +24,7 @@ import "./gear.js";       // Hydra Armor v2 (wing gliding, night glow) + the six
 import "./pet.js";        // hatchable pet hydra: growth, riding, lasers, Rift Waypoints
 import { titanNear } from "./titan.js";   // Gorgauth, the Cinder Colossus (Ember Abyss titan)
 import "./cinderwake.js";  // Cinderwake, the Reef Leviathan (Tidewake Sea kaiju)
+import "./skarnox.js";     // Skarnox, the Glowscar Tyrant (Glowscar Wastes kaiju)
 import "./npc.js";         // the realm folk: Harbor Master Maren and Warden Kessa Vane
 import "./clash.js";       // Kaiju Rivalry: the Clash Horn sets the bosses against each other
 

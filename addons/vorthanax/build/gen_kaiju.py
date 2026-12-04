@@ -53,6 +53,10 @@ class Kaiju:
     sounds = {}
     particles = {}            # file stem -> particle json
     walk_avg = {'idle': (4.0, 4), 'walk': (2.4, 6)}   # mode name -> (length, samples) for averaged poses
+    corpse_fade = False       # opt-in: the corpse gets the <ns>:charge property (default 8) and swaps to the
+                              # 'dead' texture (tex['dead']) once the script drops it to 0 (its glow going out)
+    corpse_still = False      # opt-in: the corpse plays only its death animation, not the always-on 'base'
+                              # breathing and swaying (so a body lying on its side keeps still)
 
 
 # ----------------------------------------------------------------- glow overlay geometry
@@ -132,7 +136,11 @@ def pose_data(spec, M, A, modes, actions):
             frames.append(at([(A['idle'], t), (an, t)]))
             t += 0.1
         poses[f'0:{aid}'] = frames
-    death = [at([(A['idle'], 0.0), (A['death'], t)]) for t in np.arange(0, A['death']['animation_length'] + 0.01, 0.5)]
+    if spec.corpse_still:
+        death = [eval_points(spec, M, pose_from_anims([(A['death'], t)], {'Q': {'life_time': 0.0}}), pts)
+                 for t in np.arange(0, A['death']['animation_length'] + 0.01, 0.5)]
+    else:
+        death = [at([(A['idle'], 0.0), (A['death'], t)]) for t in np.arange(0, A['death']['animation_length'] + 0.01, 0.5)]
     lens = {nm: int(round(A[nm]['animation_length'] * 20)) for nm in actions}
     SC = size_classes(spec)
     parts_js = [{"name": n, "cls": SC.index(sz), "mult": m, "h": sz[1], "w": sz[0]} for n, _, _, sz, m in spec.parts]
@@ -183,6 +191,12 @@ def render_controllers(spec):
             "materials": [{"*": "Material.default"}],
             "textures": ["Texture.default"]},
     }
+    if spec.corpse_fade:
+        rc[f"controller.render.{NS}.{k}_corpse_fade"] = {
+            "arrays": {"textures": {"Array.skins": ["Texture.dead", "Texture.default"]}},
+            "geometry": "Geometry.default",
+            "materials": [{"*": "Material.default"}],
+            "textures": [f"Array.skins[math.clamp(q.property('{NS}:charge'), 0, 1)]"]}
     if spec.glow:
         vis = [{"*": "true"}] + [{leaf: expr} for leaf, _, _, expr in spec.glow['leaves']]
         rc[f"controller.render.{NS}.{k}_glow"] = {
@@ -228,6 +242,14 @@ def rp_entities(spec, A):
         "particle_effects": dict(spec.client_particles),
         "render_controllers": [f"controller.render.{NS}.{k}_corpse"],
         "enable_attachables": False}}}
+    if spec.corpse_still:
+        d = corpse["minecraft:client_entity"]["description"]
+        d["scripts"]["animate"] = ["death"]
+        d["animations"] = {"death": f"animation.{NS}.{k}.death"}
+    if spec.corpse_fade:
+        d = corpse["minecraft:client_entity"]["description"]
+        d["textures"]["dead"] = f"textures/entity/{NS}/{k}_dead"
+        d["render_controllers"] = [f"controller.render.{NS}.{k}_corpse_fade"]
     part = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
         "identifier": f"{NS}:{k}_part",
         "materials": {"default": "entity_alphatest"},
@@ -342,6 +364,9 @@ def bp_entities(spec):
             "minecraft:damage_sensor": {"triggers": [{"cause": "all", "deals_damage": "no"}]},
             "minecraft:experience_reward": {"on_death": "0"},
         }}}
+    if spec.corpse_fade:
+        corpse["minecraft:entity"]["description"]["properties"] = {
+            f"{NS}:charge": {"type": "int", "range": [0, 8], "default": 8, "client_sync": True}}
     return {k: boss, f'{k}_part': part, f'{k}_corpse': corpse}
 
 
@@ -352,7 +377,7 @@ def write(spec, BP, RP, M, tex, A, modes, actions):
     W(f'{RP}/models/entity/{NS}_kaiju_part.geo.json', part_geo())
     os.makedirs(f'{RP}/textures/entity/{NS}', exist_ok=True)
     for ph, im in tex.items():
-        im.save(f'{RP}/textures/entity/{NS}/{k}_stage{ph}.png')
+        im.save(f'{RP}/textures/entity/{NS}/{k}_dead.png' if ph == 'dead' else f'{RP}/textures/entity/{NS}/{k}_stage{ph}.png')
     if spec.glow:
         G = glow_model(spec, M)
         W(f'{RP}/models/entity/{NS}_{k}_glow.geo.json', G.to_json(vis_w=spec.vis[0], vis_h=spec.vis[1], vis_off=spec.vis[2]))
