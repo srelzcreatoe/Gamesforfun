@@ -188,6 +188,14 @@ export function liveBosses() {
 /** the boss whose attack is being resolved right now (its hits may land on rivals) */
 export function setActing(e) { acting = e; }
 export function actingBoss() { return acting; }
+/** how many times a boss has been brought down in this world (the realm folk remember) */
+export function markSlain(key) {
+  const k = `vtx:slain:${key}`;
+  const n = (safe(() => world.getDynamicProperty(k)) ?? 0) + 1;
+  safe(() => world.setDynamicProperty(k, n));
+  return n;
+}
+export function slainCount(key) { return safe(() => world.getDynamicProperty(`vtx:slain:${key}`)) ?? 0; }
 export function rivalryOn() { return safe(() => world.getDynamicProperty("vtx:rivalry")) === true; }
 export function setRivalry(on) { safe(() => world.setDynamicProperty("vtx:rivalry", !!on)); }
 export function isOurBoss(e) { return valid(e) && liveBosses().some((b) => b.e.id === e.id); }
