@@ -393,8 +393,9 @@ export class Kaiju {
     const h = V(want.vel.x, 0, want.vel.z);
     const moving = hlen(h) > 0.03;
     // terrain following: stand on the highest ground under the body; swimmers float in deep water
-    // (with footprintSpread each footprint row is sampled left / centre / right and the middle value kept,
-    //  so a lone post or lantern pillar no longer hoists the whole body up onto it)
+    // (with footprintSpread each footprint row is sampled on a 3x3 patch - left / centre / right, and a little
+    //  behind / on / ahead of the row - and the middle value kept, so neither a lone post nor a thin wall or
+    //  gate crossing its path can hoist the whole body up onto it)
     const fwd = dirFromYaw(this.yaw);
     const side = V(fwd.z, 0, -fwd.x);
     const spread = D.footprintSpread ?? 0;
@@ -403,9 +404,13 @@ export class Kaiju {
       const p = add(here, mul(fwd, k));
       let g;
       if (spread > 0) {
-        const s3 = [solidAt(dim, add(p, mul(side, -spread)), 7, 40), solidAt(dim, p, 7, 40), solidAt(dim, add(p, mul(side, spread)), 7, 40)]
-          .filter((v) => v !== undefined).sort((a, b) => a - b);
-        g = s3.length === 3 ? s3[1] : s3.length ? s3[0] : undefined;
+        const s9 = [];
+        for (const f of [-1.5, 0, 1.5]) for (const s of [-spread, 0, spread]) {
+          const v = solidAt(dim, add(p, add(mul(fwd, f), mul(side, s))), 7, 40);
+          if (v !== undefined) s9.push(v);
+        }
+        s9.sort((a, b) => a - b);
+        g = s9.length >= 5 ? s9[(s9.length - 1) >> 1] : s9.length ? s9[0] : undefined;
       } else g = solidAt(dim, p, 7, 40);
       if (g !== undefined && (gy === undefined || g > gy)) gy = g;
       if (D.swims) {
