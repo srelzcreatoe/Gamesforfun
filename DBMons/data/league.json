@@ -1,0 +1,22 @@
+{
+  "_note": "Gym circuit, Elite Council and Champion. Teams are chosen at runtime from species of the listed type (and a few allies), scaled to the levels below. Structures are built by script around world spawn.",
+  "gyms": [
+    { "npc": "leader_1", "leader": "Hazel",  "title": "The Greenhollow Gardener", "gym": "Greenhollow Gym", "type": "leaf",  "badge": "Sprout Badge",   "badgeColor": "#6ac04a", "levels": [12, 15], "team": 3, "reward": 1500, "dist": 220,  "angle": 0,   "quote": "Every big tree started as a tiny seed. Show me how you've grown!", "lose": "Your bond is in full bloom. Take the Sprout Badge!" },
+    { "npc": "leader_2", "leader": "Coral",  "title": "The Tideglass Diver",      "gym": "Tideglass Gym",   "type": "aqua",  "badge": "Ripple Badge",   "badgeColor": "#3aa8e8", "levels": [18, 21], "team": 3, "reward": 2200, "dist": 340,  "angle": 50,  "quote": "Go with the flow... or get swept away!", "lose": "You rode the wave perfectly. The Ripple Badge is yours." },
+    { "npc": "leader_3", "leader": "Joule",  "title": "The Voltworks Engineer",   "gym": "Voltworks Gym",   "type": "volt",  "badge": "Spark Badge",    "badgeColor": "#f0d030", "levels": [24, 27], "team": 4, "reward": 3000, "dist": 460,  "angle": 100, "quote": "My circuits are charged and my team is wired for victory!", "lose": "Shocking! You've earned the Spark Badge." },
+    { "npc": "leader_4", "leader": "Rocco",  "title": "The Ironfist Master",      "gym": "Ironfist Dojo",   "type": "brawl", "badge": "Knuckle Badge",  "badgeColor": "#d84a2a", "levels": [29, 32], "team": 4, "reward": 3800, "dist": 580,  "angle": 150, "quote": "Discipline! Power! Heart! Let's spar!", "lose": "Hah! A true fighter. Wear the Knuckle Badge with pride." },
+    { "npc": "leader_5", "leader": "Vesper", "title": "The Mirefen Witch",        "gym": "Mirefen Gym",     "type": "toxic", "badge": "Thorn Badge",    "badgeColor": "#a050d8", "levels": [34, 37], "team": 4, "reward": 4600, "dist": 700,  "angle": 200, "quote": "Breathe deep... the swamp air is lovely this time of year.", "lose": "You resisted my venom. The Thorn Badge is yours." },
+    { "npc": "leader_6", "leader": "Isolde", "title": "The Glacier Queen",        "gym": "Glacier Hall",    "type": "frost", "badge": "Frostbite Badge","badgeColor": "#a8e0ff", "levels": [39, 42], "team": 5, "reward": 5400, "dist": 820,  "angle": 250, "quote": "Grace under pressure. Elegance in ice.", "lose": "You thawed my heart a little. Take the Frostbite Badge." },
+    { "npc": "leader_7", "leader": "Morrow", "title": "The Duskveil Phantom",     "gym": "Duskveil Manor",  "type": "shade", "badge": "Eclipse Badge",  "badgeColor": "#5a3a8a", "levels": [44, 47], "team": 5, "reward": 6200, "dist": 940,  "angle": 300, "quote": "Most trainers are afraid of the dark. Are you?", "lose": "You shone through the darkness. The Eclipse Badge is yours." },
+    { "npc": "leader_8", "leader": "Bram",   "title": "The Quarry Titan",         "gym": "Quarry Gym",      "type": "terra", "badge": "Bedrock Badge",  "badgeColor": "#b08040", "levels": [49, 52], "team": 6, "reward": 7000, "dist": 1060, "angle": 350, "quote": "I've moved mountains. Let's see if you can move me.", "lose": "Unshakable! The Bedrock Badge, the last one. The League awaits!" }
+  ],
+  "elite": [
+    { "npc": "elite_1", "name": "Ferrum",    "title": "Elite Council - Iron Seat",   "type": "metal",  "levels": [54, 57], "team": 6, "quote": "Steel does not bend. Neither do I." },
+    { "npc": "elite_2", "name": "Seraphine", "title": "Elite Council - Spirit Seat", "type": "spirit", "levels": [56, 59], "team": 6, "quote": "The spirits whispered your name long before you arrived." },
+    { "npc": "elite_3", "name": "Zephyr",    "title": "Elite Council - Sky Seat",    "type": "gale",   "levels": [58, 61], "team": 6, "quote": "Feel that breeze? That's the sound of your defeat." },
+    { "npc": "elite_4", "name": "Vael",      "title": "Elite Council - Wyrm Seat",   "type": "wyrm",   "levels": [60, 63], "team": 6, "quote": "Wyrms are the oldest power in this world. Kneel, or rise." }
+  ],
+  "champion": { "npc": "champion", "name": "Aurelia", "title": "League Champion", "type": "lumen", "levels": [64, 70], "team": 6, "quote": "So you've come this far. Then let's make this the greatest battle of our lives!", "lose": "Incredible... You are the new Champion of the DB Mons League!" },
+  "leagueDist": 1300,
+  "leagueAngle": 175
+}

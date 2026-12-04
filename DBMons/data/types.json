@@ -1,0 +1,22 @@
+{
+  "order": ["beast", "flame", "aqua", "leaf", "volt", "frost", "terra", "gale", "brawl", "toxic", "metal", "shade", "lumen", "spirit", "swarm", "wyrm"],
+  "types": {
+    "beast":  { "name": "Beast",  "color": "#c8b48c", "dark": "#7d6a48", "strong": [], "weak": ["terra", "metal"], "immune": ["spirit"] },
+    "flame":  { "name": "Flame",  "color": "#ff6a2b", "dark": "#a8320c", "strong": ["leaf", "frost", "swarm", "metal"], "weak": ["flame", "aqua", "terra", "wyrm"], "immune": [] },
+    "aqua":   { "name": "Aqua",   "color": "#3b8cff", "dark": "#1a4aa8", "strong": ["flame", "terra"], "weak": ["aqua", "leaf", "wyrm"], "immune": [] },
+    "leaf":   { "name": "Leaf",   "color": "#4cc94a", "dark": "#1f7a24", "strong": ["aqua", "terra"], "weak": ["flame", "leaf", "toxic", "gale", "swarm", "wyrm", "metal"], "immune": [] },
+    "volt":   { "name": "Volt",   "color": "#ffd21f", "dark": "#a88300", "strong": ["aqua", "gale"], "weak": ["volt", "leaf", "wyrm"], "immune": ["terra"] },
+    "frost":  { "name": "Frost",  "color": "#86e6ff", "dark": "#2c90b8", "strong": ["leaf", "terra", "gale", "wyrm"], "weak": ["flame", "aqua", "frost", "metal"], "immune": [] },
+    "terra":  { "name": "Terra",  "color": "#c08a4f", "dark": "#6e4520", "strong": ["flame", "volt", "toxic", "metal"], "weak": ["leaf", "swarm", "brawl"], "immune": ["gale"] },
+    "gale":   { "name": "Gale",   "color": "#a9c1ff", "dark": "#5470c0", "strong": ["leaf", "brawl", "swarm"], "weak": ["volt", "terra", "metal"], "immune": [] },
+    "brawl":  { "name": "Brawl",  "color": "#e0503c", "dark": "#8a1f12", "strong": ["beast", "frost", "terra", "metal", "shade"], "weak": ["toxic", "gale", "swarm", "lumen", "spirit"], "immune": [] },
+    "toxic":  { "name": "Toxic",  "color": "#b05de0", "dark": "#5e2286", "strong": ["leaf", "lumen"], "weak": ["toxic", "terra", "spirit"], "immune": ["metal"] },
+    "metal":  { "name": "Metal",  "color": "#a7b4c2", "dark": "#56626e", "strong": ["frost", "terra", "lumen"], "weak": ["flame", "aqua", "volt", "metal"], "immune": [] },
+    "shade":  { "name": "Shade",  "color": "#5b4a7a", "dark": "#241a36", "strong": ["spirit"], "weak": ["brawl", "shade", "lumen"], "immune": [] },
+    "lumen":  { "name": "Lumen",  "color": "#ffb3dc", "dark": "#c45a92", "strong": ["shade", "wyrm", "brawl"], "weak": ["flame", "toxic", "metal"], "immune": [] },
+    "spirit": { "name": "Spirit", "color": "#9a7bff", "dark": "#4b2fb0", "strong": ["brawl", "toxic", "spirit"], "weak": ["metal", "beast"], "immune": ["shade"] },
+    "swarm":  { "name": "Swarm",  "color": "#a6c83a", "dark": "#5a7012", "strong": ["leaf", "spirit", "shade"], "weak": ["flame", "brawl", "gale", "toxic", "metal", "lumen"], "immune": [] },
+    "wyrm":   { "name": "Wyrm",   "color": "#4f6bff", "dark": "#1d2c9e", "strong": ["wyrm"], "weak": ["metal"], "immune": ["lumen"] }
+  },
+  "_note": "strong = attacker deals 2x to these defender types; weak = 0.5x; immune = 0x. Lists are from the ATTACKING type's point of view."
+}

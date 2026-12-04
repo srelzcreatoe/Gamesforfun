@@ -1,0 +1,246 @@
+// Bedrock JSON for NPCs, capsules and helper entities.
+import { NPCS, CAPSULE_ORDER } from './npc.mjs';
+
+export function npcGeometry() {
+  const c = (origin, size, uv, inflate) => (inflate ? { origin, size, uv, inflate } : { origin, size, uv });
+  return {
+    format_version: '1.16.0',
+    'minecraft:geometry': [{
+      description: { identifier: 'geometry.dbmon.npc', texture_width: 64, texture_height: 64, visible_bounds_width: 2, visible_bounds_height: 2.5, visible_bounds_offset: [0, 1.1, 0] },
+      bones: [
+        { name: 'root', pivot: [0, 0, 0] },
+        { name: 'waist', parent: 'root', pivot: [0, 12, 0] },
+        { name: 'body', parent: 'waist', pivot: [0, 24, 0], cubes: [c([-4, 12, -2], [8, 12, 4], [16, 16]), c([-4, 12, -2], [8, 12, 4], [16, 32], 0.25)] },
+        { name: 'head', parent: 'body', pivot: [0, 24, 0], cubes: [c([-4, 24, -4], [8, 8, 8], [0, 0]), c([-4, 24, -4], [8, 8, 8], [32, 0], 0.5)], locators: { above: [0, 35, 0] } },
+        { name: 'rightArm', parent: 'body', pivot: [-5, 22, 0], cubes: [c([-8, 12, -2], [4, 12, 4], [40, 16]), c([-8, 12, -2], [4, 12, 4], [40, 32], 0.25)], locators: { hand: [-6, 12, 0] } },
+        { name: 'leftArm', parent: 'body', pivot: [5, 22, 0], cubes: [c([4, 12, -2], [4, 12, 4], [32, 48]), c([4, 12, -2], [4, 12, 4], [48, 48], 0.25)] },
+        { name: 'rightLeg', parent: 'root', pivot: [-1.9, 12, 0], cubes: [c([-3.9, 0, -2], [4, 12, 4], [0, 16]), c([-3.9, 0, -2], [4, 12, 4], [0, 32], 0.25)] },
+        { name: 'leftLeg', parent: 'root', pivot: [1.9, 12, 0], cubes: [c([-0.1, 0, -2], [4, 12, 4], [16, 48]), c([-0.1, 0, -2], [4, 12, 4], [0, 48], 0.25)] },
+      ],
+    }],
+  };
+}
+
+export function npcAnimations() {
+  const id = (n) => `animation.dbmon.npc.${n}`;
+  const sw = 'math.cos(q.modified_distance_moved * 38.17) * 38 * math.min(1, q.modified_move_speed * 6)';
+  return {
+    format_version: '1.8.0',
+    animations: {
+      [id('idle')]: { loop: true, bones: { rightArm: { rotation: ['math.sin(q.life_time * 60) * 2', 0, '2 + math.sin(q.life_time * 70) * 2'] }, leftArm: { rotation: ['-math.sin(q.life_time * 60) * 2', 0, '-2 - math.sin(q.life_time * 70) * 2'] }, body: { position: [0, 'math.sin(q.life_time * 100) * 0.12', 0] } } },
+      [id('walk')]: { loop: true, bones: { rightLeg: { rotation: [sw, 0, 0] }, leftLeg: { rotation: [`-${sw}`, 0, 0] }, rightArm: { rotation: [`-${sw} * 0.8`, 0, 0] }, leftArm: { rotation: [`${sw} * 0.8`, 0, 0] } } },
+      [id('look_at')]: { loop: true, bones: { head: { rotation: ['math.clamp(q.target_x_rotation, -40, 40)', 'math.clamp(q.target_y_rotation, -60, 60)', 0] } } },
+      [id('throw')]: { animation_length: 0.7, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.2': [-170, 10, 0], '0.38': [-40, 0, 0], '0.7': [0, 0, 0] } }, body: { rotation: { '0.0': [0, 0, 0], '0.2': [0, 18, 0], '0.38': [0, -20, 0], '0.7': [0, 0, 0] } } } },
+      [id('wave')]: { animation_length: 1.6, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.25': [-150, 0, 20], '0.5': [-150, 0, -10], '0.75': [-150, 0, 20], '1.0': [-150, 0, -10], '1.25': [-150, 0, 20], '1.6': [0, 0, 0] } } } },
+      [id('cheer')]: { animation_length: 1.4, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-165, 0, 15], '1.1': [-165, 0, 15], '1.4': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-165, 0, -15], '1.1': [-165, 0, -15], '1.4': [0, 0, 0] } }, root: { position: { '0.0': [0, 0, 0], '0.35': [0, 3, 0], '0.55': [0, 0, 0], '0.75': [0, 3, 0], '0.95': [0, 0, 0] } } } },
+      [id('point')]: { animation_length: 1.2, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.2': [-90, 0, 0], '1.0': [-90, 0, 0], '1.2': [0, 0, 0] } } } },
+      [id('defeat')]: { animation_length: 1.5, hold_on_last_frame: false, bones: { head: { rotation: { '0.0': [0, 0, 0], '0.4': [30, 0, 0], '1.2': [30, 0, 0], '1.5': [0, 0, 0] } }, rightArm: { rotation: { '0.0': [0, 0, 0], '0.4': [-20, 0, -10], '1.5': [0, 0, 0] } } } },
+    },
+  };
+}
+
+export function npcAnimControllers() {
+  return {
+    format_version: '1.10.0',
+    animation_controllers: {
+      'controller.animation.dbmon.npc_move': {
+        initial_state: 'idle',
+        states: {
+          idle: { animations: ['idle', 'look_at'], transitions: [{ walk: 'q.modified_move_speed > 0.02' }], blend_transition: 0.2 },
+          walk: { animations: ['walk', 'look_at'], transitions: [{ idle: 'q.modified_move_speed <= 0.02' }], blend_transition: 0.2 },
+        },
+      },
+    },
+  };
+}
+
+export function npcClientEntity() {
+  const textures = {};
+  NPCS.forEach((n, i) => (textures[`s${i}`] = `textures/entity/dbmon_npc/${n.id}`));
+  return {
+    format_version: '1.10.0',
+    'minecraft:client_entity': {
+      description: {
+        identifier: 'dbmon:npc',
+        materials: { default: 'entity_alphatest' },
+        textures,
+        geometry: { default: 'geometry.dbmon.npc' },
+        animations: { idle: 'animation.dbmon.npc.idle', walk: 'animation.dbmon.npc.walk', look_at: 'animation.dbmon.npc.look_at', ctrl: 'controller.animation.dbmon.npc_move' },
+        particle_effects: { station: 'dbmon:station' },
+        scripts: { animate: ['ctrl'] },
+        render_controllers: ['controller.render.dbmon_npc'],
+        spawn_egg: { base_color: '#e84a3a', overlay_color: '#ffffff' },
+      },
+    },
+  };
+}
+
+export function npcRenderController() {
+  return {
+    'controller.render.dbmon_npc': {
+      arrays: { textures: { 'Array.skins': NPCS.map((_, i) => `Texture.s${i}`) } },
+      geometry: 'Geometry.default',
+      materials: [{ '*': 'Material.default' }],
+      textures: ["Array.skins[q.property('dbmon:skin')]"],
+    },
+    'controller.render.dbmon_capsule': {
+      arrays: { textures: { 'Array.caps': CAPSULE_ORDER.map((k) => `Texture.${k}`) } },
+      geometry: 'Geometry.default',
+      materials: [{ '*': 'Material.default' }],
+      textures: ["Array.caps[q.property('dbmon:cap')]"],
+    },
+  };
+}
+
+export function npcBehavior() {
+  return {
+    format_version: '1.21.0',
+    'minecraft:entity': {
+      description: {
+        identifier: 'dbmon:npc',
+        is_spawnable: false,
+        is_summonable: true,
+        properties: {
+          'dbmon:skin': { type: 'int', range: [0, NPCS.length - 1], default: 0, client_sync: true },
+          'dbmon:role': { type: 'int', range: [0, 15], default: 0, client_sync: false },
+        },
+      },
+      component_groups: {
+        'dbmon:wander': {
+          'minecraft:behavior.random_stroll': { priority: 6, speed_multiplier: 0.6, interval: 160, xz_dist: 5, y_dist: 2 },
+          'minecraft:home': { restriction_radius: 10 },
+          'minecraft:behavior.move_towards_home_restriction': { priority: 5, speed_multiplier: 0.8 },
+        },
+        'dbmon:still': {},
+        'dbmon:despawn': { 'minecraft:instant_despawn': {} },
+      },
+      components: {
+        'minecraft:type_family': { family: ['dbmon_npc', 'npc', 'mob'] },
+        'minecraft:collision_box': { width: 0.6, height: 1.85 },
+        'minecraft:health': { value: 20, max: 20 },
+        'minecraft:damage_sensor': { triggers: [{ cause: 'all', deals_damage: 'no' }] },
+        'minecraft:knockback_resistance': { value: 1 },
+        'minecraft:persistent': {},
+        'minecraft:physics': {},
+        'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+        'minecraft:nameable': { always_show: true, allow_name_tag_renaming: false },
+        'minecraft:movement': { value: 0.22 },
+        'minecraft:movement.basic': {},
+        'minecraft:navigation.walk': { can_path_over_water: false, avoid_water: true, can_open_doors: true, can_pass_doors: true },
+        'minecraft:jump.static': {},
+        'minecraft:behavior.look_at_player': { priority: 7, look_distance: 8, probability: 0.6 },
+        'minecraft:behavior.random_look_around': { priority: 9 },
+        'minecraft:fire_immune': {},
+        'minecraft:breathable': { breathes_air: true, breathes_water: true, total_supply: 15, suffocate_time: 0 },
+        'minecraft:interact': {
+          interactions: [{ on_interact: { filters: { test: 'is_family', subject: 'other', value: 'player' }, event: 'dbmon:on_interact', target: 'self' }, interact_text: 'action.interact.dbmon.talk', swing: false, cooldown: 0.6 }],
+        },
+      },
+      events: {
+        'dbmon:on_interact': { set_property: { 'dbmon:role': "q.property('dbmon:role')" } },
+        'dbmon:wander': { add: { component_groups: ['dbmon:wander'] }, remove: { component_groups: ['dbmon:still'] } },
+        'dbmon:still': { add: { component_groups: ['dbmon:still'] }, remove: { component_groups: ['dbmon:wander'] } },
+        'dbmon:despawn': { add: { component_groups: ['dbmon:despawn'] } },
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------- capsules
+export function capsuleThrownBehavior() {
+  return {
+    format_version: '1.21.0',
+    'minecraft:entity': {
+      description: { identifier: 'dbmon:capsule_thrown', is_spawnable: false, is_summonable: true, properties: { 'dbmon:cap': { type: 'int', range: [0, CAPSULE_ORDER.length - 1], default: 0, client_sync: true } } },
+      component_groups: { 'dbmon:despawn': { 'minecraft:instant_despawn': {} } },
+      components: {
+        'minecraft:collision_box': { width: 0.3, height: 0.3 },
+        'minecraft:projectile': { on_hit: { impact_damage: { damage: 0, knockback: false }, remove_on_hit: {} }, power: 1.3, gravity: 0.045, uncertainty_base: 0, uncertainty_multiplier: 0, anchor: 1, offset: [0, -0.1, 0], inertia: 0.99, liquid_inertia: 0.6 },
+        'minecraft:physics': {},
+        'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: true },
+        'minecraft:conditional_bandwidth_optimization': { default_values: { max_optimized_distance: 80, max_dropped_ticks: 5, use_motion_prediction_hints: true } },
+      },
+      events: { 'dbmon:despawn': { add: { component_groups: ['dbmon:despawn'] } } },
+    },
+  };
+}
+
+export function capsuleDisplayBehavior() {
+  return {
+    format_version: '1.21.0',
+    'minecraft:entity': {
+      description: { identifier: 'dbmon:capsule_display', is_spawnable: false, is_summonable: true, properties: { 'dbmon:cap': { type: 'int', range: [0, CAPSULE_ORDER.length - 1], default: 0, client_sync: true } } },
+      component_groups: { 'dbmon:despawn': { 'minecraft:instant_despawn': {} } },
+      components: {
+        'minecraft:collision_box': { width: 0.4, height: 0.4 },
+        'minecraft:health': { value: 1, max: 1 },
+        'minecraft:damage_sensor': { triggers: [{ cause: 'all', deals_damage: 'no' }] },
+        'minecraft:physics': { has_gravity: true, has_collision: true },
+        'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+        'minecraft:knockback_resistance': { value: 1 },
+        'minecraft:scale': { value: 1.6 },
+      },
+      events: { 'dbmon:despawn': { add: { component_groups: ['dbmon:despawn'] } } },
+    },
+  };
+}
+
+export function capsuleClientEntities() {
+  const textures = Object.fromEntries(CAPSULE_ORDER.map((k) => [k, `textures/entity/dbmon_capsule/${k}`]));
+  const mk = (id, anims, animate) => ({
+    format_version: '1.10.0',
+    'minecraft:client_entity': {
+      description: {
+        identifier: id,
+        materials: { default: 'entity_alphatest' },
+        textures,
+        geometry: { default: 'geometry.dbmon.capsule' },
+        animations: anims,
+        scripts: { animate },
+        render_controllers: ['controller.render.dbmon_capsule'],
+      },
+    },
+  });
+  return {
+    thrown: mk('dbmon:capsule_thrown', { spin: 'animation.dbmon.capsule.spin' }, ['spin']),
+    display: mk('dbmon:capsule_display', { idle: 'animation.dbmon.capsule.idle' }, ['idle']),
+  };
+}
+
+// floating text (damage numbers, "Super effective!") - invisible entity with a name tag
+export function floatTextBehavior() {
+  return {
+    format_version: '1.21.0',
+    'minecraft:entity': {
+      description: { identifier: 'dbmon:float_text', is_spawnable: false, is_summonable: true },
+      component_groups: { 'dbmon:despawn': { 'minecraft:instant_despawn': {} } },
+      components: {
+        'minecraft:collision_box': { width: 0.01, height: 0.01 },
+        'minecraft:health': { value: 1, max: 1 },
+        'minecraft:damage_sensor': { triggers: [{ cause: 'all', deals_damage: 'no' }] },
+        'minecraft:physics': { has_gravity: false, has_collision: false },
+        'minecraft:pushable': { is_pushable: false, is_pushable_by_piston: false },
+        'minecraft:nameable': { always_show: true, allow_name_tag_renaming: false },
+        'minecraft:timer': { looping: false, time: 3, time_down_event: { event: 'dbmon:despawn', target: 'self' } },
+      },
+      events: { 'dbmon:despawn': { add: { component_groups: ['dbmon:despawn'] } } },
+    },
+  };
+}
+export function floatTextClient() {
+  return {
+    format_version: '1.10.0',
+    'minecraft:client_entity': {
+      description: {
+        identifier: 'dbmon:float_text',
+        materials: { default: 'entity_alphatest' },
+        textures: { default: 'textures/entity/dbmon_capsule/capsule' },
+        geometry: { default: 'geometry.dbmon.empty' },
+        render_controllers: ['controller.render.dbmon_simple'],
+      },
+    },
+  };
+}
+export function emptyGeometry() {
+  return { format_version: '1.16.0', 'minecraft:geometry': [{ description: { identifier: 'geometry.dbmon.empty', texture_width: 16, texture_height: 16 }, bones: [{ name: 'root', pivot: [0, 0, 0] }] }] };
+}

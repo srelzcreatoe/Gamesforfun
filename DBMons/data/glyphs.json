@@ -1,0 +1,11 @@
+{
+  "_note": "Custom font glyph layout. Page E1 = UI icons (font/glyph_E1.png), page E2 = species icons by id (U+E200 + id - 1).",
+  "types": 0,
+  "status": { "brn": 16, "psn": 17, "tox": 18, "par": 19, "slp": 20, "frz": 21 },
+  "icons": { "capsule": 22, "coin": 23, "badge_empty": 24, "shiny": 25, "heart": 26, "male": 27, "female": 28, "arrow": 29, "faint": 30, "lvl": 31, "pad": 61, "trainer": 62, "dex": 63 },
+  "hp": 32,
+  "hpCapL": 59,
+  "hpCapR": 60,
+  "badges": 64,
+  "xp": 72
+}

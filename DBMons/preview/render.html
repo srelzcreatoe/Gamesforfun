@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>DB Mons renderer</title>
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+import { THREE, buildRig, applyAnims, loadTextureCanvas, makeScene } from './dbviewer.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+let scene = makeScene(renderer);
+const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 5000);
+let rig = null, anims = {}, shadow = null, bbox = null;
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+window.DB = {
+  async setModel(geoUrl, texUrl, animUrl) {
+    if (rig) scene.remove(rig.root);
+    const geo = await (await fetch(geoUrl)).json();
+    const img = await loadImg(texUrl.replace(/\.png$/, '.prev.png'));
+    const emi = await loadImg(texUrl.replace(/\.png$/, '.emi.png'));
+    rig = buildRig(geo, loadTextureCanvas(img, emi));
+    scene.add(rig.root);
+    const raw = animUrl ? (await (await fetch(animUrl)).json()).animations : {};
+    anims = {};
+    for (const [k, v] of Object.entries(raw)) anims[k.split('.').pop()] = v;
+    applyAnims(rig, [], { life_time: 0 });
+    rig.root.updateMatrixWorld(true);
+    bbox = new THREE.Box3().setFromObject(rig.root);
+    if (!shadow) {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(0,0,0,0.38)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2;
+      scene.add(shadow);
+    }
+    const sz = bbox.getSize(new THREE.Vector3());
+    const s = Math.max(sz.x, sz.z) * 1.25;
+    shadow.scale.set(s, s * 0.8, 1); shadow.position.set((bbox.min.x + bbox.max.x) / 2, 0.02, (bbox.min.z + bbox.max.z) / 2);
+    return Object.keys(anims);
+  },
+  frame({ play = [], t = 0, Q = {}, pose = 0, size = 512, view = [0.75, 0.42, -1], zoom = 1, shadowOn = true, bg = null }) {
+    renderer.setSize(size, size);
+    scene.background = bg ? new THREE.Color(bg) : null;
+    const list = play.map((p) => ({ anim: anims[p.name], time: p.time ?? t, weight: p.weight ?? 1 }));
+    applyAnims(rig, list, { life_time: t, modified_distance_moved: t * 4, modified_move_speed: 1, ground_speed: 1, is_on_ground: 1, ...Q, property: () => pose });
+    shadow.visible = shadowOn;
+    const c = bbox.getCenter(new THREE.Vector3()); const sz = bbox.getSize(new THREE.Vector3());
+    const r = Math.max(sz.x, sz.y, sz.z) * 0.62 / zoom;
+    const dir = new THREE.Vector3(...view).normalize();
+    const dist = r / Math.tan((camera.fov * Math.PI) / 360) * 1.05;
+    camera.position.copy(c).addScaledVector(dir, dist);
+    camera.near = dist / 50; camera.far = dist * 10; camera.updateProjectionMatrix();
+    camera.lookAt(c.x, c.y - sz.y * 0.04, c.z);
+    renderer.render(scene, camera);
+    return renderer.domElement.toDataURL('image/png');
+  },
+};
+window.READY = true;
+</script></body></html>

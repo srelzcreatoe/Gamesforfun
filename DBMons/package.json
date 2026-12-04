@@ -1,0 +1,23 @@
+{
+  "name": "dbmons-addon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DB Mons - a creature-collecting add-on for Minecraft Bedrock (non-experimental)",
+  "type": "module",
+  "scripts": {
+    "gen": "node tools/build.mjs",
+    "typecheck": "tsc -p scripts/tsconfig.json --noEmit",
+    "bundle": "node tools/bundle.mjs",
+    "test": "node tools/test-battle.mjs",
+    "validate": "node tools/validate.mjs",
+    "build": "npm run gen && npm run typecheck && npm run bundle && npm run validate && node tools/package.mjs"
+  },
+  "devDependencies": {
+    "@minecraft/server": "^2.4.0",
+    "@minecraft/server-ui": "^2.0.0",
+    "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0",
+    "three": "^0.170.0",
+    "typescript": "^5.9.3"
+  }
+}

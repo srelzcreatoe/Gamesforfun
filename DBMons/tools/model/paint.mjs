@@ -1,0 +1,376 @@
+// Procedural pixel-art painter. Every texel is painted from its 3D position on the model, so
+// patterns (stripes, spots, gradients) flow continuously across cubes like hand-painted skins.
+// Emissive (glowing) texels are written with alpha < 255: the creature material is
+// `entity_emissive_alpha`, where lower alpha = more glow (colour is kept).
+import { hex2rgb, shade, mix, hash3, vnoise, clamp, rgb2hsl, hsl2rgb } from '../lib/util.mjs';
+
+const WHITE = [255, 255, 255];
+
+export function makePalette(colors) {
+  const pal = {};
+  for (const k of ['primary', 'secondary', 'accent', 'detail', 'eye']) pal[k] = hex2rgb(colors[k]);
+  pal.flameTip = mix(pal.accent, [255, 250, 220], 0.6);
+  pal.flameMid = pal.accent;
+  pal.flameBase = shade(mix(pal.accent, pal.primary, 0.45), 0.92);
+  // leaf colour: the greenest of the palette, else a nice default
+  const cands = [pal.accent, pal.secondary, pal.primary].map((c) => ({ c, hsl: rgb2hsl(c) }));
+  const green = cands.find(({ hsl: [h, s, l] }) => h > 0.2 && h < 0.45 && s > 0.25 && l > 0.2 && l < 0.8);
+  pal.leaf = green ? green.c : [96, 184, 64];
+  pal.ivory = [246, 240, 222];
+  pal.accentDark = shade(pal.accent, 0.72);
+  pal.nose = mix(pal.detail, [200, 90, 110], 0.35);
+  pal.mouth = shade(mix(pal.detail, [120, 30, 40], 0.5), 0.9);
+  pal.tongue = [232, 112, 128];
+  pal.blush = mix(mix(pal.primary, [255, 120, 150], 0.65), WHITE, 0.15);
+  const dl = rgb2hsl(pal.detail)[2];
+  pal.ink = dl < 0.3 ? pal.detail : shade(pal.detail, 0.45);
+  return pal;
+}
+
+export function colorOf(pal, key) {
+  if (Array.isArray(key)) return key;
+  return pal[key] || pal.primary;
+}
+
+/**
+ * Build the painter.
+ * ctx: { pal, look, scale, seed }
+ */
+export function makePainter(ctx) {
+  const { pal, look, seed } = ctx;
+  const pattern = look.pattern;
+  return function paintRect(img, r) {
+    const { cube, fi, face } = r;
+    const P = cube.paint;
+    for (let ty = 0; ty < r.h; ty++)
+      for (let tx = 0; tx < r.w; tx++) {
+        const fu = (tx + 0.5) / r.w, fv = (ty + 0.5) / r.h;
+        const p = fi.at(fu, fv);
+        const t = { P, p, n: fi.n, fu, fv, tx, ty, tw: r.w, th: r.h, face, cube };
+        let [col, glow] = texel(t);
+        img.set(r.x + tx, r.y + ty, col, Math.round(255 * (1 - clamp(glow, 0, 1))));
+      }
+  };
+
+  function texel(t) {
+    const { P } = t;
+    const mat = P.mat || 'skin';
+    let col, glow = P.glow || 0;
+    switch (mat) {
+      case 'flame': return flame(t);
+      case 'leaf': col = leaf(t); break;
+      case 'crystal': [col, glow] = crystal(t); break;
+      case 'shell': col = shell(t); break;
+      case 'feather': col = feather(t); break;
+      case 'membrane': col = membrane(t); break;
+      case 'fin': [col, glow] = fin(t); break;
+      case 'cloud': col = cloud(t); break;
+      case 'metal': col = metal(t); break;
+      case 'rock': col = rock(t); break;
+      case 'eye': return eye(t);
+      case 'pupil': return pupil(t);
+      case 'lid': col = lid(t); break;
+      case 'ivory': col = solid(t, pal.ivory, 0.03); break;
+      case 'mouth': col = pal.mouth; break;
+      case 'brow': col = shade(colorOf(pal, P.color || 'detail'), 0.9); break;
+      case 'glowball': return [mix(colorOf(pal, P.color || 'accent'), WHITE, 0.35 + 0.3 * (1 - t.fv)), 1];
+      default: col = skin(t);
+    }
+    return [col, glow];
+  }
+
+  // all noise is sampled at |x| so the left and right halves of a creature are exact mirror images
+  function noiseK(p, amt, s = 0) {
+    return 1 + (hash3(Math.floor(Math.abs(p[0]) + 1000), Math.floor(p[1] + 1000), Math.floor(p[2] + 1000), seed + s) - 0.5) * amt;
+  }
+  function sideShade(t, col) {
+    // light from above: top rows slightly lighter, bottom rows darker; down faces darker
+    let k = 1;
+    if (t.face === 'up') k = 1.05;
+    else if (t.face === 'down') k = 0.86;
+    else {
+      k = 1.05 - 0.12 * t.fv;
+      if (t.ty === 0 && t.th >= 3) k *= 1.05; // rim highlight
+      if (t.ty === t.th - 1 && t.th >= 3) k *= 0.94;
+    }
+    return shade(col, k);
+  }
+  function solid(t, c, n = 0.05) {
+    return sideShade(t, shade(c, noiseK(t.p, n)));
+  }
+
+  // ---------------------------------------------------------------- skin + patterns
+  function skin(t) {
+    const { P, p } = t;
+    let base = colorOf(pal, P.color || 'primary');
+    let c = base;
+    const absx = Math.abs(p[0]);
+    // tip colouring (ears/tails/horn tips)
+    if (P.tip) {
+      const { axis, from, to, color, start = 0.65 } = P.tip;
+      const ai = { x: 0, y: 1, z: 2 }[axis];
+      const v = ai === 0 ? absx : p[ai];
+      const tt = (v - from) / (to - from || 1);
+      if (tt >= start) c = colorOf(pal, color);
+    }
+    if (P.belly && P.belly(p, t.n, t.face)) c = colorOf(pal, P.bellyColor || 'secondary');
+    if (P.pattern !== false && c === base) c = applyPattern(t, c);
+    if (P.socks && p[1] < P.socks) c = colorOf(pal, P.socksColor || 'secondary');
+    // clean, toy-like finish: very light value noise, no speckle
+    const out = shade(c, noiseK(p, P.smooth ? 0.018 : 0.04));
+    return sideShade(t, out);
+  }
+
+  function applyPattern(t, c) {
+    const { P, p, n } = t;
+    const absx = Math.abs(p[0]);
+    const zone = P.zone || 'body';
+    const ax = P.axis === 'y' ? 1 : P.axis === 'x' ? 0 : 2;
+    switch (pattern) {
+      case 'stripes': {
+        if (zone === 'head' && t.face === 'north') return c;
+        if (n[1] < 0) return c;
+        const period = P.period || 5;
+        const w = vnoise(absx * 0.3, p[1] * 0.3, p[2] * 0.3, seed) * 1.2;
+        const s = (((p[ax] + w) / period) % 1 + 1) % 1;
+        if ((zone === 'body' || zone === 'tail' || zone === 'limb' || zone === 'head') && s < 0.3) return mix(c, pal.detail, 0.8);
+        return c;
+      }
+      case 'spots': {
+        if (zone === 'eyeface') return c;
+        const cs = P.spotCell || 5;
+        const cx = Math.floor(absx / cs), cy = Math.floor(p[1] / cs), cz = Math.floor(p[2] / cs);
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dy = -1; dy <= 1; dy++)
+            for (let dz = -1; dz <= 1; dz++) {
+              const X = cx + dx, Y = cy + dy, Z = cz + dz;
+              if (hash3(X, Y, Z, seed + 3) < 0.55) continue;
+              const ox = (X + 0.2 + 0.6 * hash3(X, Y, Z, seed + 4)) * cs;
+              const oy = (Y + 0.2 + 0.6 * hash3(X, Y, Z, seed + 5)) * cs;
+              const oz = (Z + 0.2 + 0.6 * hash3(X, Y, Z, seed + 6)) * cs;
+              const rr = cs * (0.22 + 0.16 * hash3(X, Y, Z, seed + 8));
+              const d2 = (absx - ox) ** 2 + (p[1] - oy) ** 2 + (p[2] - oz) ** 2;
+              if (d2 < rr * rr) return look.glow === 'spots' ? mix(pal.accent, WHITE, 0.15) : pal.secondary;
+            }
+        return c;
+      }
+      case 'bands': {
+        if (zone === 'head') return c;
+        const period = P.period || 6;
+        const s = ((p[ax] / period) % 1 + 1) % 1;
+        if (s < 0.22) return pal.accent;
+        return c;
+      }
+      case 'split': {
+        const sy = P.splitY;
+        if (sy !== undefined && p[1] < sy) return pal.secondary;
+        return c;
+      }
+      case 'gradient': {
+        if (P.grad) {
+          const { axis, from, to } = P.grad;
+          const ai = { x: 0, y: 1, z: 2 }[axis];
+          const v = ai === 0 ? absx : p[ai];
+          const tt = clamp((v - from) / (to - from || 1), 0, 1);
+          // stepped gradient (3 bands) for a pixel-art look
+          const st = Math.floor(tt * 3.999) / 3;
+          return mix(c, pal.accent, st * 0.85);
+        }
+        return c;
+      }
+      case 'mask': {
+        if (zone === 'head' && P.maskY !== undefined && Math.abs(p[1] - P.maskY) <= (P.maskH || 1.6) && t.face !== 'up' && t.face !== 'down') return mix(c, pal.detail, 0.85);
+        return c;
+      }
+      default:
+        return c;
+    }
+  }
+
+  // ---------------------------------------------------------------- special materials
+  function flame(t) {
+    const { P, p } = t;
+    const [y0, y1] = P.range || [t.cube.from[1], t.cube.from[1] + t.cube.size[1]];
+    let h = clamp((p[1] - y0) / (y1 - y0 || 1), 0, 1);
+    h += (hash3(Math.floor(Math.abs(p[0]) + 99), Math.floor(p[1] * 1.5), Math.floor(p[2] + 99), seed + 11) - 0.5) * 0.3;
+    let c;
+    if (h > 0.66) c = pal.flameTip;
+    else if (h > 0.3) c = pal.flameMid;
+    else c = pal.flameBase;
+    if (t.face === 'up') c = pal.flameTip;
+    return [shade(c, noiseK(p, 0.08, 12)), 1];
+  }
+  function leaf(t) {
+    const { P } = t;
+    const base = P.color && P.color !== 'leafc' ? colorOf(pal, P.color) : pal.leaf;
+    let c = base;
+    const along = P.leafAxis === 'u' ? t.fv : t.fu; // midrib runs along the long axis
+    if (t.face === 'north' || t.face === 'south' || t.face === 'up' || t.face === 'down') {
+      if (Math.abs(along - 0.5) < 0.5 / Math.max(2, P.leafAxis === 'u' ? t.th : t.tw) + 0.001) c = shade(base, 0.78);
+      else if ((t.tx + t.ty) % 4 === 0) c = shade(base, 1.08);
+    }
+    return sideShade(t, shade(c, noiseK(t.p, 0.06, 2)));
+  }
+  function crystal(t) {
+    const { P } = t;
+    const base = colorOf(pal, P.color || 'accent');
+    let c = base;
+    const d = t.fu + (1 - t.fv);
+    if (Math.abs(d - 1.0) < 0.22) c = mix(base, WHITE, 0.55);
+    else if (t.tx === 0 || t.ty === t.th - 1) c = shade(base, 0.8);
+    return [sideShade(t, c), P.glow ?? 0.55];
+  }
+  function shell(t) {
+    const { P, p } = t;
+    const base = colorOf(pal, P.color || 'secondary');
+    const g = P.grid || 4;
+    const gx = ((Math.abs(p[0]) + (Math.floor(p[2] / g) % 2) * g * 0.5) % g + g) % g;
+    const gz = ((p[2] % g) + g) % g;
+    let c = base;
+    if (t.face === 'up' || t.n[1] === 0) {
+      if (gx < 0.75 || gz < 0.75) c = mix(base, pal.detail, 0.55);
+      else if (gx < 1.75 && gz < 1.75) c = shade(base, 1.12);
+    }
+    return sideShade(t, shade(c, noiseK(p, 0.05, 5)));
+  }
+  function feather(t) {
+    const { P, p } = t;
+    const base = colorOf(pal, P.color || 'primary');
+    let c = base;
+    if (P.tipColor && t.fv > 0.72) c = colorOf(pal, P.tipColor);
+    if (t.tx % 2 === 1) c = shade(c, 0.9);
+    if (t.fv > 0.9) c = shade(c, 0.85);
+    return sideShade(t, shade(c, noiseK(p, 0.05, 6)));
+  }
+  function membrane(t) {
+    const { P } = t;
+    const base = colorOf(pal, P.color || 'secondary');
+    let c = base;
+    const ribs = P.ribs || 3;
+    const rib = Math.abs(((t.fu * ribs) % 1) - 0.5) > 0.42;
+    if (rib) c = colorOf(pal, P.ribColor || 'primary');
+    return sideShade(t, shade(c, noiseK(t.p, 0.05, 9)));
+  }
+  function fin(t) {
+    const { P } = t;
+    const base = colorOf(pal, P.color || 'secondary');
+    let c = base;
+    if (t.tx % 2 === 0) c = shade(base, 0.86);
+    if (t.fv > 0.75) c = mix(c, WHITE, 0.25);
+    return [sideShade(t, c), P.glow || 0];
+  }
+  function cloud(t) {
+    const base = mix(colorOf(pal, t.P.color || 'secondary'), WHITE, 0.6);
+    let c = base;
+    if (t.face === 'down' || t.fv > 0.8) c = shade(base, 0.86);
+    return shade(c, noiseK(t.p, 0.04, 13));
+  }
+  function metal(t) {
+    const { P, p } = t;
+    const base = colorOf(pal, P.color || 'primary');
+    let c = base;
+    if (t.ty % 3 === 0) c = shade(base, 1.08);
+    if ((t.tx === 1 || t.tx === t.tw - 2) && (t.ty === 1 || t.ty === t.th - 2) && t.tw > 4 && t.th > 4) c = shade(base, 0.7); // rivets
+    return sideShade(t, shade(c, noiseK(p, 0.03, 14)));
+  }
+  function rock(t) {
+    const { P, p } = t;
+    const base = colorOf(pal, P.color || 'primary');
+    let c = shade(base, noiseK(p, 0.08, 15));
+    const v = vnoise(Math.abs(p[0]) * 0.35, p[1] * 0.35, p[2] * 0.35, seed + 16);
+    if (Math.abs(v - 0.5) < 0.035) c = shade(base, 0.62);
+    else if (v > 0.78) c = shade(base, 1.12);
+    return sideShade(t, c);
+  }
+
+  // ---------------------------------------------------------------- eyes
+  // Eyes are painted per side so the two eyes are mirror images: column c counts from the OUTER edge.
+  // Shapes are rounded by painting the corners in the surrounding skin colour.
+  function eyeFrame(t) {
+    const { P, tx, ty, tw, th } = t;
+    const c = (P.sx || 1) > 0 ? tw - 1 - tx : tx;   // 0 = outer column
+    const skin = colorOf(pal, P.corner || 'primary');
+    const edgeC = (cc) => cc === 0 || cc === tw - 1, edgeR = (rr) => rr === 0 || rr === th - 1;
+    // only eyes of 4x4 and up get rounded corners; small eyes stay crisp rectangles (no "plus" shapes)
+    const cornerCut = (cc, rr) => {
+      if (tw >= 4 && th >= 4 && edgeC(cc) && edgeR(rr)) return true;
+      if (tw >= 6 && th >= 6 && (((cc === 1 || cc === tw - 2) && edgeR(rr)) || (edgeC(cc) && (rr === 1 || rr === th - 2)))) return true;
+      return false;
+    };
+    return { c, r: ty, skin, cut: cornerCut(c, ty) };
+  }
+  function eye(t) {
+    const { P } = t;
+    const style = P.style;
+    const glow = look.glow === 'eyes' ? 0.85 : 0;
+    const F = eyeFrame(t);
+    if (t.face !== 'north') return [sideShade(t, F.skin), 0];
+    const iris = pal.eye;
+    const dark = mix(pal.ink, iris, 0.28);
+    const { tw, th } = t;
+    const { c, r } = F;
+    const W = [255, 255, 255];
+    switch (style) {
+      case 'cute': {
+        // glossy toy eye: dark rounded eye, square shine top-outer, iris glow along the bottom
+        if (F.cut) return [F.skin, 0];
+        const big = tw >= 4 && th >= 5;
+        const hr = big ? 1 : 0, hc = big ? 1 : 0;
+        if (r === hr && c === hc) return [W, glow];
+        if (big && ((r === hr && c === hc + 1) || (r === hr + 1 && c === hc))) return [W, glow];
+        if (big && r === th - 2 && c === tw - 2) return [mix(iris, W, 0.55), glow];
+        if (r === th - 1) return [mix(dark, iris, 0.85), glow];
+        if (big && r === th - 2) return [mix(dark, iris, 0.5), glow];
+        return [dark, glow];
+      }
+      case 'fierce': {
+        // determined eye: inner top corner tucked under the brow, shine outer-top, iris along the bottom
+        if (F.cut) return [F.skin, 0];
+        if (r === 0 && c === tw - 1 && tw >= 3) return [F.skin, 0];
+        if (r === 0 && c === 0) return [W, glow];
+        if (r === th - 1 && th >= 2) return [mix(dark, iris, 0.8), glow];
+        return [dark, glow];
+      }
+      case 'bead':
+        if (r === 0 && c === 0 && tw >= 2) return [W, glow];
+        return [dark, glow * 0.5];
+      case 'visor': {
+        const cc = mix(iris, W, r === 0 ? 0.45 : 0.1);
+        return [cc, 0.9];
+      }
+      case 'compound': {
+        const hex = (t.tx + (r % 2)) % 2 === 0;
+        const cc = hex ? shade(iris, 1.1) : shade(iris, 0.8);
+        return [r === 0 && c === 0 ? mix(iris, W, 0.7) : cc, glow || 0.25];
+      }
+      default: {
+        // white sclera with rounded corners (the iris/pupil is a separate moving plate)
+        if (tw >= 4 && th >= 4 && (c === 0 || c === tw - 1) && (r === 0 || r === th - 1)) return [F.skin, 0];
+        if (r === th - 1) return [[222, 226, 236], glow];
+        return [[250, 250, 252], glow];
+      }
+    }
+  }
+  function pupil(t) {
+    const glow = look.glow === 'eyes' ? 1 : 0;
+    if (t.face !== 'north') return [pal.ink, glow * 0.5];
+    const { P, tx, ty, tw, th } = t;
+    const c = (P.sx || 1) > 0 ? tw - 1 - tx : tx;
+    const iris = pal.eye;
+    const W = [255, 255, 255];
+    if (c === 0 && ty === 0 && tw >= 2 && th >= 2) return [W, glow];
+    if (tw >= 3 && th >= 3) {
+      const center = c >= 1 && c <= tw - 2 && ty >= 1 && ty <= th - 2;
+      if (center) return [pal.ink, glow];
+      return [shade(iris, 0.8 + 0.4 * (ty / th)), glow];
+    }
+    if (ty === th - 1 && th >= 2) return [shade(iris, 1.05), glow];
+    return [mix(pal.ink, iris, 0.2), glow];
+  }
+  function lid(t) {
+    const { P } = t;
+    const c = colorOf(pal, P.color || 'primary');
+    if (t.face === 'north' && t.ty === t.th - 1) return pal.ink; // lash line
+    return sideShade(t, c);
+  }
+}

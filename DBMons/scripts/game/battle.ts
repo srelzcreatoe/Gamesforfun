@@ -1,0 +1,760 @@
+// Battle controller: connects the pure turn engine to the world (entities, camera, menus, effects,
+// capture sequence, XP, level-ups, move learning, evolution, rewards).
+import { Player, Entity, Vector3, Dimension, system, world, InputPermissionCategory, EasingType } from '@minecraft/server';
+import { Battle, BattleEvent, Action, SideInit } from '../battle/engine';
+import type { MonData } from '../core/types';
+import { SPECIES_BY_KEY, MOVE_BY_KEY, ITEM_BY_KEY, ITEMS } from '../core/data';
+import { maxHp, displayName, gainXp, learnMove, evolve, addEvs, moveMaxPp, healFull } from '../core/mon';
+import { getData, markDirty, saveData, markSeen, markCaught, depositToPC } from './store';
+import { meta, monOf, setMonOf, setPose, setTint, play, cry, statusTint, POSE, TINT, sendOut, recall, sentOut, nameTagFor, ringVars } from './mons';
+import { setBattleHud, battleSideText, battleHudMode, hudRefresh } from './hud';
+import { choose, confirm, info } from './forms';
+import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
+import { countItem, consumeItem } from './inventory';
+import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, typeLabel, sizeVars, colorVars, errorLog, lerp3 } from './util';
+import { speciesGlyph } from '../core/glyphs';
+import type { TrainerDef } from './trainers';
+import { CAPSULE_ORDER_KEYS } from './capsules';
+
+export interface BattleOptions {
+  wild?: Entity;                 // wild battle against this entity
+  trainer?: TrainerDef;          // trainer battle
+  npc?: Entity;                  // trainer's NPC entity (faces the player, animates)
+  myPos?: Vector3;               // explicit arena positions (gyms)
+  foePos?: Vector3;
+  music?: string;
+  onWin?: (p: Player) => void | Promise<void>;
+  onLose?: (p: Player) => void | Promise<void>;
+  noLoseTeleport?: boolean;
+}
+
+interface Ctx {
+  p: Player;
+  dim: Dimension;
+  b: Battle;
+  o: BattleOptions;
+  ent: [Entity | undefined, Entity | undefined];
+  pos: [Vector3, Vector3];
+  foeParty: MonData[];
+  over: boolean;
+  log: string[];
+  pendingEvo: Map<string, string>; // uid -> species
+  firstTurn: boolean;
+  usedCapsule?: string;
+}
+
+const active = new Map<string, Ctx>();
+export const inBattle = (p: Player) => active.has(p.id);
+export const battleOf = (p: Player) => active.get(p.id);
+export function entityInBattle(e: Entity) { return e.hasTag('dbmon_inbattle'); }
+
+function isNight() { const t = world.getTimeOfDay(); return t >= 13000 && t < 23000; }
+
+// ------------------------------------------------------------------------------------- start
+export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
+  if (active.has(p.id)) return;
+  const d = getData(p);
+  const lead = d.party.findIndex((m) => m.hp > 0);
+  if (lead < 0) { msg(p, '§cAll of your DB Mons have fainted! Heal them at a Healing Station first.'); return; }
+  let foeParty: MonData[];
+  let wildEnt: Entity | undefined;
+  if (o.wild) {
+    wildEnt = o.wild;
+    if (!isValid(wildEnt) || wildEnt.hasTag('dbmon_inbattle')) return;
+    const m = monOf(wildEnt);
+    if (!m) return;
+    foeParty = [m];
+    wildEnt.addTag('dbmon_inbattle');
+    try { wildEnt.triggerEvent('dbmon:to_frozen'); } catch { /* */ }
+  } else if (o.trainer) {
+    foeParty = o.trainer.team.map((m) => JSON.parse(JSON.stringify(m)) as MonData);
+  } else return;
+
+  const dim = p.dimension;
+  // ---- arena positions
+  let foePos: Vector3, myPos: Vector3;
+  if (o.foePos && o.myPos) { foePos = o.foePos; myPos = o.myPos; }
+  else if (wildEnt) {
+    foePos = wildEnt.location;
+    const dir = norm({ x: p.location.x - foePos.x, y: 0, z: p.location.z - foePos.z });
+    const gap = Math.max(3.2, meta(foeParty[0].sp).w / 2 + meta(d.party[lead].sp).w / 2 + 2.2);
+    const want = add(foePos, mul(dir, gap));
+    myPos = groundAt(dim, want.x, want.y + 1, want.z, 5) ?? { x: want.x, y: foePos.y, z: want.z };
+  } else {
+    const npcLoc = o.npc?.location ?? add(p.location, { x: 6, y: 0, z: 0 });
+    const dir = norm({ x: p.location.x - npcLoc.x, y: 0, z: p.location.z - npcLoc.z });
+    const span = Math.max(6, dist(p.location, npcLoc));
+    const f = add(npcLoc, mul(dir, Math.min(2.5, span * 0.3)));
+    const m = add(p.location, mul(dir, -Math.min(2.5, span * 0.3)));
+    foePos = groundAt(dim, f.x, f.y + 1, f.z, 4) ?? f;
+    myPos = groundAt(dim, m.x, m.y + 1, m.z, 4) ?? m;
+  }
+
+  for (const m of foeParty) markSeen(p, SPECIES_BY_KEY[m.sp]?.id ?? 0);
+  const sideA: SideInit = { name: p.name, party: d.party, ai: 2 };
+  const sideB: SideInit = o.trainer
+    ? { name: o.trainer.name, party: foeParty, ai: o.trainer.ai, items: { ...(o.trainer.items ?? {}) } }
+    : { name: 'Wild', party: foeParty, isWild: true, ai: 0 };
+  const underground = (() => { try { const top = dim.getTopmostBlock({ x: Math.floor(p.location.x), z: Math.floor(p.location.z) }); return !!top && top.location.y > p.location.y + 8; } catch { return false; } })();
+  const b = new Battle(sideA, sideB, { night: isNight(), underground, canRun: !o.trainer, canCapture: !o.trainer });
+  const ctx: Ctx = { p, dim, b, o, ent: [undefined, wildEnt], pos: [myPos, foePos], foeParty, over: false, log: [], pendingEvo: new Map(), firstTurn: true };
+  active.set(p.id, ctx);
+  d.steps++;
+  markDirty(p);
+
+  try {
+    await intro(ctx);
+    await runEvents(ctx, b.start());
+    await loop(ctx);
+  } catch (e) {
+    errorLog('battle', e);
+  } finally {
+    await finish(ctx);
+  }
+}
+
+async function intro(ctx: Ctx) {
+  const { p, o, dim } = ctx;
+  recall(p, true);
+  battleHudMode(p, true);
+  try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, false); } catch { /* */ }
+  psound(p, 'dbmon.sfx.encounter');
+  try { p.playMusic(o.music ?? (o.trainer ? 'dbmon.music.battle_trainer' : 'dbmon.music.battle_wild'), { loop: true, fade: 0.5, volume: 0.6 }); } catch { /* */ }
+  if (o.npc && isValid(o.npc)) {
+    try { o.npc.teleport(o.npc.location, { facingLocation: p.location }); o.npc.playAnimation('animation.dbmon.npc.point'); } catch { /* */ }
+    particle(dim, 'dbmon:exclaim', add(o.npc.location, { x: 0, y: 2.4, z: 0 }));
+  }
+  if (o.wild && isValid(o.wild)) {
+    o.wild.teleport(o.wild.location, { facingLocation: ctx.pos[0] });
+    setPose(o.wild, POSE.battle);
+    cry(o.wild);
+  }
+  if (getData(p).cam) battleCamera(ctx, 0);
+  const foe = ctx.foeParty[0];
+  if (o.trainer) {
+    actionbar(p, `§e${o.trainer.title} ${o.trainer.name}§f: "${o.trainer.quote}"`);
+    msg(p, `§e${o.trainer.title} §l${o.trainer.name}§r§e wants to battle!`);
+    await sleep(40);
+  } else {
+    actionbar(p, `§fA wild §l${SPECIES_BY_KEY[foe.sp]?.name}§r§f appeared!${foe.shiny ? ' §e★ It\'s shiny!' : ''}`);
+    await sleep(20);
+  }
+}
+
+/** Pokemon-style camera: behind/beside the player's mon looking at the foe. */
+function battleCamera(ctx: Ctx, focus: 0 | 1 | -1) {
+  const [a, f] = ctx.pos;
+  const dir = norm(sub(f, a));
+  const side = { x: -dir.z, y: 0, z: dir.x };
+  const span = dist(a, f);
+  const back = 3.2 + span * 0.25;
+  const loc = add(add(a, mul(dir, -back)), add(mul(side, 2.4 + span * 0.2), { x: 0, y: 2.2 + span * 0.12, z: 0 }));
+  const look = focus === 0 ? add(a, { x: 0, y: 0.8, z: 0 }) : focus === 1 ? add(f, { x: 0, y: 0.8, z: 0 }) : add(lerp3(a, f, 0.62), { x: 0, y: 0.6, z: 0 });
+  try {
+    ctx.p.camera.setCamera('minecraft:free', { location: loc, facingLocation: look, easeOptions: { easeTime: 0.8, easeType: EasingType.InOutSine } });
+  } catch { /* camera API not available */ }
+}
+
+// ------------------------------------------------------------------------------------- loop
+async function loop(ctx: Ctx) {
+  const { b, p } = ctx;
+  let guard = 0;
+  while (!b.over && !ctx.over && guard++ < 400) {
+    if (!p.isValid) { ctx.over = true; break; }
+    updateHud(ctx);
+    // forced replacements
+    if (b.needsSwitch(0)) {
+      const to = await chooseReplacement(ctx, true);
+      if (to < 0) { await runEvents(ctx, b.forfeit(0)); break; }
+      await runEvents(ctx, b.forceSwitch(0, to));
+      continue;
+    }
+    if (b.needsSwitch(1)) {
+      const to = b.chooseReplacement(1);
+      await runEvents(ctx, b.forceSwitch(1, to));
+      continue;
+    }
+    const act = await chooseAction(ctx);
+    if (!act) continue;
+    if (!p.isValid) { ctx.over = true; break; }
+    const foeAct = b.chooseAI(1);
+    const ev = b.turn(act, foeAct);
+    ctx.firstTurn = false;
+    await runEvents(ctx, ev);
+  }
+}
+
+function updateHud(ctx: Ctx) {
+  const { b, p, o } = ctx;
+  const mine = b.activeMon(0), foe = b.activeMon(1);
+  const foeName = o.trainer ? `${o.trainer.title} ${o.trainer.name}` : undefined;
+  const balls = o.trainer ? '  ' + b.sides[1].party.map((m) => (m.hp > 0 ? '§c■' : '§8■')).join('') : '';
+  setBattleHud(p, `${battleSideText(foe, true, foeName)}${balls}\n§r \n${battleSideText(mine, false)}`);
+}
+
+function movesBody(m: MonData): string {
+  return m.mv.map((x) => {
+    const mv = MOVE_BY_KEY[x.k];
+    return mv ? `${typeLabel(mv.type)} §f${mv.name} §7${mv.cat === 'status' ? 'Status' : 'Pow ' + mv.power} PP ${x.pp}/${moveMaxPp(x.k)}` : x.k;
+  }).join('\n');
+}
+
+async function chooseAction(ctx: Ctx): Promise<Action | undefined> {
+  const { b, p, o } = ctx;
+  const mine = b.activeMon(0), foe = b.activeMon(1);
+  const sp = SPECIES_BY_KEY[mine.sp];
+  const body = `§b${displayName(mine)}§r Lv.${mine.lv}  HP §a${mine.hp}/${maxHp(mine)}\n§7vs ${o.trainer ? '' : 'wild '}§c${SPECIES_BY_KEY[foe.sp]?.name}§7 Lv.${foe.lv} ${SPECIES_BY_KEY[foe.sp]?.types.map(typeLabel).join(' ')}\n\n${movesBody(mine)}`;
+  const buttons = [
+    { text: '§l§cFIGHT', icon: 'textures/ui/dbmon/btn_fight' },
+    { text: '§l§6BAG', icon: 'textures/ui/dbmon/btn_bag' },
+    { text: '§l§aDB MONS', icon: 'textures/ui/dbmon/btn_party' },
+    { text: o.trainer ? '§l§8FORFEIT' : '§l§9RUN', icon: 'textures/ui/dbmon/btn_run' },
+  ];
+  const c = await choose(p, `§l${sp?.name ?? ''} - What will ${displayName(mine)} do?`, body, buttons);
+  if (c === -1) { await sleep(10); return undefined; }
+  if (c === 0) {
+    const usable = mine.mv.filter((m) => m.pp > 0);
+    if (!usable.length) return { kind: 'move', slot: -1 };
+    const mb = mine.mv.map((x) => {
+      const mv = MOVE_BY_KEY[x.k];
+      const eff = mv && mv.cat !== 'status' ? b.damageRange(0, x.k).eff : 1;
+      const tag = mv?.cat === 'status' ? '' : eff >= 2 ? ' §a▲' : eff === 0 ? ' §8✕' : eff < 1 ? ' §c▼' : '';
+      return { text: `${mv?.name ?? x.k}${tag}\n§r§8${mv?.type.toUpperCase()} · PP ${x.pp}/${moveMaxPp(x.k)}`, icon: `textures/ui/dbmon/types/${mv?.type ?? 'beast'}` };
+    });
+    mb.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
+    const s = await choose(p, 'Choose a move', movesBody(mine), mb);
+    if (s < 0 || s >= mine.mv.length) return undefined;
+    if (mine.mv[s].pp <= 0) { actionbar(p, '§cNo PP left for that move!'); return undefined; }
+    return { kind: 'move', slot: s };
+  }
+  if (c === 1) return bagMenu(ctx);
+  if (c === 2) {
+    const to = await chooseReplacement(ctx, false);
+    if (to < 0) return undefined;
+    return { kind: 'switch', to };
+  }
+  if (c === 3) {
+    if (o.trainer) { if (await confirm(p, 'Forfeit?', 'You will lose this battle.', 'Forfeit', 'Keep fighting')) { await runEvents(ctx, b.forfeit(0)); ctx.over = true; } return undefined; }
+    return { kind: 'run' };
+  }
+  return undefined;
+}
+
+async function bagMenu(ctx: Ctx): Promise<Action | undefined> {
+  const { p, b, o } = ctx;
+  const usable = ITEMS.filter((it) => (it.cat === 'capsule' && !o.trainer) || it.cat === 'medicine' || it.cat === 'berry').filter((it) => countItem(p, it.key) > 0);
+  if (!usable.length) { actionbar(p, '§7Your bag has no usable items. Craft capsules and tonics, or buy them from a Clerk.'); return undefined; }
+  const btns = usable.map((it) => ({ text: `${it.name} §8x${countItem(p, it.key)}\n§r§8${it.desc.slice(0, 40)}`, icon: `textures/items/dbmon/${it.key}` }));
+  btns.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
+  const s = await choose(p, 'Bag', 'Choose an item:', btns);
+  if (s < 0 || s >= usable.length) return undefined;
+  const it = usable[s];
+  if (it.cat === 'capsule') {
+    if (!b.canCapture(0)) { actionbar(p, '§cYou can\'t capture that!'); return undefined; }
+    if (!consumeItem(p, it.key)) return undefined;
+    ctx.usedCapsule = it.key;
+    return { kind: 'capture', capsule: it.key };
+  }
+  // medicine: choose target
+  const d = getData(p);
+  const tb = d.party.map((m) => ({ text: `${displayName(m)} §7Lv.${m.lv}\n§r§8HP ${m.hp}/${maxHp(m)}${m.st ? ' · ' + m.st.toUpperCase() : ''}`, icon: `textures/ui/dbmon/icons/${m.sp}` }));
+  tb.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
+  const t = await choose(p, `Use ${it.name} on...`, '', tb);
+  if (t < 0 || t >= d.party.length) return undefined;
+  if (!b.canUseItem(0, it.key, t)) { actionbar(p, '§cIt won\'t have any effect.'); return undefined; }
+  if (!consumeItem(p, it.key)) return undefined;
+  return { kind: 'item', item: it.key, target: t };
+}
+
+async function chooseReplacement(ctx: Ctx, forced: boolean): Promise<number> {
+  const { p, b } = ctx;
+  const d = getData(p);
+  for (let tries = 0; tries < 20; tries++) {
+    const btns = d.party.map((m, i) => ({
+      text: `${i === b.active[0] ? '§e' : m.hp > 0 ? '§f' : '§8'}${displayName(m)} §7Lv.${m.lv}\n§r§8HP ${m.hp}/${maxHp(m)}${m.hp <= 0 ? ' · FAINTED' : m.st ? ' · ' + m.st.toUpperCase() : ''}`,
+      icon: `textures/ui/dbmon/icons/${m.sp}`,
+    }));
+    if (!forced) btns.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
+    const s = await choose(p, forced ? 'Choose your next DB Mon!' : 'Switch DB Mon', forced ? 'Your DB Mon fainted. Who\'s next?' : '', btns);
+    if (s < 0) { if (!forced) return -1; if (!p.isValid) return -1; await sleep(10); continue; }
+    if (s >= d.party.length) return -1;
+    if (d.party[s].hp <= 0) { actionbar(p, '§cThat DB Mon has fainted!'); continue; }
+    if (s === b.active[0] && !b.needsSwitch(0)) { actionbar(p, '§7Already in battle!'); if (!forced) return -1; continue; }
+    return s;
+  }
+  return -1;
+}
+
+// ------------------------------------------------------------------------------------- events
+async function spawnSideEntity(ctx: Ctx, side: 0 | 1, idx: number) {
+  const { p, dim } = ctx;
+  const m = ctx.b.sides[side].party[idx];
+  const old = ctx.ent[side];
+  if (isValid(old)) {
+    particle(dim, 'dbmon:recall', centerOf(old), sizeVars(sizeOf(old)));
+    sound(dim, 'dbmon.sfx.recall', old.location);
+    try { old.remove(); } catch { /* */ }
+    await sleep(6);
+  }
+  const at = ctx.pos[side];
+  let e: Entity | undefined;
+  if (side === 0) {
+    e = sendOut(p, idx, { at, frozen: true });
+  } else {
+    try {
+      e = dim.spawnEntity(`dbmon:${m.sp}`, at, { spawnEvent: 'dbmon:to_frozen' });
+      e.addTag('dbmon_inbattle');
+      e.addTag('dbmon_trainer_mon');
+      setMonOf(e, m);
+      if (m.shiny) e.setProperty('dbmon:shiny', true);
+      e.nameTag = nameTagFor(m, false);
+      particle(dim, 'dbmon:sendout', add(at, { x: 0, y: meta(m.sp).cy, z: 0 }));
+      sound(dim, 'dbmon.sfx.sendout', at);
+      play(e, 'sendout');
+      system.runTimeout(() => cry(e), 6);
+    } catch (err) { errorLog('spawn foe', err); }
+  }
+  if (e) {
+    e.addTag('dbmon_inbattle');
+    ctx.ent[side] = e;
+    await sleep(2);
+    faceEachOther(ctx);
+    setPose(e, POSE.battle);
+    setTint(e, statusTint(m.st));
+  }
+}
+
+function faceEachOther(ctx: Ctx) {
+  const [a, f] = ctx.ent;
+  try { if (isValid(a)) a.teleport(ctx.pos[0], { facingLocation: ctx.pos[1] }); } catch { /* */ }
+  try { if (isValid(f)) f.teleport(isValid(f) && ctx.o.wild && f.id === ctx.o.wild.id ? f.location : ctx.pos[1], { facingLocation: ctx.pos[0] }); } catch { /* */ }
+}
+
+function say(ctx: Ctx, text: string) {
+  ctx.log.push(text);
+  if (ctx.log.length > 6) ctx.log.shift();
+  actionbar(ctx.p, text);
+}
+
+async function runEvents(ctx: Ctx, evs: BattleEvent[]) {
+  for (const ev of evs) {
+    if (!ctx.p.isValid) return;
+    try { await runEvent(ctx, ev); } catch (e) { errorLog('event ' + ev.t, e); }
+  }
+  updateHud(ctx);
+}
+
+async function runEvent(ctx: Ctx, ev: BattleEvent) {
+  const { p, dim, b } = ctx;
+  switch (ev.t) {
+    case 'msg':
+      say(ctx, '§f' + ev.text);
+      await sleep(14);
+      break;
+    case 'send':
+      if (ev.side === 1 && ctx.o.wild) { ctx.ent[1] = ctx.o.wild; break; }
+      await spawnSideEntity(ctx, ev.side, ev.idx);
+      updateHud(ctx);
+      await sleep(14);
+      break;
+    case 'switch':
+      await spawnSideEntity(ctx, ev.side, ev.to);
+      updateHud(ctx);
+      await sleep(10);
+      break;
+    case 'move': {
+      const user = ctx.ent[ev.side], target = ctx.ent[ev.side === 0 ? 1 : 0];
+      if (getData(p).cam) battleCamera(ctx, ev.side === 0 ? 1 : 0);
+      if (isValid(user)) {
+        const mv = MOVE_BY_KEY[ev.move];
+        play(user, mv?.contact ? 'attack' : ev.cat === 'status' ? 'roar' : 'special');
+        if (ev.cat === 'status') cry(user, 1.1);
+        if (isValid(target)) await moveFx(dim, user, ev.cat === 'status' && ['buff', 'aura', 'heal', 'shield'].includes(ev.fx) ? user : target, ev.fx, ev.type, ev.cat);
+        else await sleep(8);
+      }
+      break;
+    }
+    case 'damage': {
+      const e = ctx.ent[ev.side];
+      updateHud(ctx);
+      if (isValid(e)) {
+        play(e, 'hurt');
+        const st = b.activeMon(ev.side).st;
+        void hurtFlash(e, statusTint(st));
+        const col = ev.eff >= 2 ? '§6' : ev.eff < 1 ? '§7' : '§c';
+        floatText(dim, topOf(e), `${col}§l-${ev.amount}${ev.crit ? ' §e✦' : ''}`);
+        if (ev.src === 'move') {
+          sound(dim, ev.eff >= 2 ? 'dbmon.sfx.hit_super' : ev.eff < 1 ? 'dbmon.sfx.hit_weak' : 'dbmon.sfx.hit', e.location);
+          if (ev.crit) floatText(dim, add(topOf(e), { x: 0, y: 0.35, z: 0 }), '§e§lCritical hit!');
+          if (ev.eff >= 2) floatText(dim, add(topOf(e), { x: 0, y: 0.6, z: 0 }), '§6§lSuper effective!');
+          else if (ev.eff > 0 && ev.eff < 1) floatText(dim, add(topOf(e), { x: 0, y: 0.6, z: 0 }), '§7Not very effective...');
+        } else {
+          particle(dim, ev.src === 'brn' ? 'dbmon:status_brn' : ev.src === 'psn' || ev.src === 'tox' ? 'dbmon:status_psn' : 'dbmon:hit', centerOf(e), sizeVars(sizeOf(e)));
+        }
+      }
+      await sleep(16);
+      break;
+    }
+    case 'miss': case 'immune': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) floatText(dim, topOf(e), ev.t === 'miss' ? '§7Miss!' : '§8No effect');
+      sound(dim, 'dbmon.sfx.miss', p.location);
+      await sleep(10);
+      break;
+    }
+    case 'heal': {
+      const e = ctx.ent[ev.side];
+      updateHud(ctx);
+      if (isValid(e)) { particle(dim, 'dbmon:heal', e.location, sizeVars(sizeOf(e))); floatText(dim, topOf(e), `§a§l+${ev.amount}`); setTint(e, TINT.heal); system.runTimeout(() => setTint(e, statusTint(b.activeMon(ev.side).st)), 10); }
+      sound(dim, 'dbmon.sfx.heal', p.location);
+      await sleep(12);
+      break;
+    }
+    case 'status': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) {
+        setTint(e, statusTint(ev.st));
+        const pid = ev.st === 'brn' ? 'status_brn' : ev.st === 'par' ? 'status_par' : ev.st === 'frz' ? 'status_frz' : ev.st === 'slp' ? 'status_slp' : 'status_psn';
+        particle(dim, `dbmon:${pid}`, centerOf(e), sizeVars(sizeOf(e)));
+        sound(dim, `dbmon.sfx.status_${{ brn: 'burn', psn: 'poison', tox: 'poison', par: 'paralyze', frz: 'freeze', slp: 'sleep' }[ev.st as string] ?? 'poison'}`, e.location);
+        if (ev.st === 'slp') setPose(e, POSE.sleep);
+      }
+      updateHud(ctx);
+      await sleep(12);
+      break;
+    }
+    case 'cure': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) { setTint(e, TINT.none); setPose(e, POSE.battle); particle(dim, 'dbmon:heal', e.location, sizeVars(sizeOf(e))); }
+      updateHud(ctx);
+      await sleep(8);
+      break;
+    }
+    case 'stat': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e) && ev.delta !== 0) {
+        particle(dim, ev.delta > 0 ? 'dbmon:stat_up' : 'dbmon:stat_down', e.location, colorVars(ev.delta > 0 ? '#ff9a40' : '#5a8aff', sizeOf(e)));
+        sound(dim, ev.delta > 0 ? 'dbmon.sfx.stat_up' : 'dbmon.sfx.stat_down', e.location);
+        if (ev.delta > 0) play(e, 'roar');
+      }
+      await sleep(10);
+      break;
+    }
+    case 'confused': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) particle(dim, 'dbmon:status_cnf', topOf(e));
+      await sleep(8);
+      break;
+    }
+    case 'protect': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) particle(dim, 'dbmon:shield', centerOf(e), colorVars('#8ae8ff', sizeOf(e) + 0.3));
+      await sleep(8);
+      break;
+    }
+    case 'flinch': await sleep(6); break;
+    case 'ability': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) { floatText(dim, add(topOf(e), { x: 0, y: 0.3, z: 0 }), `§d[${ev.name}]`); particle(dim, 'dbmon:spark', centerOf(e), colorVars('#e8a0ff', 1)); }
+      await sleep(10);
+      break;
+    }
+    case 'faint': {
+      const e = ctx.ent[ev.side];
+      if (isValid(e)) {
+        setPose(e, POSE.faint);
+        cry(e, 0.7);
+        sound(dim, 'dbmon.sfx.faint', e.location);
+        particle(dim, 'dbmon:faint', e.location, sizeVars(sizeOf(e)));
+      }
+      updateHud(ctx);
+      await sleep(24);
+      if (ev.side === 1) await awardXp(ctx, ev.idx);
+      break;
+    }
+    case 'item': {
+      if (ev.side === 1 && ctx.o.npc && isValid(ctx.o.npc)) try { ctx.o.npc.playAnimation('animation.dbmon.npc.throw'); } catch { /* */ }
+      const e = ctx.ent[ev.side];
+      sound(dim, 'dbmon.sfx.heal', p.location);
+      if (isValid(e)) particle(dim, 'dbmon:heal', e.location, sizeVars(sizeOf(e)));
+      updateHud(ctx);
+      await sleep(12);
+      break;
+    }
+    case 'capture':
+      await captureSequence(ctx, ev.shakes, ev.success);
+      break;
+    case 'run':
+      if (ev.success) sound(dim, 'dbmon.sfx.recall', p.location);
+      await sleep(8);
+      break;
+    case 'end':
+      ctx.over = true;
+      break;
+  }
+}
+
+// ------------------------------------------------------------------------------------- capture
+export async function throwCapsuleVisual(dim: Dimension, from: Vector3, to: Vector3, capKey: string): Promise<Entity | undefined> {
+  let e: Entity | undefined;
+  try {
+    e = dim.spawnEntity('dbmon:capsule_display', from);
+    e.setProperty('dbmon:cap', Math.max(0, CAPSULE_ORDER_KEYS.indexOf(capKey)));
+  } catch { return undefined; }
+  sound(dim, 'dbmon.sfx.capsule_throw', from);
+  const steps = 14;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const pt = add(lerp3(from, to, t), { x: 0, y: Math.sin(t * Math.PI) * 1.6, z: 0 });
+    try { if (isValid(e)) e.teleport(pt); } catch { /* */ }
+    await sleep(1);
+  }
+  return e;
+}
+
+async function captureSequence(ctx: Ctx, shakes: number, success: boolean) {
+  const { p, dim } = ctx;
+  const target = ctx.ent[1];
+  if (!isValid(target)) return;
+  const cap = ctx.usedCapsule ?? 'capsule';
+  const hit = add(centerOf(target), { x: 0, y: 0.2, z: 0 });
+  try { p.playAnimation('animation.player.attack.rotations'); } catch { /* */ }
+  const capE = await throwCapsuleVisual(dim, add(p.location, { x: 0, y: 1.5, z: 0 }), hit, cap);
+  sound(dim, 'dbmon.sfx.capsule_hit', hit);
+  // absorb
+  setTint(target, TINT.capture);
+  particle(dim, 'dbmon:capture_flash', centerOf(target), sizeVars(sizeOf(target)));
+  try { target.playAnimation(`animation.dbmon.${target.typeId.slice(6)}.capture`, { stopExpression: "q.property('dbmon:tint') != 9" }); } catch { /* */ }
+  if (isValid(capE)) { try { capE.playAnimation('animation.dbmon.capsule.open'); } catch { /* */ } }
+  await sleep(14);
+  if (isValid(capE)) { try { capE.playAnimation('animation.dbmon.capsule.close'); } catch { /* */ } }
+  // fall to the ground
+  const ground = groundAt(dim, target.location.x, target.location.y + 1, target.location.z, 4) ?? target.location;
+  for (let i = 1; i <= 6; i++) { try { if (isValid(capE)) capE.teleport(lerp3(hit, ground, i / 6)); } catch { /* */ } await sleep(1); }
+  await sleep(8);
+  for (let i = 0; i < Math.min(3, shakes); i++) {
+    if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.shake'); } catch { /* */ }
+    sound(dim, 'dbmon.sfx.capsule_shake', ground);
+    await sleep(22);
+  }
+  if (success) {
+    if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.success'); } catch { /* */ }
+    particle(dim, 'dbmon:capture_success', add(ground, { x: 0, y: 0.4, z: 0 }));
+    sound(dim, 'dbmon.sfx.capture_success', ground);
+    await sleep(24);
+    try { if (isValid(capE)) capE.remove(); } catch { /* */ }
+    try { if (isValid(target)) target.remove(); } catch { /* */ }
+    ctx.ent[1] = undefined;
+    await onCaught(ctx, cap);
+  } else {
+    if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.burst'); } catch { /* */ }
+    particle(dim, 'dbmon:capture_break', add(ground, { x: 0, y: 0.3, z: 0 }));
+    sound(dim, 'dbmon.sfx.capture_fail', ground);
+    setTint(target, statusTint(ctx.b.activeMon(1).st));
+    play(target, 'sendout');
+    cry(target);
+    say(ctx, ['§cOh no! It broke free!', '§cAww! It appeared to be caught!', '§cAargh! Almost had it!'][Math.min(2, shakes)]);
+    await sleep(10);
+    try { if (isValid(capE)) capE.remove(); } catch { /* */ }
+  }
+}
+
+/** Shared by battle capture and out-of-battle capture. */
+export async function addCaughtMon(p: Player, m: MonData, cap: string) {
+  const d = getData(p);
+  m.cap = cap;
+  m.ot = p.name;
+  if (cap === 'heal_capsule') healFull(m);
+  if (cap === 'lux_capsule') m.fr = Math.min(255, m.fr + 50);
+  markCaught(p, SPECIES_BY_KEY[m.sp]?.id ?? 0);
+  const sp = SPECIES_BY_KEY[m.sp];
+  msg(p, `§a§lGotcha!§r §f${sp?.name} was caught!${m.shiny ? ' §e★ Shiny!' : ''}`);
+  if (d.party.length < 6) { d.party.push(m); msg(p, `§7${sp?.name} joined your party.`); }
+  else { const box = depositToPC(p, m); msg(p, box >= 0 ? `§7Your party is full - ${sp?.name} was sent to PC Box ${box + 1}.` : '§cYour PC is full! It was released...'); }
+  markDirty(p);
+  saveData(p);
+}
+
+async function onCaught(ctx: Ctx, cap: string) {
+  const m = ctx.b.captured ?? ctx.b.activeMon(1);
+  await addCaughtMon(ctx.p, m, cap);
+}
+
+// ------------------------------------------------------------------------------------- xp
+async function awardXp(ctx: Ctx, foeIdx: number) {
+  const { p, b, dim } = ctx;
+  const d = getData(p);
+  const awards = b.xpAwards(foeIdx);
+  const foe = b.sides[1].party[foeIdx];
+  for (const { idx, xp } of awards) {
+    const m = d.party[idx];
+    if (!m) continue;
+    addEvs(m, foe.sp);
+    const r = gainXp(m, xp);
+    say(ctx, `§b${displayName(m)}§f gained §e${xp}§f XP!`);
+    updateHud(ctx);
+    await sleep(14);
+    for (const lv of r.levelsGained) {
+      say(ctx, `§b${displayName(m)}§f grew to §eLv. ${lv}§f!`);
+      const e = idx === b.active[0] ? ctx.ent[0] : undefined;
+      if (isValid(e)) { particle(dim, 'dbmon:levelup', e.location, sizeVars(sizeOf(e))); play(e, 'happy'); }
+      psound(p, 'dbmon.sfx.level_up');
+      updateHud(ctx);
+      await sleep(22);
+    }
+    for (const k of r.newMoves) {
+      if (r.learned.includes(k)) { say(ctx, `§b${displayName(m)}§f learned §a${MOVE_BY_KEY[k]?.name}§f!`); await sleep(16); continue; }
+      await promptLearn(p, m, k);
+    }
+    if (r.evolveTo) ctx.pendingEvo.set(m.uid, r.evolveTo);
+  }
+  markDirty(p);
+}
+
+export async function promptLearn(p: Player, m: MonData, k: string) {
+  const mv = MOVE_BY_KEY[k];
+  if (!mv) return;
+  const btns = m.mv.map((x) => ({ text: `Forget ${MOVE_BY_KEY[x.k]?.name}\n§8${MOVE_BY_KEY[x.k]?.type.toUpperCase()} · Pow ${MOVE_BY_KEY[x.k]?.power || '-'}`, icon: `textures/ui/dbmon/types/${MOVE_BY_KEY[x.k]?.type}` }));
+  btns.push({ text: `§cDon't learn ${mv.name}`, icon: 'textures/ui/dbmon/btn_back' });
+  const s = await choose(p, `${displayName(m)} wants to learn ${mv.name}!`, `${typeLabel(mv.type)} §f${mv.name} §7(${mv.cat}, Pow ${mv.power || '-'}, Acc ${mv.acc || '∞'})\n§r${mv.desc}\n\nBut it already knows 4 moves. Forget one?`, btns);
+  if (s >= 0 && s < m.mv.length) {
+    const old = MOVE_BY_KEY[m.mv[s].k]?.name;
+    learnMove(m, k, s);
+    msg(p, `§b${displayName(m)}§f forgot ${old} and learned §a${mv.name}§f!`);
+  } else msg(p, `§7${displayName(m)} did not learn ${mv.name}.`);
+  markDirty(p);
+}
+
+// ------------------------------------------------------------------------------------- evolution
+export async function evolveSequence(p: Player, m: MonData, to: string, askFirst = true): Promise<boolean> {
+  const fromSp = SPECIES_BY_KEY[m.sp], toSp = SPECIES_BY_KEY[to];
+  if (!fromSp || !toSp) return false;
+  if (askFirst && !(await confirm(p, 'Evolution!', `What? §b${displayName(m)}§r is evolving!\n\n${speciesGlyph(fromSp.id)} §f${fromSp.name}  §7→  §e???`, 'Let it evolve', 'Stop'))) {
+    msg(p, `§7${displayName(m)} stopped evolving.`);
+    return false;
+  }
+  const d = getData(p);
+  const idx = d.party.findIndex((x) => x.uid === m.uid);
+  const dim = p.dimension;
+  let e = sentOut(p);
+  if (!e || d.out !== m.uid) { if (idx >= 0) e = sendOut(p, idx, { frozen: true }); await sleep(20); }
+  if (!isValid(e)) { evolve(m, to); markDirty(p); return true; }
+  try { e.triggerEvent('dbmon:to_frozen'); } catch { /* */ }
+  psound(p, 'dbmon.sfx.evolve_start');
+  const sz = sizeOf(e);
+  const at = e.location;
+  for (let i = 0; i < 12; i++) {
+    particle(dim, 'dbmon:evolve_swirl', at, sizeVars(sz + 0.3));
+    play(e, 'evolve');
+    setTint(e, i % 2 ? TINT.flash : TINT.none);
+    await sleep(i < 6 ? 8 : 5);
+  }
+  setTint(e, TINT.flash);
+  await sleep(6);
+  const nickname = m.nick;
+  const res = evolve(m, to);
+  m.nick = nickname;
+  try { e.remove(); } catch { /* */ }
+  const e2 = sendOut(p, idx, { at });
+  particle(dim, 'dbmon:evolve_burst', add(at, { x: 0, y: meta(to).cy, z: 0 }), sizeVars(Math.max(0.6, meta(to).w)));
+  psound(p, 'dbmon.sfx.evolve_done');
+  if (isValid(e2)) { play(e2, 'roar'); cry(e2); }
+  msg(p, `§a§lCongratulations!§r §fYour ${fromSp.name} evolved into §e§l${toSp.name}§r§f!`);
+  markCaught(p, toSp.id);
+  for (const k of res.newMoves) {
+    if (res.learned.includes(k)) msg(p, `§b${displayName(m)}§f learned §a${MOVE_BY_KEY[k]?.name}§f!`);
+    else await promptLearn(p, m, k);
+  }
+  markDirty(p);
+  saveData(p);
+  hudRefresh(p);
+  return true;
+}
+
+// ------------------------------------------------------------------------------------- end
+async function finish(ctx: Ctx) {
+  const { p, b, o, dim } = ctx;
+  active.delete(p.id);
+  const won = b.winner === 0;
+  const lost = b.winner === 1;
+  const d = getData(p);
+  try { p.camera.clear(); } catch { /* */ }
+  try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true); } catch { /* */ }
+  battleHudMode(p, false);
+  setBattleHud(p, '');
+  try { p.stopMusic(); } catch { /* */ }
+
+  // foe entities
+  const foeE = ctx.ent[1];
+  if (o.wild) {
+    const w = o.wild;
+    if (isValid(w)) {
+      if (b.endReason === 'capture' || lost === false && b.sides[1].party[0].hp <= 0) {
+        if (b.sides[1].party[0].hp <= 0) { particle(dim, 'dbmon:faint', w.location, sizeVars(sizeOf(w))); await sleep(10); }
+        try { w.remove(); } catch { /* */ }
+      } else {
+        // wild one survives: back to the wild with its current HP
+        w.removeTag('dbmon_inbattle');
+        setMonOf(w, b.sides[1].party[0]);
+        setPose(w, POSE.normal);
+        setTint(w, TINT.none);
+        try { w.triggerEvent('dbmon:to_wild'); } catch { /* */ }
+      }
+    }
+  } else if (isValid(foeE)) {
+    particle(dim, 'dbmon:recall', centerOf(foeE), sizeVars(sizeOf(foeE)));
+    try { foeE.remove(); } catch { /* */ }
+  }
+  // own battle entity -> normal companion
+  const mine = ctx.ent[0];
+  if (isValid(mine)) {
+    mine.removeTag('dbmon_inbattle');
+    setTint(mine, TINT.none);
+    if (b.activeMon(0).hp > 0) { setPose(mine, POSE.normal); try { mine.triggerEvent('dbmon:to_owned'); } catch { /* */ } }
+    else recall(p, false);
+  }
+  for (const m of d.party) if (m.hp <= 0) m.st = '';
+
+  if (!p.isValid) return;
+  if (won && o.trainer) {
+    psound(p, 'dbmon.sfx.badge');
+    try { p.playMusic('dbmon.music.victory', { loop: false, fade: 0.3, volume: 0.6 }); } catch { /* */ }
+    d.coins += o.trainer.reward;
+    msg(p, `§a§lYou defeated ${o.trainer.title} ${o.trainer.name}!§r\n§f"${o.trainer.lose}"\n§7You received §e${o.trainer.reward} coins§7.`);
+    particle(dim, 'dbmon:coins', add(p.location, { x: 0, y: 1.6, z: 0 }));
+    if (o.npc && isValid(o.npc)) try { o.npc.playAnimation('animation.dbmon.npc.defeat'); } catch { /* */ }
+    if (o.onWin) await o.onWin(p);
+  } else if (won && o.wild) {
+    // wild battle won (fainted) - nothing extra
+  } else if (lost) {
+    const lose = Math.floor(d.coins * 0.1);
+    d.coins -= lose;
+    msg(p, `§c§lYou are out of usable DB Mons!§r §7You dropped ${lose} coins in a panic and rushed back to safety...`);
+    if (o.onLose) await o.onLose(p);
+    if (!o.noLoseTeleport) {
+      try { p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0.5, holdTime: 1, fadeOutTime: 0.8 } }); } catch { /* */ }
+      await sleep(12);
+      const to = d.lastHeal ?? world.getDefaultSpawnLocation();
+      try { p.teleport({ x: to.x + 0.5, y: to.y + 1, z: to.z + 0.5 }, { dimension: world.getDimension('overworld') }); } catch { /* */ }
+      for (const m of d.party) healFull(m);
+      msg(p, '§dYour DB Mons were fully healed.');
+    }
+  } else if (b.endReason === 'run') {
+    actionbar(p, '§7Got away safely!');
+  }
+  markDirty(p);
+  saveData(p);
+  hudRefresh(p);
+  // evolutions after battle
+  for (const [uidv, to] of ctx.pendingEvo) {
+    const m = d.party.find((x) => x.uid === uidv);
+    if (m && SPECIES_BY_KEY[m.sp]?.evolves.some((e) => e.to === to)) await evolveSequence(p, m, to);
+  }
+}
+
+/** Abort every battle (e.g. world shutdown / script reload safety). */
+export function abortBattle(p: Player) {
+  const c = active.get(p.id);
+  if (c) { c.over = true; c.b.over = true; }
+}
+export { ringVars, dist };
