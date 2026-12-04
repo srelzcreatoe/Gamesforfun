@@ -210,7 +210,7 @@ const ATTACKS = {
           const cd = segDist(centerOf(v), g.m, g.end);
           if (cd < 2.6) {
             hurt(K, v, 8);
-            safe(() => v.addEffect("slowness", 30, { amplifier: 1 }));
+            safe(() => v.addEffect("slowness", 30, { amplifier: 0 }));   // (mild: the beam is meant to be escaped)
           } else if (dist(centerOf(v), g.end) < 3.5) hurt(K, v, 5);
         }
       }
