@@ -71,7 +71,7 @@ def unit(v):
 # ===================================================================== stage
 class Stage:
     def __init__(self, w=W, h=H, where='arena', phase=1):
-        self.R = Renderer(w, h)
+        self.R = CW.fix_depth_mask(Renderer(w, h))
         self.w, self.h = w, h
         R = self.R
         op, em, self.idx = CW.build_block_atlas()
@@ -253,7 +253,7 @@ class RingFx:
         return np.concatenate(out) if out else np.zeros((0, 10), 'f4')
 
 
-def splash(spr, at, n=14, up=(4, 8), r=1.6):
+def splash(spr, at, n=14, up=(4, 8), r=1.6, size=(0.5, 0.9)):
     """cw_splash: water flakes thrown up out of a disc"""
     rng = spr.rng
     for _ in range(n):
@@ -262,7 +262,7 @@ def splash(spr, at, n=14, up=(4, 8), r=1.6):
         p = np.array([at[0] + math.cos(a) * rr, SURFACE_Y + 0.15, at[2] + math.sin(a) * rr])
         sp = rng.uniform(*up)
         v = np.array([math.cos(a) * sp * 0.45, sp, math.sin(a) * sp * 0.45])
-        spr.emit(p, v, rng.uniform(0.7, 1.2), rng.uniform(0.5, 0.9), 0.3, 'spray', a0=0, grav=-16, drag=0.8)
+        spr.emit(p, v, rng.uniform(0.7, 1.2), rng.uniform(*size), size[0] * 0.6, 'spray', a0=0, grav=-16, drag=0.8)
     spr.emit((at[0], SURFACE_Y + 0.05, at[2]), (0, 0, 0), 1.1, r * 1.2, r * 2.6, 'foam', a0=0, flat=True, n=3, spread=(r * 0.6, 0, r * 0.6))
 
 
@@ -301,7 +301,7 @@ def steam(spr, at, n=3, size=(1.2, 3.8)):
 def vent_puff(G, at):
     """cw_vent (sparks up) + cw_vent_glow (a flash at the vent)"""
     G.emit(at, (0, 3.0, 0), 0.85, 0.7, 0.15, CYAN_HOT, CYAN_FADE, kind=1, grav=3.5, drag=1.5, n=6, spread=0.6, vspread=(1.8, 1.5, 1.8))
-    G.emit(at, (0, 0, 0), 0.6, 3.0, 1.0, (1.1, 1.7, 1.9, 0.9), (0.03, 0.4, 0.7, 0.0), kind=0)
+    G.emit(at, (0, 0, 0), 0.6, 2.4, 0.8, (0.55, 0.95, 1.1, 0.7), (0.03, 0.3, 0.5, 0.0), kind=0)
 
 
 def charge_in(G, m, n=5, r=5.0):
@@ -312,7 +312,7 @@ def charge_in(G, m, n=5, r=5.0):
 
 
 def maw_glow(G, m, n=1):
-    G.emit(m, (0, 0.8, 0), 0.5, 0.9, 0.3, (1.5, 1.9, 2.0, 0.9), (0.03, 0.4, 0.7, 0.0), kind=0, grav=1.5, n=n, spread=1.0, vspread=0.8)
+    G.emit(m, (0, 0.8, 0), 0.5, 0.9, 0.3, (0.45, 0.8, 0.9, 0.45), (0.02, 0.2, 0.35, 0.0), kind=0, grav=1.5, n=n, spread=1.0, vspread=0.8)
 
 
 def beam_rows(m, end, t, rng, width=1.0, aim=False):
@@ -467,9 +467,10 @@ def shot_b1(st, sink=None, only=None):
         prev = rise_fx(sh, st, te, dyn, at, prev)
         sh.step()
         k = ss(t / sh.dur)
-        eye = lerp((-13.0, 63.6, 363.0), (-10.0, 63.9, 357.0), k)
+        # low in the open lagoon, front-left of where the head breaks the surface
+        eye = lerp((-23.0, 63.3, 355.0), (-19.0, 63.5, 351.0), k)
         hy = max(at('head', 'eye')[1], SURFACE_Y + 1)
-        tgt = np.array([lerp(-1.0, 0.0, k), lerp(64.0, hy - 1.0, ss(t / 2.6)), 326.0])
+        tgt = np.array([lerp(0.0, 1.5, k), lerp(64.5, hy - 0.5, ss(t / 2.6)), lerp(334.0, 336.0, k)])
         env = env_for(shadow_center=tuple(pos + np.array([0, 14, 0])), shadow_radius=60,
                       plight=(L[0], 52.0, L[2]), plight_col=(0.2, 1.1, 1.4), plight_rad=24)
         if not sh.want(i):
@@ -516,11 +517,17 @@ def shot_b2(st, sink=None, only=None):
                           vspread=1.0)
         sh.step()
         hd = at('head', 'eye')
-        side = np.array([-1.0, 0, 0])
+        f = fwd_of(yaw)
+        left = np.array([f[2], 0.0, -f[0]])
+        if left[0] > 0:
+            left = -left
         k = ss(t / sh.dur)
-        eye = np.array([hd[0] - 21 + 2 * k, 63.4, hd[2] - 2 - 4 * k])
-        tgt = lerp(hd + np.array([2, 0.5, -6]), hd + np.array([1, 1.5, -9]), k)
-        env = env_for(shadow_center=tuple(pos + np.array([0, 12, 0])), shadow_radius=50,
+        # low, in front and to the left of the head, looking up at the roar (the lagoon interior is open water here)
+        base = np.array([3.7, 0.0, 337.4])
+        eye = base + f * lerp(12.5, 10.5, k) + left * lerp(19.0, 17.5, k)
+        eye[1] = lerp(63.3, 63.6, k)
+        tgt = lerp(hd + np.array([0, -1.5, -3]), hd + np.array([0, -0.5, -4]), k)
+        env = env_for(shadow_center=tuple(pos + np.array([0, 12, 0])), shadow_radius=50, glow_gain=1.05,
                       plight=tuple(m), plight_col=(0.25, 1.4, 1.8) if charge else (0, 0, 0), plight_rad=18)
         if not sh.want(i):
             continue
@@ -558,7 +565,11 @@ def shot_c(st, sink=None, only=None):
     v = walk_speed(st.L)
     d = unit((1.0, 0, -0.35))
     yaw = yaw_to((0, 0, 0), d)
-    p0 = np.array([-22.0, 0.0, 333.0])
+    p0 = np.array([-26.0, 0.0, 335.0])
+    side = np.array([-d[2], 0.0, d[0]])           # its right-hand side (towards the south reef)
+    if side[2] > 0:
+        side = -side
+    cam0 = p0 + d * 44 + side * 18                # ahead of it, off its right shoulder, in open water
     feet = {0.02: 'fl', 0.6: 'hl', 1.2: 'fr', 1.8: 'hr'}
     wt0 = 0.9
     last = wt0
@@ -566,17 +577,16 @@ def shot_c(st, sink=None, only=None):
         t = i * DT
         wt = wt0 + t
         p = p0 + d * v * t
-        floor = max(st.floor(p[0] + dx, p[2] + dz) for dx in (-6, 6) for dz in (-6, 6))
-        pos = np.array([p[0], float(floor), p[2]])
+        pos = np.array([p[0], 56.5, p[2]])       # the lagoon floor is a steady 56-57 along this line
         dyn, at, _, _ = st.L.build([('walk', wt)], pos, yaw, wt + 30)
         for ft, tag in feet.items():   # footfalls (the walk anim's step_splash / step sound keys)
             for cyc in range(-1, 4):
                 tk = ft + cyc * 2.4
                 if last < tk <= wt:
                     f = at(f'foot_{tag}', f'foot_{tag}')
-                    splash(sh.S, (f[0], SURFACE_Y, f[2]), n=16, up=(4, 8), r=1.8)
-                    sh.S.emit((f[0], SURFACE_Y + 0.3, f[2]), (0, 1.2, 0), 1.1, 1.4, 3.2, 'chunk', a0=1, grav=-3, n=3,
-                              spread=(1.4, 0, 1.4), vspread=(0.8, 0.6, 0.8))
+                    splash(sh.S, (f[0], SURFACE_Y, f[2]), n=26, up=(5, 10), r=2.4, size=(1.2, 2.2))
+                    sh.S.emit((f[0], SURFACE_Y + 0.4, f[2]), (0, 4.5, 0), 1.0, 1.6, 3.6, 'chunk', a0=0, grav=-12, n=6,
+                              spread=(1.6, 0, 1.6), vspread=(1.6, 1.5, 1.6))
         last = wt
         foam_line(sh.S, dyn, n=7, band=0.6)
         if i % 3 == 0:
@@ -587,8 +597,9 @@ def shot_c(st, sink=None, only=None):
             continue
         k = t / sh.dur
         hd = at('head', 'eye')
-        eye = lerp((6.0, 63.15, 318.0), (9.0, 63.25, 314.0), ss(k))
-        tgt = lerp(pos + np.array([-4, 9.5, 2]), pos + np.array([4, 10.5, -1]), ss(k))
+        # low over the water, ahead of it and off to the side: it stalks towards (and past) the lens
+        eye = cam0 + d * lerp(0.0, 4.0, ss(k)) + np.array([0, lerp(63.5, 63.8, k), 0])
+        tgt = pos + d * lerp(17.0, 19.0, ss(k)) + np.array([0, lerp(7.0, 8.5, ss(k)), 0])
         env = env_for(shadow_center=tuple(pos + np.array([0, 10, 0])), shadow_radius=55)
         if not sh.want(i):
             continue
@@ -692,7 +703,9 @@ def shot_d1(st, sink=None, only=None):
     st.set_phase(2)
     pos, yaw = lance_setup(st)
     f = fwd_of(yaw)
-    side = np.array([f[2], 0, -f[0]])          # the beast's left, seen from behind
+    side = np.array([-f[2], 0, f[0]])          # its sun-lit flank
+    if side[2] < 0:
+        side = -side
     lance = Lance(st)
     sh.lit, sh.vented = 0, False
     for i in range(sh.n):
@@ -704,9 +717,10 @@ def shot_d1(st, sink=None, only=None):
         foam_line(sh.S, dyn, n=4, band=0.5)
         sh.step()
         k = ss(t / sh.dur)
-        c = pos + f * 4
-        eye = c - f * lerp(30, 25, k) + side * lerp(15, 13, k) + np.array([0, lerp(19, 17, k), 0])
-        tgt = c + f * lerp(14, 18, k) + np.array([0, 8, 0])
+        # front three-quarter, above the water: the face and maw, with the vents lighting up towards us along the back
+        hd = pos + f * 25
+        eye = hd + f * lerp(17, 14, k) + side * lerp(15, 13, k) + np.array([0, lerp(19.5, 18.0, k), 0])
+        tgt = pos + f * lerp(13, 15, k) + np.array([0, lerp(9.5, 10.5, k), 0])
         m = at('head', 'mouth')
         env = env_for(shadow_center=tuple(pos + np.array([0, 10, 0])), shadow_radius=55,
                       plight=tuple(m), plight_col=tuple(np.array((0.2, 1.2, 1.5)) * (lvl / 8) ** 2), plight_rad=16)
@@ -741,14 +755,15 @@ def shot_d2(st, sink=None, only=None, stage=None):
         foam_line(sh.S, dyn, n=4, band=0.5)
         sh.step()
         m, d, Lb, end, _ = lance.geo(at)
-        mid = pos + unit(LANCE_AIM - pos) * 26
-        perp = unit((-(LANCE_AIM - pos)[2], 0, (LANCE_AIM - pos)[0]))
+        fl = unit(LANCE_AIM - pos)
+        mid = pos + fl * 40                       # about halfway between the maw and the impact on the reef
+        perp = unit((-fl[2], 0, fl[0]))
         if perp[2] < 0:
-            perp = -perp
+            perp = -perp                          # the sun-lit side, inside the lagoon
         k = ss(t / sh.dur)
-        eye = mid + perp * lerp(50, 46, k) + np.array([0, 0, 0]) + np.array([0, lerp(73, 71, k) - mid[1], 0])
-        eye[1] = lerp(73, 71, k)
-        tgt = np.array([mid[0], 64.0, mid[2]]) - perp * 2
+        eye = mid + perp * lerp(33, 30, k) - fl * lerp(3, 1, k)
+        eye[1] = lerp(70.5, 69.0, k)
+        tgt = np.array([mid[0], 65.0, mid[2]]) - fl * 3
         env = env_for(shadow_center=tuple(mid + np.array([0, 4, 0])), shadow_radius=70)
         if pl is not None:
             env.update(plight=tuple(pl[0]), plight_col=pl[1], plight_rad=26, bloom=1.0)

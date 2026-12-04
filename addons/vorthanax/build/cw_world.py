@@ -896,7 +896,7 @@ class Sprites:
         up = np.cross(right, fwd)
         c, s = np.cos(rot)[:, None], np.sin(rot)[:, None]
         R1 = c * right + s * up
-        U1 = -s * right + c * up
+        U1 = s * right - c * up          # wound counter-clockwise towards the eye (front face: lit from above)
         # flat sprites lie on the water
         fx = np.c_[c[:, 0], np.zeros(len(c)), s[:, 0]]
         fz = np.c_[-s[:, 0], np.zeros(len(c)), c[:, 0]]
@@ -1014,6 +1014,33 @@ def glow_points(pts, size, col, kind=0, rot=0.0):
     out[:, 8] = rot
     out[:, 9] = kind
     return out
+
+
+# ===================================================================== renderer fix-up
+class _CtxProxy:
+    """render.py sets ctx.depth_mask around its translucent and particle passes, but on moderngl 5.x the depth
+    mask belongs to the framebuffer (a Context attribute is silently ignored), so those passes still write depth
+    and overlapping particles clip each other. This proxy forwards everything to the real context and routes
+    depth_mask to the main framebuffer (the only place render.py toggles it)."""
+
+    def __init__(self, ctx, fbo):
+        object.__setattr__(self, '_ctx', ctx)
+        object.__setattr__(self, '_fbo', fbo)
+
+    def __getattr__(self, k):
+        return getattr(self._ctx, k)
+
+    def __setattr__(self, k, v):
+        if k == 'depth_mask':
+            self._fbo.depth_mask = v
+        else:
+            setattr(self._ctx, k, v)
+
+
+def fix_depth_mask(R):
+    if not isinstance(R.ctx, _CtxProxy):
+        R.ctx = _CtxProxy(R.ctx, R.fbo)
+    return R
 
 
 # ===================================================================== environment
