@@ -3,7 +3,7 @@
 // summon a second titan right next to the first). Blow it again for peace. Works in creative worlds, where
 // the bosses ignore players and fight only each other, and in survival, where you are caught in between.
 // Also: /scriptevent vorthanax:rivalry on|off|toggle
-import { world, system } from "@minecraft/server";
+import { world, system, Player } from "@minecraft/server";
 import { NS, V, add, safe, valid, particle, sound, rivalryOn, setRivalry, liveBosses } from "./lib.js";
 
 const HORN = `${NS}:clash_horn`;
@@ -47,5 +47,6 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
   if (ev.id !== `${NS}:rivalry`) return;
   const m = (ev.message || "").trim().toLowerCase();
   const on = m === "on" ? true : m === "off" ? false : !rivalryOn();
-  if (!setRivalryAnnounced(on)) safe(() => ev.sourceEntity?.sendMessage?.(`§7Kaiju Rivalry is already ${on ? "on" : "off"}.`));
+  const src = ev.sourceEntity;
+  if (!setRivalryAnnounced(on) && src instanceof Player) safe(() => src.sendMessage(`§7Kaiju Rivalry is already ${on ? "on" : "off"}.`));
 });

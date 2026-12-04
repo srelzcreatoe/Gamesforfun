@@ -73,7 +73,7 @@ async function show(p, form) {
   for (let i = 0; i < 4; i++) {
     const r = await form.show(p);
     if (r.canceled && r.cancelationReason === FormCancelationReason.UserBusy) {
-      await new Promise((res) => system.runTimeout(res, 8));
+      await new Promise((res) => system.runTimeout(() => res(undefined), 8));
       continue;
     }
     return r;

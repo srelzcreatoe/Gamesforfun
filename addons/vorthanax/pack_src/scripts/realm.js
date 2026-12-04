@@ -5,7 +5,7 @@
 //    lays their ground chunk by chunk around explorers (a sand seabed under open water / a scarstone plain), then
 //    places towns, ruins, wrecks and landmarks on it and fills them with villagers, guards and loot.
 // It also handles the keys / gateways that take you there and back and keeps vanilla monsters out. Stable API only.
-import { world, system, StructureRotation, EntityInitializationCause, BlockVolume } from "@minecraft/server";
+import { world, system, StructureRotation, EntityInitializationCause, BlockVolume, EntityDamageCause } from "@minecraft/server";
 import { STRUCTS } from "./realm_data.js";
 import { STRUCTS2, META2, SCATTER2 } from "./realm2_data.js";
 import {
@@ -610,7 +610,7 @@ function realmTick() {
     if (dimId === SCAR && now % 10 === 0) {
       const under = safe(() => dim.getBlock(V(Math.floor(l.x), Math.floor(l.y - 0.4), Math.floor(l.z)))?.typeId);
       if (under === `${NS}:glow_sludge`) {
-        safe(() => p.applyDamage(2, { cause: "magic" }));
+        safe(() => p.applyDamage(2, { cause: EntityDamageCause.magic }));
         safe(() => p.addEffect("poison", 60, { amplifier: 0 }));
         particle(dim, `${NS}:sludge_bubble`, l);
       }

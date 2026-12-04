@@ -243,7 +243,10 @@ def xref():
         h = c['minecraft:dimension_height']
         if h['min_y'] % 16 or h['height_range'] % 16:
             problems.append(f'{ident}: dimension height must be a multiple of 16')
-    sizes = json.loads(re.search(r'STRUCTS = (\{.*\});', open(f'{BP}/scripts/realm_data.js').read()).group(1))
+    sizes = {}
+    for df in glob.glob(f'{BP}/scripts/realm*_data.js'):   # realm_data.js (Rift + Abyss), realm2_data.js (Tidewake + Glowscar)
+        for m in re.finditer(r'STRUCTS\d* = (\{.*?\});', open(df).read()):
+            sizes.update(json.loads(m.group(1)))
     lib = open(f'{BP}/scripts/lib.js').read()
     for m in re.finditer(r'struct: "([a-z_0-9]+)", origin: \{ x: (-?\d+), y: (-?\d+), z: (-?\d+) \}', lib):
         name, y = m.group(1), int(m.group(3))
@@ -272,6 +275,7 @@ def xref():
         for blk in re.findall(r'ambient: "([a-z_]+)"', js):
             ids.add(blk)
         ids |= set(m for m in re.findall(r'"vorthanax:([a-z_]+)"', js))
+        ids -= set(re.findall(r'scriptevent vorthanax:([a-z_]+)', js))   # /scriptevent message ids, not content ids
         for m in ids:
             if m.startswith(('make_', 'size_', 'tsize_')) or m in ('mode', 'action', 'phase', 'variant', 'growth', 'crack',
                                                                   'vorthanax', 'pyrathrax', 'gorgauth'):
