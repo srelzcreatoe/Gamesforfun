@@ -30,6 +30,16 @@ WING_ROOT = (1.5, 17.5)      # mid-back: clear of the head even when looking str
 ARM_LEN, TIP_LEN = 10, 8
 ARM_MEM = [1, 2, 4, 5, 6]        # membrane depth per 2px strip along the arm (shallow near the body)
 TIP_MEM = [7, 6, 4, 2]
+# Helmet: horn lean (deg, negative X tips the top backward), and the muzzle lift that keeps the
+# snout out of the chest: maw.rot.x = -clamp(pitch - MAW_START, 0, MAW_RANGE) * MAW_K (pitch > 0 = looking down)
+HORN_LEAN, HORN_TIP_LEAN, HORN_SPLAY = -34.0, -22.0, 8.0
+HEAD_Y0 = 28.5          # the dragon head's cranium sits on a neck ring (y 23..HEAD_Y0)
+MAW_START, MAW_RANGE, MAW_K = 12.0, 78.0, 0.85
+
+
+def maw_pose(pitch):
+    """pose of the muzzle bone for a head pitch (mirrors animation.vorthanax.gear_helmet_maw)"""
+    return {'vtx_maw': {'rot': (-min(max(pitch - MAW_START, 0.0), MAW_RANGE) * MAW_K, 0, 0)}}
 
 
 def _bx(b, x0, x1, y, z, size_yz, mat, **kw):
@@ -71,27 +81,40 @@ def build_wings(M, parent='body'):
 
 def armor_models():
     out = {}
-    # ---------------------------------------------------------------- helmet: the Hydra Crown
+    # ---------------------------------------------------------------- helmet: the Hydra Dragon Head
+    # An Ender-Dragon-style head worn over the player's: a cranium box, a long upper snout and jaw as
+    # deep as the cranium (dragon-head proportions), nostril bumps, glowing eyes and two long purple
+    # horns swept back. The snout + jaw sit on their own bone (vtx_maw) that tilts up as the wearer
+    # looks down, so the muzzle never sinks into the chestplate (see gear_check.py).
     H = Model(f'geometry.{NS}.gear_helmet')
     _humanoid(H)
     hd = H.bone('head', 'body', (0, 24, 0))
-    hd.box((-4, 24, -4), (8, 8, 8), 'plate', inflate=1.0)
-    hd.box((-4.5, 32, -4.5), (9, 1, 9), 'plate_dark', inflate=0.25)                   # crown plate
-    hd.box((-3, 23.5, -6.2), (6, 3, 1), 'plate_dark', inflate=0.2)                    # snout visor / jaw guard
-    hd.box((-2, 26.5, -6.0), (4, 1, 1), 'teeth', inflate=0.05)                       # fang row
-    hd.box((-4.6, 28.2, -5.2), (9, 1, 1), 'trim', inflate=0.05)                       # brow band (glows)
-    hd.box((-3.6, 29.3, -5.25), (2, 1, 0), 'gem', uvkey='h_eye')                     # ender eyes
-    hd.box((1.6, 29.3, -5.25), (2, 1, 0), 'gem', uvkey='h_eye')
-    hd.box((-5.25, 25, -3), (0, 4, 6), 'trim')                                        # cheek veins
-    hd.box((5.25, 25, -3), (0, 4, 6), 'trim')
+    # the neck ring lifts the dragon head so its long muzzle clears the shoulder armor (and swinging
+    # arms) when the wearer turns their head; the ring itself overlaps the shoulders like any helmet
+    y0 = HEAD_Y0                                                                      # cranium bottom
+    hd.box((-4.3, 23, -4.3), (8.6, y0 - 23, 8.6), 'plate_dark')                       # neck (narrower than the head)
+    hd.box((-5, y0, -5), (10, 8, 10), 'plate')                                        # cranium
+    hd.box((-4, y0 + 5.5, -5.05), (3, 1, 0), 'eye', uvkey='h_eyeR')                   # ender eyes
+    hd.box((1, y0 + 5.5, -5.05), (3, 1, 0), 'eye', uvkey='h_eyeL')
+    hd.box((-4, y0 + 6.5, -5.6), (3, 1, 1), 'plate_dark')                            # brow ridges
+    hd.box((1, y0 + 6.5, -5.6), (3, 1, 1), 'plate_dark')
+    hd.box((-5.05, y0 + 1.5, -4), (0, 1, 7), 'trim')                                  # jaw-line veins (glow at night)
+    hd.box((5.05, y0 + 1.5, -4), (0, 1, 7), 'trim')
+    for yy in (24.6, 26.6):                                                           # glowing neck rings
+        hd.box((-4.4, yy, -4.4), (8.8, 0.6, 8.8), 'trim')
+    mw = H.bone('vtx_maw', 'head', (0, y0 + 3, -5))
+    mw.box((-4, y0 + 2.1, -14), (8, 3, 9.5), 'plate')                                 # upper snout
+    mw.box((-4, y0 + 0.1, -14), (8, 2, 9.5), 'plate_dark')                            # lower jaw
+    mw.box((-3.6, y0 + 1.9, -14.4), (7.2, 0.4, 0.4), 'trim')                          # glowing lip seam
     for sx in (1, -1):
+        mw.box((sx * 2.5 - 0.5, y0 + 5.1, -13.5), (1, 1, 2), 'plate_dark')             # nostrils
         nm = 'L' if sx > 0 else 'R'
-        hb = H.bone('vtx_horn' + nm, 'head', (sx * 4, 31, -1), (-35, -22 * sx, 0))
-        hb.box((sx * 4 - 1, 30, -1), (2, 2, 7), 'horn', grad=('z', -1, 12))
-        ht = H.bone('vtx_hornt' + nm, 'vtx_horn' + nm, (sx * 4, 31, 5.5), (-22, 0, 0))
-        ht.box((sx * 4 - 0.5, 30.5, 5), (1, 1, 6), 'horn', grad=('z', -1, 12))
-    for i, z in enumerate((-3, 0, 3)):                                               # crest spines
-        hd.box((-0.5, 33, z - 1), (1, 2 + (i == 1), 2), 'horn', rot=(-25, 0, 0), pivot=(0, 33, z), grad=('y', 33, 36))
+        top = y0 + 8
+        hb = H.bone('vtx_horn' + nm, 'head', (sx * 3, top, 1), (HORN_LEAN, 0, sx * HORN_SPLAY))
+        hb.box((sx * 3 - 1, top - 0.5, 0), (2, 6.5, 2), 'horn_purple', grad=('y', top - 0.5, top + 11))
+        ht = H.bone('vtx_hornt' + nm, 'vtx_horn' + nm, (sx * 3, top + 6, 1), (HORN_TIP_LEAN, 0, 0))
+        ht.box((sx * 3 - 1, top + 6, 0), (2, 3, 2), 'horn_purple', grad=('y', top - 0.5, top + 11))
+        ht.box((sx * 3 - 0.5, top + 9, 0.5), (1, 2, 1), 'horn_purple', grad=('y', top - 0.5, top + 11))
     out['helmet'] = H
     # ---------------------------------------------------------------- chestplate: the Hydra Wingplate
     C = Model(f'geometry.{NS}.gear_chestplate')
@@ -112,9 +135,9 @@ def armor_models():
         a.box((sx * 6 - 2.5, 21, -3), (5, 3, 6), 'plate_dark', inflate=0.6)          # pauldron
         a.box((sx * 6 - 2.5, 20.4, -3), (5, 1, 6), 'trim', inflate=0.62)             # pauldron vein
         a.box((sx * 6 - 2, 13, -2), (4, 1, 4), 'red', inflate=1.15)                   # cuff
-        for zz in (-1.5, 1.5):
-            a.box((sx * 7 - 0.5, 24.5, zz - 0.5), (1, 3, 1), 'horn', rot=(0, 0, -20 * sx), pivot=(sx * 7, 24.5, zz),
-                  grad=('y', 24.5, 27.5))
+        for zz in (-1.5, 1.5):   # shoulder spikes splay outward, low, so the helmet's muzzle passes over them
+            a.box((sx * 7.5 - 0.5, 23.2, zz - 0.5), (1, 3, 1), 'horn', rot=(0, 0, -72 * sx), pivot=(sx * 7.5, 23.2, zz),
+                  grad=('y', 23.2, 26.2))
     build_wings(C)
     out['chestplate'] = C
     # ---------------------------------------------------------------- leggings: the Hydra Tassets
@@ -151,6 +174,7 @@ PAL = paint.PAL
 VEIN = paint.hexs('#3b0f63', '#5b1d8a', '#7d2fb8', '#a24bdf', '#c779f5', '#e7b8ff')
 MEM = paint.hexs('#2e0408', '#45060d', '#5c0a14', '#740f1b', '#8d1622', '#a51f2b', '#c22c36')
 HOTVEIN = paint.hexs('#ff5a2a', '#ff8a3c', '#ffc070')
+VIOLET = paint.hexs('#24093b', '#350f57', '#4a1678', '#621f99', '#7c2bbb', '#9a3ed8', '#b65bef', '#d084ff', '#e8b6ff')
 
 
 def paint_gear_face(mat, P3, n, fw, fh, cube, seed):
@@ -181,8 +205,23 @@ def paint_gear_face(mat, P3, n, fw, fh, cube, seed):
         night[:] = 0
         a[:] = 255
         return rgb, a, night
+    if mat == 'eye':   # Ender-Dragon eye: magenta with a pale pink glint toward the snout
+        rgb = np.broadcast_to(paint.C(204, 0, 250), (fh, fw, 3)).copy()
+        rgb[:, ::2] = paint.C(170, 0, 214)
+        inner = 0 if cube.uvkey == 'h_eyeL' else fw - 1   # the glint sits on the inner (snout) side
+        rgb[:, inner] = paint.C(255, 168, 255)
+        night[:] = 0
+        return rgb, a, night
     if mat == 'teeth':
         rgb = paint.shade(PAL['teeth'], 4 - jj * 1.2 / max(fh - 1, 1) - (ii % 2))
+        return rgb, a, night
+    if mat == 'horn_purple':
+        gi = paint.grad_index(cube, P3, len(VIOLET))
+        gi = gi + np.round(paint.rnd2(ii, jj, seed + 2) - 0.5) * 0.5 - (ii == 0) * 0.6
+        rgb = paint.shade(VIOLET, gi)
+        tip = gi > len(VIOLET) - 2.2
+        night[tip] = 80
+        night[gi > len(VIOLET) - 3.2] = np.minimum(night[gi > len(VIOLET) - 3.2], 170)
         return rgb, a, night
     if mat in ('horn', 'claw'):
         pal = PAL['horn'] if mat == 'horn' else PAL['claw']
@@ -311,6 +350,8 @@ def gear_animations():
             "leftLeg": {"rotation": [f"{tp} * math.sin(q.life_time * 160.0) * 4.0", 0, f"{tp} * -3.0"]},
             "rightLeg": {"rotation": [f"{tp} * -math.sin(q.life_time * 160.0) * 4.0", 0, f"{tp} * 3.0"]},
         }}
+    A[f'animation.{NS}.gear_helmet_maw'] = {"loop": True, "bones": {"vtx_maw": {"rotation": [
+        f"-math.clamp(q.target_x_rotation - {MAW_START}, 0.0, {MAW_RANGE}) * {MAW_K}", 0, 0]}}}
     A[f"animation.{NS}.gear_glide_end"] = {"loop": False, "animation_length": 0.05, "bones": {"root": {"rotation": [0, 0, 0]}}}
     return {"format_version": "1.8.0", "animations": A}
 
@@ -358,6 +399,9 @@ def attachables():
              "geometry": {"default": f"geometry.{NS}.gear_{geo}"},
              "scripts": {"parent_setup": setup, "pre_animation": [NIGHT_Q]},
              "render_controllers": [f"controller.render.{NS}.gear_armor"]}
+        if geo == 'helmet':
+            d["animations"] = {"maw": f"animation.{NS}.gear_helmet_maw"}
+            d["scripts"]["animate"] = ["maw"]
         if geo == 'chestplate':
             d["animations"] = {"wings": f"controller.animation.{NS}.gear_wings",
                                "folded": f"animation.{NS}.gear_wings_folded",
@@ -387,7 +431,7 @@ WEAPONS = {  # name: (damage, durability, enchant slot, cooldown s, touch button
 }
 
 LANG = {
-    "hydra_helmet": "§5Hydra Crown",
+    "hydra_helmet": "§5Hydra Dragon Head",
     "hydra_chestplate": "§5Hydra Wingplate",
     "hydra_leggings": "§5Hydra Tassets",
     "hydra_boots": "§5Hydra Talons",

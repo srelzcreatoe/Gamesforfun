@@ -1220,17 +1220,26 @@ def item_titan_core():
 
 # ---- hydra armor ----------------------------------------------------------------------
 def item_hydra_helmet():
+    """the Hydra Dragon Head in profile: long Ender-Dragon muzzle, magenta eye, purple horns swept back"""
     g = grid({
-        3: [(4, "LLLRrllm")],
-        4: [(3, "LLlmRrmmKk")],
-        5: [(3, "LlmKmKmKmk")],
-        6: [(3, "lmmmmmmmKk")],
-        7: [(3, "lpPPPPPPpk")],
-        8: [(3, "lm"), (11, "mk")],
-        9: [(3, "lm"), (11, "mk")],
-        10: [(3, "rR"), (11, "Rr")],
+        0: [(12, "q")],
+        1: [(11, "pP"), (14, "pq")],
+        2: [(10, "pP"), (13, "pP")],
+        3: [(9, "pP"), (12, "pP")],
+        4: [(8, "pp"), (11, "pp")],
+        5: [(7, "LLLLLLLL")],
+        6: [(7, "zzzlllmK")],
+        7: [(1, "mm"), (7, "eElmmmmK")],
+        8: [(1, "LLLLLLlmmmmmmK")],
+        9: [(1, "lllllllmmmKmmK")],
+        10: [(1, "pPPPPPpmmmmmmK")],
+        11: [(1, "KKKKKKmmmmmmKk")],
+        12: [(1, "kkkkkk"), (9, "kKKKk")],
+        13: [(9, "pPPPp")],
+        14: [(9, "kKKKk")],
+        15: [(9, "zkkkz")],
     })
-    return icon(g, HYDRA, HYDRA_OUT)
+    return icon(g, dict(HYDRA, e='cc00fa', E='ff9cff'), HYDRA_OUT)
 
 
 def item_hydra_chestplate():

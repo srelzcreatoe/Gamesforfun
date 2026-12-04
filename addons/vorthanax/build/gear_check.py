@@ -106,5 +106,80 @@ def run():
     return bad
 
 
+HELMET_PARTS = ['vtx_maw', 'vtx_hornL', 'vtx_horntL', 'vtx_hornR', 'vtx_horntR']
+
+
+def helmet_run():
+    """the dragon-head helmet's muzzle and horns against the rest of the armor and the folded wings.
+    Must be clean: looking level or up at any head turn (+-60) and arm swing (+-50); looking straight
+    ahead down to 50 deg (the muzzle lifts as the head tips); the glide pose. Reported, not failed:
+    looking down while turned to the side, where the long muzzle crosses a shoulder, as any long-snouted
+    head does (the neck ring and cranium overlap the shoulder tops exactly like a vanilla helmet and are
+    not tested)."""
+    models = G.armor_models()
+    Hm = models['helmet']
+    others = {k: m for k, m in models.items() if k != 'helmet'}
+
+    def hits(pose):
+        mats = bone_matrices(Hm, pose)
+        pts = []
+        for n in HELMET_PARTS:
+            for c in Hm.bones[n].cubes:
+                P = sample_cube(c)
+                pts.append((np.c_[P, np.ones(len(P))] @ mats[n].T)[:, :3])
+        h, where = collider_hits(others, pose, np.concatenate(pts))
+        wings = wing_points(models['chestplate'], pose)
+        for n in HELMET_PARTS:
+            for c in Hm.bones[n].cubes:
+                lo, hi = cube_local_corners(c)
+                q = (np.c_[wings, np.ones(len(wings))] @ np.linalg.inv(mats[n] @ cube_matrix(c)).T)[:, :3]
+                k = int(np.all((q > lo + 0.06) & (q < hi - 0.06), axis=1).sum())
+                if k:
+                    h += k
+                    where.add('wing')
+        return h, where
+
+    bad = total = 0
+    side_down = []
+    for pitch in range(-90, 91, 10):
+        for yaw in (-60, -30, 0, 30, 60):
+            for sw in (-50, 0, 50):
+                pose = {'head': {'rot': (pitch, yaw, 0)}, 'leftArm': {'rot': (sw, 0, 0)}, 'rightArm': {'rot': (-sw, 0, 0)},
+                        'leftLeg': {'rot': (-sw, 0, 0)}, 'rightLeg': {'rot': (sw, 0, 0)}}
+                pose.update(G.maw_pose(pitch))
+                for s_ in 'lr':
+                    pose.update(G.wing_pose('folded', side=s_))
+                must = pitch <= 0 or (yaw == 0 and pitch <= 50)
+                if not must and pitch <= 50:
+                    h, _ = hits(pose)
+                    if h:
+                        side_down.append((pitch, yaw))
+                    continue
+                if not must:
+                    continue
+                total += 1
+                h, where = hits(pose)
+                if h:
+                    bad += 1
+                    print(f'helmet pitch={pitch} yaw={yaw} swing={sw}: {h} pts in {sorted(where)}')
+    # the glide pose (head tipped back to look ahead, arms out, wings spread and flapping)
+    for t in np.linspace(0, 1.6, 9):
+        for look in (-40, -10, 20, 45):
+            pose = {'head': {'rot': (-62 + look, 0, 0)}, 'leftArm': {'rot': (4, 0, -9)}, 'rightArm': {'rot': (4, 0, 9)}}
+            pose.update(G.maw_pose(look))   # the muzzle lift follows where the player looks
+            for s_ in 'lr':
+                pose.update(G.wing_pose('spread', t, s_))
+            total += 1
+            h, where = hits(pose)
+            if h:
+                bad += 1
+                print(f'helmet glide t={t:.2f} look={look}: {h} pts in {sorted(where)}')
+    first = min((p for p, _ in side_down), default=None)
+    print(f'helmet clip check: {bad} of {total} required poses with intersections'
+          + (f'  (known limit: looking down >= {first} deg while turned to the side, the muzzle crosses a shoulder)'
+             if first is not None else ''))
+    return bad
+
+
 if __name__ == '__main__':
-    sys.exit(1 if run() else 0)
+    sys.exit(1 if (run() + helmet_run()) else 0)
