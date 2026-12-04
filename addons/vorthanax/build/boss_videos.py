@@ -171,10 +171,10 @@ CARDS = {
                                                      'Lair: the Throne of the Shattered Rift  ·  drops the Void Heart and Hydra Scales'],
                   (205, 120, 255), (60, 26, 96)),
     'pyrathrax': ('PYRATHRAX', 'THE CINDER HYDRA', ['Summoned with an Abyssal Egg in the Caldera of the Ember Abyss',
-                                                     'Drops Ember Scales, Ember Crystals and the Molten Greataxe recipe'],
+                                                     'Drops Ember Scales, Ember Crystals and the Ember Heart that wakes Gorgauth'],
                   (255, 150, 70), (96, 30, 10)),
     'gorgauth': ('GORGAUTH', 'THE CINDER COLOSSUS', ['Woken with the Ember Heart at the Colossus Pit of the Ember Abyss',
-                                                      'Drops the Titan Core  ·  110 hit zones across its body'],
+                                                      'Drops the Titan Core  ·  30 body-part hitboxes, the magma core takes the most'],
                  (255, 160, 60), (90, 34, 8)),
 }
 
