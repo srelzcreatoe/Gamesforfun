@@ -60,7 +60,7 @@ export async function partyMenu(p: Player) {
   }
 }
 
-async function monMenu(p: Player, idx: number) {
+export async function monMenu(p: Player, idx: number) {
   for (;;) {
     const d = getData(p);
     const m = d.party[idx];
@@ -317,7 +317,7 @@ export async function guide(p: Player) {
   GYMS.forEach((g, i) => { const l = gymLocation(i); lines.push(`${d.badges & (1 << i) ? '§6●' : '§8○'} §f${g.gym} §7(${titleCase(g.type)}) - ${dirText(p, l.x, l.z)}`); });
   const ll = leagueLocation();
   lines.push(`§d◆ §fDB Mons League §7- ${dirText(p, ll.x, ll.z)}`);
-  lines.push('', '§lHow to play', '§7• Hit or interact with a wild DB Mon to battle it.', '§7• Throw Capsules (use the item) at wild DB Mons to catch them. Weaken them first!', '§7• Interact with your DB Mon for its menu; sneak + interact to ride big ones.', '§7• Healing Stations & Medics restore your team. Clerks sell items.', '§7• Route trainers challenge you on sight. Gym Leaders give badges.', '§7• Use the DB Pad (or /dbmon:pad) any time.');
+  lines.push('', '§lHow to play', '§7• Hit or interact with a wild DB Mon to battle it.', '§7• Throw Capsules (use the item) at wild DB Mons to catch them. Weaken them first!', '§7• Sneak + interact with your DB Mon for its menu; interact to ride big ones.', '§7• Healing Stations & Medics restore your team. Clerks sell items.', '§7• Route trainers challenge you on sight. Gym Leaders give badges.', '§7• Use the DB Pad (or /dbmon:pad) any time.');
   await info(p, '§lGuide & Map', lines.join('\n'));
 }
 

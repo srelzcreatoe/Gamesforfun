@@ -1,0 +1,236 @@
+// DB Mons - entry point. Wires world events, ticks and custom commands to the gameplay modules.
+import {
+  world, system, Player, Entity, CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType, CustomCommandOrigin,
+} from '@minecraft/server';
+import { SPECIES_BY_KEY, ITEM_BY_KEY } from './core/data';
+import { makeMon } from './core/mon';
+import { getData, saveData, flushAll, forget, markDirty } from './game/store';
+import { openPad, monMenu, useItemOn, pcMenu, partyMenu } from './game/menus';
+import { startBattle, inBattle, addCaughtMon, entityInBattle } from './game/battle';
+import { throwCapsule, isCapsuleProjectile, onCapsuleHitBlock, onCapsuleHitEntity, CAPSULE_ORDER_KEYS } from './game/capsules';
+import { isDbMon, isWild, ownerIdOf, partyIndexByUid, recall, cleanupOwned, refreshOut, monOf } from './game/mons';
+import { hudTick, hudForget, hudRefresh } from './game/hud';
+import { spawnTick } from './game/spawn';
+import { initSites, worldTick, setStructures, rebuildSite, allSites, labLocation } from './game/world';
+import { onNpcInteract, routeTick, routeCleanup, healParty } from './game/npc';
+import { castLure, rideTick } from './game/field';
+import { choose } from './game/forms';
+import { giveItem, countItem } from './game/inventory';
+import { msg, actionbar, errorLog, onlinePlayers, isValid, psound } from './game/util';
+
+const CAPS = new Set(CAPSULE_ORDER_KEYS.map((k) => `dbmon:${k}`));
+const USE_ON_MON = new Set(['medicine', 'berry', 'candy', 'crystal']);
+
+// ------------------------------------------------------------------------------------- commands
+const asPlayer = (o: CustomCommandOrigin): Player | undefined => {
+  const e = o.initiator ?? o.sourceEntity;
+  return e && e.typeId === 'minecraft:player' ? (e as Player) : undefined;
+};
+const ok = (message?: string) => ({ status: CustomCommandStatus.Success, message });
+const fail = (message: string) => ({ status: CustomCommandStatus.Failure, message });
+
+system.beforeEvents.startup.subscribe((ev) => {
+  const r = ev.customCommandRegistry;
+  try {
+    r.registerEnum('dbmon:onoff', ['on', 'off']);
+    r.registerCommand({ name: 'dbmon:pad', description: 'Open your DB Pad (party, PC, Dex, bag, map).', permissionLevel: CommandPermissionLevel.Any }, (o) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      system.run(() => void openPad(p));
+      return ok();
+    });
+    r.registerCommand({ name: 'dbmon:party', description: 'Open your DB Mons party.', permissionLevel: CommandPermissionLevel.Any }, (o) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      system.run(() => void partyMenu(p));
+      return ok();
+    });
+    r.registerCommand({ name: 'dbmon:heal', description: 'Fully heal your DB Mons party.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true }, (o) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      system.run(() => healParty(p));
+      return ok('Party healed.');
+    });
+    r.registerCommand({
+      name: 'dbmon:give', description: 'Give yourself a DB Mon.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true,
+      mandatoryParameters: [{ name: 'species', type: CustomCommandParamType.String }], optionalParameters: [{ name: 'level', type: CustomCommandParamType.Integer }, { name: 'shiny', type: CustomCommandParamType.Boolean }],
+    }, (o, species: string, level?: number, shiny?: boolean) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      const key = String(species).toLowerCase().replace(/^dbmon:/, '');
+      if (!SPECIES_BY_KEY[key]) return fail(`Unknown DB Mon '${species}'.`);
+      system.run(() => {
+        const m = makeMon(key, Math.max(1, Math.min(100, level ?? 5)), { ot: p.name, shiny: shiny ?? false });
+        void addCaughtMon(p, m, 'capsule');
+      });
+      return ok();
+    });
+    r.registerCommand({ name: 'dbmon:coins', description: 'Add coins.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, mandatoryParameters: [{ name: 'amount', type: CustomCommandParamType.Integer }] }, (o, amount: number) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      system.run(() => { const d = getData(p); d.coins = Math.max(0, d.coins + amount); markDirty(p); saveData(p); hudRefresh(p); });
+      return ok(`Coins changed by ${amount}.`);
+    });
+    r.registerCommand({ name: 'dbmon:badges', description: 'Set your gym badge count (0-8).', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, mandatoryParameters: [{ name: 'count', type: CustomCommandParamType.Integer }] }, (o, count: number) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      system.run(() => { const d = getData(p); d.badges = (1 << Math.max(0, Math.min(8, count))) - 1; markDirty(p); saveData(p); });
+      return ok(`Badges set to ${count}.`);
+    });
+    r.registerCommand({ name: 'dbmon:structures', description: 'Turn automatic gym/town building on or off.', permissionLevel: CommandPermissionLevel.GameDirectors, mandatoryParameters: [{ name: 'dbmon:onoff', type: CustomCommandParamType.Enum }] }, (_o, v: string) => {
+      system.run(() => setStructures(v === 'on'));
+      return ok(`Structures ${v}.`);
+    });
+    r.registerCommand({ name: 'dbmon:rebuild', description: 'Rebuild a structure (lab, center_0, gym_0..gym_7, elite_0..3, champion).', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, mandatoryParameters: [{ name: 'site', type: CustomCommandParamType.String }] }, (_o, id: string) => {
+      system.run(() => { if (!rebuildSite(id)) world.sendMessage(`§cUnknown site '${id}'. Sites: ${allSites().map((s) => s.id).join(', ')}`); });
+      return ok();
+    });
+  } catch (e) { console.warn(`[DB Mons] command registration failed: ${e}`); }
+});
+
+// ------------------------------------------------------------------------------------- world start
+let started = false;
+function start() {
+  if (started) return;
+  started = true;
+  try { initSites(); } catch (e) { errorLog('initSites', e); }
+  for (const p of onlinePlayers()) welcome(p, false);
+}
+world.afterEvents.worldLoad.subscribe(() => start());
+system.runTimeout(() => start(), 40);
+
+function welcome(p: Player, first: boolean) {
+  const d = getData(p);
+  if (countItem(p, 'db_pad') === 0) giveItem(p, 'db_pad', 1);
+  refreshOut(p);
+  hudRefresh(p);
+  if (!d.starter) {
+    const lab = labLocation();
+    msg(p, `§b§lWelcome to DB Mons!§r §7Visit §eProfessor Ada Quill§7 at the lab (${Math.round(lab.x)}, ${Math.round(lab.y)}, ${Math.round(lab.z)}) to choose your first partner. Open your §bDB Pad§7 any time for the guide and map.`);
+    if (first) try { p.onScreenDisplay.setTitle('§b§lDB Mons', { subtitle: 'Find the Professor\'s lab to begin!', fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch { /* */ }
+  }
+}
+
+world.afterEvents.playerSpawn.subscribe((ev) => {
+  const p = ev.player;
+  system.runTimeout(() => { if (isValid(p)) welcome(p, ev.initialSpawn); else return; refreshOut(p); }, 30);
+});
+
+world.beforeEvents.playerLeave.subscribe((ev) => {
+  const p = ev.player;
+  const id = p.id;
+  try { saveData(p); } catch { /* */ }
+  system.run(() => { hudForget(id); forget(id); });
+});
+
+// ------------------------------------------------------------------------------------- items
+world.afterEvents.itemUse.subscribe((ev) => {
+  const p = ev.source;
+  const id = ev.itemStack.typeId;
+  if (!id.startsWith('dbmon:')) return;
+  const key = id.slice(6);
+  if (inBattle(p)) return; // battle menus handle items
+  try {
+    if (key === 'db_pad') { void openPad(p); return; }
+    if (CAPS.has(id)) { throwCapsule(p, key); return; }
+    if (key === 'lure_rod') { void castLure(p); return; }
+    const it = ITEM_BY_KEY[key];
+    if (it && USE_ON_MON.has(it.cat)) {
+      const d = getData(p);
+      if (!d.party.length) { actionbar(p, '§7You have no DB Mons to use this on.'); return; }
+      void (async () => {
+        const i = await choose(p, `Use ${it.name}`, `${it.desc}\n\nOn which DB Mon?`, d.party.map((m) => ({ text: `${m.nick || SPECIES_BY_KEY[m.sp].name} Lv${m.lv}\n§8HP ${m.hp}`, icon: `textures/ui/dbmon/icons/${m.sp}` })));
+        if (i >= 0) await useItemOn(p, i, key);
+      })();
+    }
+  } catch (e) { errorLog('itemUse', e); }
+});
+
+// ------------------------------------------------------------------------------------- capsules
+world.afterEvents.projectileHitEntity.subscribe((ev) => {
+  const proj = ev.projectile;
+  let pid: string;
+  try { if (!isCapsuleProjectile(proj)) return; pid = proj.id; } catch { return; }
+  const hit = ev.getEntityHit().entity;
+  try { proj.remove(); } catch { /* */ }
+  if (!hit) { onCapsuleHitBlock(pid, ev.location, ev.dimension); return; }
+  void onCapsuleHitEntity(pid, hit, (pl, target) => startBattle(pl, { wild: target }), addCaughtMon);
+});
+world.afterEvents.projectileHitBlock.subscribe((ev) => {
+  const proj = ev.projectile;
+  try {
+    if (!isCapsuleProjectile(proj)) return;
+    const pid = proj.id;
+    try { proj.remove(); } catch { /* */ }
+    onCapsuleHitBlock(pid, ev.location, ev.dimension);
+  } catch { /* */ }
+});
+
+// ------------------------------------------------------------------------------------- battles from the field
+async function tryWildBattle(p: Player, e: Entity) {
+  if (inBattle(p) || entityInBattle(e) || !isWild(e)) return;
+  const d = getData(p);
+  if (!d.party.length) { actionbar(p, '§eYou need a DB Mon to battle! Visit the Professor\'s lab.'); return; }
+  if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cAll your DB Mons have fainted! Heal them first.'); return; }
+  recall(p, true);
+  await startBattle(p, { wild: e });
+}
+
+world.afterEvents.entityHitEntity.subscribe((ev) => {
+  const p = ev.damagingEntity;
+  if (!(p instanceof Player)) return;
+  const e = ev.hitEntity;
+  try {
+    if (isDbMon(e) && isWild(e)) void tryWildBattle(p, e);
+    else if (e.typeId === 'dbmon:npc') void onNpcInteract(p, e);
+  } catch (err) { errorLog('hit', err); }
+});
+
+world.afterEvents.playerInteractWithEntity.subscribe((ev) => {
+  const p = ev.player, e = ev.target;
+  try {
+    if (e.typeId === 'dbmon:npc') { void onNpcInteract(p, e); return; }
+    if (!isDbMon(e)) return;
+    if (isWild(e)) { if (!p.isSneaking) void tryWildBattle(p, e); return; }
+    if (ownerIdOf(e) === p.id && p.isSneaking && !inBattle(p)) {
+      const mon = monOf(e);
+      const i = mon ? partyIndexByUid(p, mon.uid) : -1;
+      if (i >= 0) void monMenu(p, i);
+      else void partyMenu(p);
+    }
+  } catch (err) { errorLog('interact', err); }
+});
+
+world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+  if (!ev.isFirstEvent) return;
+  const p = ev.player, b = ev.block;
+  if (inBattle(p)) return;
+  try {
+    if (b.typeId === 'dbmon:healing_station') {
+      if (!getData(p).party.length) { actionbar(p, '§7No DB Mons to heal yet.'); return; }
+      healParty(p, b.center());
+      actionbar(p, '§d§lYour DB Mons are fully healed!');
+    } else if (b.typeId === 'dbmon:pc_terminal') {
+      psound(p, 'dbmon.sfx.ui_open');
+      void pcMenu(p);
+    }
+  } catch (err) { errorLog('block', err); }
+});
+
+// ------------------------------------------------------------------------------------- ticks
+let tick = 0;
+system.runInterval(() => {
+  tick++;
+  if (!started) return;
+  try { rideTick(); } catch (e) { errorLog('rideTick', e); }
+  const players = onlinePlayers();
+  if (tick % 10 === 0) for (const p of players) { try { hudTick(p); } catch (e) { errorLog('hud', e); } }
+  if (tick % 10 === 5) for (const p of players) routeTick(p);
+  if (tick % 20 === 0) { try { worldTick(); } catch (e) { errorLog('worldTick', e); } }
+  if (tick % 30 === 7) for (const p of players) if (!inBattle(p)) spawnTick(p);
+  if (tick % 100 === 50) { routeCleanup(); try { cleanupOwned(world.getDimension('overworld'), new Set(players.map((p) => p.id))); } catch { /* */ } }
+  if (tick % 300 === 0) { try { flushAll(); } catch (e) { errorLog('flush', e); } }
+  if (tick % 600 === 0) for (const p of players) { const d = getData(p); d.play++; markDirty(p); }
+}, 2);
+
+console.log('[DB Mons] scripts loaded');
