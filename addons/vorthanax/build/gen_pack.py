@@ -459,6 +459,40 @@ def particles():
         }
     P['rift_small'] = tear(grad((0, "#FFFFFFFF"), (0.4, "#FFD58CFF"), (1, "#00702AD0")))
     P['ember_rift_small'] = tear(grad((0, "#FFFFFFF0"), (0.4, "#FFFFB040"), (1, "#00D04010")))
+    P['tide_rift_small'] = tear(grad((0, "#FFFFFFFF"), (0.4, "#FF8CF0FF"), (1, "#002A90D0")))
+    P['scar_rift_small'] = tear(grad((0, "#FFFFFFF0"), (0.4, "#FFC8FF50"), (1, "#0040D010")))
+    P['tide_vortex'] = dict(P['vortex'])
+    P['tide_vortex']["minecraft:particle_appearance_tinting"] = grad((0, "#0060E0FF"), (0.3, "#FFC0FFFF"), (1, "#00FFFFFF"))
+    P['scar_vortex'] = dict(P['vortex'])
+    P['scar_vortex']["minecraft:particle_appearance_tinting"] = grad((0, "#0060FF20"), (0.3, "#FFD8FF70"), (1, "#00FFFFFF"))
+    P['sea_spray'] = {
+        "minecraft:emitter_rate_instant": {"num_particles": 3},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_sphere": {"radius": 6, "direction": "outwards"},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(2.0, 3.5)"},
+        "minecraft:particle_initial_speed": 0.25,
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": ["math.sin(v.particle_age * 70) * 0.2", 0.05, 0.15]},
+        "minecraft:particle_appearance_billboard": {
+            "size": [f"0.14 * math.sin({AGE} * 180)", f"0.14 * math.sin({AGE} * 180)"], "facing_camera_mode": "rotate_xyz",
+            "uv": uv('mote')},
+        "minecraft:particle_appearance_tinting": grad((0, "#FFFFFFFF"), (0.5, "#E0C8F8FF"), (1, "#C0A0E8F0")),
+    }
+    P['scar_fallout'] = {
+        "minecraft:emitter_rate_instant": {"num_particles": 4},
+        "minecraft:emitter_lifetime_once": {"active_time": 0.05},
+        "minecraft:emitter_shape_box": {"half_dimensions": [7, 1, 7], "direction": [0, -1, 0]},
+        "minecraft:particle_lifetime_expression": {"max_lifetime": "math.random(3, 5)"},
+        "minecraft:particle_initial_speed": 0.5,
+        "minecraft:particle_motion_dynamic": {"linear_acceleration": ["math.sin(v.particle_age * 90) * 0.3", -0.2, 0.1]},
+        "minecraft:particle_appearance_billboard": {"size": [0.08, 0.08], "facing_camera_mode": "rotate_xyz", "uv": uv('flake')},
+        "minecraft:particle_initial_spin": {"rotation": "math.random(0, 360)", "rotation_rate": "math.random(-90, 90)"},
+        "minecraft:particle_appearance_tinting": {"color": ["v.particle_random_1 > 0.7 ? 0.62 : 0.48",
+                                                            "v.particle_random_1 > 0.7 ? 1.0 : 0.5",
+                                                            "v.particle_random_1 > 0.7 ? 0.25 : 0.42", 0.9]},
+    }
+    P['sludge_bubble'] = burst(5, "math.random(0.4, 0.8)", "math.random(0.6, 1.4)", 0.25, 0.05,
+                               grad((0, "#FFD0FF60"), (0.6, "#C080E020"), (1, "#00406010")), 'glow', None, 0.5,
+                               (0, 2.0, 0), 2.0)
     P['rift_motes'] = {
         "minecraft:emitter_rate_instant": {"num_particles": 3},
         "minecraft:emitter_lifetime_once": {"active_time": 0.05},
@@ -487,7 +521,7 @@ def particles():
     out = {}
     for k, comps in P.items():
         mat = 'particles_add'
-        if k in ('ash_fall',):
+        if k in ('ash_fall', 'scar_fallout'):
             mat = 'particles_alpha'
         if k in ('magma_pool',):
             mat = 'particles_blend'
@@ -894,7 +928,7 @@ def pack_icon_placeholder(path, tex):
 # ===================================================================== MAIN
 MY_ITEMS = ['abyssal_egg', 'hydra_scale', 'void_heart', 'rift_shard', 'ember_crystal', 'ember_scale', 'ember_heart',
             'rift_key', 'cinder_key', 'riftfruit']
-SLICES = ['gen_gear', 'gen_pet', 'gen_titan']     # generators for the gear / pet / titan parts of the add-on
+SLICES = ['gen_gear', 'gen_pet', 'gen_titan', 'gen_cinderwake', 'gen_realms2']     # generators for the gear / pet / titan parts of the add-on
 
 
 def realm_files():

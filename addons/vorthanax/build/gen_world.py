@@ -82,8 +82,25 @@ BLOCKS = {
                               loot='ember_crystal_block', cat='nature'),
     'cinder_portal': _b('cinder_portal', -1, 3600000, 'glass', '#E04010', render='blend', light=11, dampen=0,
                         portal=True, loot='none', cat='none'),
+    # --- the Tidewake Sea
+    'reef_stone': _b('reef_stone', 1.8, 6, 'stone', '#5E7E7C', cat='nature'),
+    'reef_bricks': _b('reef_bricks', 2.2, 6, 'stone', '#54767A', cat='construction'),
+    'reef_stone_glow': _b('reef_stone_glow', 1.8, 6, 'stone', '#54AADE', light=12, loot='reef_stone', cat='nature'),
+    'tide_portal': _b('tide_portal', -1, 3600000, 'glass', '#32DECE', render='blend', light=11, dampen=0,
+                      portal=True, loot='none', cat='none'),
+    # --- the Glowscar Wastes
+    'ashen_soil': _b('ashen_soil', 0.7, 1, 'gravel', '#6E6A5E', cat='nature'),
+    'scarstone': _b('scarstone', 2.5, 8, 'stone', '#3C4640', cat='nature'),
+    'scarstone_bricks': _b('scarstone_bricks', 3.0, 9, 'stone', '#3C4640', cat='construction'),
+    'cracked_scarstone_bricks': _b('cracked_scarstone_bricks', 3.0, 9, 'stone', '#3C4640', cat='construction'),
+    'fission_crystal': _b('fission_crystal', 1.5, 6, 'amethyst_block', '#8CF03C', light=13, render='opaque',
+                          loot='fission_crystal', cat='nature'),
+    'rust_plating': _b('rust_plating', 3.0, 10, 'metal', '#7A4A2E', cat='construction'),
+    'glow_sludge': _b('glow_sludge', 1.2, 2, 'slime', '#5CC02A', light=9, sludge=True, loot='none', cat='nature'),
+    'glowscar_portal': _b('glowscar_portal', -1, 3600000, 'glass', '#7CE83C', render='blend', light=11, dampen=0,
+                          portal=True, loot='none', cat='none'),
 }
-FLIPBOOKS = {'rift_portal': 16, 'cinder_portal': 16}
+FLIPBOOKS = {'rift_portal': 16, 'cinder_portal': 16, 'tide_portal': 16, 'glowscar_portal': 16, 'glow_sludge': 16}
 BLOCK_NAMES = {
     'rift_turf': 'Rift Turf', 'rift_soil': 'Rift Soil', 'voidstone': 'Voidstone', 'voidstone_bricks': 'Voidstone Bricks',
     'polished_voidstone': 'Polished Voidstone', 'chiseled_voidstone': 'Chiseled Voidstone', 'rift_cloud': 'Rift Cloud',
@@ -93,6 +110,11 @@ BLOCK_NAMES = {
     'molten_crust': 'Molten Crust', 'magma_vent': 'Magma Vent', 'ember_soil': 'Scorched Soil',
     'ember_turf': 'Ashen Turf', 'ash_cloud': 'Ash Cloud', 'ember_crystal_block': 'Ember Crystal Cluster',
     'cinder_portal': 'Cinder Gateway', 'hydra_egg': 'Hydra Egg',
+    'reef_stone': 'Reef Stone', 'reef_bricks': 'Reef Bricks', 'reef_stone_glow': 'Glowing Reef Stone',
+    'tide_portal': 'Tide Gateway', 'ashen_soil': 'Ashen Soil', 'scarstone': 'Scarstone',
+    'scarstone_bricks': 'Scarstone Bricks', 'cracked_scarstone_bricks': 'Cracked Scarstone Bricks',
+    'fission_crystal': 'Fission Crystal', 'rust_plating': 'Rust Plating', 'glow_sludge': 'Glow Sludge',
+    'glowscar_portal': 'Glowscar Gateway',
 }
 
 
@@ -121,6 +143,9 @@ def block_json(name, d):
     if d.get('portal'):
         comps["minecraft:collision_box"] = False
         comps["minecraft:selection_box"] = {"origin": [-8, 0, -8], "size": [16, 16, 16]}
+    if d.get('sludge'):
+        # you sink a little into it (the script makes it burn)
+        comps["minecraft:collision_box"] = {"origin": [-8, 0, -8], "size": [16, 11, 16]}
     if d.get('friction'):
         comps["minecraft:friction"] = d['friction']
     if d.get('flammable'):
@@ -203,6 +228,8 @@ def loot_tables():
     L['blocks/cinder_egg'] = one(f'{NS}:cinder_egg')
     L['blocks/riftwood_leaves'] = {"pools": [{"rolls": 1, "entries": [
         {"type": "item", "name": f"{NS}:riftfruit", "weight": 1}, {"type": "empty", "weight": 7}]}]}
+    L['blocks/reef_stone'] = one(f'{NS}:reef_stone')
+    L['blocks/fission_crystal'] = one(f'{NS}:fission_crystal')
     L['empty'] = {"pools": []}
     return L
 
@@ -333,8 +360,8 @@ class Grid:
     def get(self, x, y, z):
         return self.b.get((x, y, z))
 
-    def bytes(self, states=None):
-        return nbt.mcstructure({k: (v if ':' in v else f'{NS}:{v}') for k, v in self.b.items()}, self.size, states)
+    def bytes(self, states=None, void=False):
+        return nbt.mcstructure({k: (v if ':' in v else f'{NS}:{v}') for k, v in self.b.items()}, self.size, states, void=void)
 
 
 def _noise2(seed, x, z, s):

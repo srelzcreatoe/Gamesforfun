@@ -4,8 +4,10 @@ import { world, system, MolangVariableMap, EntityDamageCause, EquipmentSlot, Gam
 export const NS = "vorthanax";
 export const RIFT = `${NS}:shattered_rift`;
 export const ABYSS = `${NS}:ember_abyss`;
+export const TIDE = `${NS}:tidewake_sea`;
+export const SCAR = `${NS}:glowscar_wastes`;
 export const PART = `${NS}:hitbox`;
-export const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", RIFT, ABYSS];
+export const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", RIFT, ABYSS, TIDE, SCAR];
 export const ARMOR = [`${NS}:hydra_helmet`, `${NS}:hydra_chestplate`, `${NS}:hydra_leggings`, `${NS}:hydra_boots`];
 export const OURS = ["vorthanax", "vorthanax_part", "vorthanax_crystal", "vorthanax_corpse", "vorthanax_pet", "inanimate"];
 export const SKIP_TYPES = ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "minecraft:snowball", "minecraft:egg",
@@ -23,6 +25,20 @@ export const SITES = {
     altar: { x: 0, y: 86, z: -240 } },
   colossusPit: { dim: ABYSS, struct: "abyss_colossus_pit", origin: { x: 208, y: 58, z: -32 }, spot: { x: 240.5, y: 81, z: 12.5 },
     altar: { x: 240, y: 81, z: 0 } },
+  // the Tidewake Sea (gen_sea.py: structure y 0 = world 40; seabed 40-43, water 44-61)
+  tideArrival: { dim: TIDE, struct: "tide_arrival", origin: { x: -32, y: 40, z: -32 }, spot: { x: 0.5, y: 65, z: -4.5 } },
+  reefArena: { dim: TIDE, struct: "reef_arena_se", origin: { x: 0, y: 40, z: 320 }, spot: { x: 9.5, y: 66, z: 365.5 },
+    altar: { x: 9, y: 67, z: 367 }, emerge: { x: 0, y: 56, z: 320 },
+    tiles: [["reef_arena_nw", { x: -64, y: 40, z: 256 }], ["reef_arena_ne", { x: 0, y: 40, z: 256 }],
+      ["reef_arena_sw", { x: -64, y: 40, z: 320 }], ["reef_arena_se", { x: 0, y: 40, z: 320 }]] },
+  sunkenCitadel: { dim: TIDE, struct: "sunken_citadel", origin: { x: 256, y: 40, z: 96 } },
+  // the Glowscar Wastes (gen_scar.py: ground bedrock 40, scarstone 41-45, ashen soil 46, feet at 47)
+  scarArrival: { dim: SCAR, struct: "scar_arrival", origin: { x: -32, y: 40, z: -32 }, spot: { x: 0.5, y: 47, z: -0.5 } },
+  groundZero: { dim: SCAR, struct: "ground_zero_se", origin: { x: 0, y: 30, z: 384 }, spot: { x: 6.5, y: 55, z: 437.5 },
+    altar: { x: 6, y: 55, z: 439 }, emerge: { x: 0, y: 40, z: 384 },
+    tiles: [["ground_zero_nw", { x: -64, y: 30, z: 320 }], ["ground_zero_ne", { x: 0, y: 30, z: 320 }],
+      ["ground_zero_sw", { x: -64, y: 30, z: 384 }], ["ground_zero_se", { x: 0, y: 30, z: 384 }]] },
+  reactorVault: { dim: SCAR, struct: "reactor_vault", origin: { x: 320, y: 10, z: 128 } },
 };
 export const KAIJU_WORDS = ["godzilla", "gojira", "ghidorah", "kaiju", "kong", "mothra", "rodan", "titan", "mecha",
   "biollante", "destoroyah", "gigan", "hedorah", "megalon", "anguirus", "orga", "spacegodzilla", "scylla", "skar"];
@@ -141,13 +157,66 @@ export function isKaiju(e) {
   if (id === "minecraft:wither" || id === "minecraft:ender_dragon" || id === "minecraft:warden") return true;
   return !!safe(() => e.matches({ families: ["kaiju"] })) || !!safe(() => e.matches({ families: ["titan"] }));
 }
-/** living things a boss may hurt around a point (never its own parts, pets or tamed hydras) */
+/** living things a boss may hurt around a point (never its own parts, pets or tamed hydras).
+ *  While Kaiju Rivalry is on and a boss is acting (setActing), the other bosses whose bodies reach
+ *  into the area are included too, so every attack can land on a rival. */
 export function victims(dim, loc, r, exclude = OURS) {
   const list = safe(() => dim.getEntities({ location: loc, maxDistance: r, excludeFamilies: exclude, excludeTypes: SKIP_TYPES })) ?? [];
-  return list.filter((e) => {
+  const out = list.filter((e) => {
     if (e.typeId === "minecraft:player") return isTargetablePlayer(e);
     return !!safe(() => e.getComponent("minecraft:health"));
   });
+  if (acting && exclude === OURS && rivalryOn()) {
+    for (const b of rivalsNear(dim, loc, r)) if (!out.some((e) => e.id === b.e.id)) out.push(b.e);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- the boss registry + Kaiju Rivalry
+// Every boss module registers a provider returning its live bosses as
+//   { e, name, points(): Vec3[] (hitbox centres), onRivalHit(attackerEntity, damage) }.
+// With Kaiju Rivalry switched on (the Clash Horn, or /scriptevent vorthanax:rivalry on|off) the bosses
+// hunt and fight each other: in creative worlds with no targetable players, and in survival too.
+const bossProviders = [];
+let acting;
+export function registerBosses(fn) { bossProviders.push(fn); }
+export function liveBosses() {
+  const out = [];
+  for (const fn of bossProviders) for (const b of safe(fn) ?? []) if (valid(b.e)) out.push(b);
+  return out;
+}
+/** the boss whose attack is being resolved right now (its hits may land on rivals) */
+export function setActing(e) { acting = e; }
+export function actingBoss() { return acting; }
+export function rivalryOn() { return safe(() => world.getDynamicProperty("vtx:rivalry")) === true; }
+export function setRivalry(on) { safe(() => world.setDynamicProperty("vtx:rivalry", !!on)); }
+export function isOurBoss(e) { return valid(e) && liveBosses().some((b) => b.e.id === e.id); }
+/** other live bosses (not the acting one) with any part of their body within r of loc */
+export function rivalsNear(dim, loc, r, self = acting) {
+  const out = [];
+  for (const b of liveBosses()) {
+    if (self && b.e.id === self.id) continue;
+    if (safe(() => b.e.dimension.id) !== dim.id) continue;
+    const pts = safe(() => b.points()) ?? [b.e.location];
+    if (pts.some((p) => dist(p, loc) <= r + 2.5)) out.push(b);
+  }
+  return out;
+}
+/** rival bosses a boss could pick as a target (Rivalry on, same dimension, within range) */
+export function rivalTargets(self, range) {
+  if (!rivalryOn()) return [];
+  const dimId = safe(() => self.dimension.id);
+  return liveBosses().filter((b) => b.e.id !== self.id && safe(() => b.e.dimension.id) === dimId &&
+    dist(b.e.location, self.location) < range);
+}
+/** damage one of our bosses from another: no damagingEntity (their damage sensors ignore hits from our
+ *  family), scaled up so a clash of titans actually ends, and the victim learns who hit it */
+export function rivalHurt(target, amount, attacker) {
+  const b = liveBosses().find((x) => x.e.id === target.id);
+  if (!b) return false;
+  const ok = !!safe(() => target.applyDamage(amount * 3.0, { cause: EntityDamageCause.entityAttack }));
+  if (ok && attacker) safe(() => b.onRivalHit?.(attacker, amount));
+  return ok;
 }
 export function centerOf(e) {
   const h = safe(() => e.getHeadLocation());

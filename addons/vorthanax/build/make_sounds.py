@@ -1048,6 +1048,961 @@ def wing_boost(rng, T, dur):
     return reverb(x, rng, t60=0.7, wet=0.1)
 
 
+# ============================================================================= Cinderwake & Skarnox
+# Two more original kaiju, their realms and weapons. Cinderwake: a colossal ocean leviathan with
+# steaming reef-rock vents and a cyan beam (whale-like moans, gravel, water, steam, sonar).
+# Skarnox: an irradiated bipedal reptile with toxic-green crystals and a fission beam (grinding
+# metal, geiger crackle, glassy crystal hum). New building blocks below: bubbles, steam, geiger
+# ticks, metallic comb filtering, glassy crystal hum, bells and stick-slip creaks.
+
+# --- building blocks: water, steam, radiation, metal, wood ----------------------
+def bubbles(rng, n, times, f_lo, f_hi, q=(6, 20), xi=(0.1, 0.6), amp_pow=1.5, big=0.4):
+    """Bubble blips at the given times: each a short sine whose pitch glides upward while it
+    decays (the resonance of a bubble), log-uniform pitch in [f_lo, f_hi], ringing for about
+    q / pi cycles. Bigger (lower) bubbles ring longer and, with big > 0, louder. Dense clouds of
+    these are what makes noise sound like water."""
+    y = np.zeros(n)
+    for tk in times:
+        f0 = f_lo * (f_hi / f_lo) ** rng.random()
+        tau = rng.uniform(*q) / (np.pi * f0)
+        d = np.arange(ns(5 * tau) + 2) / SR
+        f = f0 * (1 + rng.uniform(*xi) * d / tau)
+        seg = np.sin(TAU * np.cumsum(f) / SR + rng.random() * TAU) * np.exp(-d / tau) * np.clip(d / 0.0004, 0, 1)
+        place(y, seg, tk, rng.random() ** amp_pow * (f_lo / f0) ** big)
+    return y
+
+
+def steam(rng, n, lo=2500, hi=12000, turb=0.5):
+    """Pressurized steam hiss: bright band of noise with fast turbulent flutter (unit RMS)."""
+    x = bandpass(rng.standard_normal(n), lo, hi)
+    x = x * np.clip(1 + turb * smooth_noise(rng, n, 55) + 0.6 * turb * smooth_noise(rng, n, 11), 0.15, 3.0)
+    return x / rms(x)
+
+
+def geiger(rng, n, times, burst=0.3, tone=3300):
+    """Geiger-counter ticks: the same dry little click every time (a noise spike plus a tiny
+    speaker ring), sometimes doubled or tripled in a quick burst."""
+    L = ns(0.008)
+    d = np.arange(L) / SR
+    tick = 0.8 * rng.standard_normal(L) * np.exp(-d / 0.0002) + np.sin(TAU * tone * d) * np.exp(-d / 0.0011) \
+        + 0.45 * np.sin(TAU * 1.83 * tone * d) * np.exp(-d / 0.0006)
+    y = np.zeros(n)
+    for tk in times:
+        a = rng.uniform(0.55, 1.0)
+        place(y, tick, tk, a)
+        if rng.random() < burst:
+            for _ in range(rng.integers(1, 4)):
+                tk += rng.uniform(0.003, 0.02)
+                place(y, tick, tk, a * rng.uniform(0.5, 0.9))
+    return highpass(y, 700)
+
+
+def metal_comb(x, delay_fn, fb=0.6, nfft=2048):
+    """Time-varying feedback-comb magnitude response (peaks at multiples of 1/delay, peak gain 1):
+    a flanger-like metallic, grinding resonance. delay_fn(times) -> delay in seconds."""
+    return stft_filter(x, lambda tt, f: (1 - fb) / np.abs(1 - fb * np.exp(-1j * TAU * f * delay_fn(tt))), nfft)
+
+
+def glass_hum(rng, t, freqs, amps, trem_rate, drift=1.0):
+    """Glassy crystal resonance: inharmonic sines, each with a slightly mistuned twin (slow beating)
+    and its own shimmering tremolo. trem_rate and drift (pitch factor) may be per-sample arrays."""
+    n = len(t)
+    tr = np.broadcast_to(np.asarray(trem_rate, float), (n,))
+    y = np.zeros(n)
+    for f, a in zip(freqs, amps):
+        trem = 0.55 + 0.45 * np.sin(phase(tr * rng.uniform(0.7, 1.3), rng.random() * TAU))
+        y += a * trem * (np.sin(phase(f * drift * np.ones(n), rng.random() * TAU))
+                         + 0.6 * np.sin(phase(f * 1.0021 * drift * np.ones(n), rng.random() * TAU)))
+    return y
+
+
+# (ratio to the prime, amplitude, decay relative to the hum): hum, prime, tierce, quint, nominal, ...
+BELL_MODES = [(0.5, 0.8, 1.0), (1.0, 0.7, 0.8), (1.183, 0.75, 0.62), (1.506, 0.4, 0.5), (2.0, 1.0, 0.45),
+              (2.514, 0.45, 0.3), (2.662, 0.4, 0.28), (3.011, 0.3, 0.24), (4.166, 0.25, 0.16),
+              (5.433, 0.18, 0.11), (6.8, 0.12, 0.08), (8.3, 0.08, 0.06)]
+
+
+def bell(rng, t, t0, f, decay=3.0, amp=1.0, wobble=0.0, wob_rate=0.7):
+    """Cast-bronze bell toll with prime f: church-bell partials, each a slightly mistuned doublet
+    (so it warbles). wobble (seconds) slowly time-warps the ring (a bell heard through moving water)."""
+    d = np.maximum(t - t0, 0)
+    dw = d - wobble * np.sin(TAU * wob_rate * d + rng.random() * TAU) if wobble else d
+    y = np.zeros_like(t)
+    for r, a, rd in BELL_MODES:
+        for det, g in ((1.0, 1.0), (1 + rng.uniform(0.001, 0.003), 0.7)):
+            y += a * g * np.exp(-d / (decay * rd)) * np.sin(TAU * f * r * det * dw + rng.random() * TAU)
+    return amp * y * (t >= t0) * np.clip(d / 0.0015, 0, 1)
+
+
+def creak(rng, t, t0, dur, rate_pts, res, amp=1.0):
+    """Stick-slip creak (timber, taut rope, strained metal): a jittery impulse train whose rate
+    follows rate_pts [(time after t0, Hz), ...], through resonances res [(fc, bandwidth), ...]."""
+    n = len(t)
+    d = np.clip(t - t0, 0, dur)
+    on = (t >= t0) & (t < t0 + dur)
+    r = contour(d, rate_pts) * np.clip(1 + 0.2 * smooth_noise(rng, n, 25), 0.3, 2) * on
+    k = np.floor(np.cumsum(r) / SR)
+    imp = (np.diff(k, prepend=k[0]) > 0) * np.sin(np.pi * d / dur) ** 0.7 * rng.uniform(0.4, 1.0, n)
+    return amp * fft_filter(imp, lambda f: sum(g_res(f, fc, bw) for fc, bw in res) * g_hp(f, 120, 2))
+
+
+def limit(x, ceil=0.8, win=0.003):
+    """Peak limiter: gain = ceil / (running max of |x| over +-win), smoothed over the same span,
+    so brief spikes (where the Vorbis encoder tends to overshoot) are tucked under `ceil` of the
+    peak without saturating the rest. Returns the peak-normalized, limited signal."""
+    x = norm(x)
+    k = ns(win)
+    pk = np.lib.stride_tricks.sliding_window_view(np.pad(np.abs(x), k, mode='edge'), 2 * k + 1).max(axis=1)
+    w = np.hanning(2 * k + 3)[1:-1]
+    return x * np.convolve(np.minimum(1.0, ceil / np.maximum(pk, 1e-9)), w / w.sum(), 'same')
+
+
+def loop_crop(x, P, dur, search=0.01):
+    """Loops here are rendered with P s of pre-roll (whole loop periods, so oscillators line up)
+    so reverb tails and filters have settled. Drop it, starting up to `search` s earlier so the
+    loop's wrap point (dur after the start) falls where the waveform is flattest."""
+    i0, n = ns(P), ns(dur)
+    s = i0 - np.arange(ns(search))
+    return x[s[int(np.argmin(np.abs(x[s + n] - x[s + n - 1])))]:]
+
+
+# --- Cinderwake: voice --------------------------------------------------------
+CW_F = [([(0, 280), (0.6, 420), (1.5, 520), (2.5, 430), (3.4, 300)], 140, 1.0),  # 'oo' -> 'oh'
+        ([(0, 620), (0.7, 820), (1.6, 900), (2.6, 760), (3.4, 560)], 200, 0.7),
+        ([(0, 1500), (1.5, 1750), (3.4, 1400)], 320, 0.3),
+        ([(0, 2500), (3.4, 2400)], 500, 0.15),
+        ([(0, 120), (3.4, 120)], 160, 0.45)]  # chest / water-filled cavity
+
+
+def gargle(rng, t, amp, rate=(8, 13), lo=90, hi=700):
+    """Wet gargling throat: low noise chopped by a slow, irregular flutter."""
+    n = len(t)
+    return bandpass(colored_noise(rng, n, -0.8), lo, hi) * growl_am(rng, n, rate, 0.85, 3.0) * amp
+
+
+@sound('cw_roar', 3.4, 'Cinderwake roar: deep whale-like moan over a gravelly 17-24 Hz throat growl, '
+       'wet gargle and bubbles, steam hiss, huge dark reverb.', fade_out=0.25)
+def cw_roar(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    amp = contour(t, [(0, 0), (0.12, 0.6), (0.45, 0.9), (1.3, 1.0), (2.2, 0.92), (2.8, 0.5), (3.15, 0.12),
+                      (3.4, 0)])
+    f0 = contour(t, [(0, 34), (0.4, 46), (1.1, 58), (1.8, 60), (2.5, 50), (3.4, 36)])
+    am = growl_am(rng, n, (17, 24), 0.7, sharp=2.0)
+    throat = voice(rng, t, f0, amp, CW_F, fscale=0.8, am=am, sub=0.6, noise=0.55, bright=(900, 4000),
+                   drive=2.8, jitter=0.03, tilt=0.4)
+    # the whale moan glides on its own, not locked to the throat
+    mf = contour(t, [(0, 92), (0.35, 118), (0.9, 172), (1.6, 188), (2.3, 166), (2.9, 122), (3.4, 90)])
+    mf = mf * (1 + 0.012 * np.sin(phase(contour(t, [(0, 3.5), (3.4, 5.0)]))))
+    moan = voice(rng, t, mf, amp ** 1.2, CW_F, fscale=1.0, growl=(9, 13), growl_depth=0.15, sub=0.1,
+                 noise=0.08, unison=3, detune=0.006, bright=(700, 2600), drive=1.4, jitter=0.008, flutter=0.02)
+    ph = phase(mf)
+    song = lowpass((np.sin(ph) + 0.45 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph)) * amp ** 1.3, 900)
+    garg = gargle(rng, t, amp)
+    blub = bubbles(rng, n, poisson_times(rng, 0.05, T - 0.3, lambda c: 70 * np.interp(c, t, amp), 70),
+                   90, 600, (4, 10), (0.3, 1.2))
+    hiss = steam(rng, n) * contour(t, [(0, 0), (0.3, 0.3), (1.0, 0.9), (2.2, 1.0), (2.9, 0.4), (3.4, 0)])
+    sub_l = lowpass(np.sin(phase(f0)) * am * amp, 140)
+    x = 0.85 * norm(throat) + 0.95 * norm(moan) + 0.4 * norm(song) + 0.35 * norm(garg) + 0.3 * norm(blub) \
+        + 0.16 * norm(hiss) + 0.45 * norm(sub_l)
+    return reverb(sat(x, 1.6), rng, t60=3.4, wet=0.38, damp=0.35, predelay=0.04)
+
+
+@sound('cw_growl', 1.6, 'Cinderwake growl: low rumbling 15-21 Hz growl with wet bubbling in the throat.',
+       fade_out=0.12)
+def cw_growl(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 38), (0.3, 47), (0.9, 50), (1.6, 40)])
+    amp = contour(t, [(0, 0), (0.1, 0.7), (0.4, 1.0), (1.1, 0.85), (1.45, 0.2), (1.6, 0)])
+    am = growl_am(rng, n, (15, 21), 0.75, sharp=2.2)
+    F = [([(0, 300), (0.5, 400), (1.6, 320)], 150, 1.0),
+         ([(0, 650), (0.6, 760), (1.6, 600)], 220, 0.6),
+         ([(0, 1500), (1.6, 1400)], 350, 0.25),
+         ([(0, 110), (1.6, 110)], 150, 0.5)]
+    v = voice(rng, t, f0, amp, F, fscale=0.85, am=am, sub=0.7, noise=0.5, bright=(700, 3000), drive=3.0,
+              jitter=0.03, tilt=0.2)
+    v2 = voice(rng, t, 2.02 * f0, amp, F, growl=(15, 21), growl_depth=0.6, sub=0.3, noise=0.35,
+               bright=(900, 3500), drive=2.0, tilt=0.3)
+    garg = gargle(rng, t, amp, (7, 11), 80, 600)
+    blub = bubbles(rng, n, poisson_times(rng, 0.05, T - 0.15, lambda c: 90 * np.interp(c, t, amp), 90),
+                   80, 500, (4, 10), (0.3, 1.2))
+    fizz = bubbles(rng, n, poisson_times(rng, 0.05, T - 0.1, lambda c: 160 * np.interp(c, t, amp) ** 2, 160),
+                   400, 1800, (6, 15), (0.1, 0.5))
+    sub_l = lowpass(np.sin(phase(f0)) * am * amp, 120)
+    x = norm(v) + 0.4 * norm(v2) + 0.4 * norm(garg) + 0.45 * norm(blub) + 0.2 * norm(fizz) + 0.4 * norm(sub_l)
+    return reverb(sat(x, 1.1), rng, t60=2.0, wet=0.25, damp=0.4, predelay=0.03)
+
+
+@sound('cw_hurt', 0.8, 'Cinderwake hurt: short pained snarl with a whale-like yelp and a spit of steam.',
+       fade_out=0.08)
+def cw_hurt(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 70), (0.07, 150), (0.2, 165), (0.45, 110), (0.8, 70)])
+    amp = contour(t, [(0, 0), (0.03, 0.9), (0.12, 1.0), (0.35, 0.7), (0.65, 0.15), (0.8, 0)])
+    F = [([(0, 450), (0.15, 700), (0.8, 450)], 200, 1.0),
+         ([(0, 900), (0.15, 1300), (0.8, 850)], 260, 0.75),
+         ([(0, 2000), (0.8, 1900)], 360, 0.4),
+         ([(0, 2900), (0.8, 2800)], 500, 0.25)]
+    v = voice(rng, t, f0, amp, F, fscale=0.9, growl=(22, 30), growl_depth=0.65, sub=0.45, noise=0.45,
+              bright=(1500, 6000), drive=2.6, jitter=0.04, tilt=0.6, nfft=1024)
+    yf = contour(t, [(0, 240), (0.06, 390), (0.16, 410), (0.4, 300), (0.8, 220)])
+    yelp = voice(rng, t, yf, amp ** 1.5, CW_F, fscale=1.3, growl=(10, 14), growl_depth=0.2, sub=0.05, noise=0.1,
+                 unison=2, detune=0.008, bright=(1200, 4000), drive=1.5, nfft=1024)
+    hiss = steam(rng, n, 3000, 11000) * hit_env(t, 0.02, 0.18, 0.01)
+    blub = bubbles(rng, n, poisson_times(rng, 0.03, 0.5, lambda c: 120 + 0 * c, 120), 120, 700, (4, 10), (0.3, 1.0))
+    sub_l = lowpass(np.sin(phase(0.5 * f0)) * amp, 140)
+    x = norm(v) + 0.45 * norm(yelp) + 0.2 * norm(hiss) + 0.2 * norm(blub) + 0.35 * norm(sub_l)
+    return reverb(sat(x, 1.5), rng, t60=1.8, wet=0.25, damp=0.4, predelay=0.02)
+
+
+@sound('cw_bite', 0.6, 'Cinderwake bite: water-heavy whoosh into a massive tooth-on-tooth clack and thud.',
+       fade_in=0.002, fade_out=0.06)
+def cw_bite(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    tc = 0.16  # jaws meet
+    env = contour(t, [(0, 0), (0.06, 0.25), (tc - 0.01, 1.0), (tc + 0.03, 0.15), (T, 0)])
+    whoosh = tv_band(colored_noise(rng, n, -0.5), lambda tt: contour(tt, [(0, 250), (tc - 0.02, 1600), (T, 500)]),
+                     0.7, 1024) * env
+    gulp = lowpass(colored_noise(rng, n, -1.0), 300) * env
+    clack = np.zeros(n)
+    for dt, a in [(0.0, 1.0), (0.011, 0.55), (0.019, 0.3)]:  # rows of teeth meeting
+        fr = [380, 610, 940, 1370, 2110, 3020]
+        clack += a * partials(t, tc + dt, [f * rng.uniform(0.95, 1.05) for f in fr], [1, 0.8, 0.6, 0.45, 0.3, 0.2],
+                              [0.05, 0.04, 0.03, 0.022, 0.015, 0.01], 0.0003, rng)
+        clack += 1.2 * a * highpass(rng.standard_normal(n), 900) * hit_env(t, tc + dt, 0.004, 0.0002)
+    thud = sat(drop_tone(t, tc, 140, 48, 0.03, 0.09, 0.001) + 0.4 * drop_tone(t, tc, 80, 38, 0.05, 0.15, 0.002), 2.0)
+    crunch = crackle(rng, n, 1200 * hit_env(t, tc, 0.03, 0.001), 700, 6000, 0.0006, 1.5)
+    slosh = bandpass(rng.standard_normal(n), 300, 2500) * hit_env(t, tc + 0.01, 0.06, 0.005)
+    drips = bubbles(rng, n, poisson_times(rng, tc + 0.02, 0.5, lambda c: 300 * np.exp(-(c - tc) / 0.1), 300),
+                    500, 3500, (5, 12), (0.1, 0.5))
+    x = 0.5 * norm(whoosh) + 0.3 * norm(gulp) + norm(clack) + 0.85 * norm(thud) + 0.3 * norm(crunch) \
+        + 0.25 * norm(slosh) + 0.2 * norm(drips)
+    return reverb(sat(x, 1.8), rng, t60=1.3, wet=0.2, damp=0.4, predelay=0.015)
+
+
+# --- Cinderwake: Cinder Lance beam ---------------------------------------------
+@sound('cw_charge', 2.5, 'Cinder Lance charge-up: deep sonar pulses that speed up, rising crystalline hum, '
+       'building electric crackle and steam hiss; cuts off at its peak.', fade_out=0.006)
+def cw_charge(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    prog = np.clip(t / T, 0, 1)
+    sonar = np.zeros(n)
+    tk, iv = 0.04, 0.5
+    while tk < T - 0.03:  # pulses ever closer together, rising in pitch
+        p = tk / T
+        f = 190 * 2 ** p
+        tau = 0.4 - 0.32 * p
+        a = 0.55 + 0.45 * p
+        sonar += a * partials(t, tk, [f, 2.003 * f, 3.01 * f], [1, 0.25, 0.1], [tau, 0.5 * tau, 0.3 * tau], 0.004, rng)
+        sonar += 0.8 * a * drop_tone(t, tk, 95, 45, 0.05, 0.5 * tau, 0.003)
+        tk += iv
+        iv = max(0.055, iv * 0.8)
+    sonar = reverb(sonar, rng, t60=1.4, wet=0.5, damp=0.4, predelay=0.03)  # underwater echo
+    rise = 2 ** (1.5 * prog ** 1.5)
+    hum = np.zeros(n)
+    for b, a in [(55, 1.0), (110.4, 0.6), (165.3, 0.35)]:
+        hum += a * saw(b * rise * (1 + 0.002 * smooth_noise(rng, n, 3)), rng.random())
+    hum = tv_lowpass(hum, lambda tt: 250 * 2 ** (3.5 * np.clip(tt / T, 0, 1)), 2) * (0.15 + 0.85 * prog ** 1.3)
+    cryst = glass_hum(rng, t, [880, 1320.6, 1980, 2641, 3522, 4403], [1, 0.8, 0.6, 0.45, 0.3, 0.2],
+                      3 + 25 * prog ** 2, rise ** 0.8) * prog ** 1.6
+    hiss = steam(rng, n) * prog ** 2.2
+    crk = crackle(rng, n, 4 + 500 * prog ** 2.5, 1500, 11000, 0.0005, 1.3)
+    zaps = np.zeros(n)
+    for t0 in poisson_times(rng, 1.3, T - 0.05, lambda c: 3 + 14 * ((c - 1.3) / (T - 1.3)) ** 2, 17):
+        zaps += zap(t, t0, rng.uniform(4000, 7000), rng.uniform(300, 600), 0.015, rng.uniform(0.03, 0.07))
+    rumb = bandpass(colored_noise(rng, n, -1.0), 30, 180) * prog ** 1.5
+    x = 0.8 * norm(sonar) + norm(hum) + 0.45 * norm(cryst) + 0.3 * norm(hiss) + 0.3 * norm(crk) \
+        + 0.2 * norm(zaps) + 0.4 * norm(rumb)
+    return sat(x, 1.6)
+
+
+@sound('cw_lance_fire', 0.9, 'Cinder Lance eruption: huge whoomp and air push, bright electric tearing '
+       'burst, cyan ring and a steam blast as the beam ignites.', fade_in=0.001, fade_out=0.12)
+def cw_lance_fire(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.02
+    whoomp = sat(drop_tone(t, h, 150, 32, 0.07, 0.35, 0.003) + 0.4 * drop_tone(t, h, 300, 64, 0.07, 0.25, 0.003), 2.2)
+    push = tv_lowpass(colored_noise(rng, n, -1.0), lambda tt: contour(tt, [(0, 3000), (h + 0.05, 1500), (T, 200)])) \
+        * hit_env(t, h, 0.22, 0.004)
+    gate = (smooth_noise(rng, n, 240) > -0.3) * 1.0  # tearing: jagged on/off flutter
+    tear = bandpass(rng.standard_normal(n), 1500, 9000) * gate * hit_env(t, h, 0.25, 0.002)
+    zaps = sum(zap(t, h + 0.03 * k + rng.uniform(0, 0.01), rng.uniform(5000, 8000), rng.uniform(300, 700), 0.02,
+                   rng.uniform(0.05, 0.12)) for k in range(5))
+    crk = crackle(rng, n, 60 + 1500 * hit_env(t, h, 0.15, 0.002), 1500, 12000, 0.0005, 1.3)
+    flash = partials(t, h, [1567, 2349, 3135, 3149, 4699], [1, 0.7, 0.5, 0.4, 0.3], [0.3, 0.25, 0.2, 0.2, 0.15],
+                     0.002, rng) * (1 + 0.3 * np.sin(TAU * 31 * t))
+    hiss = steam(rng, n, 2500, 12000, 0.7) * hit_env(t, h + 0.01, 0.35, 0.02)
+    body = np.zeros(n)  # the beam's own roar starting under it
+    for f, a in [(36.5, 1.0), (37, 0.7), (73, 0.6), (109.5, 0.3)]:
+        body += a * saw(np.full(n, f), rng.random())
+    body = lowpass(body, 700) * contour(t, [(0, 0), (h + 0.05, 0), (0.3, 1.0), (T, 0.8)])
+    x = 0.85 * norm(whoomp) + 0.5 * norm(push) + 0.8 * norm(tear) + 0.45 * lowpass(norm(zaps), 9000) \
+        + 0.5 * norm(crk) + 0.3 * norm(flash) + 0.3 * norm(hiss) + 0.35 * norm(body)
+    return reverb(sat(x, 2.0), rng, t60=1.6, wet=0.25, damp=0.45, predelay=0.015)
+
+
+@sound('cw_lance_loop', 2.0, 'Cinder Lance beam: deep throbbing 36.5/73 Hz hum, roaring noise, '
+       'electric sizzle and boiling water.', loop=True, xfade=0.25)
+def cw_lance_loop(rng, T, dur):
+    # tones/LFOs are multiples of 0.5 Hz (whole cycles in 2.0 s); rendered with one extra loop
+    # period of pre-roll so the reverb and filters have settled where the loop starts
+    P = dur
+    t = timeline(T + P)
+    n = len(t)
+    hum = np.zeros(n)
+    for f, a in [(36.5, 1.0), (37.0, 0.7), (36.0, 0.7), (73.0, 0.7), (73.5, 0.5), (109.5, 0.35), (146.0, 0.25),
+                 (219.0, 0.12)]:
+        hum += a * saw(np.full(n, f), rng.random())
+    throb = 0.45 + 0.55 * (0.5 + 0.5 * np.sin(TAU * 4 * t)) ** 1.5
+
+    def wah(tt, f):
+        c = 260 * 2 ** (1.3 * (0.5 + 0.5 * np.sin(TAU * 0.5 * tt + 0.3)))
+        return g_lp(f, 900, 2) * (0.35 + g_res(f, c, 0.6 * c) + 0.5 * g_res(f, 2.7 * c, 1.2 * c))
+
+    hum = stft_filter(hum, wah) * throb
+    roar = bandpass(colored_noise(rng, n, -0.6), 120, 3500)
+    roar *= np.clip(0.7 + 0.3 * smooth_noise(rng, n, 20) + 0.3 * smooth_noise(rng, n, 4), 0.1, 2) * (0.6 + 0.4 * throb)
+    crk = crackle(rng, n, 260, 2500, 12000, 0.0004, 1.4)
+    hiss = steam(rng, n, 5000, 13000, 0.8)
+    boil = bubbles(rng, n, poisson_times(rng, 0, T + P, lambda c: 300 + 0 * c, 300), 300, 2200, (6, 16), (0.2, 0.8))
+    blub = bubbles(rng, n, poisson_times(rng, 0, T + P, lambda c: 22 + 0 * c, 22), 70, 260, (4, 9), (0.4, 1.2), big=0.5)
+    whine = np.sin(TAU * 2200 * t + 2.5 * np.sin(TAU * 6 * t)) * (0.6 + 0.4 * np.sin(TAU * t))
+    sub_l = np.sin(TAU * 36.5 * t) * throb
+    x = norm(hum) + 0.55 * norm(roar) + 0.18 * norm(crk) + 0.12 * norm(hiss) + 0.3 * norm(boil) \
+        + 0.3 * norm(blub) + 0.035 * whine + 0.4 * sub_l
+    x = sat(x * (1 + 0.15 * np.sin(TAU * 0.5 * t) + 0.08 * np.sin(TAU * 1.5 * t + 1)), 2.2)
+    return loop_crop(reverb(x, rng, t60=0.9, wet=0.15, damp=0.5), P, dur)
+
+
+# --- Cinderwake: body / sea ---------------------------------------------------
+@sound('cw_vent', 1.4, 'Reef-vent geyser: pressurized steam blast with a whistle, water spray and '
+       'patter, deep rumble.', fade_in=0.002, fade_out=0.15)
+def cw_vent(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.08
+    build = steam(rng, n, 3000, 9000) * contour(t, [(0, 0), (h - 0.005, 0.35), (h + 0.005, 0), (T, 0)], smooth=False)
+    env = contour(t, [(0, 0), (h, 0), (h + 0.015, 1.0), (0.35, 0.85), (0.8, 0.45), (T, 0)])
+    blast = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 5000), (h, 5000), (T, 2200)]), 1.3) * env
+    blast *= np.clip(1 + 0.35 * smooth_noise(rng, n, 40), 0.2, 2)
+    hiss = steam(rng, n, 2500, 13000, 0.6) * env
+    pressure = bandpass(colored_noise(rng, n, -0.8), 100, 1200) * env ** 1.5
+    whistle = tv_band(rng.standard_normal(n), lambda tt: 3100 * 2 ** (0.08 * np.sin(TAU * 7 * tt) - 0.15 * tt), 0.03)
+    whistle *= env ** 2
+    spray = bubbles(rng, n, poisson_times(rng, h + 0.05, T - 0.1, lambda c: 900 * np.exp(-(c - h) / 0.5), 900),
+                    1500, 7000, (5, 12), (0.1, 0.4), big=0.2)
+    patter = crackle(rng, n, 500 * hit_env(t, h + 0.15, 0.5, 0.1), 800, 7000, 0.0008, 1.5)
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 160) * hit_env(t, h, 0.6, 0.03)
+    thump = drop_tone(t, h, 90, 40, 0.06, 0.2, 0.004)
+    x = 0.25 * norm(build) + norm(blast) + 0.6 * norm(hiss) + 0.5 * norm(pressure) + 0.12 * norm(whistle) \
+        + 0.3 * norm(spray) + 0.3 * norm(patter) + 0.5 * norm(rumble) + 0.5 * thump
+    return reverb(sat(x, 1.6), rng, t60=1.4, wet=0.2, damp=0.4, predelay=0.02)
+
+
+@sound('cw_wave', 2.8, 'Tidal crash: a building wave roar, an enormous crash and thump, then rushing '
+       'foaming water and a deep rumble.', fade_in=0.02, fade_out=0.3)
+def cw_wave(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    tc = 1.0
+    body = tv_lowpass(colored_noise(rng, n, -0.6), lambda tt: contour(
+        tt, [(0, 250), (tc - 0.05, 1800), (tc + 0.05, 7000), (1.8, 2500), (T, 900)]), 2)
+    body *= contour(t, [(0, 0), (0.5, 0.25), (tc - 0.05, 0.6), (tc + 0.03, 1.0), (1.4, 0.75), (2.2, 0.35), (T, 0)])
+    body *= np.clip(1 + 0.3 * smooth_noise(rng, n, 6), 0.2, 2)
+    lip = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 500), (tc, 2500), (T, 1500)]), 0.6) \
+        * contour(t, [(0, 0), (0.6, 0.3), (tc, 0.8), (tc + 0.1, 0), (T, 0)])  # hiss of the curling lip
+    crash = lowpass(rng.standard_normal(n), 9000) * hit_env(t, tc, 0.12, 0.004)
+    thump = sat(drop_tone(t, tc, 80, 30, 0.12, 0.45, 0.006), 1.8)
+    foam = bubbles(rng, n, poisson_times(rng, tc, T - 0.05, lambda c: 1500 * np.exp(-(c - tc) / 0.9), 1500),
+                   500, 5000, (5, 14), (0.1, 0.5), big=0.3)
+    gurgle = bubbles(rng, n, poisson_times(rng, tc + 0.1, T - 0.1, lambda c: 60 * np.exp(-(c - tc) / 1.0), 60),
+                     90, 450, (4, 10), (0.3, 1.0))
+    fizz = crackle(rng, n, 2500 * hit_env(t, tc + 0.1, 1.0, 0.2), 3000, 11000, 0.0004, 2.0)
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 180) \
+        * contour(t, [(0, 0), (tc - 0.3, 0.4), (tc + 0.1, 1.0), (T, 0.1)])
+    x = norm(body) + 0.3 * norm(lip) + 0.6 * norm(crash) + 0.7 * norm(thump) + 0.45 * norm(foam) \
+        + 0.3 * norm(gurgle) + 0.15 * norm(fizz) + 0.55 * norm(rumble)
+    return reverb(sat(x, 1.5), rng, t60=2.0, wet=0.25, damp=0.45, predelay=0.02)
+
+
+@sound('cw_step', 1.0, 'Cinderwake footfall: heavy sub thud with a wet slap, splash, mud squelch and '
+       'droplets.', fade_in=0.001, fade_out=0.12)
+def cw_step(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.02
+    sub_l = sat(drop_tone(t, h, 70, 30, 0.12, 0.35, 0.004) + 0.3 * drop_tone(t, h, 140, 60, 0.1, 0.25, 0.004), 2.0)
+    thud = bandpass(rng.standard_normal(n), 60, 900) * hit_env(t, h, 0.07, 0.002)
+    slap = bandpass(rng.standard_normal(n), 400, 5000) * hit_env(t, h + 0.005, 0.05, 0.001)
+    splash = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 3500), (0.3, 2200), (T, 1500)]), 0.8) \
+        * contour(t, [(0, 0), (h + 0.01, 0), (h + 0.04, 1.0), (0.25, 0.4), (0.7, 0), (T, 0)])
+    drops = bubbles(rng, n, poisson_times(rng, h + 0.03, 0.8, lambda c: 500 * np.exp(-(c - h) / 0.18), 500),
+                    900, 5000, (5, 12), (0.1, 0.5))
+    squelch = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 250), (h + 0.05, 300), (0.3, 900),
+                                                                       (T, 700)]), 0.25)
+    squelch *= contour(t, [(0, 0), (h + 0.04, 0), (0.1, 1), (0.28, 0.6), (0.4, 0), (T, 0)]) \
+        * growl_am(rng, n, (25, 40), 0.8, 2.0)
+    blubs = bubbles(rng, n, poisson_times(rng, h + 0.05, 0.5, lambda c: 80 * np.exp(-(c - h) / 0.15), 80),
+                    120, 600, (4, 10), (0.4, 1.2))
+    rumble = bandpass(colored_noise(rng, n, -1.0), 35, 150) * hit_env(t, h, 0.3, 0.02)
+    x = norm(sub_l) + 0.7 * norm(thud) + 0.55 * norm(slap) + 0.6 * norm(splash) + 0.35 * norm(drops) \
+        + 0.35 * norm(squelch) + 0.3 * norm(blubs) + 0.4 * norm(rumble)
+    return reverb(sat(x, 1.3), rng, t60=1.2, wet=0.18, damp=0.4)
+
+
+@sound('cw_emerge', 4.0, 'Cinderwake surfacing: rumbling, rising bubble swarm, the breach, a steaming '
+       'blowhole exhale and a huge cascade of water pouring off.', fade_in=0.05, fade_out=0.35)
+def cw_emerge(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    tb = 2.3  # breach
+    rate = lambda c: np.where(c < tb, 20 + 400 * (c / tb) ** 2, 420 * np.exp(-(c - tb) / 0.4))
+    rise = bubbles(rng, n, poisson_times(rng, 0.0, T - 0.1, rate, 420), 60, 700, (5, 14), (0.3, 1.0), big=0.5)
+    rise = tv_lowpass(rise, lambda tt: contour(tt, [(0, 400), (tb, 3000), (T, 5000)]))  # muffled under water
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 250) \
+        * contour(t, [(0, 0.15), (1.5, 0.6), (tb, 1.0), (tb + 0.5, 0.6), (T, 0.15)]) * (1 + 0.3 * np.sin(TAU * 7 * t))
+    swell = tv_lowpass(colored_noise(rng, n, -0.8), lambda tt: contour(tt, [(0, 200), (tb, 1200), (T, 800)])) \
+        * contour(t, [(0, 0), (tb - 0.2, 0.8), (tb, 1.0), (tb + 0.3, 0.3), (T, 0)])  # water mounding up
+    burst = lowpass(rng.standard_normal(n), 8000) * hit_env(t, tb, 0.15, 0.01)
+    whoomp = drop_tone(t, tb, 90, 35, 0.15, 0.4, 0.01)
+    casc = contour(t, [(0, 0), (tb, 0), (tb + 0.12, 1.0), (3.0, 0.8), (T, 0.3)])
+    fall = tv_band(colored_noise(rng, n, -0.4), lambda tt: contour(tt, [(0, 1500), (tb, 2500), (T, 1400)]), 1.2) * casc
+    drops = bubbles(rng, n, poisson_times(rng, tb, T, lambda c: 2500 * np.interp(c, t, casc), 2500),
+                    400, 4500, (5, 14), (0.1, 0.5), big=0.3)
+    sheets = bandpass(colored_noise(rng, n, -0.8), 150, 1500) * casc * np.clip(1 + 0.35 * smooth_noise(rng, n, 9), 0.2, 2)
+    plops = bubbles(rng, n, poisson_times(rng, tb + 0.1, T, lambda c: 40 * np.interp(c, t, casc), 40),
+                    80, 400, (4, 10), (0.3, 1.0), big=0.5)
+    ts = tb + 0.35  # blowhole / vents exhale
+    spout = lowpass(colored_noise(rng, n, -0.5), 2500) * contour(t, [(0, 0), (ts, 0), (ts + 0.08, 1.0), (ts + 0.6, 0.5),
+                                                                     (T, 0)])
+    hiss = steam(rng, n) * contour(t, [(0, 0), (ts, 0), (ts + 0.1, 1.0), (T, 0.2)])
+    x = 0.55 * norm(rise) + 0.6 * norm(rumble) + 0.35 * norm(swell) + 0.5 * norm(burst) + 0.6 * whoomp \
+        + 0.7 * norm(fall) + 0.45 * norm(drops) + 0.6 * norm(sheets) + 0.3 * norm(plops) + 0.35 * norm(spout) \
+        + 0.15 * norm(hiss)
+    return reverb(sat(x, 1.5), rng, t60=2.5, wet=0.28, damp=0.45, predelay=0.03)
+
+
+@sound('cw_death', 5.0, 'Cinderwake death: long mournful whale-like moan that weakens, wobbles and falls, '
+       'gargling throat; the vents hiss and sputter out.', fade_out=0.4)
+def cw_death(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    vib = contour(t, [(0, 0.008), (2, 0.02), (4, 0.045), (5, 0.06)]) * np.sin(phase(contour(t, [(0, 5), (5, 2.5)])))
+    mf = contour(t, [(0, 140), (0.5, 185), (1.3, 175), (2.2, 150), (3.0, 118), (3.8, 88), (4.5, 66), (5, 58)]) * (1 + vib)
+    wob = contour(t, [(0, 0), (1.5, 0.15), (3, 0.4), (5, 0.6)])
+    amp = contour(t, [(0, 0), (0.15, 0.7), (0.6, 1.0), (1.6, 0.9), (2.4, 0.75), (3.2, 0.5), (3.9, 0.25), (4.4, 0.08),
+                      (5, 0)])
+    amp = amp * (1 - wob * (0.5 + 0.5 * np.sin(phase(contour(t, [(0, 3.5), (5, 2.0)])))))
+    F = [([(0, 330), (1.0, 480), (3.0, 420), (5, 280)], 140, 1.0),
+         ([(0, 700), (1.0, 880), (3.0, 720), (5, 520)], 200, 0.7),
+         ([(0, 1600), (5, 1300)], 320, 0.3),
+         ([(0, 2500), (5, 2300)], 500, 0.15),
+         ([(0, 120), (5, 120)], 160, 0.45)]
+    moan = voice(rng, t, mf, amp, F, growl=(9, 13), growl_depth=0.2, sub=0.15,
+                 noise=contour(t, [(0, 0.1), (3, 0.3), (5, 0.55)]), unison=3, detune=0.006, bright=(700, 2600),
+                 drive=1.5, jitter=0.01, flutter=0.02)
+    ph = phase(mf)
+    song = lowpass((np.sin(ph) + 0.45 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph)) * amp ** 1.3, 900)
+    tf = 0.36 * mf
+    am = growl_am(rng, n, contour(t, [(0, 20), (2.5, 15), (5, 8)]), contour(t, [(0, 0.6), (5, 0.9)]), 2.0)
+    throat = voice(rng, t, tf, amp, F, fscale=0.8, am=am, sub=0.6, noise=0.55, bright=(800, 3500), drive=2.6,
+                   unison=1, tilt=0.3)
+    garg = gargle(rng, t, amp * contour(t, [(0, 0.5), (3, 1.0), (5, 1.0)]), (6, 10))
+    blub = bubbles(rng, n, poisson_times(rng, 2.0, T - 0.3, lambda c: 25 + 0 * c, 25), 70, 400, (4, 10), (0.3, 1.0))
+    # vents hiss out: falling pressure, sputtering
+    vent_env = contour(t, [(0, 0), (2.8, 0), (3.3, 1.0), (4.2, 0.5), (T, 0)])
+    sput = np.clip(smooth_noise(rng, n, 9) + contour(t, [(0, 1.5), (3.5, 1.0), (5, -0.2)]),
+                   0, 1)
+    vent = tv_band(steam(rng, n, 1000, 13000, 0.6), lambda tt: contour(tt, [(0, 6000), (3.0, 6000), (T, 2200)]), 1.0)
+    vent *= vent_env * sput
+    sub_l = lowpass(np.sin(phase(tf)) * am * amp, 140)
+    x = norm(moan) + 0.35 * norm(song) + 0.55 * norm(throat) + 0.3 * norm(garg) + 0.2 * norm(blub) \
+        + 0.22 * norm(vent) + 0.35 * norm(sub_l)
+    return reverb(sat(x, 1.4), rng, t60=3.2, wet=0.38, damp=0.35, predelay=0.04)
+
+
+@sound('cw_bell', 3.5, 'Sunken bronze bell: low inharmonic bell toll heard through water (muffled, '
+       'slowly warbling), long decay, a few released bubbles.', fade_in=0.001, fade_out=0.4)
+def cw_bell(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.02
+    toll = bell(rng, t, h, 98.0, decay=4.5, wobble=0.0015, wob_rate=0.6)
+    clang = partials(t, h, [1097, 1382, 1715, 2088, 2563], [1, 0.8, 0.6, 0.45, 0.3], [0.25, 0.18, 0.12, 0.09, 0.06],
+                     0.001, rng)  # high strike modes
+    strike = lowpass(rng.standard_normal(n), 4000) * hit_env(t, h, 0.008, 0.0005) \
+        + drop_tone(t, h, 200, 90, 0.02, 0.05, 0.001)
+    x = norm(toll) + 0.35 * norm(clang) + 0.3 * norm(strike)
+    x = tv_lowpass(x, lambda tt: 1700 * 2 ** (0.3 * np.sin(TAU * 0.45 * tt + 0.5)), 2)  # through moving water
+    x *= 1 + 0.08 * np.sin(TAU * 0.9 * t)
+    blub = bubbles(rng, n, poisson_times(rng, h + 0.05, 1.8, lambda c: 25 * np.exp(-(c - h) / 0.6), 25),
+                   150, 1000, (5, 12), (0.3, 1.0))
+    murk = lowpass(colored_noise(rng, n, -1.0), 150) * contour(t, [(0, 0.3), (T, 0.3)])
+    x = x + 0.12 * norm(blub) + 0.05 * norm(murk)
+    return reverb(x, rng, t60=4.0, wet=0.45, damp=0.3, predelay=0.05)
+
+
+# --- Skarnox: voice -----------------------------------------------------------
+SK_F = [([(0, 420), (0.8, 600), (1.6, 760), (2.6, 820), (3.6, 520)], 200, 1.0),
+        ([(0, 900), (0.8, 1150), (1.6, 1450), (2.6, 1550), (3.6, 1000)], 260, 0.8),
+        ([(0, 2100), (1.6, 2500), (2.6, 2700), (3.6, 2200)], 300, 0.5),
+        ([(0, 3000), (1.6, 3500), (2.6, 3900), (3.6, 3200)], 220, 0.45),  # screech resonance
+        ([(0, 170), (3.6, 170)], 200, 0.35)]  # chest
+
+
+@sound('sk_roar', 3.6, 'Skarnox roar: rough bellow rising into a grinding, ring-modulated metallic '
+       'screech, with geiger crackle riding on it.', fade_out=0.2)
+def sk_roar(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 55), (0.4, 72), (1.0, 88), (1.5, 120), (2.0, 175), (2.5, 205), (2.9, 190), (3.3, 140),
+                     (3.6, 110)])
+    amp = contour(t, [(0, 0), (0.08, 0.75), (0.5, 0.9), (1.2, 0.95), (1.8, 1.0), (2.7, 1.0), (3.1, 0.55), (3.4, 0.15),
+                      (3.6, 0)])
+    metal = contour(t, [(0, 0), (1.2, 0), (2.0, 0.8), (2.6, 1.0), (3.1, 0.6), (3.6, 0.3)])
+    g_rate = contour(t, [(0, 24), (1.2, 30), (2.0, 52), (2.7, 64), (3.6, 40)]) * (1 + 0.15 * smooth_noise(rng, n, 6))
+    am = growl_am(rng, n, g_rate, contour(t, [(0, 0.55), (2.2, 0.8), (3.6, 0.6)]), sharp=2.5)
+    v = voice(rng, t, f0, amp, SK_F, fscale=0.9, am=am, sub=0.45, noise=0.4, bright=(1200, 7500), drive=3.0,
+              jitter=0.03, tilt=0.6)
+    v = metal_comb(v, lambda tt: contour(tt, [(0, 0.006), (3.6, 0.0025)]), 0.5)
+    low = voice(rng, t, 0.5 * f0, amp * (1 - 0.5 * metal), SK_F, fscale=0.65, growl=(22, 30), growl_depth=0.7,
+                sub=0.7, noise=0.5, bright=(600, 2500), drive=3.0, unison=1, tilt=0.3)
+    ring = np.sin(phase(contour(t, [(0, 410), (3.6, 530)]))) + 0.6 * np.sin(phase(np.full(n, 977.0))) \
+        + 0.4 * np.sin(phase(np.full(n, 1733.0)))
+    grind = metal_comb(v * ring, lambda tt: 0.0021 + 0.0009 * np.sin(TAU * 0.7 * tt), 0.75)
+    grind = metal_comb(grind, lambda tt: 0.00137 + 0.0004 * np.sin(TAU * 1.1 * tt + 1), 0.6)
+    geig = geiger(rng, n, poisson_times(rng, 0.0, T - 0.05, lambda c: 8 + 140 * np.interp(c, t, amp) ** 2
+                                        * (0.5 + np.interp(c, t, metal)), 220), burst=0.4)
+    hiss = highpass(rng.standard_normal(n), 3500, 3) * amp ** 1.5 * metal
+    sub_l = lowpass(np.sin(phase(0.5 * f0)) * am * amp, 150)
+    x = norm(v) + 0.6 * metal * norm(grind) + 0.5 * norm(low) + 0.4 * norm(sub_l) + 0.2 * norm(geig) \
+        + 0.12 * norm(hiss)
+    return reverb(sat(x, 1.5), rng, t60=2.2, wet=0.28, damp=0.5, predelay=0.03)
+
+
+@sound('sk_growl', 1.6, 'Skarnox growl: low grinding growl with metallic comb resonance, a few geiger '
+       'ticks and a faint crystal hum.', fade_out=0.12)
+def sk_growl(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 50), (0.4, 62), (1.0, 60), (1.6, 48)])
+    amp = contour(t, [(0, 0), (0.08, 0.7), (0.4, 1.0), (1.1, 0.9), (1.45, 0.2), (1.6, 0)])
+    am = growl_am(rng, n, (30, 40), 0.75, sharp=2.5)
+    F = [([(0, 400), (0.6, 520), (1.6, 420)], 200, 1.0),
+         ([(0, 850), (0.6, 1050), (1.6, 900)], 260, 0.7),
+         ([(0, 2100), (1.6, 2000)], 300, 0.4),
+         ([(0, 3100), (1.6, 3000)], 250, 0.3),
+         ([(0, 160), (1.6, 160)], 200, 0.35)]
+    v = voice(rng, t, f0, amp, F, fscale=0.85, am=am, sub=0.55, noise=0.45, bright=(1000, 5000), drive=3.0,
+              jitter=0.03, tilt=0.4)
+    v = metal_comb(v, lambda tt: 0.0042 + 0.0012 * np.sin(TAU * 0.9 * tt), 0.6)
+    grind = metal_comb(v * np.sin(phase(np.full(n, 683.0))), lambda tt: 0.0019 + 0.0005 * np.sin(TAU * 1.3 * tt), 0.7)
+    geig = geiger(rng, n, poisson_times(rng, 0.05, T - 0.05, lambda c: 6 + 25 * np.interp(c, t, amp), 31), burst=0.3)
+    cryst = glass_hum(rng, t, [1245, 1871, 2639, 3302], [1, 0.7, 0.5, 0.3], 5.0) * amp
+    sub_l = lowpass(np.sin(phase(f0)) * am * amp, 140)
+    x = norm(v) + 0.3 * norm(grind) + 0.18 * norm(geig) + 0.06 * norm(cryst) + 0.45 * norm(sub_l)
+    return reverb(sat(x, 1.5), rng, t60=1.6, wet=0.22, damp=0.5, predelay=0.02)
+
+
+@sound('sk_hurt', 0.8, 'Skarnox hurt: short grinding screech-snarl with a crystal crack and a burst of '
+       'geiger ticks.', fade_out=0.08)
+def sk_hurt(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 100), (0.06, 210), (0.18, 245), (0.4, 170), (0.8, 110)])
+    amp = contour(t, [(0, 0), (0.025, 0.9), (0.12, 1.0), (0.35, 0.7), (0.65, 0.12), (0.8, 0)])
+    F = [([(0, 600), (0.15, 850), (0.8, 600)], 220, 1.0),
+         ([(0, 1300), (0.15, 1600), (0.8, 1200)], 280, 0.8),
+         ([(0, 2500), (0.8, 2400)], 320, 0.5),
+         ([(0, 3600), (0.2, 4000), (0.8, 3500)], 200, 0.6)]
+    v = voice(rng, t, f0, amp, F, growl=(45, 60), growl_depth=0.6, sub=0.35, noise=0.4, bright=(2000, 8000),
+              drive=2.8, jitter=0.04, tilt=0.6, nfft=1024)
+    grind = metal_comb(v * np.sin(phase(np.full(n, 911.0))), lambda tt: 0.0017 + 0.0004 * np.sin(TAU * 3 * tt), 0.7,
+                       1024)
+    x = np.zeros(n)
+    crack(rng, x, 0.03, 1.0, clicks=4, spread=0.04, fmin=2500, fmax=8000)
+    geig = geiger(rng, n, poisson_times(rng, 0.02, 0.5, lambda c: 160 * np.exp(-c / 0.2), 160), burst=0.3)
+    sub_l = lowpass(np.sin(phase(0.5 * f0)) * amp, 160)
+    x = norm(v) + 0.35 * norm(grind) + 0.25 * norm(x) + 0.2 * norm(geig) + 0.35 * norm(sub_l)
+    return reverb(lowpass(sat(x, 1.5), 12000), rng, t60=1.5, wet=0.22, damp=0.5, predelay=0.02)
+
+
+# --- Skarnox: fission beam ----------------------------------------------------
+@sound('sk_charge', 2.6, 'Fission charge-up: accelerating geiger clicks, rising detuned saw hum with '
+       'faster beating, swelling glassy crystal resonance; cuts off at its peak.', fade_out=0.006)
+def sk_charge(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    prog = np.clip(t / T, 0, 1)
+    geig = geiger(rng, n, poisson_times(rng, 0.0, T - 0.005, lambda c: 2 + 600 * (c / T) ** 3, 602), burst=0.2)
+    rise = 2 ** (1.2 * prog ** 1.5)
+    hum = np.zeros(n)
+    for b, a in [(62, 1.0), (93, 0.6), (124, 0.5)]:
+        for det in (-1, 0, 1):
+            hum += a * saw(b * rise * (1 + det * 0.004 * (1 + 3 * prog)), rng.random())
+    hum = tv_lowpass(hum, lambda tt: 300 * 2 ** (3.5 * np.clip(tt / T, 0, 1)), 2) * (0.2 + 0.8 * prog ** 1.2)
+    cryst = glass_hum(rng, t, [1046, 1557, 2113, 2780, 3527, 4410], [1, 0.8, 0.6, 0.45, 0.3, 0.2],
+                      4 + 10 * prog, 1 + 0.15 * prog) * prog ** 2
+    riser = tv_band(rng.standard_normal(n), lambda tt: 800 * 2 ** (2.9 * np.clip(tt / T, 0, 1)), 0.5) * prog ** 2
+    sub_l = np.sin(phase(31 * rise)) * prog
+    x = norm(hum) + 0.35 * (0.4 + 0.6 * prog) * norm(geig) + 0.5 * norm(cryst) + 0.25 * norm(riser) + 0.3 * sub_l
+    return sat(x, 1.6)
+
+
+@sound('sk_breath_loop', 2.0, 'Skarnox fission beam: harsh buzzing 61.5 Hz roar with a snarling '
+       'formant, radioactive crackle and geiger chatter, low throb, glassy whine.', loop=True, xfade=0.25)
+def sk_breath_loop(rng, T, dur):
+    # tones/LFOs are multiples of 0.5 Hz (whole cycles in 2.0 s); one loop period of pre-roll
+    P = dur
+    t = timeline(T + P)
+    n = len(t)
+    buzz = np.zeros(n)
+    for f, a in [(61.5, 1.0), (62.0, 0.8), (61.0, 0.8), (92.5, 0.45), (123.0, 0.5)]:
+        buzz += a * saw(np.full(n, f), rng.random())
+    buzz = np.tanh(3.5 * norm(buzz))  # harsh, square-ish buzz
+    buzz = buzz + 0.4 * buzz * np.sin(TAU * 30.5 * t)
+
+    def snarl(tt, f):
+        c = 700 * 2 ** (0.8 * (0.5 + 0.5 * np.sin(TAU * tt)))
+        return 0.25 + g_res(f, c, 0.5 * c) + 0.6 * g_res(f, 2400, 700) + 0.3 * g_res(f, 4200, 900)
+
+    buzz = stft_filter(buzz, snarl)
+    roar = bandpass(rng.standard_normal(n), 250, 6000) * (0.4 + 0.6 * (0.5 + 0.5 * np.sin(TAU * 61.5 * t)) ** 3)
+    roar *= np.clip(1 + 0.3 * smooth_noise(rng, n, 15), 0.2, 2)
+    crk = crackle(rng, n, 400 * np.clip(0.6 + 0.4 * np.abs(smooth_noise(rng, n, 7)), 0, 2), 1500, 11000, 0.0006, 1.2)
+    geig = geiger(rng, n, poisson_times(rng, 0, T + P, lambda c: 90 + 0 * c, 90), burst=0.35)
+    throb = np.sin(TAU * 30.5 * t) * (0.6 + 0.4 * np.sin(TAU * 3 * t)) + 0.4 * np.sin(TAU * 61.5 * t)
+    whine = (np.sin(TAU * 1846 * t + 1.5 * np.sin(TAU * 7 * t)) + 0.6 * np.sin(TAU * 2771.5 * t)) \
+        * (0.6 + 0.4 * np.sin(TAU * 5 * t))
+    x = norm(buzz) + 0.5 * norm(roar) + 0.25 * norm(crk) + 0.22 * norm(geig) + 0.45 * norm(throb) + 0.05 * norm(whine)
+    x = sat(x * (1 + 0.1 * np.sin(TAU * 3 * t) + 0.06 * np.sin(TAU * 0.5 * t + 2)), 2.4)
+    return loop_crop(reverb(x, rng, t60=0.8, wet=0.12, damp=0.5), P, dur)
+
+
+# --- Skarnox: body ------------------------------------------------------------
+@sound('sk_tail', 1.0, 'Skarnox tail swipe: huge heavy whoosh building to a sharp whip crack and '
+       'impact.', fade_in=0.005, fade_out=0.12)
+def sk_tail(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    tc = 0.62
+    env = contour(t, [(0, 0), (0.2, 0.25), (0.45, 0.7), (tc - 0.01, 1.0), (tc + 0.05, 0.2), (T, 0)])
+    whoosh = tv_band(colored_noise(rng, n, -0.5), lambda tt: contour(tt, [(0, 150), (0.45, 900), (tc, 2500),
+                                                                           (T, 900)]), 0.8) * env
+    heavy = lowpass(colored_noise(rng, n, -1.0), 400) * env ** 0.7 * (1 + 0.3 * np.sin(phase(contour(t, [(0, 4), (tc, 14)]))))
+    snap = bandpass(rng.standard_normal(n), 1500, 9000) * hit_env(t, tc, 0.003, 0.0001)
+    nwave = np.zeros(n)  # whip crack: a tiny N-shaped pressure wave
+    L = ns(0.0016)
+    place(nwave, np.concatenate([np.linspace(0, 1, L // 4), np.linspace(1, -1, L // 2), np.linspace(-1, 0, L // 4)]), tc)
+    cr = np.zeros(n)
+    crack(rng, cr, tc + 0.002, 1.0, clicks=5, spread=0.02, fmin=1500, fmax=6000)
+    impact = bandpass(rng.standard_normal(n), 200, 3000) * hit_env(t, tc + 0.004, 0.04, 0.001) \
+        + drop_tone(t, tc + 0.004, 220, 70, 0.03, 0.08, 0.001)
+    x = norm(whoosh) + 0.65 * norm(heavy) + 0.45 * norm(snap) + 0.5 * nwave + 0.4 * norm(cr) + 0.6 * norm(impact)
+    return limit(reverb(sat(x, 2.2), rng, t60=1.4, wet=0.25, damp=0.45, predelay=0.02), 0.8)
+
+
+@sound('sk_pulse', 1.8, 'Nuclear pulse: short suck-in, huge 95->26 Hz bass boom and shockwave, crackling '
+       'electric shimmer, geiger burst, falling debris.', fade_in=0.01, fade_out=0.25)
+def sk_pulse(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    th = 0.12
+    suck = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 400), (th, 5000), (T, 5000)]), 0.5) \
+        * contour(t, [(0, 0), (th - 0.01, 1), (th, 0), (T, 0)], smooth=False) ** 2
+    boom = sat(drop_tone(t, th, 95, 26, 0.2, 0.7, 0.003) + 0.4 * drop_tone(t, th, 190, 52, 0.2, 0.45, 0.003), 2.4)
+    blast = bandpass(colored_noise(rng, n, -1.0), 40, 1200) * hit_env(t, th, 0.45, 0.004) \
+        + lowpass(rng.standard_normal(n), 8000) * hit_env(t, th, 0.05, 0.001)
+    shock = tv_band(colored_noise(rng, n, -0.5), lambda tt: contour(tt, [(0, 3000), (th, 3000), (0.8, 300), (T, 250)]),
+                    0.6) * hit_env(t, th, 0.35, 0.01)
+    shim = glass_hum(rng, t, [2217, 2950, 3730, 4610, 5620], [1, 0.8, 0.6, 0.45, 0.3], 22.0) \
+        * hit_env(t, th, 0.5, 0.01) * growl_am(rng, n, (40, 70), 0.6)
+    crk = crackle(rng, n, 2000 * hit_env(t, th, 0.25, 0.002), 1500, 12000, 0.0005, 1.3)
+    zaps = sum(zap(t, th + rng.uniform(0, 0.3), rng.uniform(4000, 7000), rng.uniform(300, 600), 0.02,
+                   rng.uniform(0.04, 0.08)) for _ in range(6))
+    geig = geiger(rng, n, poisson_times(rng, th, T - 0.1, lambda c: 300 * np.exp(-(c - th) / 0.4), 300), burst=0.3)
+    debris = crackle(rng, n, 300 * hit_env(t, th + 0.1, 0.5, 0.05), 250, 3500, 0.003, 1.5) \
+        + crackle(rng, n, 25 * hit_env(t, th + 0.12, 0.6, 0.05), 100, 900, 0.012, 1.0)
+    bits = pings(rng, t, poisson_times(rng, th + 0.15, T - 0.2, lambda c: 30 * np.exp(-(c - th) / 0.5), 30),
+                 np.linspace(2500, 7000, 13), (0.01, 0.04), ratio2=2.2)
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 160) * hit_env(t, th, 0.9, 0.03)
+    rumble *= 1 + 0.35 * np.sin(phase(8 + 3 * smooth_noise(rng, n, 2)))
+    hit = norm(boom) + 0.8 * norm(blast) + 0.4 * norm(shock) + 0.25 * norm(shim) + 0.3 * norm(crk) \
+        + 0.2 * norm(zaps) + 0.2 * norm(geig) + 0.4 * norm(debris) + 0.12 * norm(bits) + 0.5 * norm(rumble)
+    x = sat(hit, 1.8) + 0.3 * norm(suck)
+    return reverb(x, rng, t60=2.2, wet=0.3, damp=0.4, predelay=0.02)
+
+
+@sound('sk_stomp', 1.8, 'Skarnox stomp: claw scrape then a deep 52->24 Hz impact, crushing rock, '
+       'rattling crystals and bouncing debris, long rolling rumble.', fade_in=0.001, fade_out=0.2)
+def sk_stomp(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    hc, h = 0.0, 0.055  # claws, then the weight
+    claw = bandpass(rng.standard_normal(n), 1800, 6500) * contour(t, [(0, 0), (hc + 0.003, 1), (h, 0.4), (h + 0.01, 0),
+                                                                     (T, 0)]) * growl_am(rng, n, (120, 180), 0.8, 2.0)
+    sub_l = sat(drop_tone(t, h, 52, 24, 0.3, 0.7, 0.004) + 0.35 * drop_tone(t, h, 104, 48, 0.3, 0.45, 0.004), 2.2)
+    body = bandpass(colored_noise(rng, n, -0.5), 60, 700) * hit_env(t, h, 0.12, 0.002)
+    crunch = crackle(rng, n, 1800 * hit_env(t, h, 0.08, 0.002), 300, 5000, 0.0015, 1.3)
+    jingle = pings(rng, t, poisson_times(rng, h + 0.01, 0.9, lambda c: 60 * np.exp(-(c - h) / 0.25), 60),
+                   [1567, 1864, 2217, 2637, 3136, 3729, 4435], (0.08, 0.25), ratio2=2.92)  # dorsal crystals
+    rattle = np.zeros(n)  # rocks bouncing: impacts closing up like a dropped stone
+    for _ in range(10):
+        tk = h + rng.uniform(0.15, 0.6)
+        gap = rng.uniform(0.08, 0.18)
+        a = rng.uniform(0.4, 1.0)
+        fr = rng.uniform(500, 2500) * np.array([1, 1.7, 2.9])
+        while gap > 0.012 and tk < T - 0.1:
+            rattle += a * partials(t, tk, fr, [1, 0.6, 0.3], [0.012, 0.008, 0.005], 0.0005, rng)
+            rattle += 0.5 * a * bandpass(rng.standard_normal(n), 800, 6000) * hit_env(t, tk, 0.002, 0.0002)
+            tk += gap
+            gap *= rng.uniform(0.55, 0.75)
+            a *= 0.75
+    gravel = crackle(rng, n, 200 * hit_env(t, h + 0.08, 0.5, 0.05), 300, 4000, 0.003, 1.5)
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 140) * hit_env(t, h, 0.8, 0.03)
+    rumble *= 1 + 0.4 * np.sin(phase(6 + 2 * smooth_noise(rng, n, 2)))
+    x = 0.3 * norm(claw) + norm(sub_l) + 0.8 * norm(body) + 0.5 * norm(crunch) + 0.2 * norm(jingle) \
+        + 0.35 * norm(rattle) + 0.35 * norm(gravel) + 0.5 * norm(rumble)
+    return reverb(sat(x, 1.2), rng, t60=1.8, wet=0.25, damp=0.35, predelay=0.03)
+
+
+@sound('sk_death', 5.5, 'Skarnox death: long dying bellow, grinding fading away; the crystals\' hum '
+       'flickers, droops and cracks apart, geiger ticks dying out.', fade_out=0.4)
+def sk_death(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    vib = contour(t, [(0, 0.005), (2, 0.02), (4, 0.05), (5.5, 0.07)]) * np.sin(phase(contour(t, [(0, 5.5), (5.5, 2.5)])))
+    f0 = contour(t, [(0, 70), (0.5, 100), (1.3, 118), (2.0, 105), (2.9, 80), (3.8, 58), (4.6, 44), (5.5, 36)]) * (1 + vib)
+    wob = contour(t, [(0, 0), (1.5, 0.15), (3, 0.4), (5.5, 0.6)])
+    amp = contour(t, [(0, 0), (0.1, 0.8), (0.6, 1.0), (1.5, 0.95), (2.3, 0.75), (3.0, 0.6), (3.8, 0.35), (4.6, 0.1),
+                      (5.5, 0)])
+    amp = amp * (1 - wob * (0.5 + 0.5 * np.sin(phase(contour(t, [(0, 4), (5.5, 2)])))))
+    F = [([(0, 520), (1.2, 700), (3.0, 560), (5.5, 380)], 200, 1.0),
+         ([(0, 1100), (1.2, 1350), (3.0, 1000), (5.5, 750)], 260, 0.75),
+         ([(0, 2300), (5.5, 1900)], 320, 0.45),
+         ([(0, 3500), (1.2, 3800), (5.5, 3000)], 220, 0.4),
+         ([(0, 160), (5.5, 160)], 200, 0.35)]
+    am = growl_am(rng, n, contour(t, [(0, 34), (2.5, 26), (4, 17), (5.5, 11)]), contour(t, [(0, 0.5), (5.5, 0.85)]), 2.2)
+    v = voice(rng, t, f0, amp, F, fscale=0.9, am=am, sub=0.45, noise=contour(t, [(0, 0.35), (5.5, 0.7)]),
+              bright=(1100, 6000), drive=2.4, tilt=0.6)
+    v = metal_comb(v, lambda tt: contour(tt, [(0, 0.003), (5.5, 0.008)]), 0.45)
+    low = voice(rng, t, 0.5 * f0, amp, F, fscale=0.62, am=am, sub=0.6, noise=0.5, bright=(500, 2200), drive=2.5,
+                unison=1, tilt=0.3)
+    grind = metal_comb(v * np.sin(phase(contour(t, [(0, 620), (5.5, 380)]))), lambda tt: 0.0021, 0.7) \
+        * contour(t, [(0, 0.6), (1.5, 1.0), (3.5, 0.3), (5.5, 0)])
+    # crystal hum: flickering, drooping, fading
+    flick = np.clip(smooth_noise(rng, n, 14) + contour(t, [(0, 2.0), (2.0, 1.2), (4.0, 0.3), (5.5, -0.5)]), 0, 1)
+    cryst = glass_hum(rng, t, [1046, 1557, 2113, 2780, 3527], [1, 0.8, 0.6, 0.45, 0.3],
+                      contour(t, [(0, 6), (5.5, 2)]), contour(t, [(0, 1.0), (2.0, 1.0), (5.5, 0.94)]))
+    cryst *= flick * contour(t, [(0, 0.5), (1.0, 1.0), (3.0, 0.7), (4.8, 0.2), (5.5, 0)])
+    cracks = np.zeros(n)
+    for tk in poisson_times(rng, 2.0, 5.0, lambda c: 1.5 + 2.5 * np.exp(-((c - 4.0) / 0.8) ** 2), 4):
+        crack(rng, cracks, tk, rng.uniform(0.3, 0.8), clicks=int(rng.integers(3, 7)), spread=0.05, fmin=2000, fmax=8000)
+    crack(rng, cracks, 4.3, 1.0, clicks=9, spread=0.12, fmin=1500, fmax=7000)  # the big one
+    shards = pings(rng, t, poisson_times(rng, 4.35, 5.2, lambda c: 30 * np.exp(-(c - 4.35) / 0.3), 30),
+                   np.linspace(2500, 8000, 12), (0.03, 0.12), ratio2=2.4)
+    geig = geiger(rng, n, poisson_times(rng, 0.0, T - 0.2, lambda c: 2 + 100 * np.exp(-c / 1.8), 102), burst=0.3)
+    sub_l = lowpass(np.sin(phase(0.5 * f0)) * am * amp, 160)
+    x = norm(v) + 0.5 * norm(low) + 0.25 * norm(grind) + 0.1 * norm(cryst) + 0.35 * norm(cracks) \
+        + 0.12 * norm(shards) + 0.12 * norm(geig) + 0.4 * norm(sub_l)
+    return reverb(sat(x, 1.4), rng, t60=3.0, wet=0.35, damp=0.4, predelay=0.03)
+
+
+# --- realms -------------------------------------------------------------------
+def lap_env(t, times, amps, rise=0.22, tau=0.5):
+    """Envelope of lapping water: a swell up over `rise` s, then an exponential fall, per lap."""
+    e = np.zeros_like(t)
+    for tk, a in zip(times, amps):
+        d = t - tk
+        e += a * np.where(d < 0, 0.0, np.where(d < rise, (d / rise) ** 2, np.exp(-(d - rise) / tau)))
+    return e
+
+
+@sound('sea_ambient', 12.0, 'Calm open-sea harbor: lapping waves and gurgles, soft wind, a '
+       'distant buoy bell, creaking ropes and timber.', loop=True, xfade=2.0)
+def sea_ambient(rng, T, dur):
+    # slow LFOs complete whole cycles in 12 s; the laps, bell and creaks repeat every 12 s and the
+    # sound is rendered with one 12 s period of pre-roll (reverb tails wrap around the loop)
+    P = dur
+    t = timeline(T + P)
+    n = len(t)
+    reps = [k * dur for k in range(3)]
+    laps = [(0.4, 0.8), (1.9, 1.0), (3.1, 0.6), (4.6, 0.9), (5.5, 0.55), (7.0, 1.0), (8.4, 0.7), (9.3, 0.5),
+            (10.8, 0.85)]
+    lt = [r + a for r in reps for a, _ in laps]
+    la = [g * rng.uniform(0.85, 1.15) for _ in reps for _, g in laps]
+    le = lap_env(t, lt, la)
+    le_n = le / np.max(le)
+    swash = stft_filter(colored_noise(rng, n, -0.6), lambda tt, f: g_lp(f, 350 + 2600 * np.interp(tt, t, le_n), 2)
+                        * g_hp(f, 90, 2))
+    swash *= 0.12 + le
+    wash = stft_filter(colored_noise(rng, n, -0.7), lambda tt, f: g_band(
+        f, 650 * 2 ** (0.5 * np.sin(TAU * tt / 6) + 0.3 * np.sin(TAU * tt / 4 + 1)), 1.3))
+    wash *= 0.7 + 0.3 * np.sin(TAU * t / 6 + 0.5)
+    g_t = np.concatenate([tk + 0.15 + 0.6 * rng.random(int(14 * a)) for tk, a in zip(lt, la)])
+    gurg = bubbles(rng, n, np.sort(g_t), 220, 1500, (5, 12), (0.2, 0.8))
+    plap = sum(a * drop_tone(t, tk + 0.18, 170, 95, 0.04, 0.06, 0.004) for tk, a in zip(lt, la) if a > 0.75)
+    wind = stft_filter(colored_noise(rng, n, -0.5), lambda tt, f: g_band(
+        f, 380 * 2 ** (0.6 * np.sin(TAU * tt / 12) + 0.3 * np.sin(TAU * tt / 4 + 1)), 0.8))
+    wind *= 0.7 + 0.3 * np.sin(TAU * t / 6 + 2.0)
+    buoy = np.zeros(n)
+    for r in reps:
+        for tk, a in [(3.3, 1.0), (3.72, 0.55), (9.0, 0.8)]:
+            buoy += a * bell(rng, t, r + tk, 392.0, decay=1.6)
+    buoy = reverb(lowpass(buoy, 2200), rng, t60=2.5, wet=1.0, damp=0.5, predelay=0.04)
+    creaks = np.zeros(n)
+    for r in reps:
+        creaks += creak(rng, t, r + 1.2, 0.5, [(0, 45), (0.25, 80), (0.5, 50)], [(520, 80), (1100, 160), (2300, 300)], 0.6)
+        creaks += creak(rng, t, r + 6.2, 0.9, [(0, 60), (0.4, 140), (0.9, 90)], [(820, 120), (1650, 200), (2900, 400)])
+        creaks += creak(rng, t, r + 10.0, 1.2, [(0, 25), (0.5, 55), (1.2, 35)], [(380, 90), (720, 140), (1350, 250)], 0.9)
+    creaks = reverb(lowpass(creaks, 3500), rng, t60=1.5, wet=0.6, damp=0.5)
+    x = norm(wash) + 0.9 * norm(swash) + 0.25 * norm(gurg) + 0.12 * norm(plap) + 0.3 * norm(wind) \
+        + 0.2 * norm(buoy) + 0.16 * norm(creaks)
+    return loop_crop(reverb(x, rng, t60=1.8, wet=0.2, damp=0.5), P, dur)
+
+
+@sound('scar_ambient', 12.0, 'Irradiated wasteland: low moaning wind, an unsettling tritone hum '
+       'with slow beating, sparse distant geiger ticks, a far-off metal groan.', loop=True, xfade=2.0)
+def scar_ambient(rng, T, dur):
+    # tones are multiples of 1/12 Hz and slow LFOs complete whole cycles in 12 s; events repeat
+    # every 12 s; one 12 s period of pre-roll
+    P = dur
+    t = timeline(T + P)
+    n = len(t)
+    reps = [k * dur for k in range(3)]
+    wind = bandpass(colored_noise(rng, n, -1.0), 60, 900)
+    howl = stft_filter(colored_noise(rng, n, -0.5), lambda tt, f: g_band(
+        f, 230 * 2 ** (0.5 * np.sin(TAU * tt / 12) + 0.2 * np.sin(TAU * tt / 3 + 1)), 0.12)
+        + 0.6 * g_band(f, 520 * 2 ** (0.4 * np.sin(TAU * tt / 6 + 2)), 0.08))
+    gust = 0.6 + 0.4 * np.sin(TAU * t / 6 + 0.8) * (0.8 + 0.2 * np.sin(TAU * t / 2))
+    wind = (norm(wind) + 0.6 * norm(howl)) * gust
+    hum = np.zeros(n)
+    # (frequency in twelfths of a Hz, gain, beat rate in twelfths of a Hz): ~41 Hz, its tritone, octaves
+    # and a rubbing semitone up high; each tone is two oscillators beat/2 above and below it
+    for k12, a, beat in [(495, 1.0, 2), (700, 0.8, 2), (990, 0.5, 4), (1400, 0.35, 2), (2800, 0.12, 4),
+                         (2967, 0.1, 2)]:
+        for s in (-1, 1):
+            ph = TAU * (k12 + s * beat / 2) / 12 * t + rng.random() * TAU
+            hum += a * (np.sin(ph) + 0.2 * np.sin(2 * ph))
+    mains = np.tanh(3 * np.sin(TAU * 60 * t)) * (0.5 + 0.5 * np.sin(TAU * t / 12 + 1)) ** 2
+    hum = lowpass(hum + 0.08 * mains, 900) * (0.75 + 0.25 * np.sin(TAU * t / 4))
+    ticks = []
+    for r in reps:
+        for tk in (1.5, 4.4, 7.8, 10.3):
+            ticks += list(r + tk + np.sort(rng.uniform(0, rng.uniform(0.2, 0.9), int(rng.integers(2, 8)))))
+    geig = reverb(lowpass(geiger(rng, n, np.array(ticks), burst=0.2), 5000), rng, t60=2.0, wet=0.8, damp=0.5,
+                  predelay=0.03)
+    groan = np.zeros(n)
+    for r in reps:
+        groan += creak(rng, t, r + 6.0, 1.8, [(0, 14), (0.8, 30), (1.8, 18)],
+                       [(310, 25), (745, 35), (1290, 50), (2010, 70)])
+    groan = reverb(lowpass(groan, 2500), rng, t60=3.0, wet=1.0, damp=0.5, predelay=0.05)
+    x = norm(wind) + 0.55 * norm(hum) + 0.18 * norm(geig) + 0.12 * norm(groan)
+    return loop_crop(reverb(x, rng, t60=3.0, wet=0.35, damp=0.5), P, dur)
+
+
+@sound('tide_portal', 2.5, 'Tide gateway opening: rising wavering shimmer, swelling bubbles and '
+       'water whoosh, then a soft watery bloom with a deep boom and a cyan chime.', fade_in=0.01, fade_out=0.25)
+def tide_portal(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    tb = 2.0
+    shim = np.zeros(n)
+    for b in [392, 523, 659, 784, 1046, 1318, 1568, 2093]:
+        f = b * 2 ** (1.0 * np.clip(t / tb, 0, 1)) * (1 + 0.006 * np.sin(phase(np.full(n, rng.uniform(4, 7)),
+                                                                                rng.random() * TAU)))
+        trem = (0.5 + 0.5 * np.sin(phase(np.full(n, rng.uniform(6, 11)), rng.random() * TAU))) ** 2
+        shim += np.sin(phase(f, rng.random() * TAU)) * trem
+    shim = stft_filter(shim, lambda tt, f: 1 - 0.8 * g_band(f, 900 * 2 ** (2.5 * np.clip(tt / tb, 0, 1.2)
+                                                                         + 0.4 * np.sin(TAU * 1.5 * tt)), 0.25))
+    shim *= contour(t, [(0, 0), (tb - 0.05, 1), (tb + 0.1, 0.3), (T, 0)])
+    rate = lambda c: np.where(c < tb, 30 + 900 * (c / tb) ** 2, 930 * np.exp(-(c - tb) / 0.15))
+    bub = bubbles(rng, n, poisson_times(rng, 0.0, T - 0.05, rate, 930), 200, 3000, (5, 14), (0.3, 1.0), big=0.3)
+    bub = tv_band(bub, lambda tt: 500 * 2 ** (2.2 * np.clip(tt / tb, 0, 1)), 1.2)
+    whoosh = tv_band(colored_noise(rng, n, -0.5), lambda tt: contour(tt, [(0, 300), (1.2, 500), (tb, 3000), (T, 1200)]),
+                     0.6) * contour(t, [(0, 0), (1.0, 0.15), (tb - 0.02, 1), (tb + 0.15, 0.2), (T, 0)])
+    bloom = bandpass(rng.standard_normal(n), 300, 5000) * hit_env(t, tb, 0.15, 0.01)
+    boom = drop_tone(t, tb, 70, 35, 0.15, 0.4, 0.006) + 0.5 * lowpass(rng.standard_normal(n), 250) * hit_env(t, tb, 0.12, 0.004)
+    chime = partials(t, tb, [1760, 2637, 3520, 3533, 4699], [1, 0.6, 0.5, 0.4, 0.25], [0.5, 0.4, 0.3, 0.3, 0.2], 0.002,
+                     rng)
+    swell = lowpass(colored_noise(rng, n, -1.0), 220) + 0.6 * np.sin(phase(contour(t, [(0, 48), (tb, 66), (T, 60)])))
+    swell *= contour(t, [(0, 0), (tb - 0.1, 1), (tb + 0.2, 0.3), (T, 0)]) * (1 + 0.3 * np.sin(TAU * 3 * t))
+    x = 0.8 * norm(shim) + 0.45 * norm(bub) + 0.45 * norm(whoosh) + 0.3 * norm(bloom) + 0.8 * norm(boom) \
+        + 0.25 * norm(chime) + 0.35 * norm(swell)
+    return reverb(sat(x, 1.5), rng, t60=2.2, wet=0.35, damp=0.55, predelay=0.02)
+
+
+# --- Cinderwake / Skarnox weapons ---------------------------------------------
+@sound('lance_shot', 0.8, 'Cyan atomic lance shot: bright falling zap with a cyan ring, a deep '
+       'punchy body, crackle and a steam tail.', fade_in=0.001, fade_out=0.08)
+def lance_shot(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.01
+    zz = lowpass(zap(t, h, 6500, 700, 0.03, 0.12) + 0.6 * zap(t, h + 0.012, 4800, 500, 0.04, 0.1), 9000)
+    ring = partials(t, h, [1975, 2960, 3950, 3966, 5270], [1, 0.7, 0.5, 0.4, 0.3], [0.2, 0.17, 0.14, 0.14, 0.1], 0.001,
+                    rng) * (1 + 0.3 * np.sin(TAU * 30 * t))
+    body = sat(drop_tone(t, h, 170, 50, 0.05, 0.13, 0.002) + 0.5 * drop_tone(t, h, 340, 100, 0.05, 0.09, 0.002), 2.2)
+    beam = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 6000), (0.3, 1200), (T, 900)]), 0.6) \
+        * hit_env(t, h, 0.18, 0.002)
+    crk = crackle(rng, n, 900 * hit_env(t, h, 0.12, 0.002), 2000, 12000, 0.0004, 1.3)
+    hiss = steam(rng, n, 3000, 10000) * hit_env(t, h + 0.05, 0.25, 0.05)
+    click = highpass(rng.standard_normal(n), 2000) * hit_env(t, h, 0.003, 0.0002)
+    x = norm(zz) + 0.25 * norm(ring) + 0.9 * norm(body) + 0.45 * norm(beam) + 0.3 * norm(crk) + 0.2 * norm(hiss) \
+        + 0.4 * norm(click)
+    return limit(reverb(sat(x, 1.8), rng, t60=1.0, wet=0.2, damp=0.5, predelay=0.01), 0.8)
+
+
+@sound('tide_slam', 1.4, 'Tidal slam: heavy ground impact and falling shockwave, then a water burst '
+       'with spray and splashing patter.', fade_in=0.001, fade_out=0.15)
+def tide_slam(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.02
+    thud = sat(drop_tone(t, h, 95, 34, 0.1, 0.35, 0.003) + 0.4 * drop_tone(t, h, 190, 68, 0.1, 0.25, 0.003), 2.0)
+    slam = bandpass(rng.standard_normal(n), 100, 3000) * hit_env(t, h, 0.06, 0.001)
+    shock = tv_band(colored_noise(rng, n, -0.5), lambda tt: contour(tt, [(0, 2500), (h, 2500), (0.6, 250), (T, 200)]),
+                    0.6) * hit_env(t, h, 0.3, 0.01)
+    splash = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 3000), (0.3, 1800), (T, 1200)]), 1.0) \
+        * contour(t, [(0, 0), (h + 0.015, 0), (0.1, 1.0), (0.35, 0.45), (0.9, 0.08), (T, 0)])
+    spray = bubbles(rng, n, poisson_times(rng, h + 0.05, T - 0.1, lambda c: 1500 * np.exp(-(c - h - 0.05) / 0.25), 1500),
+                    1000, 6000, (5, 12), (0.1, 0.5), big=0.2)
+    patter = crackle(rng, n, 600 * hit_env(t, 0.3, 0.35, 0.1), 600, 6000, 0.0008, 1.5)
+    blubs = bubbles(rng, n, poisson_times(rng, h + 0.08, 0.9, lambda c: 70 + 0 * c, 70), 100, 500, (4, 10), (0.3, 1.0))
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 150) * hit_env(t, h, 0.5, 0.02)
+    x = norm(thud) + 0.55 * norm(slam) + 0.4 * norm(shock) + 0.6 * norm(splash) + 0.3 * norm(spray) \
+        + 0.25 * norm(patter) + 0.2 * norm(blubs) + 0.5 * norm(rumble)
+    return reverb(sat(x, 1.7), rng, t60=1.4, wet=0.2, damp=0.4, predelay=0.015)
+
+
+@sound('fission_blast', 1.0, 'Toxic fission blast: quick rising whine, harsh distorted buzz with falling '
+       'pitch, geiger burst, glassy ping, sub thump, sizzling tail.', fade_in=0.002, fade_out=0.1)
+def fission_blast(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.05
+    whine = np.sin(phase(contour(t, [(0, 800), (h, 2400), (T, 2400)]))) \
+        * contour(t, [(0, 0), (h - 0.005, 1), (h + 0.005, 0), (T, 0)], smooth=False) ** 2
+    bz = drop_tone(t, h, 420, 80, 0.12, 0.3, 0.001, 'saw') + 0.7 * drop_tone(t, h, 427, 81, 0.12, 0.3, 0.001, 'saw')
+    bz = np.tanh(5 * norm(bz)) * (1 + 0.6 * np.sign(np.sin(TAU * 37 * t)))  # harsh, gated buzz
+    bz = bandpass(bz, 80, 7000) * hit_env(t, h, 0.3, 0.001)
+    harsh = bandpass(rng.standard_normal(n), 300, 6000) * (0.5 + 0.5 * np.sin(phase(contour(t, [(0, 90), (T, 50)])))) ** 2 \
+        * hit_env(t, h, 0.2, 0.001)
+    geig = geiger(rng, n, poisson_times(rng, h, T - 0.05, lambda c: 800 * np.exp(-(c - h) / 0.18), 800), burst=0.2)
+    ping = glass_hum(rng, t, [2349, 3322, 4698], [1, 0.7, 0.4], 9.0) * hit_env(t, h, 0.2, 0.002)
+    thump = drop_tone(t, h, 120, 45, 0.04, 0.15, 0.002)
+    sizzle = norm(crackle(rng, n, 700 * hit_env(t, h + 0.05, 0.35, 0.02), 2500, 11000, 0.0005, 1.3)) \
+        + 0.4 * norm(steam(rng, n, 4000, 10000) * hit_env(t, h + 0.05, 0.3, 0.05))
+    x = 0.25 * norm(whine) + norm(bz) + 0.5 * norm(harsh) + 0.3 * norm(geig) + 0.18 * norm(ping) \
+        + 0.7 * norm(thump) + 0.3 * norm(sizzle)
+    return reverb(sat(x, 1.6), rng, t60=1.1, wet=0.22, damp=0.5, predelay=0.01)
+
+
 # ============================================================================= pipeline
 def seed_for(name):
     return (BASE_SEED * 1000003 + zlib.crc32(name.encode())) & 0xFFFFFFFF

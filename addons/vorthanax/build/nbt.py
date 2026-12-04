@@ -78,15 +78,37 @@ def dumps(root):
 BLOCK_VERSION = 18163713  # 1.21.40.1 - the game upgrades older palette entries itself
 
 
-def mcstructure(blocks, size, states=None):
+def parse_block(b):
+    """'minecraft:oak_stairs[weirdo_direction=2,upside_down_bit=false]' -> (name, {state: value})"""
+    if '[' not in b:
+        return b, {}
+    name, rest = b.split('[', 1)
+    st = {}
+    for kv in rest.rstrip(']').split(','):
+        if not kv.strip():
+            continue
+        k, v = kv.split('=', 1)
+        k, v = k.strip(), v.strip()
+        if v in ('true', 'false'):
+            st[k] = (v == 'true')
+        elif v.lstrip('-').isdigit():
+            st[k] = int(v)
+        else:
+            st[k] = v.strip('"')
+    return name, st
+
+
+def mcstructure(blocks, size, states=None, void=False):
     """blocks: dict (x,y,z) -> block id (air omitted). size: (sx,sy,sz).
-    states: optional dict block id -> {state: value}. Returns bytes."""
+    A block id may carry its states inline: 'minecraft:lantern[hanging=true]'.
+    states: optional dict block id -> {state: value}. void=True leaves every unset voxel as
+    structure void (placing it never overwrites what is already there, e.g. sea water). Returns bytes."""
     sx, sy, sz = size
     states = states or {}
     pal = ['minecraft:air']
     pidx = {'minecraft:air': 0}
     n = sx * sy * sz
-    idx = [0] * n
+    idx = [-1 if void else 0] * n
     for (x, y, z), b in blocks.items():
         if not (0 <= x < sx and 0 <= y < sy and 0 <= z < sz):
             continue
@@ -96,9 +118,9 @@ def mcstructure(blocks, size, states=None):
         idx[(x * sy + y) * sz + z] = pidx[b]
     palette = TList(COMPOUND, [])
     for b in pal:
-        name = b.split('[')[0]
+        name, inline = parse_block(b)
         st = {}
-        for k, v in states.get(b, {}).items():
+        for k, v in list(inline.items()) + list(states.get(b, {}).items()):
             st[k] = Int(v) if isinstance(v, int) and not isinstance(v, bool) else (Byte(v) if isinstance(v, bool) else v)
         palette.append({'name': name, 'states': st, 'version': Int(BLOCK_VERSION)})
     root = {

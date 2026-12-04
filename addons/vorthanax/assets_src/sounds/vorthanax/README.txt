@@ -34,3 +34,31 @@ scythe_whirl.ogg          1.00s  Spinning scythe: rhythmic chain of whooshes.
 staff_cast.ogg            1.00s  Arcane spell cast: bright chimes with electric crackle and sparkles.
 glide_wind.ogg            2.50s  [loop] Rushing wind for gliding.
 wing_boost.ogg            0.70s  Strong single wing beat followed by an air burst.
+cw_roar.ogg               3.40s  Cinderwake roar: deep whale-like moan over a gravelly 17-24 Hz throat growl, wet gargle and bubbles, steam hiss, huge dark reverb.
+cw_growl.ogg              1.60s  Cinderwake growl: low rumbling 15-21 Hz growl with wet bubbling in the throat.
+cw_hurt.ogg               0.80s  Cinderwake hurt: short pained snarl with a whale-like yelp and a spit of steam.
+cw_bite.ogg               0.60s  Cinderwake bite: water-heavy whoosh into a massive tooth-on-tooth clack and thud.
+cw_charge.ogg             2.50s  Cinder Lance charge-up: deep sonar pulses that speed up, rising crystalline hum, building electric crackle and steam hiss; cuts off at its peak.
+cw_lance_fire.ogg         0.90s  Cinder Lance eruption: huge whoomp and air push, bright electric tearing burst, cyan ring and a steam blast as the beam ignites.
+cw_lance_loop.ogg         2.00s  [loop] Cinder Lance beam: deep throbbing 36.5/73 Hz hum, roaring noise, electric sizzle and boiling water.
+cw_vent.ogg               1.40s  Reef-vent geyser: pressurized steam blast with a whistle, water spray and patter, deep rumble.
+cw_wave.ogg               2.80s  Tidal crash: a building wave roar, an enormous crash and thump, then rushing foaming water and a deep rumble.
+cw_step.ogg               1.00s  Cinderwake footfall: heavy sub thud with a wet slap, splash, mud squelch and droplets.
+cw_emerge.ogg             4.00s  Cinderwake surfacing: rumbling, rising bubble swarm, the breach, a steaming blowhole exhale and a huge cascade of water pouring off.
+cw_death.ogg              5.00s  Cinderwake death: long mournful whale-like moan that weakens, wobbles and falls, gargling throat; the vents hiss and sputter out.
+cw_bell.ogg               3.50s  Sunken bronze bell: low inharmonic bell toll heard through water (muffled, slowly warbling), long decay, a few released bubbles.
+sk_roar.ogg               3.60s  Skarnox roar: rough bellow rising into a grinding, ring-modulated metallic screech, with geiger crackle riding on it.
+sk_growl.ogg              1.60s  Skarnox growl: low grinding growl with metallic comb resonance, a few geiger ticks and a faint crystal hum.
+sk_hurt.ogg               0.80s  Skarnox hurt: short grinding screech-snarl with a crystal crack and a burst of geiger ticks.
+sk_charge.ogg             2.60s  Fission charge-up: accelerating geiger clicks, rising detuned saw hum with faster beating, swelling glassy crystal resonance; cuts off at its peak.
+sk_breath_loop.ogg        2.00s  [loop] Skarnox fission beam: harsh buzzing 61.5 Hz roar with a snarling formant, radioactive crackle and geiger chatter, low throb, glassy whine.
+sk_tail.ogg               1.00s  Skarnox tail swipe: huge heavy whoosh building to a sharp whip crack and impact.
+sk_pulse.ogg              1.80s  Nuclear pulse: short suck-in, huge 95->26 Hz bass boom and shockwave, crackling electric shimmer, geiger burst, falling debris.
+sk_stomp.ogg              1.80s  Skarnox stomp: claw scrape then a deep 52->24 Hz impact, crushing rock, rattling crystals and bouncing debris, long rolling rumble.
+sk_death.ogg              5.50s  Skarnox death: long dying bellow, grinding fading away; the crystals' hum flickers, droops and cracks apart, geiger ticks dying out.
+sea_ambient.ogg          12.00s  [loop] Calm open-sea harbor: lapping waves and gurgles, soft wind, a distant buoy bell, creaking ropes and timber.
+scar_ambient.ogg         12.00s  [loop] Irradiated wasteland: low moaning wind, an unsettling tritone hum with slow beating, sparse distant geiger ticks, a far-off metal groan.
+tide_portal.ogg           2.50s  Tide gateway opening: rising wavering shimmer, swelling bubbles and water whoosh, then a soft watery bloom with a deep boom and a cyan chime.
+lance_shot.ogg            0.80s  Cyan atomic lance shot: bright falling zap with a cyan ring, a deep punchy body, crackle and a steam tail.
+tide_slam.ogg             1.40s  Tidal slam: heavy ground impact and falling shockwave, then a water burst with spray and splashing patter.
+fission_blast.ogg         1.00s  Toxic fission blast: quick rising whine, harsh distorted buzz with falling pitch, geiger burst, glassy ping, sub thump, sizzling tail.

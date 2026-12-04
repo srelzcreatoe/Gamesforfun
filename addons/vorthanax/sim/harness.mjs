@@ -22,11 +22,21 @@ export async function setup() {
   };
   patch('lib.js', 'try { return fn(); } catch (e) { return undefined; }', 'try { return fn(); } catch (e) { globalThis.__SAFE_ERR(e); return undefined; }');
   patch('main.js', '    try { h.tick(); } catch (err) {', '    try { h.tick(); } catch (err) { globalThis.__TICK_ERR(err);');
+  if (fs.existsSync(path.join(DST, 'kaiju_core.js'))) {
+    patch('kaiju_core.js', 'try { K.tick(); } catch (err) {', 'try { K.tick(); } catch (err) { globalThis.__TICK_ERR(err);');
+    patch('kaiju_core.js', '    A.start?.(this, this.attack);', '    globalThis.__ATK(kind, this.phase, !this.swimming, this.D.name); A.start?.(this, this.attack);');
+    patch('kaiju_core.js', 'try { done = !!h.tick(h); } catch (_) { done = true; }', 'try { done = !!h.tick(h); } catch (_) { globalThis.__TICK_ERR(_); done = true; }');
+  }
   patch('main.js', '        def.start(this, this.attack);', '        globalThis.__ATK(name, this.phase, this.grounded, this.def.key); def.start(this, this.attack);');
   if (fs.existsSync(path.join(DST, 'gear.js'))) {
     patch('gear.js', 'system.runInterval(() => { try { gearTick(); } catch (_) { } }, 1);', 'system.runInterval(() => { try { gearTick(); } catch (_) { globalThis.__TICK_ERR(_); } }, 1);');
     patch('gear.js', 'try { glideTick(p, g); } catch (_) { gliders.delete(id); }', 'try { glideTick(p, g); } catch (_) { globalThis.__TICK_ERR(_); gliders.delete(id); }');
   }
+  const hp = path.join(here, '..', 'out', 'sim_heights.json');
+  globalThis.__HEIGHTS = fs.existsSync(hp) ? JSON.parse(fs.readFileSync(hp, 'utf8')) : {};
+  const lootDir = path.join(here, '..', 'out', 'Vorthanax_BP', 'loot_tables');
+  const walk = (d, pre) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name), `${pre}${e.name}/`) : [`${pre}${e.name.replace(/\.json$/, '')}`]) : [];
+  globalThis.__LOOT = walk(lootDir, '');
   globalThis.__STRUCTS = JSON.parse(fs.readFileSync(path.join(DST, 'realm_data.js'), 'utf8').match(/STRUCTS = (\{.*\});/)[1]);
 
   const safeErrs = new Map(); const tickErrs = []; const atks = {};
@@ -72,5 +82,7 @@ export async function setup() {
     ow: __dims['minecraft:overworld'],
     rift: __dims['vorthanax:shattered_rift'],
     abyss: __dims['vorthanax:ember_abyss'],
+    tide: __dims['vorthanax:tidewake_sea'],
+    scar: __dims['vorthanax:glowscar_wastes'],
   };
 }

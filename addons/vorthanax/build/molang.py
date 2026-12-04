@@ -113,4 +113,8 @@ def pose_from_anims(anims, ctx, weights=None):
             if 'position' in chans:
                 r = sample_channel(chans['position'], t, c2)
                 p['pos'] = [a + b * w for a, b in zip(p['pos'], r)]
+            if 'scale' in chans:
+                r = sample_channel(chans['scale'], t, c2)
+                s0 = p.get('scale', [1.0, 1.0, 1.0])
+                p['scale'] = [a * (1 + (b - 1) * w) for a, b in zip(s0, r)]
     return pose

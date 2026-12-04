@@ -23,6 +23,7 @@ import { realmOf, arenaCenter } from "./realm.js";
 import "./gear.js";       // Hydra Armor v2 (wing gliding, night glow) + the six weapons
 import "./pet.js";        // hatchable pet hydra: growth, riding, lasers, Rift Waypoints
 import { titanNear } from "./titan.js";   // Gorgauth, the Cinder Colossus (Ember Abyss titan)
+import "./cinderwake.js";  // Cinderwake, the Reef Leviathan (Tidewake Sea kaiju)
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;
