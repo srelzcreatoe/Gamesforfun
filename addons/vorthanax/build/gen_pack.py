@@ -928,7 +928,7 @@ def pack_icon_placeholder(path, tex):
 # ===================================================================== MAIN
 MY_ITEMS = ['abyssal_egg', 'hydra_scale', 'void_heart', 'rift_shard', 'ember_crystal', 'ember_scale', 'ember_heart',
             'rift_key', 'cinder_key', 'riftfruit']
-SLICES = ['gen_gear', 'gen_pet', 'gen_titan', 'gen_cinderwake', 'gen_realms2', 'gen_weapons2']     # generators for the gear / pet / titan parts of the add-on
+SLICES = ['gen_gear', 'gen_pet', 'gen_titan', 'gen_cinderwake', 'gen_skarnox', 'gen_realms2', 'gen_weapons2']     # generators for the gear / pet / titan parts of the add-on
 
 
 def realm_files():
