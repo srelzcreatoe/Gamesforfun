@@ -322,16 +322,16 @@ class Renderer:
         if self.trans:
             ctx.enable(moderngl.BLEND)
             ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA)
-            ctx.depth_mask = False
+            self.fbo.depth_mask = False   # moderngl 5.x: the depth write mask lives on the framebuffer
             for vbo, vm, vs, n in self.trans:
                 vm.render(moderngl.TRIANGLES, vertices=n)
-            ctx.depth_mask = True
+            self.fbo.depth_mask = True   # moderngl 5.x: the depth write mask lives on the framebuffer
             ctx.disable(moderngl.BLEND)
         # particles
         if particles is not None and len(particles):
             ctx.enable(moderngl.BLEND)
             ctx.blend_func = (moderngl.ONE, moderngl.ONE)
-            ctx.depth_mask = False
+            self.fbo.depth_mask = False   # moderngl 5.x: the depth write mask lives on the framebuffer
             inv = np.linalg.inv(view)
             right, up = inv[:3, 0], inv[:3, 1]
             pp = self.p_part
@@ -344,7 +344,7 @@ class Renderer:
             vao.render(moderngl.TRIANGLES, vertices=6, instances=len(particles))
             vao.release()
             ib.release()
-            ctx.depth_mask = True
+            self.fbo.depth_mask = True   # moderngl 5.x: the depth write mask lives on the framebuffer
             ctx.disable(moderngl.BLEND)
         # bloom + grading on the CPU (robust on software GL)
         import cv2
