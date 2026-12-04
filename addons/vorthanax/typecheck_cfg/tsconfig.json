@@ -1,0 +1,3 @@
+{ "compilerOptions": { "allowJs": true, "checkJs": true, "noEmit": true, "target": "es2022", "module": "es2022",
+  "moduleResolution": "node", "strict": false, "noImplicitAny": false, "lib": ["es2022"], "skipLibCheck": true },
+  "include": ["src/*.js", "src/globals.d.ts"] }

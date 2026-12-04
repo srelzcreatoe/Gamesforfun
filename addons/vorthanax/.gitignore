@@ -1,0 +1,10 @@
+# The repo root ignores every build/ folder (Android); here build/ holds the pack generators.
+!build/
+# Reproducible outputs and local tooling
+out/
+.ext/
+sim/bp/
+__pycache__/
+*.pyc
+# dev audio renders (make_sounds.py); the montage is kept as .ogg
+preview/dev/*.wav
