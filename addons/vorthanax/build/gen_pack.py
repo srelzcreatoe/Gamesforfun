@@ -814,7 +814,7 @@ def bp_recipes():
 def manifests():
     bp = {"format_version": 2, "header": {
         "name": "§5Vorthanax §7- §dThe Ender Hydra §8[BP]",
-        "description": "Kaiju hydras, two sky realms, a titan, Hydra gear and a pet hydra of your own. No experiments needed.",
+        "description": "Five kaiju bosses (Vorthanax, Pyrathrax, Gorgauth, Cinderwake, Skarnox), four realms with harbors and folk, Kaiju Rivalry, Hydra gear, 12 boss weapons and a pet hydra. No experiments needed.",
         "uuid": U['bp'], "version": VERSION, "min_engine_version": MIN_ENGINE},
         "modules": [{"type": "data", "uuid": U['bp_data'], "version": VERSION},
                     {"type": "script", "language": "javascript", "uuid": U['bp_script'], "version": VERSION,
