@@ -87,6 +87,22 @@ parts().find((x) => x.hasTag('vtxn:tail3')).applyDamage(10, { cause: 'entityAtta
 const dTail = hp0 - C._hp;
 check(dThroat > dTail && dTail > 0, `the glowing throat sac is a weak spot (${dThroat.toFixed(1)} vs tail ${dTail.toFixed(1)})`);
 check(parts().every((x) => x._hp === x._max), 'hitboxes reset their own health (they never die)');
+// a piercing Cinder Lance through the whole body counts the boss once, not once per hitbox
+{
+  await tickN(70);
+  const chest = parts().find((x) => x.hasTag('vtxn:flank_fl')).location;
+  p.teleport({ x: chest.x + 14, y: chest.y, z: chest.z }, { dimension: tide });
+  const eye = p.getHeadLocation();
+  const d = { x: chest.x - eye.x, y: chest.y + 2 - eye.y, z: chest.z - eye.z }; const L = Math.hypot(d.x, d.y, d.z);
+  p._view = { x: d.x / L, y: d.y / L, z: d.z / L };
+  const n0 = STATS.dmg.length;
+  const lance = new ItemStack('vorthanax:cinder_lance'); p._slots.Mainhand = lance;
+  world.afterEvents.itemUse.fire({ source: p, itemStack: lance });
+  await tickN(12);
+  const lanceHits = STATS.dmg.slice(n0).filter((x) => x[3] === p.id && x[0] === 'vorthanax:cinderwake_part');
+  check(lanceHits.length === 1, `the Cinder Lance pierces the body but hits the boss once (${lanceHits.length} hit)`);
+  p._view = { x: 0, y: 0, z: 1 };
+}
 
 // ------------------------------------------------------------ 3b. sneak up behind it: the tail sweeps around
 p._hp = p._max = 1e9;

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Vanilla-style 16x16 textures for the Vorthanax add-on.
 
-Two dimensions:
-  * The Shattered Rift - floating sky islands (Aether clouds + End voidstone + Nether embers)
-  * The Ember Abyss    - black cinder rock, molten cracks, red-grey ash
+Four dimensions:
+  * The Shattered Rift  - floating sky islands (Aether clouds + End voidstone + Nether embers)
+  * The Ember Abyss     - black cinder rock, molten cracks, red-grey ash
+  * The Tidewake Sea    - bright tropical sea: grey-teal reef stone, barnacles, glowing anemones
+  * The Glowscar Wastes - irradiated ruins: ashen soil, green-grey scarstone, rust, toxic crystal
 
 Writes
-  assets_src/textures/blocks/*.png   block textures (16x16; the two portals are 16x256 flipbooks)
+  assets_src/textures/blocks/*.png   block textures (16x16; portals and glow_sludge are 16x256 flipbooks)
   assets_src/textures/items/*.png    16x16 item icons (transparent background)
   preview/dev/texture_sheet.png      8x nearest-neighbour contact sheet for review
 
@@ -68,6 +70,26 @@ CRIMSON = ['4c0b14', '68111a', '841a22', 'a0262a', 'ba3632', 'd24c3a']
 ASHFLECK = ['5c5658', '78706f', '948c8a', 'b2aaa6']
 FIRE_PORTAL = [('0c0404', 230), ('2a0806', 224), ('520e08', 214), ('8a1c0a', 202), ('c2360e', 190),
                ('ea6416', 178), ('ffa030', 166), ('fff0b0', 230)]
+# --- The Tidewake Sea -----------------------------------------------------------------
+REEF = ['223234', '2e4244', '3b5355', '4a6566', '587676', '688886', '7b9a96', '96b2ac']
+#        0 pit     1 dark    2 shade   3 base    4 light   5 rim     6 pale    7 speck
+BARNACLE = ['4e4a3e', '9a9478', 'cfc8aa', 'f4f0dc']           # opening, shaded, cream, white top
+ALGAE = ['3c6c30', '62a044']
+ANEMONE = ['0c3a62', '1468a4', '22a0dc', '5cd0f4', 'aef0ff', 'f6ffff']  # deep rim .. hot core
+CORAL = ['6e1e32', 'a8344c', 'dc5c70', 'fa8c8e', 'ffc2b0']    # coral pink (items)
+PRISM = ['143836', '22564e', '33766a', '4c9a88', '6ebaa6', '9cdac4']  # prismarine teal (items)
+TIDE_PORTAL = [('03213a', 230), ('063a58', 224), ('095674', 214), ('0d7888', 202), ('199e9c', 190),
+               ('3cc6b6', 178), ('88ead6', 166), ('f6fffc', 235)]
+# --- The Glowscar Wastes --------------------------------------------------------------
+ASHEN = ['3a3832', '57544c', '646158', '716e64', '7e7b70', '8b887c', '9a978a', 'b2afa2']
+OLIVE = ['3a3a2c', '56553f', '636249', '706f53', '7d7b5d', '8a8767', '9a9672', 'b2ad86']  # same values, olive cast
+SCAR = ['171c1a', '222a26', '2d3631', '39433d', '454f48', '515d55', '606c63', '748177']
+FISSION = ['0a2a0a', '1a5a12', '2e8a1a', '4cb424', '7ad832', 'b8f45c', 'f0ffc4']
+STEEL = ['191c1e', '25292c', '33383b', '42484b', '545b5e', '6c7477', '8c9497']
+RUST = ['32160c', '532410', '783616', '9c4a1c', 'bc6426', 'd8863a']
+SLUDGE = ['0a1c06', '12300a', '1c480e', '2a6612', '3e8a16', '5cae1c', '94d62a', 'dcfc78']
+SCAR_PORTAL = [('041206', 230), ('0a2a0c', 224), ('124a12', 214), ('1e701a', 202), ('3a981e', 190),
+               ('72c426', 178), ('baec4c', 166), ('f6ffcc', 235)]
 
 
 def C(h, a=255):
@@ -853,6 +875,320 @@ def tex_cinder_portal():
     return portal_frames('cinder_portal', FIRE_PORTAL, spin=-1)
 
 
+def stamp_map(rgba, shape, x0, y0, colors):
+    """Stamp a small pixel map (wrapping). colors: char -> 'rrggbb' or callable(old_rgba)."""
+    for dy, rw in enumerate(shape):
+        for dx, ch in enumerate(rw):
+            if ch in '. ':
+                continue
+            y, x = (y0 + dy) % N, (x0 + dx) % N
+            c = colors[ch]
+            rgba[y, x] = c(rgba[y, x]) if callable(c) else C(c)
+
+
+def shade_by(palette, steps):
+    """colour callable for stamp_map: moves an existing palette colour `steps` shades."""
+    cols = pal(palette)
+
+    def f(px):
+        i = int(np.argmin(np.abs(cols[:, :3].astype(int) - px[:3].astype(int)).sum(1)))
+        return cols[int(np.clip(i + steps, 0, len(cols) - 1))]
+    return f
+
+
+# =====================================================================================
+# THE TIDEWAKE SEA - blocks
+# =====================================================================================
+BARNACLES = {   # w white top, c cream, b shaded side, o dark opening, s cast shadow on the stone
+    'trio': [".w....",
+             "wob.w.",
+             ".bswob",
+             "....bs",
+             ".wc...",
+             ".bos..",
+             "..s..."],
+    'pair': [".w...",
+             "wobwc",
+             ".bsbo",
+             "....s"],
+    'one': [".w.",
+            "wob",
+            ".bs"],
+}
+
+
+def barnacle_colors(stone):
+    return {'w': BARNACLE[3], 'c': BARNACLE[2], 'b': BARNACLE[1], 'o': BARNACLE[0],
+            's': shade_by(stone, -2), 'g': ALGAE[1], 'G': ALGAE[0]}
+
+
+def reef_idx(name='reef_stone'):
+    """Tuff/andesite-like sea-worn stone in grey-teal: soft base, worn pits with lit rims,
+    a few pale salt specks."""
+    r = rng(name)
+    f = relief(cluster(r, 1, 1, 0.45), 0.6)
+    idx = levels(f, [0.08, 0.30, 0.36, 0.20, 0.06]) + 2          # REEF 2..6
+    taken = stamp_pits(idx, r, 6, 0, 1, 5)
+    scatter(idx, r, 3, 7, taken=taken, spacing=2)
+    return idx
+
+
+def tex_reef_stone():
+    rgba = paint(reef_idx(), REEF)
+    cols = barnacle_colors(REEF)
+    stamp_map(rgba, BARNACLES['trio'], 9, 2, cols)
+    stamp_map(rgba, BARNACLES['pair'], 1, 10, cols)
+    stamp_map(rgba, BARNACLES['one'], 12, 12, cols)
+    for (x, y, ch) in [(4, 4, 'g'), (5, 4, 'G'), (8, 13, 'g')]:     # algae specks
+        rgba[y, x] = C(cols[ch])
+    return rgba
+
+
+def tex_reef_bricks():
+    """Prismarine-brick-like courses (4 rows of 4 px, staggered joints) cut from reef stone;
+    darker teal mortar, a few bricks a shade darker, barnacles on some bricks."""
+    r = rng('reef_bricks')
+    m, top, left, bottom, right, bid = brick_masks([(4, [3, 11]), (4, [7, 15]), (4, [1, 10]), (4, [5, 13])])
+    f = relief(cluster(r, 1, 1, 0.45), 0.5)
+    idx = levels(f, [0.25, 0.5, 0.25], mask=~m) + 3                # 3..5 faces
+    for b in np.unique(bid):
+        if r.random() < 0.3:
+            idx[(bid == b) & (idx > 3)] -= 1
+    idx[top | left] = 6
+    idx[bottom | right] = 2
+    idx[top & right] = 4
+    idx[bottom & left] = 3
+    idx[m] = 1
+    mm = np.argwhere(m)                                          # mortar not uniform
+    for k in r.choice(len(mm), 7, replace=False):
+        idx[tuple(mm[k])] = 0
+    rgba = paint(idx, REEF)
+    cols = barnacle_colors(REEF)
+    stamp_map(rgba, ["wcw", "cos"], 12, 1, cols)
+    stamp_map(rgba, ["wc", "co"], 8, 9, cols)
+    stamp_map(rgba, ["w"], 2, 5, cols)
+    stamp_map(rgba, ["wc"], 3, 13, cols)
+    rgba[6, 13] = C(ALGAE[1])
+    return rgba
+
+
+ANEMONES = {   # 0..5 = ANEMONE index (deep rim .. hot core), k = dark stone under the rim
+    'big': [".2.3.",
+            "23432",
+            ".454.",
+            "13431",
+            ".1.1k"],
+    'mid': [".3.2",
+            "3542",
+            ".421",
+            "2.1k"],
+    'small': [".3.",
+              "352",
+              ".1k"],
+}
+
+
+def tex_reef_stone_glow():
+    """Reef stone (same base as reef_stone, like vanilla ores) with three glowing anemones."""
+    rgba = paint(reef_idx(), REEF)
+    cols = {str(i): ANEMONE[i] for i in range(len(ANEMONE))}
+    cols['k'] = REEF[1]
+    stamp_map(rgba, ANEMONES['big'], 2, 2, cols)
+    stamp_map(rgba, ANEMONES['mid'], 10, 7, cols)
+    stamp_map(rgba, ANEMONES['small'], 3, 11, cols)
+    stamp_map(rgba, BARNACLES['one'], 12, 1, barnacle_colors(REEF))
+    return rgba
+
+
+def tex_tide_portal():
+    return portal_frames('tide_portal', TIDE_PORTAL, spin=1)
+
+
+# =====================================================================================
+# THE GLOWSCAR WASTES - blocks
+# =====================================================================================
+def tex_ashen_soil():
+    """Dusty grey-brown ash over soil: dirt-like clusters, olive-cast patches, dark cinders,
+    pale ash flecks."""
+    r = rng('ashen_soil')
+    f = cluster(r, 1, 1, 0.4)
+    idx = levels(f, [0.06, 0.16, 0.30, 0.28, 0.14, 0.06]) + 1     # 1..6
+    olive = levels(cluster(r, 2, 2, 0.25), [0.76, 0.24]) == 1
+    stamp_pits(idx, r, 5, 0, 1, 5, shapes=[[(0, 0)], [(0, 0), (1, 0)], [(0, 0), (0, 1)]])
+    scatter(idx, r, 3, 7, spacing=2)
+    rgba = paint(idx, ASHEN)
+    rgba[olive] = paint(idx, OLIVE)[olive]
+    return rgba
+
+
+def scarstone_idx(name='scarstone'):
+    """Deepslate-like layered stone: horizontally stretched clusters, a few dark strata
+    grooves with a lit lower lip."""
+    r = rng(name)
+    f = relief(cluster(r, 2, 0, 0.35), 0.5)
+    idx = levels(f, [0.06, 0.18, 0.32, 0.28, 0.12, 0.04]) + 1    # 1..6
+    for _ in range(4):
+        x0, y0, ln = int(r.integers(N)), int(r.integers(N)), int(r.integers(3, 7))
+        for k in range(ln):
+            x = (x0 + k) % N
+            idx[y0, x] = 1
+            if idx[(y0 + 1) % N, x] > 2:
+                idx[(y0 + 1) % N, x] = 5
+    scatter(idx, r, 2, 7, spacing=3)
+    return idx
+
+
+def tex_scarstone():
+    return paint(scarstone_idx(), SCAR)
+
+
+def scar_bricks_idx():
+    """Vanilla stone-brick layout (two 8px courses) in scarstone, layered face grain."""
+    r = rng('scarstone_bricks')
+    m, top, left, bottom, right, bid = brick_masks([(8, [15]), (8, [7])])
+    f = relief(cluster(r, 2, 0, 0.4), 0.5)
+    idx = levels(f, [0.2, 0.55, 0.25], mask=~m) + 4               # 4..6 faces
+    for b in np.unique(bid):
+        if r.random() < 0.35:
+            idx[(bid == b) & (idx > 4)] -= 1
+    idx[top | left] = 7
+    idx[bottom | right] = 3
+    idx[top & right] = 5
+    idx[bottom & left] = 5
+    interior = ~(m | top | left | bottom | right)
+    stamp_pits(idx, r, 4, 2, 3, 6, region=interior,
+               shapes=[[(0, 0)], [(0, 0), (1, 0)], [(0, 0), (0, 1)]])
+    idx[m] = 1
+    mm = np.argwhere(m)
+    for k in r.choice(len(mm), 6, replace=False):
+        idx[tuple(mm[k])] = 2
+    return idx, m
+
+
+def tex_scarstone_bricks():
+    return paint(scar_bricks_idx()[0], SCAR)
+
+
+SCAR_CRACKS = [   # (x, y) crack paths; they cross mortar like vanilla cracked stone bricks
+    [(2, 0), (2, 1), (3, 2), (3, 3), (4, 4), (4, 5), (3, 6), (3, 7), (4, 8), (5, 9), (5, 10)],
+    [(4, 5), (5, 5), (6, 6)],
+    [(11, 2), (12, 3), (12, 4), (13, 5), (14, 5)],
+    [(9, 8), (10, 9), (10, 10), (11, 11), (11, 12), (12, 13), (13, 13), (14, 14)],
+    [(11, 11), (10, 12), (9, 13)],
+    [(0, 13), (1, 13), (1, 14)],
+]
+SCAR_CHIPS = [(0, 0), (1, 0), (0, 1), (14, 8), (13, 8), (8, 14), (7, 14), (6, 7)]   # knocked-off corners
+
+
+def tex_cracked_scarstone_bricks():
+    idx, m = scar_bricks_idx()
+    pts = [p for c in SCAR_CRACKS for p in c]
+    ps = set(pts)
+    for x, y in pts:                     # the broken edge below/right of a crack catches light
+        for dx, dy in ((1, 0), (0, 1)):
+            q = ((x + dx) % N, (y + dy) % N)
+            if q not in ps and not m[q[1], q[0]] and idx[q[1], q[0]] < 6:
+                idx[q[1], q[0]] = 6 if dy else 5
+    for x, y in pts:
+        idx[y, x] = 0
+    for x, y in SCAR_CHIPS:
+        idx[y, x] = 2
+    return paint(idx, SCAR)
+
+
+def tex_fission_crystal():
+    return crystal_block('fission_crystal', FISSION, n_seeds=6, base=(2, 3, 3))
+
+
+def tex_rust_plating():
+    """Corrugated sheet steel: 4 px ridges (lit left slope, dark right slope), rust patches
+    with dark peeling edges, rust streaks bleeding down from the rivets of the lap seam
+    (row 15 = lit lower edge of the sheet, row 0 = its shadow on the sheet below)."""
+    r = rng('rust_plating')
+    xx = np.arange(N)
+    prof = np.array([1, 2, 0, -1])[xx % 4][None, :]      # lit slope, crest, falling slope, trough
+    dent = levels(cluster(r, 1, 1, 0.6), [0.1, 0.8, 0.1]) - 1      # -1/0/+1 dents
+    sidx = np.clip(3 + prof + dent, 1, 6)                 # STEEL
+    ridx = np.clip(3 + prof + dent, 1, 5)                 # RUST
+    patch = wrap_blur(r.random((N, N)), 1, 3) * 0.6 + wrap_blur(r.random((N, N)), 2, 2) * 0.4
+    rust = levels(patch, [0.58, 0.42]) == 1
+    for x, y0, ln in [(3, 1, 7), (11, 1, 5)]:            # streaks bleeding down from the rivets
+        rust[y0:y0 + ln, x] = True
+    idx = np.where(rust, ridx, sidx)
+    rgba = paint(sidx, STEEL)
+    rgba[rust] = paint(ridx, RUST)[rust]
+    flake = rust & ~np.roll(rust, 1, 0)                   # paint lifting at the top of a patch
+    rgba[flake & (idx > 1)] = C(RUST[1])
+    rgba[0, :] = np.where((xx % 4 == 1)[:, None], C(STEEL[2]), C(STEEL[0]))   # shadow of the lap
+    rgba[15, :] = np.where((xx % 4 < 2)[:, None], C(STEEL[6]), C(STEEL[4]))   # lit sheet edge
+    for x, y in ((2, 12), (10, 12)):                      # rivet heads in dark sockets on the lap
+        rgba[y - 1, x:x + 2] = C(STEEL[1])
+        rgba[y:y + 2, x - 1] = C(STEEL[1])
+        rgba[y + 2, x:x + 2] = C(STEEL[0])
+        rgba[y:y + 2, x + 2] = C(STEEL[0])
+        rgba[y, x] = C(STEEL[6])
+        rgba[y, x + 1] = C(STEEL[5])
+        rgba[y + 1, x] = C(STEEL[5])
+        rgba[y + 1, x + 1] = C(STEEL[3])
+    return rgba
+
+
+BUBBLE_STAGES = [   # one bubble's life (frames): rise, swell, pop, settle. digits = SLUDGE index
+    ["....",
+     ".6..",
+     "..1.",
+     "...."],
+    ["....",
+     ".76.",
+     ".51.",
+     "...."],
+    [".66.",
+     "6775",
+     "6551",
+     ".11."],
+    [".66.",
+     "6346",
+     "6335",
+     ".551"],
+    ["7..7",
+     ".11.",
+     ".11.",
+     "6..6"],
+    ["....",
+     ".55.",
+     ".5..",
+     "...."],
+]
+
+
+def tex_glow_sludge(frames=16):
+    """Bubbling toxic sludge: slow churning liquid made from noise moved round a circle (so it
+    loops), with bubbles that rise, swell and pop on a staggered schedule."""
+    r = rng('glow_sludge')
+    A, B, Cc, D = (wrap_blur(wrap_blur(r.random((N, N)), 2, 2), 1, 1) for _ in range(4))
+    A, B, Cc, D = ((a - a.mean()) / a.std() for a in (A, B, Cc, D))
+    grain = r.random((N, N)) - 0.5
+    bubbles = [(2, 2, 0), (10, 1, 3), (5, 9, 6), (12, 10, 9), (0, 12, 11), (8, 5, 14)]
+    out = []
+    for f in range(frames):
+        th = 2 * np.pi * f / frames
+        v = A * np.cos(th) + B * np.sin(th) + 0.35 * (Cc * np.cos(2 * th) + D * np.sin(2 * th))
+        idx = levels(relief(v, 0.6) + 0.25 * grain, [0.08, 0.22, 0.30, 0.22, 0.13, 0.05]) + 1   # 1..6
+        for bx, by, t0 in bubbles:
+            age = (f - t0) % frames
+            if age < len(BUBBLE_STAGES):
+                for dy, rw in enumerate(BUBBLE_STAGES[age]):
+                    for dx, ch in enumerate(rw):
+                        if ch != '.':
+                            idx[(by + dy) % N, (bx + dx) % N] = int(ch)
+        out.append(paint(idx, SLUDGE))
+    return np.concatenate(out, 0)
+
+
+def tex_glowscar_portal():
+    return portal_frames('glowscar_portal', SCAR_PORTAL, spin=-1)
+
+
 # =====================================================================================
 # ITEMS - hand-written pixel maps
 # =====================================================================================
@@ -1462,6 +1798,365 @@ def item_molten_greataxe():
 
 
 # =====================================================================================
+# THE TIDEWAKE SEA / THE GLOWSCAR WASTES - items
+# =====================================================================================
+def diag(cv, fn):
+    """(s, t) construction for long tools: s = x - y runs along the tool (bottom-left ->
+    top-right), t = x + y across it. fn(s, t) -> char or None; keeps a 1 px outline margin."""
+    for y in range(1, N - 1):
+        for x in range(1, N - 1):
+            ch = fn(x - y, x + y)
+            if ch:
+                cv[y][x] = ch
+
+
+def put(cv, pts):
+    for (x, y, ch) in pts:
+        cv[y][x] = ch
+
+
+def key_variant(cols, edits, outline, outline_by=None):
+    """The realm-key family shares KEY_MAP; each key recolours it and edits a few pixels."""
+    cv = [list(r) for r in KEY_MAP]
+    put(cv, edits)
+    return icon(rows_of(cv), cols, outline, outline_by)
+
+
+# ---- Tidewake Sea ----------------------------------------------------------------------
+def item_tide_key():
+    """Prismarine shaft and teeth, coral-pink bow holding a pearl."""
+    cols = {'o': CORAL[1], 'b': CORAL[2], 'B': CORAL[3],
+            'v': PRISM[2], 'V': PRISM[4], 'w': PRISM[3], 'p': PRISM[1],
+            'P': 'e2eeec', 'x': 'ffffff', 'q': '94b2ba'}
+    edits = [(2, 10, 'x'), (3, 10, 'P'), (4, 10, 'P'),         # 3x3 pearl inside a coral ring
+             (2, 11, 'P'), (3, 11, 'P'), (4, 11, 'q'),
+             (2, 12, 'P'), (3, 12, 'q'), (4, 12, 'q')]
+    return key_variant(cols, edits, '081a1c', {'o': '360a16', 'b': '360a16', 'B': '360a16'})
+
+
+def item_sunken_bell():
+    """Verdigris bronze bell: crown loop, barnacles on the body, worn bronze lip, dark mouth
+    with the clapper hanging below."""
+    cols = {'k': '1c3630', 'd': '2a584c', 'm': '3a7866', 'l': '509882', 'L': '7cc2a6', 'H': 'b6e8cc',
+            'z': '6a4420', 'Z': 'a8743a', 'Y': 'dcac5e', 'n': '0c1614',
+            'c': BARNACLE[2], 'w': BARNACLE[3], 'o': BARNACLE[0]}
+    g = grid({
+        1: [(7, "Lm")],
+        2: [(6, "L"), (9, "d")],
+        3: [(6, "LLmd")],
+        4: [(5, "LHLmmd")],
+        5: [(4, "lHLmmmdk")],
+        6: [(4, "lLlmwcdk")],
+        7: [(4, "lLlmcodk")],
+        8: [(4, "lLlmmmdk")],
+        9: [(3, "lLwlmmmddk")],
+        10: [(2, "zYYZZZZZZZzz")],
+        11: [(3, "nnnnZznnnn")],
+        12: [(7, "Zz")],
+    })
+    return icon(g, cols, '081412')
+
+
+def item_leviathan_pearl():
+    """Big glowing pearl: white-hot heart, cyan body, deep-blue rim, star sparkle."""
+    cols = {'r': '142c74', 'R': '2450a4', 'a': '3a90cc', 'b': '6cc8ea', 'c': 'a6e8f8',
+            'd': 'dcfaff', 'W': 'ffffff', 'p': 'c8d4f8'}
+    m = circle_mask()
+    ring = m & ~erode(m)
+    cv = canvas()
+    for y, x in np.argwhere(m):
+        s = (x - 7.5) + (y - 7.5)
+        if ring[y, x]:
+            cv[y][x] = 'R' if s < -4 else 'r'
+            continue
+        d = np.hypot(x - 8.0, y - 8.0)
+        cv[y][x] = 'd' if d < 2.2 else 'c' if d < 3.6 else 'b' if d < 4.8 or s < 2 else 'a'
+    put(cv, [(5, 3, 'd'), (5, 4, 'W'), (3, 5, 'd'), (4, 5, 'W'), (5, 5, 'W'), (6, 5, 'W'), (5, 6, 'W'),
+             (5, 7, 'd'), (7, 5, 'd'),                                     # four-point sparkle
+             (11, 10, 'p'), (10, 11, 'p'), (12, 9, 'p')])                 # pearly sheen
+    return icon(rows_of(cv), cols, '060c26')
+
+
+def item_tide_scale():
+    """Navy scale on the shared SCALE_MAP, cyan glowing lower edge."""
+    cols = {'k': '0c1430', 'K': '142040', 'm': '1c2c54', 'l': '28406e', 'L': '3a5a92',
+            'p': '2a86b4', 'P': '52c0e0', 'q': 'c0f4ff', 'R': '6cf4ff', 'r': '24b4e0'}
+    return icon(SCALE_MAP, cols, '060a18', {'R': '0a3048', 'r': '0a3048'})
+
+
+LANCE_HEAD = {1: 1, 2: 2, 3: 2, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 0, 11: 0, 12: 0, 13: 0}
+
+
+def item_cinder_lance():
+    """Long lance: navy shaft with teal bands, teal vamplate, long glowing cyan crystal head."""
+    cols = {'h': '141c34', 'H': '28365c', 'g': PRISM[3], 'G': PRISM[5], 'm': PRISM[1],
+            'c': '1a84b2', 'd': '4cc8ec', 'f': 'a4f2fc', 'Q': 'f2ffff'}
+
+    def f(s, t):
+        d = t - 15.5
+        if s in LANCE_HEAD and abs(d) <= LANCE_HEAD[s] + 0.5:
+            if s >= 11:
+                return 'Q'
+            return 'f' if d < 0 else 'c' if d > 0.6 else 'd'
+        if s in (-1, 0) and 13 <= t <= 18:                    # vamplate
+            return 'G' if t <= 14 else 'g' if t <= 16 else 'm'
+        if t in (15, 16) and -13 <= s <= -2:
+            if s in (-11, -10, -6, -5):
+                return 'G' if t == 15 else 'g'
+            return 'H' if t == 15 else 'h'
+    cv = canvas()
+    diag(cv, f)
+    return icon(rows_of(cv), cols, '050a18', {'c': '06283c', 'd': '06283c', 'f': '06283c', 'Q': '06283c'})
+
+
+def item_reefsplitter():
+    """Double-bit axe hewn from reef stone (the molten_greataxe / AXE_BITS silhouette, finished
+    by hand): cyan glow seam inlaid in both bits, pink and fire coral on the tips, teal-grey haft."""
+    cols = {'k': REEF[1], 'm': REEF[3], 'l': REEF[4], 'L': REEF[5], 'E': REEF[7],
+            'h': '2a3a38', 'H': '4e605c', 'g': PRISM[3],
+            'o': ANEMONE[2], 'y': ANEMONE[3], 'Y': ANEMONE[5],
+            'n': CORAL[1], 'p': CORAL[2], 'P': CORAL[3], 'O': 'ffac64', 'q': 'e0703a'}
+
+    g = [                      # molten_greataxe silhouette (AXE_BITS), finished by hand
+        "................",
+        ".......EPp......",
+        "......ElPn......",
+        ".....Elyl.......",
+        "....ELYll.......",
+        "...ELyLll.Hh....",
+        "...ELLLLlmh.....",
+        "........mmmmmmL.",
+        ".......HhlmmmyL.",
+        "......Hh.llmYL..",
+        ".....Hh..lylL...",
+        "....gh...OlL....",
+        "...Hg...OqO.....",
+        "..gh............",
+        ".Hg.............",
+        "................",
+    ]
+    return icon(g, cols, '081614', {'h': '0a1210', 'H': '0a1210', 'g': '0a1210'})
+
+
+def item_tidecaller():
+    """Driftwood staff with prismarine bands; two coral prongs cradle a glowing pearl orb."""
+    cols = {'h': '4e4436', 'H': '8a7c64', 'g': PRISM[3], 'G': PRISM[5],
+            'n': CORAL[1], 'p': CORAL[2], 'P': CORAL[3], 'Q': CORAL[4],
+            'a': '1e78b8', 'b': '42b4e4', 'c': '8ae2f8', 'q': 'd8f8ff', 'W': 'ffffff'}
+    g = grid({
+        1: [(10, "Wqc")],
+        2: [(9, "Wqqcb")],
+        3: [(7, "Q"), (9, "qccba"), (14, "P")],
+        4: [(7, "P"), (9, "ccbba"), (14, "p")],
+        5: [(7, "P"), (10, "bba"), (14, "n")],
+        6: [(8, "Ppppnn")],
+        7: [(8, "pn")],
+        8: [(7, "Hh")],
+        9: [(6, "Hh")],
+        10: [(5, "Gg")],
+        11: [(4, "Hh")],
+        12: [(3, "Hh")],
+        13: [(2, "Gg")],
+        14: [(1, "hh")],
+    })
+    return icon(g, cols, '0a1418', {'a': '06203c', 'b': '06203c', 'c': '06203c', 'q': '06203c',
+                                    'W': '06203c'})
+
+
+# ---- Glowscar Wastes -------------------------------------------------------------------
+SCRAP = {'k': STEEL[1], 'K': STEEL[2], 'm': STEEL[3], 'l': STEEL[4], 'L': STEEL[5], 'H': STEEL[6],
+         'u': RUST[1], 'r': RUST[2], 'R': RUST[4],
+         'd': FISSION[1], 'g': FISSION[2], 'G': FISSION[4], 'Y': FISSION[5], 'W': FISSION[6]}
+SCRAP_OUT = '0a0c0c'
+
+
+def item_scar_key():
+    """Rusted iron key (KEY_MAP) with a glowing fission crystal set in its bow."""
+    cols = {'o': '24201e', 'b': '3e3834', 'B': '645c54',
+            'v': '544c46', 'V': '867b70', 'w': RUST[3], 'p': RUST[2],
+            'r': RUST[2], 'R': RUST[4], 'P': FISSION[4], 'x': FISSION[6], 'g': FISSION[2]}
+    edits = [(3, 12, 'g'), (2, 10, 'g'), (4, 10, 'g'), (2, 12, 'g'), (4, 12, 'd'),   # crystal glow
+             (11, 3, 'R'), (9, 5, 'r'), (2, 9, 'R'), (5, 11, 'r')]                    # rust spots
+    cols['d'] = FISSION[1]
+    return key_variant(cols, edits, '0a0808')
+
+
+def item_tyrant_lure():
+    """Cracked reactor canister: rusty steel cylinder, a window onto the glowing crystal core,
+    green light leaking from the cracks."""
+    g = grid({
+        1: [(6, "lHLm")],
+        2: [(3, "lHHHLLLmmK")],
+        3: [(3, "KkkkkkkkkK")],
+        4: [(4, "lLlmmmKk")],
+        5: [(4, "lLdYGdKk")],
+        6: [(4, "rLYWGgGk")],
+        7: [(4, "lLGWGgKY")],
+        8: [(4, "lgGYggKk")],
+        9: [(4, "GLdGgdRk")],
+        10: [(4, "lLlmmrKk")],
+        11: [(4, "rLlmmmuk")],
+        12: [(3, "lLLLLmmmKk")],
+        13: [(3, "kKKKKKKKKk")],
+    })
+    return icon(g, SCRAP, SCRAP_OUT)
+
+
+def item_fission_core():
+    """Glowing green core held in a dark steel cage (two meridian bars + equator band)."""
+    cols = dict(SCRAP)
+    cols.update({'y': FISSION[3]})
+    m = circle_mask()
+    ring = m & ~erode(m)
+    cv = canvas()
+    for y, x in np.argwhere(m):
+        s = (x - 7.5) + (y - 7.5)
+        if ring[y, x] or x in (5, 10) or y == 8:
+            cv[y][x] = 'H' if s < -6 else 'l' if s < -1 else 'm' if s < 4 else 'k'
+            continue
+        d = np.hypot(x - 7.0, y - 6.5)
+        cv[y][x] = 'W' if d < 1.3 else 'Y' if d < 2.4 else 'G' if d < 3.6 else 'y' if d < 4.8 else 'g'
+    put(cv, [(6, 1, 'l'), (7, 1, 'H'), (8, 1, 'L'), (9, 1, 'm'),
+             (6, 14, 'm'), (7, 14, 'K'), (8, 14, 'K'), (9, 14, 'k')])
+    return icon(rows_of(cv), cols, SCRAP_OUT)
+
+
+def item_tyrant_scale():
+    """Jagged charcoal scale: three spikes on top, serrated sides, toxic-green glowing rim."""
+    cols = {'z': '0e100f', 'k': '161917', 'K': '202422', 'm': '2b302d', 'l': '3a403c', 'L': '50574f',
+            'p': FISSION[2], 'P': FISSION[4], 'r': FISSION[3], 'R': FISSION[5], 'W': FISSION[6]}
+    g = grid({
+        1: [(4, "L"), (8, "L"), (12, "m")],
+        2: [(4, "Ll"), (7, "LLl"), (11, "mK")],
+        3: [(3, "LLllllmmKk")],
+        4: [(3, "LPpllmmmKk")],
+        5: [(2, "rLplllmmmKkr")],
+        6: [(3, "RlllmmmKkr")],
+        7: [(4, "RmlmmKkr")],
+        8: [(3, "rRmmmKKkrr")],
+        9: [(4, "RmmKKkkr")],
+        10: [(5, "RmKkkr")],
+        11: [(6, "RKkr")],
+        12: [(7, "RW")],
+    })
+    return icon(g, cols, '060806', {'r': '0e2a08', 'R': '0e2a08', 'W': '0e2a08'})
+
+
+CLEAVER_SPIKES = [(5, 8, 2), (7, 6, 3), (10, 3, 2)]   # (x, y) spine pixel, shard height
+
+
+def item_tyrant_cleaver():
+    """Massive cleaver: wide charcoal blade with a bright bevelled edge, a jagged spine of
+    upright green crystal shards, steel crossguard, dark wrapped grip with a crystal pommel."""
+    cols = {'z': '101211', 'k': '1a1d1c', 'K': '252928', 'm': '323735', 'l': '464d49', 'E': '96a098',
+            'h': '1c1614', 'H': '3a302a', 'b': RUST[2], 'S': STEEL[4], 's': STEEL[2],
+            'n': FISSION[1], 'c': FISSION[3], 'C': FISSION[5], 'Q': FISSION[6]}
+
+    def f(s, t):
+        if -13 <= s <= -8 and t in (15, 16):                      # grip
+            if s == -13:
+                return 'C'
+            if s in (-11, -9):
+                return 'b'
+            return 'H' if t == 15 else 'h'
+        if s in (-7, -6) and 12 <= t <= 19:                       # crossguard
+            return 'S' if t <= 15 else 's'
+        if -5 <= s <= 11 and 13 <= t <= 19:                       # blade
+            return {13: 'l', 14: 'm', 15: 'm', 16: 'K', 17: 'K', 18: 'k', 19: 'E'}[t]
+    cv = canvas()
+    diag(cv, f)
+    for x, y, h in CLEAVER_SPIKES:                     # shards stand straight up off the spine
+        put(cv, [(x - 1, y, 'c'), (x, y - 1, 'n')])
+        for k in range(1, h + 1):
+            cv[y - k][x - 1] = 'Q' if k == h else 'C'
+        cv[y][x] = 'c'
+    return icon(rows_of(cv), cols, '060807', {'c': '0e2a08', 'C': '0e2a08', 'Q': '0e2a08', 'n': '0e2a08'})
+
+
+def item_fission_blaster():
+    """Chunky crystal launcher: rusty receiver with a glowing fuel cell on top, coil-ringed
+    barrel, green crystal emitter at the muzzle, angled grip and trigger."""
+    cols = dict(SCRAP)
+    cols.update({'h': '2c2420', 'j': '4e4036', 'c': FISSION[3], 'C': FISSION[4], 'Q': FISSION[6]})
+    g = [
+        "................",
+        "................",
+        "................",
+        "..kHHk..........",
+        ".kGYWGk.....C...",
+        ".lLLLLLLrLrcCQ..",
+        ".lmmmmmmrmrcYWQ.",
+        ".lmRrmmmuKucCQ..",
+        ".KKKKKKK....C...",
+        "..jhk.k.........",
+        "..jhkk..........",
+        ".jhk............",
+        ".jhk............",
+        ".hh.............",
+        "................",
+        "................",
+    ]
+    return icon(g, cols, SCRAP_OUT)
+
+
+def item_meltdown_maul():
+    """Two-handed maul: dark steel head with a glowing green core band, long haft with a
+    rust-wrapped grip."""
+    cols = dict(SCRAP)
+    cols.update({'h': '2c2622', 'H': '4c423a', 'E': STEEL[6], 'b': RUST[2], 'B': RUST[4]})
+
+    def f(s, t):
+        if 1 <= s <= 7 and 9 <= t <= 22:                          # head
+            if 14 <= t <= 17:
+                return 'W' if t in (15, 16) and 3 <= s <= 5 else 'Y' if t in (15, 16) else 'G'
+            if t in (13, 18):
+                return 'k'
+            if t <= 10:
+                return 'E' if t == 9 else 'L'
+            if t >= 21:
+                return 'K' if t == 21 else 'k'
+            if s == 7:
+                return 'L'
+            if s == 1:
+                return 'K'
+            return 'l' if t < 15 else 'm'
+        if t in (15, 16) and -13 <= s <= 0:                        # haft
+            if -12 <= s <= -8:
+                return 'B' if (s + (t == 16)) % 2 else 'b'
+            return 'H' if t == 15 else 'h'
+    cv = canvas()
+    diag(cv, f)
+    return icon(rows_of(cv), cols, SCRAP_OUT, {'G': '0e2a08', 'Y': '0e2a08', 'W': '0e2a08'})
+
+
+# ---- shared ------------------------------------------------------------------------------
+def item_clash_horn():
+    """Kaiju-horn war horn: thick bone horn curling from a red-and-gold wrapped mouthpiece
+    (bottom-left) round to a flared bell (top-right), dark growth bands across it."""
+    cols = {'W': 'f6eedc', 'w': 'dfd3b6', 'b': 'bcac8c', 'B': '908064', 'k': '4a3a30',
+            'n': '1e1412', 'N': '3a2a22', 'r': '8e1a1a', 'R': 'd43a2c', 'y': 'b8841c', 'Y': 'f2c84a'}
+    g = [
+        "................",
+        "...........wWw..",
+        "..........WnnNw.",
+        ".........WnnnNB.",
+        ".........WwnNbB.",
+        "..........WwbB..",
+        "..........kkkk..",
+        "..........WwbB..",
+        ".........Wwbb...",
+        "........WwwbB...",
+        ".......kkkkB....",
+        "......WwwbB.....",
+        "....YWwbbB......",
+        ".YRRYrbB........",
+        ".yrryB..........",
+        "................",
+    ]
+    return icon(g, cols, '201612', {'r': '2a0606', 'R': '2a0606'})
+
+
+# =====================================================================================
 # registry + output
 # =====================================================================================
 RIFT_BLOCKS = [
@@ -1499,6 +2194,28 @@ ABYSS_ITEMS = [
     ('ember_heart', item_ember_heart), ('titan_core', item_titan_core),
     ('cinder_key', item_cinder_key), ('ember_scale', item_ember_scale),
     ('molten_greataxe', item_molten_greataxe),
+]
+SEA_BLOCKS = [
+    ('reef_stone', tex_reef_stone), ('reef_bricks', tex_reef_bricks),
+    ('reef_stone_glow', tex_reef_stone_glow), ('tide_portal', tex_tide_portal),
+]
+SCAR_BLOCKS = [
+    ('ashen_soil', tex_ashen_soil), ('scarstone', tex_scarstone),
+    ('scarstone_bricks', tex_scarstone_bricks), ('cracked_scarstone_bricks', tex_cracked_scarstone_bricks),
+    ('fission_crystal', tex_fission_crystal), ('rust_plating', tex_rust_plating),
+    ('glow_sludge', tex_glow_sludge), ('glowscar_portal', tex_glowscar_portal),
+]
+SEA_ITEMS = [
+    ('tide_key', item_tide_key), ('sunken_bell', item_sunken_bell),
+    ('leviathan_pearl', item_leviathan_pearl), ('tide_scale', item_tide_scale),
+    ('cinder_lance', item_cinder_lance), ('reefsplitter', item_reefsplitter),
+    ('tidecaller', item_tidecaller), ('clash_horn', item_clash_horn),
+]
+SCAR_ITEMS = [
+    ('scar_key', item_scar_key), ('tyrant_lure', item_tyrant_lure),
+    ('fission_core', item_fission_core), ('tyrant_scale', item_tyrant_scale),
+    ('tyrant_cleaver', item_tyrant_cleaver), ('fission_blaster', item_fission_blaster),
+    ('meltdown_maul', item_meltdown_maul),
 ]
 
 
@@ -1614,20 +2331,30 @@ def make_sheet(groups, width=1500):
 def main():
     rift = [(n, f()) for n, f in RIFT_BLOCKS]
     abyss = [(n, f()) for n, f in ABYSS_BLOCKS]
+    sea = [(n, f()) for n, f in SEA_BLOCKS]
+    scar = [(n, f()) for n, f in SCAR_BLOCKS]
     ritems = [(n, f()) for n, f in RIFT_ITEMS]
     aitems = [(n, f()) for n, f in ABYSS_ITEMS]
-    for n, a in rift + abyss:
+    sitems = [(n, f()) for n, f in SEA_ITEMS]
+    gitems = [(n, f()) for n, f in SCAR_ITEMS]
+    blocks = rift + abyss + sea + scar
+    items = ritems + aitems + sitems + gitems
+    for n, a in blocks:
         save(a, os.path.join(BLOCK_DIR, n + '.png'))
-    for n, a in ritems + aitems:
+    for n, a in items:
         save(a, os.path.join(ITEM_DIR, n + '.png'))
     make_sheet([
         ('THE SHATTERED RIFT - blocks (8x + 3x3 tiling)', block_cell, rift),
         ('THE EMBER ABYSS - blocks', block_cell, abyss),
+        ('THE TIDEWAKE SEA - blocks', block_cell, sea),
+        ('THE GLOWSCAR WASTES - blocks', block_cell, scar),
         ('ITEMS - Shattered Rift / Vorthanax (8x, 3x, 2x, 1x)', item_cell, ritems),
         ('ITEMS - Ember Abyss', item_cell, aitems),
+        ('ITEMS - Tidewake Sea (+ clash horn)', item_cell, sitems),
+        ('ITEMS - Glowscar Wastes', item_cell, gitems),
     ])
-    print('wrote %d block textures -> %s' % (len(rift) + len(abyss), BLOCK_DIR))
-    print('wrote %d item icons     -> %s' % (len(ritems) + len(aitems), ITEM_DIR))
+    print('wrote %d block textures -> %s' % (len(blocks), BLOCK_DIR))
+    print('wrote %d item icons     -> %s' % (len(items), ITEM_DIR))
     print('sheet -> %s' % SHEET)
 
 

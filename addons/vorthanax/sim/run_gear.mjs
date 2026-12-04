@@ -1,4 +1,4 @@
-// Hydra Armor v2 + the six weapons: set bonus, lore, each weapon's ability (hits mobs and the
+// Hydra Armor v2 + the twelve weapons (hydra, leviathan and tyrant arms): set bonus, lore, each weapon's ability (hits mobs and the
 // boss's hitboxes, never a tamed pet or a player, respects its cooldown), and the wing glide.
 // Usage: node run_gear.mjs   (build the pack first: cd ../build && python3 gen_pack.py)
 import { setup } from './harness.mjs';
@@ -17,17 +17,19 @@ await tickN(25);
 check(p._effects.fire_resistance > 0 && p._effects.resistance > 0, 'full Hydra Armor set gives Fire Resistance + Resistance II');
 check(p._slots.Chest.getLore().length > 0, 'armor pieces get their lore lines');
 
-const weapons = ['fang_greatsword', 'abyssal_maul', 'trimaw_staff', 'riftspear', 'voidreaver_scythe', 'molten_greataxe'];
+const weapons = ['fang_greatsword', 'abyssal_maul', 'trimaw_staff', 'riftspear', 'voidreaver_scythe', 'molten_greataxe',
+  'cinder_lance', 'reefsplitter', 'tidecaller', 'tyrant_cleaver', 'fission_blaster', 'meltdown_maul'];
 for (const w of weapons) {
   for (const e of ow.getEntities({ type: 'minecraft:zombie' })) e.remove();
   for (let i = 0; i < 6; i++) ow.spawnEntity('minecraft:zombie', { x: Math.cos(i) * 3, y: 64, z: 3 + Math.sin(i) * 2 });
   const wolf = ow.spawnEntity('minecraft:wolf', { x: 1, y: 64, z: 2 }); wolf._tame = { isTamed: true };
   const friend = addPlayer('Friend', { x: -1, y: 64, z: 2 }, ow);
+  const villager = ow.spawnEntity('minecraft:villager_v2', { x: -1.5, y: 64, z: 3.5 });
   const it = new ItemStack('vorthanax:' + w);
   p._slots.Mainhand = it; STATS.dmg.length = 0;
   const bossHp = boss._hp;
   world.afterEvents.itemUse.fire({ source: p, itemStack: it });
-  await tickN(30);
+  await tickN(60);
   const byWielder = () => STATS.dmg.filter((d) => d[3] === p.id);   // the boss is fighting too: count only the wielder's hits
   const hits = byWielder().length;
   world.afterEvents.itemUse.fire({ source: p, itemStack: it });
@@ -36,10 +38,10 @@ for (const w of weapons) {
   const mobHits = mine.filter((d) => d[0] === 'minecraft:zombie').length;
   const partHits = mine.filter((d) => d[0] === 'vorthanax:hitbox').length;
   check(mobHits + partHits > 0, `${w}: ability hits foes (${mobHits} mob hits, ${partHits} boss-part hits)`);
-  check(!mine.some((d) => d[0] === 'minecraft:wolf' || d[0] === 'minecraft:player'), `${w}: spares tamed pets and players`);
+  check(!mine.some((d) => ['minecraft:wolf', 'minecraft:player', 'minecraft:villager_v2'].includes(d[0])), `${w}: spares tamed pets, villagers and players`);
   check(partHits === 0 || boss._hp < bossHp, `${w}: boss hitbox hits reach the boss (${partHits} part hits)`);
   check(mine.length === hits, `${w}: second use refused while on cooldown`);
-  for (const e of [wolf, friend]) if (e.isValid) e.remove();
+  for (const e of [wolf, friend, villager]) if (e.isValid) e.remove();
   p.teleport({ x: 0, y: 64, z: 0 }, { dimension: ow });
   boss._hp = boss._max;
 }

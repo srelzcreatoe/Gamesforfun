@@ -11,7 +11,7 @@ import {
 } from "@minecraft/server";
 import {
   NS, SKIP_TYPES, V, add, sub, mul, len, hlen, norm, dist, lerpV, clamp, rand, safe, valid, particle, sound,
-  segment, zigzag, groundBelow, rayDist, shake, wearingFullSet, strike,
+  segment, beam, zigzag, groundBelow, rayDist, shake, wearingFullSet, strike,
 } from "./lib.js";
 
 // ---------------------------------------------------------------- ids
@@ -22,11 +22,24 @@ const W = {
   SPEAR: `${NS}:riftspear`,
   SCYTHE: `${NS}:voidreaver_scythe`,
   AXE: `${NS}:molten_greataxe`,
+  // leviathan arms (Cinderwake) and tyrant arms (Skarnox)
+  LANCE: `${NS}:cinder_lance`,
+  REEF: `${NS}:reefsplitter`,
+  TIDE: `${NS}:tidecaller`,
+  CLEAVER: `${NS}:tyrant_cleaver`,
+  BLASTER: `${NS}:fission_blaster`,
+  MELTDOWN: `${NS}:meltdown_maul`,
 };
 const FX = {
   arc: `${NS}:gear_arc`, arcFire: `${NS}:gear_arc_fire`, bolt: `${NS}:gear_bolt`, spark: `${NS}:gear_spark`,
   ember: `${NS}:gear_ember`, eruption: `${NS}:gear_eruption`, puff: `${NS}:gear_puff`, ring: `${NS}:gear_ring`,
   ringFire: `${NS}:gear_ring_fire`, whirl: `${NS}:gear_whirl`, trail: `${NS}:gear_trail`, wind: `${NS}:gear_wind`,
+  lanceHalo: `${NS}:arm_lance_halo`, lanceCore: `${NS}:arm_lance_core`, lanceSpark: `${NS}:arm_lance_spark`,
+  chargeCyan: `${NS}:arm_charge_cyan`, steam: `${NS}:arm_steam`, wave: `${NS}:arm_wave`, spray: `${NS}:arm_spray`,
+  ringCyan: `${NS}:arm_ring_cyan`, geyser: `${NS}:arm_geyser`, geyserWarn: `${NS}:arm_geyser_warn`,
+  fisHalo: `${NS}:arm_fission_halo`, fisCore: `${NS}:arm_fission_core`, fisArc: `${NS}:arm_fission_arc`,
+  fisSpark: `${NS}:arm_fission_spark`, chargeGreen: `${NS}:arm_charge_green`, crystal: `${NS}:arm_crystal`,
+  crystalFlash: `${NS}:arm_crystal_flash`, nova: `${NS}:arm_nova`, fallout: `${NS}:arm_fallout`, toxicPuff: `${NS}:arm_toxic_puff`,
 };
 const GLIDE_ANIM = `animation.${NS}.gear_glide`;
 const GLIDE_END = `animation.${NS}.gear_glide_end`;
@@ -44,6 +57,12 @@ const LORE = {
   [W.SPEAR]: ["§7Use: §dRift Step", "§8Blink forward, piercing all in your path"],
   [W.SCYTHE]: ["§7Use: §dReaper's Whirl", "§8A spinning reap that steals life"],
   [W.AXE]: ["§7Use: §6Eruption Cleave", "§8A burning cleave that splits the earth"],
+  [W.LANCE]: ["§7Use: §bLance Shot", "§8A scalding lance of light that pierces", "§8every foe in its path"],
+  [W.REEF]: ["§7Use: §bTide Slam", "§8Split the ground and send a crashing", "§8wave rolling over your foes"],
+  [W.TIDE]: ["§7Use: §3Geyser Call", "§8Steam geysers burst beneath up to three foes", "§8and the sea grants you Conduit Power"],
+  [W.CLEAVER]: ["§7Use: §aFission Rend", "§8A toxic cleave, then a line of fission", "§8crystals tears out of the ground"],
+  [W.BLASTER]: ["§7Use: §aFission Beam", "§8Charge, then pour a searing green beam", "§8wherever you look"],
+  [W.MELTDOWN]: ["§7Use: §2Meltdown", "§8Slam down a fission nova that poisons", "§8and hurls everything around you"],
 };
 
 // ---------------------------------------------------------------- helpers
@@ -62,8 +81,11 @@ function riding(p) {
 
 /** living foes for a player's ability: never the user, other players, pets / tamed mobs;
  *  a boss is hit once (through its nearest hitbox) even when many of its hitboxes are in range */
+const FRIENDLY = new Set(["minecraft:villager_v2", "minecraft:villager", "minecraft:wandering_trader", "minecraft:iron_golem",
+  "minecraft:snow_golem"]);
 function isFoe(p, e) {
   if (!valid(e) || e.id === p.id || e.typeId === "minecraft:player") return false;
+  if (FRIENDLY.has(e.typeId)) return false;   // harbor folk, guards and traders are never caught in an ability
   if (SKIP_TYPES.includes(e.typeId)) return false;
   if (safe(() => e.matches({ families: ["vorthanax_pet"] })) || safe(() => e.matches({ families: ["vorthanax_corpse"] }))) return false;
   if (safe(() => e.getComponent("minecraft:tameable")?.isTamed)) return false;
@@ -153,6 +175,37 @@ function slashArc(dim, center, fwd, radius, a0, a1, tilt, id, width = 0.7) {
     if (prev) segment(dim, id, prev, pt, width * (0.55 + 0.45 * Math.sin((i / n) * Math.PI)));
     prev = pt;
   }
+}
+
+/** where a held weapon's tip is: a little ahead of and below the eye, on the right hand side */
+function tipOf(p) {
+  const f = flatForward(p);
+  return add(add(p.getHeadLocation(), add(mul(f, 0.9), mul(right(f), 0.35))), V(0, -0.3, 0));
+}
+/** every foe along a line (a boss counts once, however many of its hitboxes the line crosses) */
+function lineFoes(p, a, b, r) {
+  const L = dist(a, b);
+  const n = Math.max(1, Math.ceil(L / 1.5));
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    for (const e of foes(p, add(lerpV(a, b, i / n), V(0, -0.9, 0)), r)) {   // (entities are found by their feet)
+      const key = (safe(() => e.getTags()) ?? []).find((t) => t.startsWith("vtxo:")) ?? e.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(e);
+    }
+  }
+  return out;
+}
+/** fission sickness: poison for ordinary mobs (bosses shrug it off) */
+function irradiate(e, ticks = 80, amp = 1) {
+  if (isBossPart(e)) return;
+  safe(() => e.addEffect("poison", ticks, { amplifier: amp, showParticles: true }));
+}
+function groundAt(dim, at, up = 3, down = 10) {
+  const g = groundBelow(dim, add(at, V(0, up, 0)), up + down);
+  return V(at.x, g ? g.y + 0.05 : at.y, at.z);
 }
 
 // ---------------------------------------------------------------- weapon abilities
@@ -337,6 +390,192 @@ const ABILITY = {
         }
       }, 4 + k * 4);
     }
+  } },
+
+  // ============================================================ the leviathan arms (Cinderwake)
+  /** Lance Shot: a short charge at the tip, then a scalding lance that pierces everything along it */
+  [W.LANCE]: { cd: 60, wear: 2, run(p) {
+    const dim = p.dimension;
+    sound(dim, "vorthanax.cw.charge", p.location, 0.5, 1.9);
+    for (let k = 0; k < 3; k++) system.runTimeout(() => { if (valid(p)) particle(dim, FX.chargeCyan, tipOf(p)); }, k * 2);
+    system.runTimeout(() => {
+      if (!valid(p)) return;
+      const eye = p.getHeadLocation();
+      const dir = p.getViewDirection();
+      const a = tipOf(p);
+      const b = add(eye, mul(dir, rayDist(dim, eye, dir, 40)));
+      for (let k = 0; k < 3; k++) system.runTimeout(() => { beam(dim, FX.lanceHalo, a, b, 1.1); beam(dim, FX.lanceCore, a, b, 0.42); }, k * 2);
+      sound(dim, "vorthanax.lance_shot", eye, 1.2, 1.0);
+      particle(dim, FX.lanceSpark, a);
+      particle(dim, FX.lanceSpark, b);
+      particle(dim, FX.steam, b);
+      particle(dim, FX.ringCyan, b);
+      for (const e of lineFoes(p, a, b, 1.8)) {
+        hit(p, e, 16, EntityDamageCause.magic);
+        safe(() => e.addEffect("slowness", 50, { amplifier: 1, showParticles: true }));
+        particle(dim, FX.lanceSpark, centerOf(e));
+        particle(dim, FX.steam, centerOf(e));
+      }
+    }, 6);
+  } },
+
+  /** Tide Slam: the ground splits and a crashing wave rolls forward, sweeping foes away */
+  [W.REEF]: { cd: 120, wear: 3, run(p) {
+    const dim = p.dimension;
+    const fwd = flatForward(p);
+    const r = right(fwd);
+    const start = groundAt(dim, p.location, 0.5, 6);
+    particle(dim, FX.ringCyan, start);
+    particle(dim, FX.spray, start);
+    sound(dim, "vorthanax.tide_slam", start, 1.6, 1.0);
+    shake(dim, start, 16, 0.45, 0.6);
+    const done = new Set();
+    for (let k = 1; k <= 6; k++) {
+      system.runTimeout(() => {
+        const at = groundAt(dim, add(start, mul(fwd, k * 2.2)), 3, 8);
+        const half = 1.2 + k * 0.35;
+        for (const sgn of [-1, 0, 1]) particle(dim, FX.wave, add(at, mul(r, sgn * half)));
+        if (k % 2) particle(dim, FX.spray, at);
+        for (const e of foes(p, add(at, V(0, 0.8, 0)), half + 1.2)) {
+          if (done.has(e.id)) continue;
+          done.add(e.id);
+          hit(p, e, 14);
+          launch(e, start, 1.3, 0.45);
+          safe(() => e.extinguishFire());
+          particle(dim, FX.spray, centerOf(e));
+        }
+      }, k * 2);
+    }
+  } },
+
+  /** Geyser Call: steam geysers burst beneath up to three foes in view; the sea grants Conduit Power */
+  [W.TIDE]: { cd: 100, wear: 2, run(p) {
+    const dim = p.dimension;
+    const eye = p.getHeadLocation();
+    const targets = foes(p, p.location, 24).filter((e) => inCone(p, e, 24, 40))
+      .sort((a, b) => dist(a.location, p.location) - dist(b.location, p.location)).slice(0, 3);
+    let spots = targets.map((e) => e.location);
+    if (!spots.length) {
+      const dir = p.getViewDirection();
+      spots = [add(eye, mul(dir, rayDist(dim, eye, dir, 20)))];
+    }
+    safe(() => p.addEffect("conduit_power", 400, { amplifier: 0, showParticles: false }));
+    sound(dim, "vorthanax.cw.vent", eye, 0.8, 1.5);
+    particle(dim, FX.chargeCyan, tipOf(p));
+    spots.forEach((s, i) => {
+      const at = groundAt(dim, s, 2, 12);
+      for (let k = 0; k < 4; k++) system.runTimeout(() => particle(dim, FX.geyserWarn, at), k * 3 + i * 2);
+      system.runTimeout(() => {
+        particle(dim, FX.geyser, at);
+        particle(dim, FX.steam, add(at, V(0, 1, 0)));
+        particle(dim, FX.ringCyan, at);
+        sound(dim, "vorthanax.cw.vent", at, 1.2, 1.3);
+        sound(dim, "random.splash", at, 1.0, 0.8);
+        for (const e of foes(p, add(at, V(0, 1, 0)), 2.6)) {
+          hit(p, e, 13, EntityDamageCause.magic);
+          launch(e, at, 0.1, 1.25);
+        }
+      }, 14 + i * 3);
+    });
+  } },
+
+  // ============================================================ the tyrant arms (Skarnox)
+  /** Fission Rend: a toxic cleave, then a line of fission crystals tears out of the ground */
+  [W.CLEAVER]: { cd: 100, wear: 3, run(p) {
+    const dim = p.dimension;
+    const fwd = flatForward(p);
+    const c = add(p.location, V(0, 1.1, 0));
+    const start = p.location;
+    slashArc(dim, add(c, mul(fwd, 0.5)), fwd, 4.2, -60, 60, -1.0, FX.fisArc, 1.2);
+    sound(dim, "vorthanax.slash", c, 1.2, 0.7);
+    sound(dim, "vorthanax.fission_blast", c, 0.6, 1.4);
+    for (const e of foes(p, c, 7)) {
+      if (!inCone(p, e, 7, 60)) continue;
+      hit(p, e, 16);
+      launch(e, p.location, 0.7, 0.3);
+      irradiate(e);
+      particle(dim, FX.fisSpark, centerOf(e));
+    }
+    const done = new Set();
+    for (let k = 1; k <= 5; k++) {
+      system.runTimeout(() => {
+        const at = groundAt(dim, add(start, mul(fwd, 1.5 + k * 2.2)), 3, 8);
+        particle(dim, FX.crystal, at);
+        particle(dim, FX.crystalFlash, add(at, V(0, 0.8, 0)));
+        sound(dim, "random.glass", at, 0.9, 0.55 + k * 0.05);
+        sound(dim, "vorthanax.quake", at, 0.6, 1.4);
+        for (const e of foes(p, add(at, V(0, 1, 0)), 2.4)) {
+          if (done.has(e.id)) continue;
+          done.add(e.id);
+          hit(p, e, 10, EntityDamageCause.magic);
+          launch(e, at, 0.2, 0.9);
+          irradiate(e);
+        }
+      }, 3 + k * 3);
+    }
+  } },
+
+  /** Fission Beam: charge for a moment, then pour a green beam wherever you look for a second and a half */
+  [W.BLASTER]: { cd: 120, wear: 2, run(p) {
+    const dim = p.dimension;
+    sound(dim, "vorthanax.beam_charge", p.location, 0.8, 1.3);
+    safe(() => p.addEffect("slowness", 48, { amplifier: 1, showParticles: false }));
+    for (let k = 0; k < 8; k++) system.runTimeout(() => { if (valid(p)) particle(dim, FX.chargeGreen, tipOf(p)); }, k * 2);
+    for (let t = 0; t < 30; t++) {
+      system.runTimeout(() => {
+        if (!valid(p)) return;
+        const eye = p.getHeadLocation();
+        const dir = p.getViewDirection();
+        const a = tipOf(p);
+        const b = add(eye, mul(dir, rayDist(dim, eye, dir, 36)));
+        beam(dim, FX.fisHalo, a, b, 0.9);
+        beam(dim, FX.fisCore, a, b, 0.34);
+        if (t % 6 === 0) sound(dim, "vorthanax.fission_blast", eye, 0.8, 0.9 + t / 60);
+        if (t % 4 === 0) particle(dim, FX.toxicPuff, b);
+        if (t % 3 === 0) {
+          particle(dim, FX.fisSpark, b);
+          for (const e of lineFoes(p, a, b, 1.8)) {
+            hit(p, e, 4, EntityDamageCause.magic);
+            irradiate(e, 40, 0);
+          }
+        }
+      }, 16 + t);
+    }
+  } },
+
+  /** Meltdown: raise the maul as it glows, then slam down a fission nova that lingers as fallout */
+  [W.MELTDOWN]: { cd: 160, wear: 3, run(p) {
+    const dim = p.dimension;
+    sound(dim, "vorthanax.beam_charge", p.location, 0.9, 0.7);
+    for (let k = 0; k < 5; k++) system.runTimeout(() => { if (valid(p)) particle(dim, FX.chargeGreen, add(p.location, V(0, 2.2, 0))); }, k * 2);
+    system.runTimeout(() => {
+      if (!valid(p)) return;
+      const at = groundAt(dim, p.location, 0.5, 6);
+      particle(dim, FX.nova, at);
+      system.runTimeout(() => particle(dim, FX.nova, add(at, V(0, 0.1, 0))), 3);
+      particle(dim, FX.toxicPuff, at);
+      particle(dim, FX.fallout, at);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        particle(dim, FX.crystal, add(at, V(Math.cos(a) * 3.2, 0, Math.sin(a) * 3.2)));
+      }
+      sound(dim, "vorthanax.fission_blast", at, 1.4, 0.7);
+      sound(dim, "vorthanax.quake", at, 1.6, 0.9);
+      sound(dim, "vorthanax.explode", at, 1.0, 1.2);
+      shake(dim, at, 18, 0.6, 0.8);
+      for (const e of foes(p, at, 7.5)) {
+        const d = dist(e.location, at);
+        hit(p, e, 20 * clamp(1.15 - d / 8, 0.4, 1), EntityDamageCause.magic);
+        launch(e, at, 1.0, 0.8);
+        irradiate(e, 100, 1);
+      }
+      for (let k = 1; k <= 3; k++) {    // the fallout lingers
+        system.runTimeout(() => {
+          particle(dim, FX.fallout, at);
+          for (const e of foes(p, add(at, V(0, 1, 0)), 5)) hit(p, e, 3, EntityDamageCause.magic);
+        }, k * 10);
+      }
+    }, 10);
   } },
 };
 
