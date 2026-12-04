@@ -459,7 +459,7 @@ function sendToSite(p, site, opts = {}) {
         }
         const below = safe(() => dim.getBlock(V(Math.floor(site.spot.x), Math.floor(site.spot.y) - 1, Math.floor(site.spot.z))));
         const solid = below && !below.isAir && !below.isLiquid;
-        if (solid || t > 400) {
+        if ((solid && t >= 6) || t > 400) {   // (the title plays even when the landmark was already built)
           if (!solid) {
             // the landmark could not be built in time: leave a small platform so nobody falls
             for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
@@ -587,7 +587,7 @@ function realmTick() {
     }
     // gateways back
     const now = system.currentTick;
-    if ((portalCool.get(p.id) ?? -999) < now - 60) {
+    if (!travelling.has(p.id) && (portalCool.get(p.id) ?? -999) < now - 60) {
       const feet = safe(() => dim.getBlock(V(Math.floor(l.x), Math.floor(l.y), Math.floor(l.z)))?.typeId);
       const head = safe(() => dim.getBlock(V(Math.floor(l.x), Math.floor(l.y + 1), Math.floor(l.z)))?.typeId);
       if (HOME_PORTALS.includes(feet) || HOME_PORTALS.includes(head)) { portalCool.set(p.id, now); sendHome(p); continue; }

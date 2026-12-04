@@ -24,6 +24,7 @@ import "./gear.js";       // Hydra Armor v2 (wing gliding, night glow) + the six
 import "./pet.js";        // hatchable pet hydra: growth, riding, lasers, Rift Waypoints
 import { titanNear } from "./titan.js";   // Gorgauth, the Cinder Colossus (Ember Abyss titan)
 import "./cinderwake.js";  // Cinderwake, the Reef Leviathan (Tidewake Sea kaiju)
+import "./npc.js";         // the realm folk: Harbor Master Maren and Warden Kessa Vane
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;

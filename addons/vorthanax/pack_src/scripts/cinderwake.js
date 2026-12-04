@@ -6,7 +6,7 @@
 import { world, system, ItemStack, EntityDamageCause, EasingType, Difficulty } from "@minecraft/server";
 import {
   NS, TIDE, SITES, V, add, sub, mul, len, norm, dist, hdist, lerpV, clamp, rand, randInt, yawTo, dirFromYaw, rotY,
-  safe, valid, particle, sound, beam, rayDist, victims, centerOf, shake, consumeHeld, titleAll, isKaiju,
+  safe, valid, particle, sound, beam, rayDist, victims, centerOf, shake, consumeHeld, titleAll, isKaiju, markSlain,
 } from "./lib.js";
 import {
   registerKaiju, adopt, kaijus, hurt, knock, solidAt, waterAt, groundAt, segDist, addHazard, ringHazard, geyserHazard,
@@ -539,6 +539,7 @@ function dropLoot(dim, at) {
     Math.random() < 0.6 ? enchanted("minecraft:trident", 1, [["loyalty", 3], ["impaling", 5], ["channeling", 1], ["unbreaking", 3]], "§bLeviathan's Tine") : undefined,
   ];
   lootFountain(dim, at, items, 110000);
+  markSlain("cinderwake");
   for (const p of safe(() => dim.getPlayers({ location: at, maxDistance: 96 })) ?? []) {
     safe(() => p.sendMessage("§b§oThe Leviathan Pearl glows where the reef went dark..."));
   }
