@@ -29,7 +29,7 @@ function expand(site) {
 }
 const REALM_SITES = {
   [RIFT]: [SITES.riftArrival, SITES.riftThrone],
-  [ABYSS]: [SITES.abyssArrival, SITES.abyssCaldera, SITES.colossusPit],
+  [ABYSS]: [SITES.abyssArrival, ...expand(SITES.abyssCaldera), SITES.colossusPit],
   [TIDE]: [SITES.tideArrival, ...expand(SITES.reefArena), SITES.sunkenCitadel],
   [SCAR]: [SITES.scarArrival, ...expand(SITES.groundZero), SITES.reactorVault],
 };
@@ -39,7 +39,7 @@ const LOOK = {
     fade: { red: 0.6, green: 0.3, blue: 0.9 }, ambient: "rift_motes",
     isles: ["rift_isle_0", "rift_isle_1", "rift_isle_2", "rift_isle_3", "rift_isle_4"], isleW: [4, 4, 3, 2, 3],
     clouds: ["rift_cloud_0", "rift_cloud_1", "rift_cloud_2"] },
-  [ABYSS]: { title: "§c§lTHE EMBER ABYSS", sub: "§7The forge of the Cinder Hydra", fx: "ember_rift", vortex: "ember_vortex",
+  [ABYSS]: { title: "§c§lTHE EMBER ABYSS", sub: "§7The forge of the Caldera Hydra", fx: "ember_rift", vortex: "ember_vortex",
     fade: { red: 0.9, green: 0.35, blue: 0.1 }, ambient: "ash_fall",
     isles: ["abyss_isle_0", "abyss_isle_1", "abyss_isle_2", "abyss_isle_3"], isleW: [4, 3, 2, 3],
     clouds: ["abyss_cloud_0", "abyss_cloud_1"] },

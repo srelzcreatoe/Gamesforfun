@@ -8,7 +8,7 @@ const { mc, world, system, STATS, check, tickN, addPlayer, report, ow, rift, aby
 const { ItemStack } = mc;
 
 /** fight whatever boss of `type` exists in `dim` until it dies */
-async function fight(dim, type, p, maxTicks = 12000, floorY = 64) {
+async function fight(dim, type, p, maxTicks = 12000, floorY = 64, partType = 'vorthanax:hitbox') {
   const names = new Set(); let maxParts = 0; let deadAt = -1; const t0 = system.currentTick; let phaseLog = []; let last = -1;
   await tickN(maxTicks, (t) => {
     const h = dim.getEntities({ type })[0];
@@ -16,7 +16,7 @@ async function fight(dim, type, p, maxTicks = 12000, floorY = 64) {
       names.add(h.nameTag);
       const ph = h.getProperty('vorthanax:phase');
       if (ph !== last) { phaseLog.push(`t=${t - t0} phase=${ph} hp=${h._hp.toFixed(0)}`); last = ph; }
-      const parts = dim.getEntities({ type: 'vorthanax:hitbox' });
+      const parts = dim.getEntities({ type: partType });
       maxParts = Math.max(maxParts, parts.length);
       if (t % 4 === 0 && parts.length) parts[Math.floor(Math.random() * parts.length)].applyDamage(12, { cause: 'entityAttack', damagingEntity: p });
       const cr = dim.getEntities({ type: 'vorthanax:void_crystal' });
@@ -91,20 +91,20 @@ world.afterEvents.itemUse.fire({ source: p, itemStack: new ItemStack('vorthanax:
 await tickN(120);
 check(p.dimension === abyss, `Cinder Key opened the way to the Ember Abyss (now in ${p.dimension.id})`);
 await tickN(200);
-check(abyss._structs.some((s) => s.id === 'vorthanax:abyss_caldera') && abyss._structs.some((s) => s.id === 'vorthanax:abyss_colossus_pit'), 'Caldera and Colossus Pit built');
+check(['nw', 'ne', 'sw', 'se'].every((k) => abyss._structs.some((s) => s.id === `vorthanax:abyss_caldera_${k}`)) && abyss._structs.some((s) => s.id === 'vorthanax:abyss_colossus_pit'),
+  'Caldera (four tiles) and Colossus Pit built');
 p._slots.Mainhand = new ItemStack('vorthanax:abyssal_egg', 1);
 world.afterEvents.itemUse.fire({ source: p, itemStack: new ItemStack('vorthanax:abyssal_egg', 1) });
 await tickN(5);
 check(p._slots.Mainhand !== undefined && (p._msgs || []).some((m) => m.includes('Caldera')), 'egg refuses away from the Caldera and tells you where to go');
-p.teleport({ x: 0.5, y: 86, z: -232.5 }, { dimension: abyss });
-abyss._blocks.set('0,85,-233', 'vorthanax:cinder_stone');
+p.teleport({ x: 0.5, y: 90, z: -203.5 }, { dimension: abyss });   // the altar (the void-realm mock floor is y 90)
 await tickN(45);
 world.afterEvents.itemUse.fire({ source: p, itemStack: new ItemStack('vorthanax:abyssal_egg', 1) });
 await tickN(80);
-const pyr = abyss.getEntities({ type: 'vorthanax:ember_hydra' })[0];
+const pyr = abyss.getEntities({ type: 'vorthanax:pyrathrax' })[0];
 check(!!pyr, 'Pyrathrax answered the egg at the Caldera');
 const xp1 = STATS.xp || 0;
-const r2 = await fight(abyss, 'vorthanax:ember_hydra', p, 16000, 86);
+const r2 = await fight(abyss, 'vorthanax:pyrathrax', p, 16000, 90, 'vorthanax:pyrathrax_part');
 console.log('   phases:', r2.phaseLog.join(' | '));
 console.log('   boss bar names:', r2.names);
 check(r2.deadAt > 0, `Pyrathrax was defeated (after ${r2.deadAt} ticks)`);

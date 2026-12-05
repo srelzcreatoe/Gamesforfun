@@ -616,33 +616,9 @@ def build_abyss_structures():
                 G.b.pop((x, y, z), None)
     gateway(G, 21, 23, 22, th['fancy'], 'cinder_portal', 'x')
     S['abyss_arrival'] = G
-    # the Caldera - Pyrathrax arena
-    G = Grid((64, 44, 64))
-    c = 32
-    rnd = random.Random(77)
-    for x in range(64):
-        for z in range(64):
-            d = math.hypot(x - c + 0.5, z - c + 0.5)
-            if d < 31:
-                rim = max(0, d - 22)
-                ty = 24 + int(rim * 0.9 + (fbm(3, x, z, 5) + 1) * (1.5 if d > 22 else 0.3))
-                for y in range(24 - int(14 * (1 - d / 31) ** 0.6) - 2, ty + 1):
-                    b = th['stone']
-                    if y == ty:
-                        b = th['top'] if d > 22 else (th['ore'] if (fbm(8, x, z, 4) > 0.25) else th['brick'])
-                    G.set(x, y, z, b)
-                if d < 22 and rnd.random() < 0.012:
-                    G.set(x, ty, z, th['fancy'])
-    for i in range(8):
-        a = i / 8 * math.tau
-        px, pz = int(c + math.cos(a) * 27), int(c + math.sin(a) * 27)
-        hgt = rnd.randint(6, 12)
-        for y in range(28, 28 + hgt):
-            G.set(px, y, pz, th['stone'])
-            if y % 3 == 0:
-                G.set(px + 1, y, pz, th['stone'])
-        G.set(px, 28 + hgt, pz, th['crystal'])
-    S['abyss_caldera'] = G
+    # the Caldera - Pyrathrax's arena: four 64x64 tiles dressed in its colours (py_world.py)
+    import py_world
+    S.update(py_world.tiles())
     # the Colossus Pit - flat basalt plateau where the titan rises
     G = Grid((64, 40, 64))
     island(G, 32, 32, 22, 29, 18, 455, th, crystals=6, ore=0.1, flat=True)

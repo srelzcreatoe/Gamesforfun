@@ -25,6 +25,7 @@ import "./pet.js";        // hatchable pet hydra: growth, riding, lasers, Rift W
 import { titanNear } from "./titan.js";   // Gorgauth, the Cinder Colossus (Ember Abyss titan)
 import "./cinderwake.js";  // Cinderwake, the Reef Leviathan (Tidewake Sea kaiju)
 import "./skarnox.js";     // Skarnox, the Glowscar Tyrant (Glowscar Wastes kaiju)
+import { summonPyrathrax } from "./pyrathrax.js";   // Pyrathrax, the Caldera Hydra (Ember Abyss kaiju)
 import "./npc.js";         // the realm folk: Harbor Master Maren and Warden Kessa Vane
 import "./clash.js";       // Kaiju Rivalry: the Clash Horn sets the bosses against each other
 
@@ -72,7 +73,7 @@ export const BOSSES = {
     crystals: false,
   },
 };
-export const HYDRA_TYPES = Object.keys(BOSSES);
+export const HYDRA_TYPES = Object.keys(BOSSES).filter((t) => t !== EMBER);   // the old Cinder Hydra is retired (pyrathrax.js)
 const isHydra = (e) => !!e && HYDRA_TYPES.includes(e.typeId);
 
 // ---------------------------------------------------------------- damage
@@ -1633,6 +1634,7 @@ function scan() {
     }
     // corpses left over from an interrupted death scene
     for (const c of safe(() => dim.getEntities({ type: CORPSE })) ?? []) {
+      if (safe(() => c.hasTag("vtxk:pyrathrax"))) continue;   // an old Cinder Hydra corpse: pyrathrax.js settles it
       if (!activeDeaths.has(c.id)) runDeath(c, dim, safe(() => c.getRotation().y) ?? 0, 140, corpseDef(c));
     }
   }
@@ -1666,21 +1668,15 @@ function trySummon(player, at) {
     player.sendMessage("§cThe Abyssal Egg stays silent... (switch off Peaceful difficulty)");
     return;
   }
+  // in the Ember Abyss the egg is answered by Pyrathrax, at the Caldera altar (pyrathrax.js)
+  if (dim.id === ABYSS) { summonPyrathrax(player, at); return; }
   const g = groundBelow(dim, add(at, V(0, 2, 0)), 20);
   const L = V(Math.floor(at.x) + 0.5, g ? g.y : at.y, Math.floor(at.z) + 0.5);
   if (rayDist(dim, add(L, V(0, 2, 0)), V(0, 1, 0), 48) < 46) {
     player.sendMessage("§dThe Hydra needs §lopen sky§r§d to descend. Use the egg outside with nothing above you.");
     return;
   }
-  // in the Ember Abyss the egg is answered by Pyrathrax - but only at the Caldera
-  let type = HYDRA;
-  if (dim.id === ABYSS) {
-    if (dist(L, SITES.abyssCaldera.altar) > 64) {
-      player.sendMessage("§6The egg only stirs at the §lCaldera§r§6 - the great crater south of the arrival isle (around 0, 85, -240).");
-      return;
-    }
-    type = EMBER;
-  }
+  const type = HYDRA;
   if (!rivalryOn() && bossNear(dim, L, 200)) {   // (Kaiju Rivalry lifts the one-boss rule)
     player.sendMessage("§dA hydra already hunts nearby. Defeat it first.");
     return;
@@ -1690,8 +1686,7 @@ function trySummon(player, at) {
     return;
   }
   if (!consumeHeld(player, EGG)) return;
-  world.sendMessage(type === EMBER ? "§6§o...the Caldera begins to boil beneath " + player.name + "..."
-    : "§5§o...the sky above " + player.name + " begins to tear open...");
+  world.sendMessage("§5§o...the sky above " + player.name + " begins to tear open...");
   startRitual(player, L, type);
 }
 

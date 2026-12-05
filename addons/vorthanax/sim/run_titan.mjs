@@ -111,7 +111,7 @@ check(loot.some((i) => i.startsWith('minecraft:netherite_scrap')), 'netherite sc
 check(STATS.xp >= 100000, `100,000 XP sprayed out in legal orb sizes (total XP so far ${STATS.xp})`);
 
 // ------------------------------------------------------------ 6. one boss at a time
-const pyr = abyss.spawnEntity('vorthanax:ember_hydra', { x: PIT.x + 30, y: FLOOR, z: PIT.z });
+const hyd = abyss.spawnEntity('vorthanax:ender_hydra', { x: PIT.x + 30, y: FLOOR, z: PIT.z });
 await tickN(60);
 p.teleport({ x: PIT.x, y: FLOOR, z: PIT.z + 10 }, { dimension: abyss });
 p._slots.Mainhand = new ItemStack('vorthanax:ember_heart', 1);
@@ -119,19 +119,19 @@ await tickN(45);
 world.afterEvents.itemUse.fire({ source: p, itemStack: p._slots.Mainhand });
 await tickN(3);
 check(!titan() && /hydra hunts nearby/.test(lastMsg(p)) && p._slots.Mainhand?.amount === 1, 'the heart refuses while a hydra hunts nearby');
-for (const e of abyss.getEntities({ type: 'vorthanax:ember_hydra' })) e.remove();
+for (const e of abyss.getEntities({ type: 'vorthanax:ender_hydra' })) e.remove();
 for (const e of abyss.getEntities({ type: 'vorthanax:hitbox' })) e.remove();
+for (const e of abyss.getEntities({ type: 'vorthanax:void_crystal' })) e.remove();
 await tickN(40);
-// a titan made by spawn egg near the Caldera blocks the hydra egg there
-const eggTitan = abyss.spawnEntity('vorthanax:titan', { x: 0.5, y: 88, z: -215.5 });
+// a titan made by spawn egg near the Caldera blocks the hydra egg there (Pyrathrax's altar, the void-realm mock floor is y 90)
+const eggTitan = abyss.spawnEntity('vorthanax:titan', { x: 0.5, y: 90, z: -222.5 });
 await tickN(20);
-p.teleport({ x: 0.5, y: 86, z: -232.5 }, { dimension: abyss });
-abyss._blocks.set('0,85,-233', 'vorthanax:cinder_stone');
+p.teleport({ x: 0.5, y: 90, z: -203.5 }, { dimension: abyss });
 p._slots.Mainhand = new ItemStack('vorthanax:abyssal_egg', 1);
 await tickN(45);
 world.afterEvents.itemUse.fire({ source: p, itemStack: p._slots.Mainhand });
 await tickN(5);
-check(/Gorgauth/.test(lastMsg(p)) && p._slots.Mainhand?.amount === 1 && !abyss.getEntities({ type: 'vorthanax:ember_hydra' }).length,
+check(/Gorgauth/.test(lastMsg(p)) && p._slots.Mainhand?.amount === 1 && !abyss.getEntities({ type: 'vorthanax:pyrathrax' }).length,
   `the hydra egg refuses while Gorgauth walks nearby ("${lastMsg(p).replace(/§./g, '').slice(0, 70)}")`);
 
 // ------------------------------------------------------------ 7. spawn-egg titan + rejoin restore

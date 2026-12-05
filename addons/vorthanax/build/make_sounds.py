@@ -1813,6 +1813,227 @@ def sk_death(rng, T, dur):
     return reverb(sat(x, 1.4), rng, t60=3.0, wet=0.35, damp=0.4, predelay=0.03)
 
 
+# --- Pyrathrax, the Caldera Hydra ------------------------------------------------
+PY_F = [([(0, 430), (0.8, 640), (2.0, 600), (3.4, 420)], 240, 1.0),
+        ([(0, 900), (0.8, 1250), (3.4, 880)], 320, 0.75),
+        ([(0, 2000), (3.4, 1900)], 420, 0.45),
+        ([(0, 3000), (3.4, 2900)], 600, 0.3),
+        ([(0, 150), (3.4, 150)], 200, 0.4)]
+
+
+def lava_bubbles(rng, n, T, rate_fn, rmax, lo=60, hi=420):
+    """thick molten rock bubbling: big, slow, low bubbles with a pop of crackle on each"""
+    times = poisson_times(rng, 0.0, T - 0.05, rate_fn, rmax)
+    b = bubbles(rng, n, times, lo, hi, q=(3, 8), xi=(0.2, 0.9), amp_pow=1.2, big=0.6)
+    pop = crackle(rng, n, 0.6 * rmax, 400, 3500, 0.002, 1.2)
+    return b + 0.2 * pop
+
+
+@sound('py_roar', 3.4, 'Pyrathrax roar: three throats bellowing a beat apart (low, mid, high) over a molten '
+       'gargle, lava bubbling and fire crackle, a heat-shimmer hiss on the tail.', fade_out=0.25)
+def py_roar(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    x = np.zeros(n)
+    for k, (t0, f_lo, f_hi, g) in enumerate([(0.0, 44, 82, 1.0), (0.16, 60, 108, 0.7), (0.32, 78, 140, 0.55)]):
+        tt = np.clip(t - t0, 0, None)
+        f0 = contour(tt, [(0, f_lo), (0.5, f_lo * 1.4), (1.2, f_hi), (2.0, f_hi * 0.9), (2.8, f_lo)])
+        amp = contour(t, [(0, 0), (t0 + 0.06, 0.8), (t0 + 0.5, 0.95), (t0 + 1.6, 1.0), (2.6, 0.6), (3.1, 0.12), (3.4, 0)])
+        am = growl_am(rng, n, (24 + 4 * k, 32 + 5 * k), 0.7, sharp=2.2)
+        v = voice(rng, t, f0, amp, PY_F, fscale=0.8 + 0.12 * k, am=am, sub=0.5, noise=0.55, bright=(1200, 6000),
+                  drive=2.8, jitter=0.03, tilt=0.5)
+        x += g * norm(v)
+    amp = contour(t, [(0, 0), (0.1, 0.8), (1.6, 1.0), (2.8, 0.4), (3.4, 0)])
+    garg = gargle(rng, t, amp, (7, 12), 70, 600)
+    bub = lava_bubbles(rng, n, T, lambda c: 6 + 30 * np.interp(c, t, amp), 36)
+    crk = crackle(rng, n, 20 + 140 * amp ** 2, 900, 9000, 0.0008)
+    hiss = steam(rng, n, 3000, 11000, 0.6) * contour(t, [(0, 0), (1.8, 0.2), (2.6, 0.7), (3.4, 0)])
+    sub_l = lowpass(np.sin(phase(contour(t, [(0, 30), (1.2, 44), (3.4, 28)]))) * amp, 140)
+    x = norm(x) + 0.35 * norm(garg) + 0.25 * norm(bub) + 0.3 * norm(crk) + 0.12 * hiss + 0.45 * norm(sub_l)
+    x = x + 0.25 * x * x
+    return reverb(sat(highpass(x, 25), 1.8), rng, t60=2.2, wet=0.28, damp=0.45, predelay=0.03)
+
+
+@sound('py_growl', 1.6, 'Pyrathrax growl: low bubbling throat rumble, gargling magma and spitting pops.', fade_out=0.12)
+def py_growl(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 42), (0.4, 55), (1.0, 52), (1.6, 40)])
+    amp = contour(t, [(0, 0), (0.08, 0.7), (0.4, 1.0), (1.1, 0.9), (1.45, 0.2), (1.6, 0)])
+    am = growl_am(rng, n, (26, 36), 0.75, sharp=2.5)
+    v = voice(rng, t, f0, amp, PY_F, fscale=0.75, am=am, sub=0.6, noise=0.5, bright=(900, 4500), drive=3.0, tilt=0.3)
+    garg = gargle(rng, t, amp, (8, 13), 70, 650)
+    bub = lava_bubbles(rng, n, T, lambda c: 10 + 20 * np.interp(c, t, amp), 30)
+    sub_l = lowpass(np.sin(phase(f0)) * am * amp, 140)
+    x = norm(v) + 0.45 * norm(garg) + 0.3 * norm(bub) + 0.4 * norm(sub_l)
+    return reverb(sat(x, 1.5), rng, t60=1.5, wet=0.2, damp=0.5, predelay=0.02)
+
+
+@sound('py_hurt', 0.8, 'Pyrathrax hurt: short raw snarl from one throat, a crack of cooling crust and a hiss.',
+       fade_out=0.1)
+def py_hurt(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    f0 = contour(t, [(0, 90), (0.12, 150), (0.4, 120), (0.8, 70)])
+    amp = contour(t, [(0, 0), (0.02, 1.0), (0.3, 0.8), (0.65, 0.2), (0.8, 0)])
+    v = voice(rng, t, f0, amp, PY_F, fscale=1.05, growl=(34, 46), growl_depth=0.7, sub=0.4, noise=0.6,
+              bright=(1500, 7000), drive=3.0, jitter=0.04, tilt=0.6)
+    cr = np.zeros(n)
+    crack(rng, cr, 0.03, 1.0, clicks=6, spread=0.04, fmin=1500, fmax=7000)
+    hiss = steam(rng, n, 3500, 11000, 0.7) * contour(t, [(0, 0), (0.1, 0.6), (0.8, 0)])
+    x = norm(v) + 0.4 * norm(cr) + 0.12 * hiss
+    return reverb(sat(x, 1.4), rng, t60=1.2, wet=0.18, damp=0.5)
+
+
+@sound('py_charge', 2.4, 'Magma climbing the neck: slow lava bubbling that speeds up and rises in pitch, a '
+       'swelling furnace rumble and a hiss that sharpens to the release.', fade_out=0.05)
+def py_charge(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    k = contour(t, [(0, 0), (2.4, 1)])
+    bub = lava_bubbles(rng, n, T, lambda c: 6 + 60 * (c / T) ** 1.5, 66, 70, 520)
+    hum_f = contour(t, [(0, 38), (2.4, 92)])
+    hum = sat(np.sin(phase(hum_f)) + 0.5 * np.sin(phase(2.01 * hum_f)) + 0.25 * np.sin(phase(3.02 * hum_f)), 1.6)
+    hum *= k ** 1.2
+    roar = bandpass(colored_noise(rng, n, -1.0), 60, 900) * (0.2 + k) * np.abs(0.6 + 0.5 * smooth_noise(rng, n, 9))
+    hiss = steam(rng, n, 2500, 10000, 0.5) * k ** 2.5
+    x = 0.6 * norm(bub) + 0.6 * norm(hum) + 0.5 * norm(roar) + 0.18 * hiss
+    return reverb(sat(x, 1.4), rng, t60=1.4, wet=0.2, damp=0.45)
+
+
+@sound('py_breath_loop', 2.0, 'Molten breath: a roaring jet of liquid fire - deep flame rumble, sputtering '
+       'flutter, dense crackle and spatter.', loop=True, xfade=0.5)
+def py_breath_loop(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    flame = bandpass(colored_noise(rng, n, -1.0), 50, 1500)
+    flame *= 0.75 + 0.35 * np.abs(smooth_noise(rng, n, 18)) + 0.2 * np.sin(phase(np.full(n, 11.0)))
+    jet = bandpass(rng.standard_normal(n), 600, 4500) * (0.6 + 0.4 * smooth_noise(rng, n, 30))
+    crk = crackle(rng, n, 220, 800, 9000, 0.0008)
+    spat = lava_bubbles(rng, n, T, lambda c: 24, 24, 90, 600)
+    sub_l = lowpass(rng.standard_normal(n), 90) * 3
+    x = norm(flame) + 0.35 * norm(jet) + 0.35 * norm(crk) + 0.2 * norm(spat) + 0.5 * norm(sub_l)
+    return sat(x, 1.6)
+
+
+@sound('py_spit', 0.9, 'Magma bomb spat out: a thick wet gloop, a coughing burst of flame and a rising whoosh.',
+       fade_in=0.002, fade_out=0.1)
+def py_spit(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    gloop = drop_tone(t, 0.02, 160, 60, 0.12, 0.18, 0.004) + 0.5 * drop_tone(t, 0.05, 260, 110, 0.1, 0.12, 0.003)
+    cough = bandpass(colored_noise(rng, n, -0.8), 80, 1600) * hit_env(t, 0.02, 0.18, 0.004)
+    whoosh = tv_band(rng.standard_normal(n), lambda tt: contour(tt, [(0, 500), (0.4, 1800), (0.9, 3000)]), 1.0) \
+        * contour(t, [(0, 0), (0.08, 0.3), (0.35, 1.0), (0.9, 0)])
+    crk = crackle(rng, n, 300 * hit_env(t, 0.02, 0.3, 0.002), 900, 8000, 0.001)
+    x = norm(gloop) + 0.8 * norm(cough) + 0.5 * norm(whoosh) + 0.35 * norm(crk)
+    return reverb(sat(x, 1.5), rng, t60=1.0, wet=0.15, damp=0.5)
+
+
+@sound('py_impact', 1.4, 'Molten rock landing: a heavy splattering thump, sizzling spray and crackling '
+       'cinders, rolling rumble.', fade_in=0.001, fade_out=0.15)
+def py_impact(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.01
+    boom = sat(drop_tone(t, h, 70, 28, 0.25, 0.5, 0.003) + 0.4 * drop_tone(t, h, 140, 56, 0.2, 0.3, 0.003), 2.0)
+    splat = bandpass(colored_noise(rng, n, -0.4), 150, 3000) * hit_env(t, h, 0.09, 0.001)
+    sizzle = steam(rng, n, 3000, 12000, 0.8) * hit_env(t, h + 0.03, 0.5, 0.02)
+    crk = crackle(rng, n, 900 * hit_env(t, h, 0.3, 0.002), 700, 8000, 0.001, 1.3)
+    bub = lava_bubbles(rng, n, T, lambda c: 40 * np.exp(-c / 0.4), 40, 80, 500)
+    rumble = bandpass(colored_noise(rng, n, -1.0), 30, 140) * hit_env(t, h, 0.6, 0.02)
+    x = norm(boom) + 0.7 * norm(splat) + 0.15 * sizzle + 0.4 * norm(crk) + 0.25 * norm(bub) + 0.5 * norm(rumble)
+    return reverb(sat(x, 1.3), rng, t60=1.6, wet=0.22, damp=0.4, predelay=0.02)
+
+
+@sound('py_geyser', 2.0, 'Lava geyser: a deep gulp under the ground, then a roaring blast of molten rock '
+       'shooting up, spattering and hissing as it falls back.', fade_in=0.002, fade_out=0.25)
+def py_geyser(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.18
+    gulp = drop_tone(t, 0.0, 70, 40, 0.15, 0.2, 0.02)
+    blast = sat(drop_tone(t, h, 90, 32, 0.2, 0.4, 0.003), 2.4)
+    roar = bandpass(colored_noise(rng, n, -0.9), 60, 2500) * contour(t, [(0, 0), (h, 0), (h + 0.03, 1.0), (0.9, 0.8),
+                                                                       (1.6, 0.3), (2.0, 0)])
+    roar *= 0.8 + 0.3 * np.abs(smooth_noise(rng, n, 16))
+    crk = crackle(rng, n, 400 * contour(t, [(0, 0), (h, 1), (1.2, 0.4), (2.0, 0)]), 800, 9000, 0.0009)
+    hiss = steam(rng, n, 3000, 12000, 0.7) * contour(t, [(0, 0), (0.6, 0.3), (1.4, 0.8), (2.0, 0)])
+    spat = lava_bubbles(rng, n, T, lambda c: 50 * np.exp(-np.maximum(0.0, c - 0.8) / 0.5) * (c > h), 50, 90, 700)
+    x = 0.6 * norm(gulp) + norm(blast) + 0.8 * norm(roar) + 0.35 * norm(crk) + 0.12 * hiss + 0.25 * norm(spat)
+    return reverb(sat(x, 1.4), rng, t60=1.8, wet=0.24, damp=0.4, predelay=0.02)
+
+
+@sound('py_step', 1.0, 'Pyrathrax footfall: a clawed basalt foot crunching down, crust cracking, a low thud.',
+       fade_in=0.001, fade_out=0.15)
+def py_step(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    h = 0.02
+    thud = sat(drop_tone(t, h, 62, 30, 0.2, 0.32, 0.004), 1.8)
+    crunch = crackle(rng, n, 1400 * hit_env(t, h, 0.07, 0.002), 300, 5000, 0.0015, 1.3)
+    body = bandpass(colored_noise(rng, n, -0.5), 60, 600) * hit_env(t, h, 0.1, 0.002)
+    gravel = crackle(rng, n, 120 * hit_env(t, h + 0.05, 0.3, 0.03), 400, 4000, 0.003, 1.5)
+    x = norm(thud) + 0.5 * norm(crunch) + 0.6 * norm(body) + 0.3 * norm(gravel)
+    return reverb(sat(x, 1.2), rng, t60=1.2, wet=0.2, damp=0.4, predelay=0.02)
+
+
+@sound('py_burrow', 2.2, 'Burrowing: rock grinding and splitting, a deep churning rumble, magma gurgling '
+       'up through the cracks.', fade_out=0.2)
+def py_burrow(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    amp = contour(t, [(0, 0), (0.2, 0.8), (1.0, 1.0), (1.8, 0.7), (2.2, 0)])
+    grind = bandpass(colored_noise(rng, n, -0.6), 80, 1800) * growl_am(rng, n, (14, 22), 0.8, 2.0) * amp
+    rumble = bandpass(colored_noise(rng, n, -1.0), 25, 120) * amp * 2
+    cracks = np.zeros(n)
+    for tk in poisson_times(rng, 0.05, 1.9, lambda c: 5, 5):
+        crack(rng, cracks, tk, rng.uniform(0.4, 1.0), clicks=int(rng.integers(3, 8)), spread=0.06, fmin=900, fmax=5000)
+    bub = lava_bubbles(rng, n, T, lambda c: 14 * np.interp(c, t, amp), 14)
+    x = norm(grind) + 0.8 * norm(rumble) + 0.45 * norm(cracks) + 0.3 * norm(bub)
+    return reverb(sat(x, 1.4), rng, t60=1.6, wet=0.2, damp=0.4)
+
+
+@sound('py_emerge', 5.0, 'Rising from the magma lake: a swelling deep churn, the lava heaving and bubbling '
+       'faster, a hissing surge as the shell breaks the surface and molten rock pours off it.', fade_out=0.4)
+def py_emerge(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    k = contour(t, [(0, 0.1), (2.5, 0.6), (3.2, 1.0), (4.2, 0.7), (5.0, 0)])
+    churn = bandpass(colored_noise(rng, n, -1.0), 25, 260) * k * (1 + 0.4 * np.sin(phase(np.full(n, 3.0))))
+    bub = lava_bubbles(rng, n, T, lambda c: 8 + 50 * np.interp(c, t, k), 58, 50, 400)
+    surge = bandpass(colored_noise(rng, n, -0.7), 80, 3000) * contour(t, [(0, 0), (2.9, 0), (3.1, 1.0), (4.0, 0.6),
+                                                                          (5.0, 0)])
+    pour = steam(rng, n, 2500, 11000, 0.6) * contour(t, [(0, 0), (3.0, 0), (3.4, 0.7), (5.0, 0)])
+    boom = sat(drop_tone(t, 3.05, 75, 26, 0.3, 0.7, 0.01), 2.0)
+    x = norm(churn) + 0.4 * norm(bub) + 0.7 * norm(surge) + 0.12 * pour + 0.8 * norm(boom)
+    return reverb(sat(x, 1.3), rng, t60=2.4, wet=0.3, damp=0.4, predelay=0.03)
+
+
+@sound('py_death', 6.0, 'Pyrathrax death: the three throats fail one after another in falling moans, the '
+       'magma inside it hisses and cools, the crust cracks apart and a last eruption gutters out.', fade_out=0.4)
+def py_death(rng, T, dur):
+    t = timeline(T)
+    n = len(t)
+    x = np.zeros(n)
+    for k, (t0, f_hi, g) in enumerate([(0.0, 110, 0.8), (1.2, 95, 0.8), (2.4, 120, 1.0)]):
+        tt = np.clip(t - t0, 0, None)
+        f0 = contour(tt, [(0, f_hi * 0.6), (0.4, f_hi), (1.4, f_hi * 0.7), (2.6, f_hi * 0.35)])
+        amp = contour(t, [(0, 0), (t0 + 0.05, 0.8), (t0 + 0.5, 1.0), (t0 + 1.6, 0.5), (t0 + 2.6, 0.0), (T, 0)])
+        am = growl_am(rng, n, (30 - 4 * k, 22 - 3 * k), 0.75, sharp=2.0)
+        v = voice(rng, t, f0, amp, PY_F, fscale=0.85, am=am, sub=0.5, noise=0.6, bright=(1000, 5000), drive=2.6,
+                  tilt=0.4)
+        x += g * norm(v)
+    hiss = steam(rng, n, 2500, 11000, 0.6) * contour(t, [(0, 0.1), (2.0, 0.5), (4.0, 0.9), (6.0, 0)])
+    cracks = np.zeros(n)
+    for tk in poisson_times(rng, 1.0, 5.0, lambda c: 3, 3):
+        crack(rng, cracks, tk, rng.uniform(0.3, 0.8), clicks=int(rng.integers(3, 7)), spread=0.05, fmin=1500, fmax=7000)
+    boom = sat(drop_tone(t, 4.4, 80, 24, 0.35, 0.9, 0.01), 2.2)
+    bub = lava_bubbles(rng, n, T, lambda c: 30 * np.exp(-c / 2.5), 30)
+    x = norm(x) + 0.12 * hiss + 0.35 * norm(cracks) + 0.7 * norm(boom) + 0.25 * norm(bub)
+    return reverb(sat(x, 1.4), rng, t60=3.0, wet=0.35, damp=0.4, predelay=0.03)
+
+
 # --- realms -------------------------------------------------------------------
 def lap_env(t, times, amps, rise=0.22, tau=0.5):
     """Envelope of lapping water: a swell up over `rise` s, then an exponential fall, per lap."""

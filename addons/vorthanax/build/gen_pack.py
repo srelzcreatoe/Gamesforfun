@@ -610,8 +610,7 @@ def custom_sound_defs():
 LANG = {
     f"entity.{NS}:ender_hydra.name": "§5Vorthanax, the Ender Hydra",
     f"item.spawn_egg.entity.{NS}:ender_hydra.name": "Spawn Vorthanax (Ender Hydra)",
-    f"entity.{NS}:ember_hydra.name": "§6Pyrathrax, the Cinder Hydra",
-    f"item.spawn_egg.entity.{NS}:ember_hydra.name": "Spawn Pyrathrax (Cinder Hydra)",
+    f"entity.{NS}:ember_hydra.name": "§6Cinder Hydra (retired)",
     f"entity.{NS}:void_crystal.name": "Void Crystal",
     f"item.spawn_egg.entity.{NS}:void_crystal.name": "Spawn Void Crystal",
     f"entity.{NS}:corpse.name": "Fallen Hydra",
@@ -742,10 +741,11 @@ def bp_entities():
         }}}
     corpse["minecraft:entity"]["description"]["properties"] = {
         f"{NS}:variant": {"type": "int", "range": [0, 1], "default": 0, "client_sync": True}}
-    # Pyrathrax: the same body plan and AI, bigger and tougher
+    # the retired Cinder Hydra (old worlds only: pyrathrax.js turns any left over to ash and refunds the egg)
     import copy
     ember = copy.deepcopy(hydra)
     ember["minecraft:entity"]["description"]["identifier"] = f"{NS}:ember_hydra"
+    ember["minecraft:entity"]["description"]["is_spawnable"] = False   # retired: Pyrathrax is now its own kaiju (gen_pyrathrax.py)
     c = ember["minecraft:entity"]["components"]
     c["minecraft:type_family"] = {"family": ["vorthanax", "pyrathrax", "kaiju", "dragon", "boss", "mob"]}
     c["minecraft:health"] = {"value": 2400, "max": 2400}
@@ -856,15 +856,15 @@ def rp_entities(A):
     ember = copy.deepcopy(hydra)
     d = ember["minecraft:client_entity"]["description"]
     d["identifier"] = f"{NS}:ember_hydra"
-    d["textures"] = {"p1": f"textures/entity/{NS}/pyrathrax_stage1", "p2": f"textures/entity/{NS}/pyrathrax_stage2",
-                     "p3": f"textures/entity/{NS}/pyrathrax_stage3"}
+    d["textures"] = {"p1": f"textures/entity/{NS}/ember_hydra_stage1", "p2": f"textures/entity/{NS}/ember_hydra_stage2",
+                     "p3": f"textures/entity/{NS}/ember_hydra_stage3"}
     d["scripts"]["scale"] = str(round(SCALE * EMBER_SCALE, 2))
     d["particle_effects"] = {f"glow_{s}": f"{NS}:mouth_glow_r" for s in 'lcr'}
     d["spawn_egg"] = {"base_color": "#1e0d08", "overlay_color": "#ff7a1e"}
     corpse = {"format_version": "1.10.0", "minecraft:client_entity": {"description": {
         "identifier": f"{NS}:corpse",
         "materials": {"default": "entity_emissive_alpha"},
-        "textures": {"void": f"textures/entity/{NS}/hydra_stage3", "ember": f"textures/entity/{NS}/pyrathrax_stage3"},
+        "textures": {"void": f"textures/entity/{NS}/hydra_stage3", "ember": f"textures/entity/{NS}/ember_hydra_stage3"},
         "geometry": {"default": "geometry.vorthanax"},
         "scripts": {"scale": f"q.property('{NS}:variant') == 1 ? {round(SCALE * EMBER_SCALE, 2)} : {SCALE}",
                     "animate": ["ground", "death"]},
@@ -928,7 +928,7 @@ def pack_icon_placeholder(path, tex):
 # ===================================================================== MAIN
 MY_ITEMS = ['abyssal_egg', 'hydra_scale', 'void_heart', 'rift_shard', 'ember_crystal', 'ember_scale', 'ember_heart',
             'rift_key', 'cinder_key', 'riftfruit']
-SLICES = ['gen_gear', 'gen_pet', 'gen_titan', 'gen_cinderwake', 'gen_skarnox', 'gen_realms2', 'gen_weapons2']     # generators for the gear / pet / titan parts of the add-on
+SLICES = ['gen_gear', 'gen_pet', 'gen_titan', 'gen_cinderwake', 'gen_skarnox', 'gen_realms2', 'gen_weapons2', 'gen_pyrathrax']     # generators for the gear / pet / titan parts of the add-on
 
 
 def realm_files():
@@ -969,7 +969,7 @@ def realm_files():
 def ember_textures(M):
     tex = paint.paint_model(M, phases=(1, 2, 3), palette='ember')
     for ph, im in tex.items():
-        im.save(f'{RP}/textures/entity/{NS}/pyrathrax_stage{ph}.png')
+        im.save(f'{RP}/textures/entity/{NS}/ember_hydra_stage{ph}.png')
     return tex
 
 

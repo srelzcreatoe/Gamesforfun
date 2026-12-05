@@ -390,6 +390,8 @@ export class Kaiju {
     const here = this.pos;
     const D = this.D;
     const want = this.desired;
+    // an attack that moves the body itself (Pyrathrax burrowing through the ground) holds it in place here
+    if (this.attack?.hold) { safe(() => e.clearVelocity()); this.vel = V(0, 0, 0); this.lastPos = here; return; }
     const h = V(want.vel.x, 0, want.vel.z);
     const moving = hlen(h) > 0.03;
     // terrain following: stand on the highest ground under the body; swimmers float in deep water

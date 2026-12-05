@@ -56,6 +56,18 @@ sk_tail.ogg               1.00s  Skarnox tail swipe: huge heavy whoosh building 
 sk_pulse.ogg              1.80s  Nuclear pulse: short suck-in, huge 95->26 Hz bass boom and shockwave, crackling electric shimmer, geiger burst, falling debris.
 sk_stomp.ogg              1.80s  Skarnox stomp: claw scrape then a deep 52->24 Hz impact, crushing rock, rattling crystals and bouncing debris, long rolling rumble.
 sk_death.ogg              5.50s  Skarnox death: long dying bellow, grinding fading away; the crystals' hum flickers, droops and cracks apart, geiger ticks dying out.
+py_roar.ogg               3.40s  Pyrathrax roar: three throats bellowing a beat apart (low, mid, high) over a molten gargle, lava bubbling and fire crackle, a heat-shimmer hiss on the tail.
+py_growl.ogg              1.60s  Pyrathrax growl: low bubbling throat rumble, gargling magma and spitting pops.
+py_hurt.ogg               0.80s  Pyrathrax hurt: short raw snarl from one throat, a crack of cooling crust and a hiss.
+py_charge.ogg             2.40s  Magma climbing the neck: slow lava bubbling that speeds up and rises in pitch, a swelling furnace rumble and a hiss that sharpens to the release.
+py_breath_loop.ogg        2.00s  [loop] Molten breath: a roaring jet of liquid fire - deep flame rumble, sputtering flutter, dense crackle and spatter.
+py_spit.ogg               0.90s  Magma bomb spat out: a thick wet gloop, a coughing burst of flame and a rising whoosh.
+py_impact.ogg             1.40s  Molten rock landing: a heavy splattering thump, sizzling spray and crackling cinders, rolling rumble.
+py_geyser.ogg             2.00s  Lava geyser: a deep gulp under the ground, then a roaring blast of molten rock shooting up, spattering and hissing as it falls back.
+py_step.ogg               1.00s  Pyrathrax footfall: a clawed basalt foot crunching down, crust cracking, a low thud.
+py_burrow.ogg             2.20s  Burrowing: rock grinding and splitting, a deep churning rumble, magma gurgling up through the cracks.
+py_emerge.ogg             5.00s  Rising from the magma lake: a swelling deep churn, the lava heaving and bubbling faster, a hissing surge as the shell breaks the surface and molten rock pours off it.
+py_death.ogg              6.00s  Pyrathrax death: the three throats fail one after another in falling moans, the magma inside it hisses and cools, the crust cracks apart and a last eruption gutters out.
 sea_ambient.ogg          12.00s  [loop] Calm open-sea harbor: lapping waves and gurgles, soft wind, a distant buoy bell, creaking ropes and timber.
 scar_ambient.ogg         12.00s  [loop] Irradiated wasteland: low moaning wind, an unsettling tritone hum with slow beating, sparse distant geiger ticks, a far-off metal groan.
 tide_portal.ogg           2.50s  Tide gateway opening: rising wavering shimmer, swelling bubbles and water whoosh, then a soft watery bloom with a deep boom and a cyan chime.
