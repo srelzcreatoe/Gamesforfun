@@ -285,6 +285,12 @@ def xref():
         for m in set(re.findall(r'"(vorthanax\.[a-z_.]+)"', js)):
             if m not in sounds:
                 problems.append(f'{base} uses unknown sound {m}')
+    # functions: every /scriptevent they send has a script listening for it
+    alljs = '\n'.join(open(f).read() for f in glob.glob(f'{BP}/scripts/*.js'))
+    for f in glob.glob(f'{BP}/functions/**/*.mcfunction', recursive=True):
+        for m in re.findall(r'^\s*scriptevent (vorthanax:[a-z_]+)', open(f).read(), re.M):
+            if f'"{m}"' not in alljs and '`${NS}:' + m.split(':')[1] + '`' not in alljs:
+                problems.append(f'{os.path.basename(f)} sends {m} but no script listens for it')
     # the realm key rifts use "<fx>_small"
     for fx in ('rift_small', 'ember_rift_small', 'vortex', 'ember_vortex'):
         if f'vorthanax:{fx}' not in parts:

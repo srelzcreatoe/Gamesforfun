@@ -27,6 +27,13 @@ import "./cinderwake.js";  // Cinderwake, the Reef Leviathan (Tidewake Sea kaiju
 import "./skarnox.js";     // Skarnox, the Glowscar Tyrant (Glowscar Wastes kaiju)
 import "./npc.js";         // the realm folk: Harbor Master Maren and Warden Kessa Vane
 import "./clash.js";       // Kaiju Rivalry: the Clash Horn sets the bosses against each other
+import "./portals.js";     // permanent key portals: registerRealmPortal()
+import "./codex.js";       // the Vorthanax Codex guide book: registerCodexPage()
+import "./kit.js";         // creative test kit: /vorthanax:kit, /function vorthanax/kit
+import "./waypoints.js";   // boss heads on the locator bar: registerBossWaypoint()
+import "./realm_time.js";  // each realm holds its own hour while everyone is inside
+import "./arena_guard.js"; // boss arenas stay clear of other mobs
+import "./realm_spawns.js"; // realm mob spawner: registerRealmMob(), registerSafeZone()
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;

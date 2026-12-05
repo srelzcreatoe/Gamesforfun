@@ -37,11 +37,13 @@ for (const w of weapons) {
   p._slots.Mainhand = it; STATS.dmg.length = 0;
   const bossHp = boss._hp;
   world.afterEvents.itemUse.fire({ source: p, itemStack: it });
-  await tickN(60);
+  // the wielder stands next to a fighting boss for the whole loop, and the mock knows no Resistance: keep them alive,
+  // or a death (respawn at 0, 64, 30) fires the ability from the wrong spot
+  await tickN(60, () => { p._hp = p._max; });
   const byWielder = () => STATS.dmg.filter((d) => d[3] === p.id);   // the boss is fighting too: count only the wielder's hits
   const hits = byWielder().length;
   world.afterEvents.itemUse.fire({ source: p, itemStack: it });
-  await tickN(2);
+  await tickN(2, () => { p._hp = p._max; });
   const mine = byWielder();
   const mobHits = mine.filter((d) => d[0] === 'minecraft:zombie').length;
   const partHits = mine.filter((d) => d[0] === 'vorthanax:hitbox').length;
