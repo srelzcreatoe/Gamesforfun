@@ -238,7 +238,9 @@ class Renderer:
         self.trans.append(self.upload(data))
 
     def render(self, cam_eye, cam_target, dyn_data, env, particles=None, fov=55, t=0.0,
-               flash=0.0, bars=0.0, shake=(0, 0)):
+               flash=0.0, bars=0.0, shake=(0, 0), extra=None):
+        """extra: optional callable(renderer, vp, view) drawn into the scene buffers after the particles
+        (vx_video.py draws Vorthanax's textured particles and beams with it)"""
         ctx = self.ctx
         W, H = self.W, self.H
         for u in range(8):
@@ -346,6 +348,8 @@ class Renderer:
             ib.release()
             self.fbo.depth_mask = True   # moderngl 5.x: the depth write mask lives on the framebuffer
             ctx.disable(moderngl.BLEND)
+        if extra is not None:
+            extra(self, vp, view)
         # bloom + grading on the CPU (robust on software GL)
         import cv2
         col = np.frombuffer(self.col.read(), np.float16).reshape(H, W, 4)[::-1, :, :3].astype(np.float32)

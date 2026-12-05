@@ -15,29 +15,95 @@ from render import Renderer, model_mesh, world_matrix
 
 TEXDIR = os.path.join(P.ROOT, 'assets_src', 'textures', 'blocks')
 GLOW = {'rift_crystal_block': 0.55, 'ember_crystal_block': 0.6, 'magma_vent': 0.55, 'molten_crust': 0.45,
-        'ember_crystal_ore': 0.25, 'chiseled_voidstone': 0.15}
-TRANSLUCENT = {'rift_cloud', 'storm_cloud', 'ash_cloud', 'rift_portal', 'cinder_portal'}
+        'ember_crystal_ore': 0.25, 'chiseled_voidstone': 0.15, 'crying_obsidian': 0.3, 'pearlescent_froglight': 0.6,
+        'amethyst_block': 0.08, 'magenta_stained_glass': 0.35}
+TRANSLUCENT = {'rift_cloud', 'storm_cloud', 'ash_cloud', 'rift_portal', 'cinder_portal', 'magenta_stained_glass',
+               'purple_stained_glass'}
 SEE_THROUGH = TRANSLUCENT | {'riftwood_leaves'}
 FACES = [((0, 1, 0), 'up'), ((0, -1, 0), 'down'), ((1, 0, 0), 'side'), ((-1, 0, 0), 'side'),
          ((0, 0, 1), 'side'), ((0, 0, -1), 'side')]
 
 
+# ---------------------------------------------------------------- vanilla blocks the Throne is built from
+# (pixel look-alikes painted here: the game draws its own textures for these)
+def _vanilla_tile(name, seed):
+    r = np.random.default_rng(seed)
+    n = r.random((16, 16))
+    yy, xx = np.mgrid[0:16, 0:16]
+
+    def base(col, var):
+        return np.array(col, float)[None, None, :] * (1 - var / 2 + var * n)[..., None]
+    if name in ('obsidian', 'crying_obsidian'):
+        t = base((22, 15, 34), 0.55)
+        streak = (np.abs(((xx + yy * 0.6 + r.integers(0, 16)) % 9) - 4) < 0.6) & (r.random((16, 16)) < 0.5)
+        t[streak] = (54, 36, 86)
+        if name == 'crying_obsidian':
+            tears = np.zeros((16, 16), bool)
+            for _ in range(7):
+                x0, y0 = r.integers(0, 16), r.integers(0, 12)
+                tears[y0:y0 + r.integers(2, 5), x0] = True
+            t[tears] = (164, 64, 236)
+            t[tears & (r.random((16, 16)) < 0.4)] = (230, 150, 255)
+    elif name == 'purpur_block':
+        t = base((168, 122, 168), 0.12)
+        t[(xx % 8 == 7) | (yy % 8 == 7)] *= 0.78
+        t[(xx % 8 == 0) | (yy % 8 == 0)] *= 1.08
+    elif name == 'end_stone':
+        t = base((219, 222, 158), 0.14)
+        t[r.random((16, 16)) < 0.16] = (186, 188, 128)
+        t[r.random((16, 16)) < 0.05] = (160, 160, 104)
+    elif name == 'end_bricks':
+        t = base((222, 226, 164), 0.1)
+        mort = (yy % 8 == 7) | ((xx + (yy // 8) * 8) % 16 == 15)
+        t[mort] = (178, 180, 124)
+    elif name == 'amethyst_block':
+        t = base((134, 96, 194), 0.18)
+        t[((xx + yy) % 5 == 0)] = (174, 130, 230)
+        t[((xx - yy) % 7 == 0)] = (104, 72, 158)
+    elif name == 'pearlescent_froglight':
+        t = base((240, 214, 236), 0.1)
+        t[(xx % 15 == 0) | (yy % 15 == 0)] = (206, 160, 214)
+    elif name in ('magenta_stained_glass', 'purple_stained_glass'):
+        t = base((186, 80, 220) if name.startswith('magenta') else (126, 62, 178), 0.06)
+    elif name == 'blackstone':
+        t = base((42, 36, 46), 0.4)
+    elif name == 'polished_blackstone_bricks':
+        t = base((50, 44, 54), 0.18)
+        mort = (yy % 8 == 7) | ((xx + (yy // 8) * 8) % 16 == 15)
+        t[mort] = (28, 24, 30)
+    else:
+        t = base((128, 128, 128), 0.3)
+    a = np.full((16, 16, 1), 255.0)
+    if 'glass' in name:
+        a[:] = 110
+        a[0, :] = a[-1, :] = a[:, 0] = a[:, -1] = 210
+    return np.concatenate([np.clip(t, 0, 255), a], -1).astype(np.uint8)
+
+
 def face_tex(block, face):
+    if block not in gen_world.BLOCKS:
+        return block                               # a vanilla block: one texture on every face
     t = gen_world.BLOCKS[block]['tex']
     if isinstance(t, str):
         return t
     return t.get(face, t['*']) if face in ('up', 'down') else t['*']
 
 
+VANILLA = ('obsidian', 'crying_obsidian', 'purpur_block', 'end_stone', 'end_bricks', 'amethyst_block',
+           'pearlescent_froglight', 'magenta_stained_glass', 'purple_stained_glass', 'blackstone',
+           'polished_blackstone_bricks')
+
+
 def atlases():
-    """three 128x128 atlases: opaque (slot 1), emissive (slot 3), translucent (slot 4)"""
-    names = sorted({face_tex(b, f) for b in gen_world.BLOCKS for _, f in FACES})
-    idx = {n: ((i % 8) * 16, (i // 8) * 16) for i, n in enumerate(names)}
-    op = np.zeros((128, 128, 4), np.uint8)
-    em = np.zeros((128, 128, 4), np.uint8)
-    tr = np.zeros((128, 128, 4), np.uint8)
-    for n, (x, y) in idx.items():
-        im = np.array(Image.open(os.path.join(TEXDIR, n + '.png')).convert('RGBA'))[:16, :16]
+    """three 256x256 atlases: opaque (slot 1), emissive (slot 3), translucent (slot 4)"""
+    names = sorted({face_tex(b, f) for b in gen_world.BLOCKS for _, f in FACES} | set(VANILLA))
+    idx = {n: ((i % 16) * 16, (i // 16) * 16) for i, n in enumerate(names)}
+    op = np.zeros((256, 256, 4), np.uint8)
+    em = np.zeros((256, 256, 4), np.uint8)
+    tr = np.zeros((256, 256, 4), np.uint8)
+    for k, (n, (x, y)) in enumerate(idx.items()):
+        f = os.path.join(TEXDIR, n + '.png')
+        im = (np.array(Image.open(f).convert('RGBA'))[:16, :16] if os.path.exists(f) else _vanilla_tile(n, 300 + k))
         op[y:y + 16, x:x + 16] = im
         lum = im[..., :3].astype(float).mean(-1) / 255.0
         g = GLOW.get(n, 0.0)
@@ -84,7 +150,7 @@ def voxel_meshes(blocks, idx):
             res.append(None)
             continue
         Pq = np.array(Pq, float)
-        UV = np.array(UV, float) / 128.0
+        UV = np.array(UV, float) / 256.0
         ii = [0, 1, 2, 0, 2, 3]
         pos = Pq[:, ii, :].reshape(-1, 3)
         uv = UV[:, ii, :].reshape(-1, 2)
@@ -97,7 +163,7 @@ def voxel_meshes(blocks, idx):
 def place(world_blocks, grid, origin):
     ox, oy, oz = origin
     for (x, y, z), n in grid.b.items():
-        world_blocks[(ox + x, oy + y, oz + z)] = n.split(':')[-1]
+        world_blocks[(ox + x, oy + y, oz + z)] = n.split('[')[0].split(':')[-1]
 
 
 def top_at(blocks, x, z, y0=200):
@@ -164,17 +230,24 @@ def yaw_to(src, dst):
     return math.degrees(math.atan2(-(dst[0] - src[0]), -(dst[2] - src[2])))
 
 
-def throne_scene(sh):
-    """the Throne of Vorthanax at its real coordinates, with isles and cloud banks around it"""
+THRONE_TILES = (('rift_throne_nw', (-64, 52, 196)), ('rift_throne_ne', (0, 52, 196)),
+                ('rift_throne_sw', (-64, 52, 260)), ('rift_throne_se', (0, 52, 260)))   # lib.js SITES.riftThrone.tiles
+RIFT_SCATTER = (('rift_isle_3', (92, 58, 300)), ('rift_isle_2', (-150, 52, 236)), ('rift_isle_1', (-96, 92, 368)),
+                ('rift_isle_0', (100, 104, 170)), ('rift_isle_4', (-118, 84, 148)), ('rift_isle_2', (126, 70, 118)),
+                ('rift_cloud_2', (-44, 134, 346)), ('rift_cloud_1', (64, 140, 214)), ('rift_cloud_0', (-110, 122, 200)),
+                ('rift_cloud_1', (-20, 128, 130)), ('rift_cloud_2', (96, 150, 356)), ('rift_cloud_0', (140, 112, 260)))
+
+
+def throne_scene(sh, scatter=True):
+    """the Throne of Vorthanax (four 64-block tiles) at its real coordinates, with isles and cloud banks around it"""
     R = gen_world.build_rift_structures()
-    place(sh.blocks, R['rift_throne'], (-32, 64, 228))
-    for name, o in (('rift_isle_3', (38, 58, 292)), ('rift_isle_2', (-104, 52, 236)), ('rift_isle_1', (-58, 92, 328)),
-                    ('rift_isle_0', (56, 96, 196)), ('rift_isle_4', (-86, 80, 160)), ('rift_isle_2', (96, 70, 150)),
-                    ('rift_cloud_2', (-30, 120, 306)), ('rift_cloud_1', (40, 128, 236)), ('rift_cloud_0', (-70, 112, 208)),
-                    ('rift_cloud_1', (-12, 104, 168)), ('rift_cloud_0', (14, 96, 176)), ('rift_cloud_2', (70, 140, 330))):
+    for name, o in THRONE_TILES:
         place(sh.blocks, R[name], o)
+    if scatter:
+        for name, o in RIFT_SCATTER:
+            place(sh.blocks, R[name], o)
     sh.build()
-    return top_at(sh.blocks, 0, 260)
+    return top_at(sh.blocks, 3, 266)
 
 
 def caldera_scene(sh):
@@ -190,25 +263,9 @@ def caldera_scene(sh):
 
 
 def rift_shot(out, W=1920, H=1080):
-    sh = Shot(W, H, 'void')
-    floor = throne_scene(sh)
-    hp = (0.0, floor + 14.0, 266.0)
-    eye = (-40.0, floor + 12.0, 222.0)
-    target = np.array([26.0, floor, 238.0])
-    dyn, mouths = sh.hydra(hp, yaw_to(hp, target), [('hover', 0.6, 1.0), ('tri_beam', 1.15, 1.0)], 1.2, 3.0 / 16, 2)
-    Pt = scene.Particles()
-    for i in range(40):   # drifting rift motes
-        Pt.emit((random.uniform(-40, 40), floor + random.uniform(2, 30), random.uniform(210, 300)), (0, 0.4, 0), 6, 0.35, 0.2,
-                (1.4, 1.0, 1.8, 1), (0.6, 0.3, 1.0, 0), kind=1)
-    for _ in range(4):
-        fx.burst(Pt, target, 0.8)
-        Pt.step(0.05)
-    for s in ('l', 'c', 'r'):   # the tri-beam converging on the arena floor (emitted last: beam segments live 0.07 s)
-        fx.beam(Pt, mouths[s], target + np.array([{'l': -2.5, 'c': 0, 'r': 2.5}[s], 0.3, 0]), width=0.42)
-    img = sh.R.render(eye, (4.0, floor + 10.0, 254.0), dyn, env_rift(), particles=Pt.array(), fov=60, t=1.0)
-    im = stills.overlay(Image.fromarray(img), 'THE SHATTERED RIFT', 'Vorthanax at the Throne  ·  sky #8E62D9', y=0.84, size=84)
-    Image.fromarray(im).save(out)
-    return out
+    """the Throne of Vorthanax: drawn by vx_video.py with Vorthanax's own effects (a void sweep)"""
+    import vx_video
+    return vx_video.realm_still(out, W, H)
 
 
 def rift_vista(out, W=1920, H=1080):

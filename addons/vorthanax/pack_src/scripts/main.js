@@ -34,6 +34,10 @@ import "./waypoints.js";   // boss heads on the locator bar: registerBossWaypoin
 import "./realm_time.js";  // each realm holds its own hour while everyone is inside
 import "./arena_guard.js"; // boss arenas stay clear of other mobs
 import "./realm_spawns.js"; // realm mob spawner: registerRealmMob(), registerSafeZone()
+import {
+  VoidBeam, clearBeams, bolt, arc, impact, groundArcs, skyStrike, shardFx, shatter, portalFx, dirVars, THRONE, THRONE_C, atThrone,
+} from "./vx_fx.js";     // Vorthanax's own effects: forked lightning, the void-beam entity, rift portals
+import "./vx_codex.js";    // Vorthanax's Codex page, written for the void moveset
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;
@@ -48,7 +52,7 @@ const P_PHASE = `${NS}:phase`;
 const MODE = { FLY: 0, HOVER: 1, GROUND: 2, WALK: 3, DIVE: 4, GLIDE: 5 };
 const ACT = {
   NONE: 0, ROAR: 1, BREATH_L: 2, BREATH_C: 3, BREATH_R: 4, BEAM: 5, BITE: 6, TAIL: 7, STOMP: 8, SPIT: 9, PHASE_ROAR: 10,
-  RIFT_LIGHTNING: 11, SKY_CALL: 12,
+  RIFT_LIGHTNING: 11, SKY_CALL: 12, VOID_BEAM: 13, GUST: 14, BLINK: 15,
 };
 /** both hydras share one skeleton, animation set and AI; this is what makes each one itself */
 export const BOSSES = {
@@ -59,10 +63,10 @@ export const BOSSES = {
     stage2: ["§5§lSTAGE II", "§dThe Rift Tears Open"], stage3: ["§4§lSTAGE III", "§cApocalypse of the Three Maws"],
     fallen: ["§5§lVORTHANAX HAS FALLEN", "§dThe three maws are silent... for now."],
     xp: 60000,
-    fx: { flame: "void_flame", spark: "void_spark", burst: "void_burst", burstS: "void_burst_small", orb: "orb_core",
-      meteor: "meteor_core", trail: "void_trail", beam: "beam_void", beamCore: "beam_core", bolt: "lightning_void",
-      charge: "beam_charge", ring: "warning_ring", phase: "phase_burst", flash: "bite_flash" },
-    sideFlame: { l: "void", c: "void", r: "hell" },
+    fx: { flame: "vx_fire", spark: "vx_pixels", burst: "vx_burst", burstS: "vx_burst_small", orb: "vx_orb",
+      meteor: "vx_orb", trail: "vx_trail", beam: "beam_void", beamCore: "beam_core", bolt: "lightning_void",
+      charge: "vx_charge", ring: "vx_warn", phase: "vx_phase", flash: "vx_beam_hit" },
+    sideFlame: { l: "void", c: "void", r: "void" },
     crystals: true,
   },
   [EMBER]: {
@@ -282,7 +286,7 @@ class Hydra {
     this.state = "transition";
     this.transitionT = 0;
     this.toPhase = to;
-    this.attack = undefined;
+    this.dropAttack();
     safe(() => this.e.triggerEvent(`${NS}:make_invulnerable`));
     this.setAction(this.grounded ? ACT.PHASE_ROAR : ACT.ROAR);
     this.setMode(this.grounded ? MODE.GROUND : MODE.HOVER);
@@ -303,6 +307,12 @@ class Hydra {
       this.setPhase(this.toPhase);
       shake(dim, this.pos, 80, 0.8, 2.5);
       particle(dim, fxId(this, "phase"), this.body);
+      if (this.def.key === "vorthanax") {
+        particle(dim, `${NS}:vx_flash_big`, this.body);
+        particle(dim, `${NS}:vx_shock_air`, this.body);
+        for (const s of ["l", "c", "r"]) bolt(dim, this.mouth(s), add(this.pos, V(rand(-14, 14), 0, rand(-14, 14))), 0.9, 2, 0.2, 1);
+        sound(dim, "vorthanax.vx_bolt", this.body, 9, 0.8);
+      }
       sound(dim, "vorthanax.boom", this.body, 6, 0.7);
       for (const v of victims(dim, this.body, 18)) { knock(v, this.body, 2.4, 0.8); hurt(this, v, 4); }
     }
@@ -329,6 +339,7 @@ class Hydra {
     for (const c of crystals) {
       const a = add(c.location, V(0, 2.4, 0));
       const b = this.body;
+      if (this.def.key === "vorthanax") { arc(this.dim, a, b, 0.45); continue; }
       const steps = Math.min(24, Math.floor(dist(a, b) / 2.5));
       for (let i = 0; i <= steps; i++) particle(this.dim, `${NS}:crystal_beam`, lerpV(a, b, i / steps));
     }
@@ -340,7 +351,7 @@ class Hydra {
     // leash: never wander far from the summoning ground
     if (hdist(this.pos, this.home) > 120) {
       this.target = undefined;
-      this.attack = undefined;
+      this.dropAttack();
       if (this.grounded) this.takeOff();
     }
     if (this.attack) {
@@ -356,6 +367,12 @@ class Hydra {
     if (!this.grounded && !this.landSpot && --this.nextLanding <= 0 && this.target) this.planLanding();
   }
 
+  /** abandon the current attack (its end hook still runs: beams, portals...) */
+  dropAttack() {
+    const a = this.attack;
+    this.attack = undefined;
+    if (a && a.def.end) safe(() => a.def.end(this, a));
+  }
   endAttack() {
     const a = this.attack;
     this.attack = undefined;
@@ -405,6 +422,13 @@ class Hydra {
   }
 
   // ------------------------------------------------------------ movement intents
+  /** at its Throne the fight stays over the arena: pull a goal back inside radius r of the centre */
+  tether(p, r = 50) {
+    if (!atThrone(this.dim, this.home)) return p;
+    const dx = p.x - THRONE_C.x, dz = p.z - THRONE_C.z;
+    const L = Math.hypot(dx, dz);
+    return L <= r ? p : V(THRONE_C.x + (dx * r) / L, p.y, THRONE_C.z + (dz * r) / L);
+  }
   airMove() {
     const tp = this.targetPos();
     const g = groundBelow(this.dim, tp, 64);
@@ -413,7 +437,7 @@ class Hydra {
     // orbit: aim at a point further along the circle
     const ang = Math.atan2(here.z - tp.z, here.x - tp.x) + this.orbitDir * 0.55;
     const r = this.target ? this.orbitR : 34;
-    const goal = V(tp.x + Math.cos(ang) * r, baseY + this.alt, tp.z + Math.sin(ang) * r);
+    const goal = this.tether(V(tp.x + Math.cos(ang) * r, baseY + this.alt, tp.z + Math.sin(ang) * r));
     if (this.t % 200 === 0) {
       if (Math.random() < 0.35) this.orbitDir *= -1;
       this.orbitR = rand(20, 32);
@@ -432,7 +456,7 @@ class Hydra {
     const side = rotY(away, 90);
     const g = groundBelow(this.dim, tp, 64);
     const baseY = g ? Math.max(g.y, tp.y) : tp.y;
-    const goal = add(V(tp.x, baseY + height, tp.z), add(mul(away, distance), mul(side, strafe)));
+    const goal = this.tether(add(V(tp.x, baseY + height, tp.z), add(mul(away, distance), mul(side, strafe))));
     const delta = sub(goal, here);
     const sp = Math.min(0.5 * this.speedMul, len(delta) * 0.08);
     this.desired = { vel: mul(norm(delta), sp), face: yawTo(here, tp), mode: MODE.HOVER };
@@ -643,12 +667,12 @@ function roarSound(h, pitch = 1.0) {
 /** @type {Record<string, any>} */
 const ATTACKS = {
   hellfire: {
-    air: true, ground: true, phases: [1, 2, 3], w: 10, cd: 220, range: [6, 34],
+    air: true, ground: true, phases: [1, 2, 3], w: 10, cd: 220, range: [6, 34], bosses: ["pyrathrax"],
     start(h, a) { a.data.side = "r"; },
     tick(h, a) { return breathTick(h, a, "r"); },
   },
   ender_acid: {
-    air: true, ground: true, phases: [1, 2, 3], w: 9, cd: 240, range: [6, 34], indirect: false,
+    air: true, ground: true, phases: [1, 2, 3], w: 9, cd: 240, range: [6, 34], indirect: false, bosses: ["pyrathrax"],
     start(h, a) { a.data.side = "l"; a.data.pools = 0; },
     tick(h, a) { return breathTick(h, a, "l"); },
   },
@@ -671,13 +695,13 @@ const ATTACKS = {
     },
   },
   dive_bomb: {
-    air: true, ground: false, phases: [1, 2, 3], w: 8, cd: 320, range: [14, 80], antiAir: false,
+    air: true, ground: false, phases: [1, 2, 3], w: 8, cd: 320, range: [14, 80], antiAir: false, bosses: ["pyrathrax"],
     start(h, a) { a.data.stage = 0; },
     tick(h, a) { return diveTick(h, a); },
     end(h) { h.setMode(MODE.FLY); },
   },
   meteor_storm: {
-    air: true, ground: true, phases: [2, 3], w: 8, cd: 460, range: [0, 70], indirect: true,
+    air: true, ground: true, phases: [2, 3], w: 8, cd: 460, range: [0, 70], indirect: true, bosses: ["pyrathrax"],
     start(h) { },
     tick(h, a) {
       return skyCallTick(h, a, {
@@ -692,7 +716,7 @@ const ATTACKS = {
     },
   },
   lightning: {
-    air: true, ground: true, phases: [2, 3], w: 7, cd: 330, range: [0, 70], indirect: true,
+    air: true, ground: true, phases: [2, 3], w: 7, cd: 330, range: [0, 70], indirect: true, bosses: ["pyrathrax"],
     start(h) { sound(h.dim, "vorthanax.thunder", h.body, 6, 0.8); },
     tick(h, a) {
       return skyCallTick(h, a, {
@@ -713,12 +737,12 @@ const ATTACKS = {
     },
   },
   rift_lightning: {
-    air: true, ground: true, phases: [2, 3], w: 12, cd: 300, range: [6, 52], ranged: true, antiAir: true,
+    air: true, ground: true, phases: [2, 3], w: 12, cd: 300, range: [6, 52], ranged: true, antiAir: true, bosses: ["pyrathrax"],
     start(h) { },
     tick(h, a) { return riftLightningTick(h, a); },
   },
   rift_fall: {
-    air: true, ground: true, phases: [3], w: 7, cd: 640, range: [0, 80], indirect: true,
+    air: true, ground: true, phases: [3], w: 7, cd: 640, range: [0, 80], indirect: true, bosses: ["pyrathrax"],
     start(h) { },
     tick(h, a) {
       return skyCallTick(h, a, {
@@ -746,23 +770,74 @@ const ATTACKS = {
     tick(h, a) { return eruptionTick(h, a); },
   },
   tri_beam: {
-    air: true, ground: true, phases: [3], w: 10, cd: 380, range: [10, 44], ranged: true,
+    air: true, ground: true, phases: [3], w: 10, cd: 380, range: [10, 44], ranged: true, bosses: ["pyrathrax"],
     start(h, a) { h.setAction(ACT.BEAM); a.data.side = rand(-1, 1) < 0 ? -1 : 1; sound(h.dim, "vorthanax.charge", h.body, 6, 0.6); },
     tick(h, a) { return beamTick(h, a); },
   },
-  black_hole: {
-    air: true, ground: true, phases: [3], w: 6, cd: 560, range: [6, 44], indirect: true, bosses: ["vorthanax"],
-    start(h) { h.setAction(ACT.ROAR); roarSound(h, 0.7); },
-    tick(h, a) {
-      holdOrHover(h, 22, 12);
-      if (a.t === 24) {
-        const tp = h.targetPos();
-        const mid = lerpV(h.pos, tp, 0.55);
-        const g = groundBelow(h.dim, add(mid, V(0, 20, 0)), 60);
-        hazards.push({ kind: "hole", h, dim: h.dim, at: V(mid.x, (g ? g.y : mid.y) + 3, mid.z), t: 0 });
-      }
-      return a.t > 60;
+  // ------------------------------------------------ Vorthanax: the void kit
+  void_sweep: {
+    air: true, ground: true, phases: [1, 2, 3], w: 13, cd: 250, range: [8, 50], ranged: true, antiAir: true, bosses: ["vorthanax"],
+    start(h, a) {
+      h.setAction(ACT.VOID_BEAM);
+      a.data.dir = Math.random() < 0.5 ? -1 : 1;
+      a.data.beam = new VoidBeam(h.dim, h.id);
+      sound(h.dim, "vorthanax.vx_beam_charge", h.mouth("c"), 8, 1.0);
     },
+    tick(h, a) { return voidSweepTick(h, a); },
+    end(h, a) { a.data.beam?.remove(); },
+  },
+  chain_lightning: {
+    air: true, ground: true, phases: [1, 2, 3], w: 12, cd: 230, range: [0, 50], ranged: true, antiAir: true, bosses: ["vorthanax"],
+    start(h) { h.setAction(ACT.RIFT_LIGHTNING); sound(h.dim, "vorthanax.rift_charge", h.body, 7, 1.0); },
+    tick(h, a) { return chainLightningTick(h, a); },
+  },
+  dragons_breath: {
+    air: true, ground: true, phases: [1, 2, 3], w: 10, cd: 230, range: [5, 30], bosses: ["vorthanax"],
+    start(h, a) { a.data.side = Math.random() < 0.5 ? "l" : "c"; a.data.pools = 0; },
+    tick(h, a) { return voidBreathTick(h, a, a.data.side); },
+  },
+  blink: {
+    air: true, ground: false, phases: [1, 2, 3], w: 7, cd: 220, range: [0, 100], bosses: ["vorthanax"],
+    when: (h, t, d) => d > 34 || h.noLos > 40 || Math.random() < 0.5,
+    start(h) { h.setAction(ACT.BLINK); },
+    tick(h, a) { return blinkTick(h, a); },
+  },
+  wing_gust: {
+    air: true, ground: true, phases: [1, 2, 3], w: 8, cd: 200, range: [0, 24], bosses: ["vorthanax"],
+    when: (h, t) => Math.abs(wrapDeg(yawTo(h.pos, t.location) - h.yaw)) < 70,
+    start(h) { h.setAction(ACT.GUST); },
+    tick(h, a) { return gustTick(h, a); },
+  },
+  rift_portals: {
+    air: true, ground: true, phases: [2, 3], w: 9, cd: 520, range: [0, 80], indirect: true, bosses: ["vorthanax"],
+    when: (h) => !hazards.some((z) => z.kind === "portal" && z.h === h),
+    start(h) { h.setAction(ACT.ROAR); roarSound(h, 0.8); },
+    tick(h, a) {
+      holdOrHover(h, 22, 14);
+      if (a.t === 16) openPortals(h);
+      return a.t > 48;
+    },
+  },
+  gravity_well: {
+    air: true, ground: true, phases: [2, 3], w: 9, cd: 360, range: [0, 34], bosses: ["vorthanax"],
+    start(h) { h.setAction(ACT.SKY_CALL); },
+    tick(h, a) { return gravityTick(h, a); },
+  },
+  void_storm: {
+    air: true, ground: true, phases: [2, 3], w: 9, cd: 380, range: [0, 80], indirect: true, bosses: ["vorthanax"],
+    start(h) { sound(h.dim, "vorthanax.thunder", h.body, 6, 0.8); },
+    tick(h, a) { return skyCallTick(h, a, { len: 90, fire: voidStorm }); },
+  },
+  ender_ray: {
+    air: true, ground: true, phases: [3], w: 11, cd: 420, range: [10, 50], ranged: true, bosses: ["vorthanax"],
+    start(h, a) {
+      h.setAction(ACT.BEAM);
+      a.data.side = Math.random() < 0.5 ? -1 : 1;
+      a.data.beams = [0, 1, 2, 3].map(() => new VoidBeam(h.dim, h.id));
+      sound(h.dim, "vorthanax.vx_beam_charge", h.body, 9, 0.8);
+    },
+    tick(h, a) { return enderRayTick(h, a); },
+    end(h, a) { for (const b of a.data.beams ?? []) b.remove(); },
   },
   tri_bite: {
     air: false, ground: true, phases: [1, 2, 3], w: 13, cd: 70, range: [0, 15],
@@ -807,10 +882,12 @@ const ATTACKS = {
       h.desired = { vel: V(0, 0, 0), face: yawTo(h.pos, h.targetPos()), mode: MODE.GROUND };
       if (a.t === 16) {
         const front = add(h.pos, localToWorld([0, 0, 4], h.yaw));
-        hazards.push({ kind: "wave", h, dim: h.dim, at: front, t: 0, r: 2, max: h.phase >= 3 ? 24 : 18, hitIds: new Set() });
+        const vx = h.def.key === "vorthanax";
+        hazards.push({ kind: "wave", h, dim: h.dim, at: front, t: 0, r: 2, max: h.phase >= 3 ? 24 : 18, hitIds: new Set(), vx });
         sound(h.dim, "vorthanax.boom", front, 7, 0.55);
         shake(h.dim, front, 60, 0.9, 1.2);
         particle(h.dim, `${NS}:shockwave`, add(front, V(0, 0.3, 0)));
+        if (vx) { impact(h.dim, front, true); groundArcs(h.dim, front, 4, 6); sound(h.dim, "vorthanax.vx_slam", front, 8, 1.1); }
       }
       return a.t > 32;
     },
@@ -1054,6 +1131,13 @@ function riftLightningTick(h, a) {
 function skyCallTick(h, a, opts) {
   holdOrGlide(h, 24, 16);
   if (a.t === 0) { h.setAction(ACT.SKY_CALL); roarSound(h, 0.85); }
+  if (a.t === 14 && h.def.key === "vorthanax") {
+    const top = add(h.targetPos(), V(0, 34, 0));
+    for (const s of ["l", "c", "r"]) bolt(h.dim, h.mouth(s), add(top, V(rand(-4, 4), rand(-2, 2), rand(-4, 4))), 0.9, 1, 0.2, 1);
+    particle(h.dim, `${NS}:vx_shock_air`, top);
+    particle(h.dim, `${NS}:vx_flash_big`, top);
+    sound(h.dim, "vorthanax.vx_bolt", h.body, 8, 0.8);
+  }
   if (a.t === 14) {
     const top = add(h.targetPos(), V(0, 40, 0));
     particle(h.dim, `${NS}:${h.def.key === "pyrathrax" ? "ember_rift" : "rift"}`, top);
@@ -1094,7 +1178,417 @@ function landingImpact(h) {
   shake(h.dim, p, 64, 1.0, 1.0);
   particle(h.dim, `${NS}:shockwave`, add(p, V(0, 0.3, 0)));
   particle(h.dim, `${NS}:dust_ring`, p);
+  if (h.def && h.def.key === "vorthanax") { particle(h.dim, `${NS}:vx_shock_big`, p); particle(h.dim, `${NS}:vx_dust`, p); }
   for (const v of victims(h.dim, p, 8)) { hurt(h, v, 10); knock(v, p, 2.0, 0.8); }
+}
+
+// ---------------------------------------------------------------- Vorthanax's own moveset (the void / Ender kit)
+/** everyone close to the line a-b (beams) */
+function lineHits(h, a, b, r) {
+  const ab = sub(b, a);
+  const L2 = len(ab) ** 2 + 1e-6;
+  return victims(h.dim, lerpV(a, b, 0.5), len(ab) / 2 + r + 1).filter((v) => {
+    const c = centerOf(v);
+    const t = clamp(((c.x - a.x) * ab.x + (c.y - a.y) * ab.y + (c.z - a.z) * ab.z) / L2, 0, 1);
+    return dist(c, add(a, mul(ab, t))) < r;
+  });
+}
+/** the ground surface under a point (falls back to the point) */
+function floorAt(dim, p, up = 3) {
+  const g = groundBelow(dim, add(p, V(0, up, 0)), 40);
+  return V(p.x, g ? g.y : p.y, p.z);
+}
+/** where a beam meets the ground / a wall, plus the scorched trail it leaves */
+function beamImpact(h, a, end) {
+  const dim = h.dim;
+  particle(dim, `${NS}:vx_beam_hit`, end);
+  if (a.t % 2 === 0) {
+    particle(dim, `${NS}:vx_scorch_small`, floorAt(dim, end));
+    particle(dim, `${NS}:vx_sparks`, end);
+  }
+  if (a.t % 3 === 0) particle(dim, `${NS}:vx_fire`, end);
+  if (a.t % 4 === 0) { particle(dim, `${NS}:vx_smoke`, end); particle(dim, `${NS}:vx_debris_fall`, end); }
+  if (a.t % 8 === 0) particle(dim, `${NS}:vx_shock`, floorAt(dim, end));
+  if (a.t % 4 === 0) shake(dim, end, 26, 0.25, 0.3);
+}
+/** the sweep line for a beam: across the target, perpendicular to the hydra's line of sight */
+function sweepLine(h, half, dir) {
+  const tp = h.targetPos();
+  const side = rotY(norm(V(tp.x - h.pos.x, 0, tp.z - h.pos.z)), 90);
+  return { c0: tp, from: add(tp, mul(side, half * dir)), to: add(tp, mul(side, -half * dir)), off: V(0, 0, 0) };
+}
+function sweepPoint(h, a, s) {
+  const d = a.data;
+  d.off = lerpV(d.off, sub(h.targetPos(), d.c0), 0.035);   // the line drifts after its target
+  const e = s * s * (3 - 2 * s);
+  return floorAt(h.dim, add(lerpV(d.from, d.to, e), d.off), 12);
+}
+
+/** VOID SWEEP: the centre maw swells a void orb, then carves a beam across the ground */
+function voidSweepTick(h, a) {
+  const charge = 34, fire = h.phase >= 3 ? 84 : 64;
+  const dim = h.dim;
+  holdOrHover(h, 24, 13);
+  const m = h.mouth("c");
+  const B = a.data.beam;
+  if (a.t === 0) Object.assign(a.data, sweepLine(h, h.phase >= 2 ? 15 : 12, a.data.dir));
+  if (a.t < charge) {
+    const k = a.t / charge;
+    B.set(m, m, 0, 0.3 + k * 1.2);
+    if (a.t % 2 === 0) particle(dim, `${NS}:vx_charge`, m);
+    if (a.t % 8 === 0) particle(dim, `${NS}:vx_charge_ring`, m);
+    if (a.t % 4 === 0) arc(dim, m, add(m, V(rand(-3, 3), rand(-3, 3), rand(-3, 3))), 0.4);
+    if (a.t === charge - 18) {   // telegraph: the line it will carve flickers on the ground
+      for (let i = 0; i <= 5; i++) particle(dim, `${NS}:vx_warn`, sweepPoint(h, a, i / 5));
+    }
+    return false;
+  }
+  const ft = a.t - charge;
+  if (ft === 0) {
+    sound(dim, "vorthanax.vx_beam_fire", m, 9, 1.0);
+    sound(dim, "vorthanax.vx_beam_loop", m, 8, 1.0);
+    particle(dim, `${NS}:vx_flash_big`, m);
+    particle(dim, `${NS}:vx_shock_air`, m);
+    shake(dim, m, 50, 0.6, 0.6);
+  }
+  if (ft > 0 && ft % 40 === 0) sound(dim, "vorthanax.vx_beam_loop", m, 8, 1.0);
+  const k = clamp(ft / fire, 0, 1);
+  const s = h.phase >= 3 ? (k < 0.5 ? k * 2 : 2 - k * 2) : k;   // stage III sweeps there and back
+  const goal = sweepPoint(h, a, s);
+  const dir = norm(sub(goal, m));
+  const L = rayDist(dim, m, dir, 90);
+  const end = add(m, mul(dir, L));
+  const w = ft < 4 ? 0.6 + ft * 0.3 : 1.75 + 0.15 * Math.sin(a.t * 0.9);
+  B.set(m, end, w, 1.0);
+  beamImpact(h, a, end);
+  if (a.t % 2 === 0) for (const v of lineHits(h, m, end, 2.6)) hurt(h, v, 2.75, EntityDamageCause.magic);
+  if (a.t % 14 === 0) explode(h, dim, end, 1.6);
+  if (ft >= fire) { B.remove(); return true; }
+  return false;
+}
+
+/** THE ENDER RAY (stage III): all three maws beam into one point and a fat beam rakes the arena */
+function enderRayTick(h, a) {
+  const charge = 38, fire = 80;
+  const dim = h.dim;
+  holdOrHover(h, 26, 15);
+  const mouths = ["l", "c", "r"].map((s) => h.mouth(s));
+  const mid = mul(add(add(mouths[0], mouths[1]), mouths[2]), 1 / 3);
+  const conv = add(mid, mul(dirFromYaw(h.yaw), 6));
+  const [bl, bc, br, bx] = a.data.beams;
+  if (a.t === 0) Object.assign(a.data, sweepLine(h, 16, a.data.side));
+  if (a.t < charge) {
+    const k = a.t / charge;
+    [bl, bc, br].forEach((b, i) => b.set(mouths[i], mouths[i], 0, 0.25 + k * 0.8));
+    if (a.t % 2 === 0) for (const m of mouths) particle(dim, `${NS}:vx_charge`, m);
+    if (a.t > charge - 14 && a.t % 2 === 0) for (const m of mouths) arc(dim, m, conv, 0.45);
+    if (a.t === charge - 18) for (let i = 0; i <= 6; i++) particle(dim, `${NS}:vx_warn_big`, sweepPoint(h, a, i / 6));
+    return false;
+  }
+  const ft = a.t - charge;
+  if (ft === 0) {
+    sound(dim, "vorthanax.vx_beam_fire", conv, 10, 0.8);
+    sound(dim, "vorthanax.vx_beam_loop", conv, 9, 0.85);
+    particle(dim, `${NS}:vx_flash_big`, conv);
+    particle(dim, `${NS}:vx_shock_air`, conv);
+    shake(dim, conv, 70, 0.8, 1.0);
+  }
+  if (ft > 0 && ft % 40 === 0) sound(dim, "vorthanax.vx_beam_loop", conv, 9, 0.85);
+  const goal = sweepPoint(h, a, clamp(ft / fire, 0, 1));
+  const dir = norm(sub(goal, conv));
+  const L = rayDist(dim, conv, dir, 90);
+  const end = add(conv, mul(dir, L));
+  [bl, bc, br].forEach((b, i) => b.set(mouths[i], conv, 0.9, 0.9));
+  bx.set(conv, end, 2.5 + 0.2 * Math.sin(a.t * 0.8), 2.0);
+  if (a.t % 3 === 0) particle(dim, `${NS}:vx_glow_big`, conv);
+  beamImpact(h, a, end);
+  if (a.t % 2 === 0) for (const v of lineHits(h, conv, end, 3.4)) hurt(h, v, 3.5, EntityDamageCause.magic);
+  if (a.t % 10 === 0) explode(h, dim, end, 2.0);
+  if (ft >= fire) { for (const b of a.data.beams) b.remove(); return true; }
+  return false;
+}
+
+/** CHAIN LIGHTNING: arcs crackle head to head, then bolts leap from a maw and hop from victim to victim */
+function chainLightningTick(h, a) {
+  const dim = h.dim;
+  holdOrGlide(h, 20, 12);
+  const M = { l: h.mouth("l"), c: h.mouth("c"), r: h.mouth("r") };
+  const strikes = h.phase >= 3 ? [22, 33, 44, 55] : h.phase === 2 ? [22, 36, 50] : [22, 40];
+  if (a.t % 2 === 0) {
+    const [p, q] = [["l", "c"], ["c", "r"], ["l", "r"]][(a.t / 2) % 3];
+    arc(dim, M[p], M[q], 0.6);
+  }
+  if (a.t < strikes[0]) {
+    if (a.t % 3 === 0) for (const s of "lcr") particle(dim, `${NS}:vx_charge`, M[s]);
+    if (a.t % 6 === 0) sound(dim, "vorthanax.vx_arc", M.c, 5, rand(0.9, 1.2));
+    return false;
+  }
+  const i = strikes.indexOf(a.t);
+  if (i >= 0) chainFrom(h, M["lcr"[i % 3]], h.phase >= 2 ? 4 : 3);
+  return a.t > strikes[strikes.length - 1] + 12;
+}
+function chainFrom(h, from, hops) {
+  const dim = h.dim;
+  const hit = new Set();
+  const pool = victims(dim, h.body, 60);
+  let v = h.target && valid(h.target) && pool.some((o) => o.id === h.target.id) ? h.target : pool[0];
+  let cur = from;
+  let dmg = 8;
+  sound(dim, "vorthanax.vx_bolt", from, 7, rand(1.05, 1.25));
+  particle(dim, `${NS}:vx_flash`, from);
+  for (let k = 0; k <= hops && v; k++) {
+    const c = centerOf(v);
+    bolt(dim, cur, c, k === 0 ? 1.0 : 0.75, k === 0 ? 2 : 1, 0.2, 1);
+    particle(dim, `${NS}:vx_flash`, c);
+    particle(dim, `${NS}:vx_sparks`, c);
+    particle(dim, `${NS}:vx_pixels`, c);
+    sound(dim, "vorthanax.vx_arc", c, 4, rand(0.9, 1.2));
+    hurt(h, v, dmg, EntityDamageCause.lightning);
+    safe(() => v.addEffect("slowness", 30, { amplifier: 1, showParticles: false }));
+    hit.add(v.id);
+    dmg *= 0.8;
+    cur = c;
+    v = victims(dim, c, 11).filter((o) => !hit.has(o.id)).sort((p, q) => dist(p.location, c) - dist(q.location, c))[0];
+  }
+  // whatever charge is left earths itself around the last one hit
+  const n = hit.size === 0 ? 3 : 2;
+  const base = hit.size === 0 ? h.targetPos() : cur;
+  for (let j = 0; j < n; j++) {
+    const at = floorAt(dim, add(base, V(rand(-6, 6), 0, rand(-6, 6))), 6);
+    bolt(dim, cur, add(at, V(0, 0.1, 0)), 0.7, 1, 0.22, 0);
+    impact(dim, at, false);
+    groundArcs(dim, at, 2, 3);
+    for (const o of victims(dim, at, 2.6)) if (!hit.has(o.id)) hurt(h, o, 4, EntityDamageCause.lightning);
+  }
+}
+
+/** DRAGON'S BREATH: a roiling purple stream that leaves pools of dragon's breath behind */
+function voidBreathTick(h, a, side) {
+  const prep = 14, dur = 56;
+  const dim = h.dim;
+  if (!h.grounded) h.hoverAt(16, 10, Math.sin(h.t / 25) * 5);
+  else h.desired = { vel: V(0, 0, 0), face: yawTo(h.pos, h.targetPos()), mode: MODE.GROUND };
+  if (a.t === 0) a.data.aim = h.lead(12);
+  const m = h.mouth(side);
+  if (a.t < prep) {
+    if (a.t % 2 === 0) particle(dim, `${NS}:vx_charge`, m);
+    return false;
+  }
+  if (a.t === prep) {
+    h.setAction(side === "l" ? ACT.BREATH_L : ACT.BREATH_C);
+    sound(dim, "vorthanax.breath.void", m, 7, 0.75);
+  }
+  const tp = h.target && valid(h.target) ? centerOf(h.target) : add(h.home, V(0, 1, 0));
+  a.data.aim = lerpV(a.data.aim, tp, 0.06);
+  const dir = norm(sub(a.data.aim, m));
+  const range = 28;
+  const vars = dirVars(dir);
+  particle(dim, `${NS}:vx_breath`, m, vars);
+  if (a.t % 2 === 0) particle(dim, `${NS}:vx_breath`, add(m, mul(dir, 1.5)), vars);
+  const reach = rayDist(dim, m, dir, range);
+  const hitAt = add(m, mul(dir, reach));
+  if (reach < range - 0.5 && a.t % 3 === 0) particle(dim, `${NS}:vx_burst_small`, hitAt);
+  if (a.t % 10 === 0) {
+    for (const v of victims(dim, lerpV(m, hitAt, 0.5), reach / 2 + 3)) {
+      const to = sub(centerOf(v), m);
+      const dl = len(to);
+      if (dl > reach + 2) continue;
+      if ((to.x * dir.x + to.y * dir.y + to.z * dir.z) / (dl + 1e-6) < Math.cos((17 * Math.PI) / 180)) continue;
+      hurt(h, v, 4.0, EntityDamageCause.magic);
+    }
+  }
+  const maxPools = h.phase >= 3 ? 6 : 4;
+  if (reach < range - 0.5 && a.t % 14 === 0 && (a.data.pools ?? 0) < maxPools) {
+    a.data.pools = (a.data.pools ?? 0) + 1;
+    hazards.push({ kind: "vpool", h, dim, at: add(floorAt(dim, hitAt), V(0, 0.05, 0)), t: 0, life: 170 });
+  }
+  return a.t >= prep + dur;
+}
+
+/** a spot on the target's far flank, in open air, with room for the body */
+function blinkSpot(h) {
+  const tp = h.targetPos();
+  const g0 = groundBelow(h.dim, add(tp, V(0, 4, 0)), 64);
+  const base = g0 ? Math.max(g0.y, tp.y) : tp.y;
+  const bearing = yawTo(tp, h.pos);
+  for (let i = 0; i < 10; i++) {
+    const ang = bearing + (Math.random() < 0.5 ? -1 : 1) * rand(100, 170);
+    const p = h.tether(add(V(tp.x, base + rand(9, 14), tp.z), mul(dirFromYaw(ang), rand(16, 24))), 46);
+    if (hdist(p, h.home) > 110) continue;
+    const core = add(p, V(0, h.def.bodyY, 0));
+    const b = safe(() => h.dim.getBlock(core));
+    if (!b || !b.isAir) continue;
+    const g = groundBelow(h.dim, add(p, V(0, 2, 0)), 64);
+    if (g && p.y - g.y < 4) continue;
+    if (rayDist(h.dim, core, V(0, 1, 0), 10) < 9) continue;
+    return p;
+  }
+  return undefined;
+}
+/** BLINK: folds into itself, tears through the void and unfolds on the target's flank */
+function blinkTick(h, a) {
+  const dim = h.dim;
+  const T = 12;
+  h.desired = { vel: V(0, 0, 0), face: yawTo(h.pos, h.targetPos()), mode: MODE.HOVER };
+  if (a.t < T) {
+    if (a.t % 2 === 0) particle(dim, `${NS}:vx_implode`, h.body);
+    if (a.t === 2) { particle(dim, `${NS}:vx_tear`, h.body); sound(dim, "vorthanax.vx_blink", h.body, 7, 0.85); }
+    if (a.t === 6) particle(dim, `${NS}:vx_charge_ring`, h.body);
+    return false;
+  }
+  if (a.t === T) {
+    const spot = blinkSpot(h);
+    if (!spot) return true;
+    const from = h.body;
+    particle(dim, `${NS}:vx_flash_big`, from);
+    particle(dim, `${NS}:vx_shock_air`, from);
+    particle(dim, `${NS}:vx_phase`, from);
+    h.yaw = yawTo(spot, h.targetPos());
+    safe(() => h.e.teleport(spot, { rotation: { x: 0, y: h.yaw }, keepVelocity: false, checkForBlocks: false }));
+    h.vel = V(0, 0, 0);
+    h.lastPos = spot;
+    const to = add(spot, V(0, h.def.bodyY, 0));
+    bolt(dim, from, to, 0.45, 0, 0.12, 0);
+    particle(dim, `${NS}:vx_flash_big`, to);
+    particle(dim, `${NS}:vx_shock_air`, to);
+    particle(dim, `${NS}:vx_portal_ring`, to);
+    particle(dim, `${NS}:vx_tear`, to);
+    sound(dim, "vorthanax.vx_blink", to, 8, 1.1);
+    shake(dim, to, 40, 0.4, 0.6);
+    if (h.phase >= 2) for (const v of victims(dim, to, 9)) { knock(v, to, 1.8, 0.6); hurt(h, v, 5, EntityDamageCause.magic); }
+    return false;
+  }
+  if (h.phase >= 2 && a.t === T + 6) fireOrb(h, "l");
+  if (h.phase >= 2 && a.t === T + 11) fireOrb(h, "r");
+  return a.t > T + 18;
+}
+
+/** WING GUST: the wings fold forward and slam the air - a cone that hurls everything back */
+function gustTick(h, a) {
+  const dim = h.dim;
+  holdOrHover(h, 14, 7);
+  if (a.t === 5) sound(dim, "vorthanax.vx_gust", h.body, 8, 0.95);
+  if (a.t < 15 && a.t % 3 === 0) particle(dim, `${NS}:vx_dust`, floorAt(dim, h.pos, 4));
+  const fwd = dirFromYaw(h.yaw);
+  if (a.t >= 16 && a.t <= 24 && a.t % 2 === 0) {
+    const o = add(h.body, mul(fwd, 2));
+    const vars = dirVars(norm(add(fwd, V(0, -0.15, 0))));
+    for (let i = 0; i < 6; i++) particle(dim, `${NS}:vx_gust`, add(o, V(rand(-6, 6), rand(-4, 3), rand(-6, 6))), vars);
+    const g = floorAt(dim, add(h.pos, mul(fwd, 6 + (a.t - 16) * 2)), 6);
+    particle(dim, `${NS}:vx_dust`, g);
+  }
+  if (a.t === 16) {
+    particle(dim, `${NS}:vx_shock_air`, add(h.body, mul(fwd, 4)));
+    shake(dim, h.body, 40, 0.5, 0.6);
+    for (const v of victims(dim, h.body, 28)) {
+      if (Math.abs(wrapDeg(yawTo(h.pos, v.location) - h.yaw)) > 65) continue;
+      const k = 1 - clamp(hdist(v.location, h.pos) / 28, 0, 0.7);
+      knock(v, h.pos, 3.6 * k + 0.8, 0.75);
+      hurt(h, v, 4);
+    }
+    if (h.phase >= 3) {   // the gust carries a spray of void shards
+      for (let i = 0; i < 6; i++) {
+        const vel = mul(norm(add(fwd, V(rand(-0.35, 0.35), rand(-0.3, 0.05), rand(-0.35, 0.35)))), 1.5);
+        projectiles.push({ h, dim, pos: add(h.body, mul(fwd, 4)), vel, life: 40, kind: "shard", homing: 0 });
+      }
+    }
+  }
+  return a.t > 32;
+}
+
+/** RIFT PORTALS: portals tear open (on the Throne's pillar crowns when it fights there) and spit void shards;
+ *  one of them drops a fresh Void Crystal */
+function openPortals(h) {
+  const dim = h.dim;
+  const n = h.phase >= 3 ? 4 : 3;
+  let spots = [];
+  if (atThrone(dim, h.home)) {
+    spots = THRONE.pillars.map((p) => V(p[0] + 0.5, p[1] + 8, p[2] + 0.5)).sort(() => Math.random() - 0.5).slice(0, n);
+  } else {
+    const tp = h.targetPos();
+    const g = groundBelow(dim, add(tp, V(0, 4, 0)), 64);
+    for (let i = 0; i < n; i++) {
+      spots.push(add(V(tp.x, (g ? g.y : tp.y) + rand(8, 12), tp.z), rotY(V(0, 0, rand(12, 18)), (i * 360) / n + rand(-20, 20))));
+    }
+  }
+  const crystals = safe(() => dim.getEntities({ type: CRYSTAL, tags: [`vtxo:${h.id}`] }))?.length ?? 0;
+  let give = h.def.crystals && crystals < 4;
+  for (const at of spots) {
+    hazards.push({ kind: "portal", h, dim, at, t: 0, life: h.phase >= 3 ? 170 : 140, next: randInt(24, 34), crystal: give });
+    give = false;
+  }
+  sound(dim, "vorthanax.vx_portal", h.body, 9, 0.9);
+  titleAll(dim, h.pos, 90, " ", "§d§oRift portals tear open...", 30);
+}
+
+/** GRAVITY WELL: the ground under the target loses its pull - everyone floats to the centre - then SLAM */
+function gravityTick(h, a) {
+  const dim = h.dim;
+  holdOrGlide(h, 18, 14);
+  if (a.t === 0) {
+    a.data.c = floorAt(dim, h.targetPos(), 4);
+    sound(dim, "vorthanax.vx_gravity", a.data.c, 9, 1.0);
+    roarSound(h, 0.8);
+  }
+  const c = a.data.c;
+  const R = h.phase >= 3 ? 16 : 13;
+  const lift = 8, slam = 46;
+  if (a.t < slam) {
+    if (a.t % 11 === 0) particle(dim, `${NS}:vx_rune`, c);
+    if (a.t % 3 === 0) particle(dim, `${NS}:vx_vortex`, add(c, V(0, 0.3, 0)));
+    if (a.t % 4 === 0) particle(dim, `${NS}:vx_debris`, add(c, V(rand(-7, 7), 0.3, rand(-7, 7))));
+    if (a.t % 4 === 0) arc(dim, h.mouth("lcr"[(a.t / 4) % 3]), add(c, V(0, 7, 0)), 0.5);
+  }
+  if (a.t >= lift && a.t < slam && a.t % 4 === 0) {
+    for (const v of victims(dim, c, R)) {
+      if (Math.abs(v.location.y - c.y) > 14) continue;
+      const to = norm(V(c.x - v.location.x, 0, c.z - v.location.z));
+      const k = clamp(hdist(c, v.location) / R, 0.2, 1);
+      if (v.typeId === "minecraft:player") safe(() => v.applyKnockback({ x: to.x * 0.45 * k, z: to.z * 0.45 * k }, 0.3));
+      else safe(() => v.applyImpulse(V(to.x * 0.2 * k, 0.25, to.z * 0.2 * k)));
+      safe(() => v.addEffect("levitation", 10, { amplifier: 1, showParticles: false }));
+    }
+  }
+  if (a.t === slam - 8) particle(dim, `${NS}:vx_warn_big`, c);
+  if (a.t === slam) {
+    for (const v of victims(dim, c, R + 2)) {
+      safe(() => v.removeEffect("levitation"));
+      if (v.typeId === "minecraft:player") safe(() => v.applyKnockback({ x: 0, z: 0 }, -2.2));
+      else safe(() => v.applyImpulse(V(0, -2, 0)));
+    }
+    arc(dim, add(c, V(0, 9, 0)), c, 0.9);
+  }
+  if (a.t === slam + 5) {
+    impact(dim, c, true);
+    groundArcs(dim, c, 6, 7);
+    sound(dim, "vorthanax.vx_slam", c, 10, 1.0);
+    shake(dim, c, 60, 1.0, 1.0);
+    for (const v of victims(dim, c, 7)) if (Math.abs(v.location.y - c.y) < 6) hurt(h, v, 12);
+    hazards.push({ kind: "wave", h, dim, at: c, t: 0, r: 2, max: R + 6, hitIds: new Set(), vx: true });
+  }
+  return a.t > slam + 16;
+}
+
+/** VOID STORM: the sky splits over the target and forked lightning hammers the ground */
+function voidStorm(h) {
+  const dim = h.dim;
+  const tp = h.targetPos();
+  hazards.push({ kind: "tear", h, dim, at: add(tp, V(0, 34, 0)), t: 0, life: 90 });
+  const list = victims(dim, h.pos, 72).slice(0, 6);
+  if (!list.length && h.target && valid(h.target)) list.push(h.target);
+  let k = 0;
+  for (const p of list) {
+    const n = h.phase >= 3 ? 4 : 3;
+    for (let i = 0; i < n; i++) {
+      const at = i === 0 ? p.location : add(p.location, V(rand(-7, 7), 0, rand(-7, 7)));
+      hazards.push({ kind: "vbolt", h, dim, at, t: -(k++ * 6 + i * 8), big: i === 0 });
+    }
+  }
+  const ring = h.phase >= 3 ? 8 : 5;
+  for (let i = 0; i < ring; i++) {
+    const at = add(h.pos, rotY(V(0, 0, rand(10, 22)), (i * 360) / ring + rand(-15, 15)));
+    hazards.push({ kind: "vbolt", h, dim, at, t: -(10 + i * 5), big: false });
+  }
 }
 
 // ---------------------------------------------------------------- projectiles & hazards
@@ -1112,16 +1606,18 @@ function tickProjectiles() {
       const b = safe(() => p.dim.getBlock(p.pos));
       if (b === undefined) { dead = true; break; }
       if (!b.isAir && !b.isLiquid) { dead = true; impactOrb(p); break; }
-      const hits = victims(p.dim, p.pos, 2.4);
-      if (hits.length) { dead = true; for (const v of hits) hurt(p.h, v, 7, EntityDamageCause.magic); impactOrb(p); break; }
+      const hits = victims(p.dim, p.pos, p.kind === "shard" ? 1.8 : 2.4);
+      if (hits.length) { dead = true; for (const v of hits) hurt(p.h, v, p.kind === "shard" ? 6 : 7, EntityDamageCause.magic); impactOrb(p); break; }
     }
     if (!dead) {
-      particle(p.dim, fxId(p.h, "orb"), p.pos);
+      if (p.kind === "shard") shardFx(p.dim, p.pos, p.vel);
+      else particle(p.dim, fxId(p.h, "orb"), p.pos);
       if (p.life % 2 === 0) particle(p.dim, fxId(p.h, "trail"), p.pos);
     } else projectiles.splice(i, 1);
   }
 }
 function impactOrb(p) {
+  if (p.kind === "shard") { shatter(p.dim, p.pos); return; }
   explode(p.h, p.dim, p.pos, p.h.phase >= 3 ? 2.6 : 2.2);
   sound(p.dim, "vorthanax.explode", p.pos, 4, 0.7);
 }
@@ -1177,7 +1673,8 @@ function tickHazards() {
       }
       case "wave": {
         z.r += 1.1;
-        if (z.t % 2 === 0) for (let k = 0; k < 14; k++) particle(z.dim, `${NS}:dust`, add(z.at, rotY(V(0, 0.2, z.r), (k / 14) * 360 + z.t * 7)));
+        if (z.vx) { if (z.t % 2 === 0) for (let k = 0; k < 10; k++) particle(z.dim, `${NS}:${k % 2 ? "vx_dust" : "vx_pixels"}`, add(z.at, rotY(V(0, 0.2, z.r), (k / 10) * 360 + z.t * 9))); }
+        else if (z.t % 2 === 0) for (let k = 0; k < 14; k++) particle(z.dim, `${NS}:dust`, add(z.at, rotY(V(0, 0.2, z.r), (k / 14) * 360 + z.t * 7)));
         for (const v of victims(z.dim, z.at, z.r + 1)) {
           if (z.hitIds.has(v.id)) continue;
           const dd = hdist(v.location, z.at);
@@ -1207,6 +1704,65 @@ function tickHazards() {
         done = z.t >= 46;
         break;
       }
+      case "vbolt": {
+        if (z.t < 0) break;
+        if (z.t === 1) {
+          const g = groundBelow(z.dim, add(z.at, V(0, 30, 0)), 80);
+          z.at = V(z.at.x, g ? g.y : z.at.y, z.at.z);
+          if (z.big) particle(z.dim, `${NS}:vx_rune`, z.at);
+        }
+        if (z.t < 24) {
+          if (z.t % 6 === 1) particle(z.dim, `${NS}:${z.big ? "vx_warn_big" : "vx_warn"}`, z.at);
+          if (z.t % 4 === 2) particle(z.dim, `${NS}:vx_embers`, z.at);
+          break;
+        }
+        skyStrike(z.dim, z.at, { big: z.big });
+        if (!z.fake) for (const v of victims(z.dim, z.at, z.big ? 4 : 3.2)) { hurt(h, v, z.big ? 11 : 9, EntityDamageCause.lightning); knock(v, z.at, 0.9, 0.5); }
+        done = true;
+        break;
+      }
+      case "tear": {
+        if (z.t % 6 === 1) for (let k = -1; k <= 1; k++) particle(z.dim, `${NS}:vx_tear`, add(z.at, V(k * 0.8, k * 3.2, 0)));
+        if (z.t % 10 === 3) arc(z.dim, add(z.at, V(rand(-2, 2), rand(-4, 4), rand(-2, 2))), add(z.at, V(rand(-7, 7), rand(-5, 5), rand(-7, 7))), 0.6);
+        if (z.t === 1) { particle(z.dim, `${NS}:vx_shock_air`, z.at); sound(z.dim, "vorthanax.vx_portal", z.at, 8, 0.6); }
+        done = z.t >= z.life;
+        break;
+      }
+      case "vpool": {
+        if (z.t % 12 === 0) particle(z.dim, `${NS}:vx_pool`, z.at);
+        if (z.t % 6 === 3) particle(z.dim, `${NS}:vx_pool_motes`, z.at);
+        if (z.t % 10 === 0) for (const v of victims(z.dim, z.at, 3.2)) if (Math.abs(v.location.y - z.at.y) < 2.5) hurt(h, v, 2.5, EntityDamageCause.magic);
+        done = z.t > z.life;
+        break;
+      }
+      case "portal": {
+        portalFx(z.dim, z.at, z.t);
+        if (z.t === 1) { particle(z.dim, `${NS}:vx_flash_big`, z.at); particle(z.dim, `${NS}:vx_shock_air`, z.at); sound(z.dim, "vorthanax.vx_portal", z.at, 7, 1.0); }
+        if (z.t >= z.next && z.t < z.life - 12) {
+          z.next = z.t + (h.phase >= 3 ? 24 : 32);
+          const v = victims(z.dim, z.at, 48).sort((p, q) => dist(p.location, z.at) - dist(q.location, z.at))[0];
+          if (v) {
+            const vel = mul(norm(sub(add(centerOf(v), V(rand(-1, 1), 0, rand(-1, 1))), z.at)), 1.3);
+            projectiles.push({ h, dim: z.dim, pos: z.at, vel, life: 70, kind: "shard", homing: 0.01 });
+            particle(z.dim, `${NS}:vx_beam_hit`, z.at);
+            sound(z.dim, "vorthanax.shoot", z.at, 5, 1.3);
+          }
+        }
+        if (z.crystal && z.t === 40) {   // the portal drops a fresh Void Crystal
+          z.crystal = false;
+          const g = groundBelow(z.dim, z.at, 40);
+          const at = V(z.at.x, g ? g.y : z.at.y - 8, z.at.z);
+          const c = safe(() => z.dim.spawnEntity(CRYSTAL, at));
+          if (c) {
+            safe(() => c.addTag(`vtxo:${h.id}`));
+            arc(z.dim, z.at, add(at, V(0, 2, 0)), 0.8);
+            particle(z.dim, `${NS}:vx_phase`, add(at, V(0, 2, 0)));
+            sound(z.dim, "vorthanax.portal", at, 5, 1.2);
+          }
+        }
+        if (z.t >= z.life) { particle(z.dim, `${NS}:vx_implode`, z.at); particle(z.dim, `${NS}:vx_flash`, z.at); done = true; }
+        break;
+      }
       case "hole": {
         if (z.t % 2 === 0) particle(z.dim, `${NS}:black_hole`, z.at);
         if (z.t % 3 === 0) particle(z.dim, `${NS}:vortex`, z.at);
@@ -1234,7 +1790,17 @@ function tickHazards() {
 // ---------------------------------------------------------------- crystals
 function spawnCrystals(h) {
   const n = 4;
-  for (let i = 0; i < n; i++) {
+  if (atThrone(h.dim, h.home)) {
+    const crowns = THRONE.pillars.map((p) => V(p[0] + 0.5, p[1] + 1, p[2] + 0.5)).sort(() => Math.random() - 0.5);
+    for (const at of crowns.slice(0, n)) {
+      const c = safe(() => h.dim.spawnEntity(CRYSTAL, at));
+      if (!c) continue;
+      safe(() => c.addTag(`vtxo:${h.id}`));
+      bolt(h.dim, add(at, V(0, 30, 0)), at, 1.0, 1, 0.18, 1);
+      particle(h.dim, fxId(h, "phase"), add(at, V(0, 2, 0)));
+      sound(h.dim, "vorthanax.portal", at, 5, 1.2);
+    }
+  } else for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3);
     const r = rand(20, 28);
     const p = V(h.home.x + Math.cos(a) * r, h.home.y + 40, h.home.z + Math.sin(a) * r);
@@ -1311,7 +1877,7 @@ export function startRitual(player, at, type = HYDRA) {
       if (t % 4 === 0) particle(dim, `${NS}:summon_pillar`, L);
       if (t % 20 === 0) { sound(dim, "vorthanax.heartbeat", L, 6, 0.5 + t / 200); shake(dim, L, 60, 0.15 + t / 400, 1.0); }
       if (t === 40) {
-        for (let i = 0; i < 3; i++) hazards.push({ kind: "bolt", h: { e: undefined, phase: 1, target: undefined }, dim, at: add(L, rotY(V(0, 0, 9), i * 120)), t: 10 - i * 4, fake: true });
+        for (let i = 0; i < 3; i++) hazards.push({ kind: fire ? "bolt" : "vbolt", h: { e: undefined, phase: 1, target: undefined }, dim, at: add(L, rotY(V(0, 0, 9), i * 120)), t: fire ? 10 - i * 4 : 18 - i * 4, fake: true, big: i === 0 });
       }
       if (t === 58) {
         cam(players, add(add(add(L, mul(fwd, 34)), mul(R, 16)), V(0, 5, 0)), add(L, V(0, 34, 0)), 1.6);
@@ -1443,7 +2009,8 @@ function onHydraDeath(dead, killer) {
   const dim = safe(() => dead.dimension) ?? world.getDimension("minecraft:overworld");
   const loc = safe(() => dead.location);
   const yaw = h ? h.yaw : safe(() => dead.getRotation().y) ?? 0;
-  if (h) { h.state = "dead"; h.removeParts(); hydras.delete(dead.id); }
+  if (h) { h.state = "dead"; h.dropAttack(); h.removeParts(); hydras.delete(dead.id); }
+  clearBeams(dead.id);
   bossBars.drop(dead.id);
   if (!loc) return;
   for (const c of safe(() => dim.getEntities({ type: CRYSTAL, location: loc, maxDistance: 160 })) ?? []) {
@@ -1504,7 +2071,10 @@ function runDeath(corpse, dim, yaw, startT, def) {
       if (t > 20 && t < 160 && t % 3 === 0) {
         particle(dim, `${NS}:${fire ? "ember_death_ray" : "death_ray"}`, add(body, V(rand(-5, 5), rand(-2, 4), rand(-5, 5))));
       }
-      if (t > 30 && t < 160 && t % 9 === 0) {
+      if (!fire && t > 30 && t < 160 && t % 9 === 0) {
+        bolt(dim, add(body, V(rand(-3, 3), rand(0, 3), rand(-3, 3))), add(c, V(rand(-14, 14), rand(-1, 2), rand(-14, 14))), 0.9, 1, 0.2, 0);
+        if (t % 27 === 0) sound(dim, "vorthanax.vx_arc", body, 6, rand(0.8, 1.0));
+      } else if (t > 30 && t < 160 && t % 9 === 0) {
         zigzag(dim, `${NS}:${fire ? "lightning_ember" : "lightning_void"}`, add(body, V(rand(-3, 3), rand(0, 3), rand(-3, 3))),
           add(c, V(rand(-14, 14), rand(-1, 2), rand(-14, 14))), 1.6, 2.4, 0.8);
       }
@@ -1513,6 +2083,7 @@ function runDeath(corpse, dim, yaw, startT, def) {
         particle(dim, `${NS}:${fire ? "ember_phase_burst" : "phase_burst"}`, body);
         particle(dim, `${NS}:${fire ? "ember_rift" : "rift"}`, add(body, V(0, 4, 0)));
         particle(dim, "minecraft:huge_explosion_emitter", body);
+        if (!fire) { impact(dim, c, true); particle(dim, `${NS}:vx_flash_big`, body); particle(dim, `${NS}:vx_shock_air`, body); }
         sound(dim, "vorthanax.death_blast", body, 10, 1.0);
         sound(dim, "vorthanax.boom", body, 10, 0.5);
         shake(dim, c, 90, 1.0, 1.8);
@@ -1794,12 +2365,25 @@ export function bossNear(dim, loc, r) {
   return undefined;
 }
 export function inCinematic(p) { return cinematics.has(p.id); }
+/** (headless tests) make the boss `e` start attack `name` right away; false if it cannot */
+export function forceAttack(e, name) {
+  const h = hydras.get(e.id);
+  const def = ATTACKS[name];
+  if (!h || !def || h.state !== "fight" || !h.target) return false;
+  h.dropAttack();
+  if (h.grounded && !def.ground) h.takeOff();
+  h.attack = { name, def, t: 0, data: {} };
+  def.start(h, h.attack);
+  return true;
+}
 
 // ---------------------------------------------------------------- main loop
 function mainTick() {
   for (const [id, h] of hydras) {
     if (!valid(h.e)) {
+      h.dropAttack();
       h.removeParts();
+      clearBeams(id);
       hydras.delete(id);
       continue;
     }

@@ -96,6 +96,9 @@ if __name__ == '__main__':
                          ('death', 6.0, 'ground'), ('breath_l', 1.0, 'hover'), ('breath_c', 1.0, 'hover'),
                          ('breath_r', 1.0, 'hover'), ('tri_beam', 1.0, 'hover'), ('roar', 3.2, 'hover'),
                          ('breath_l', 1.0, 'ground'), ('breath_r', 1.0, 'ground'), ('tri_beam', 1.0, 'ground'),
+                         ('rift_lightning', 2.0, 'hover'), ('rift_lightning', 2.0, 'ground'), ('sky_call', 3.0, 'hover'),
+                         ('sky_call', 3.0, 'ground'), ('void_beam', 1.0, 'hover'), ('void_beam', 1.0, 'ground'),
+                         ('gust', 1.6, 'hover'), ('gust', 1.6, 'ground'), ('blink', 1.2, 'hover'), ('blink', 1.2, 'ground'),
                          ('dive', 0, 'dive')):
         for t in np.linspace(0, L, 13):
             lst = [(act, t)] if act != loco else [(act, t)]
