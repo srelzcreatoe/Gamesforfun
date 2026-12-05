@@ -30,7 +30,13 @@ export interface Species {
   ride: 'none' | 'land' | 'swim' | 'fly';
   dex: string;
   look: Record<string, any>;
+  /** Signature move key (final starter forms and legends). */
+  signature?: string;
+  /** Mega form: unlocked with a Mega Ring once per battle. */
+  mega?: MegaForm;
 }
+
+export interface MegaForm { name: string; form: string; stats: Record<StatKey, number>; look: Record<string, any>; ability?: string }
 
 export type EffectKind =
   | 'burn' | 'poison' | 'toxic' | 'paralyze' | 'sleep' | 'freeze' | 'confuse' | 'flinch'
@@ -61,6 +67,10 @@ export interface Move {
   effects: MoveEffect[];
   fx: string;
   desc: string;
+  /** Owner species key of a signature move (excluded from every other learnset). */
+  sig?: string;
+  /** Cinematic sequence key (see scripts/game/cine.ts). */
+  cine?: string;
 }
 
 export interface TypeInfo { name: string; color: string; dark: string; strong: TypeKey[]; weak: TypeKey[]; immune: TypeKey[] }
@@ -91,4 +101,5 @@ export interface MonData {
   ot: string;                 // original trainer name
   held?: string;              // held item key
   g: 0 | 1 | 2;               // 0 male, 1 female, 2 genderless
+  fm?: 0 | 1;                 // battle form: 1 = Mega / Shadow form (reverted after battle)
 }

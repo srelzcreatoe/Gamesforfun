@@ -54,7 +54,7 @@ import type { MonData, Move, MoveEffect, Status, TypeKey } from '../core/types';
 import type { Rng } from '../core/rng';
 import { makeRng, pick, randInt } from '../core/rng';
 import {
-  abilityName, abilityOf, calcStats, displayName, healFull, maxHp, moveMaxPp, speciesOf, typeEffect, xpYield,
+  abilityName, abilityOf, calcStats, displayName, hasMega, healFull, maxHp, moveMaxPp, speciesOf, typeEffect, xpYield,
 } from '../core/mon';
 
 // ================================================================================================
@@ -76,6 +76,8 @@ export interface SideInit {
   ai?: AiLevel;
   /** Bag (item key -> count). Given: the engine checks and decrements it. Omitted: unchecked. */
   items?: Record<string, number>;
+  /** Holds a Mega Ring: may Mega Evolve one mon once per battle. */
+  megaRing?: boolean;
 }
 
 export interface BattleOpts {
@@ -89,7 +91,7 @@ export interface BattleOpts {
 }
 
 export type Action =
-  | { kind: 'move'; slot: number }
+  | { kind: 'move'; slot: number; mega?: boolean }
   | { kind: 'switch'; to: number }
   | { kind: 'item'; item: string; target: number }
   | { kind: 'capture'; capsule: string }
@@ -114,6 +116,7 @@ export type BattleEvent =
   | { t: 'capture'; side: Side; shakes: number; success: boolean }
   | { t: 'run'; side: Side; success: boolean }
   | { t: 'ability'; side: Side; ability: string; name: string }
+  | { t: 'mega'; side: Side; idx: number; species: string; name: string; form: string }
   | { t: 'msg'; text: string }
   | { t: 'end'; winner: Side | -1; reason: EndReason };
 
@@ -128,6 +131,8 @@ export interface BattleSide {
   ace: number;
   switches: number;
   runTries: number;
+  megaRing: boolean;
+  megaUsed: boolean;
 }
 
 /** Volatile per-active-mon battle state. */
@@ -352,6 +357,8 @@ export class Battle {
       ace: aceOf(s.party),
       switches: 0,
       runTries: 0,
+      megaRing: !!s.megaRing,
+      megaUsed: false,
     });
     this.sides = [mk(a), mk(b)];
     const first = (p: MonData[]) => Math.max(0, p.findIndex((m) => m.hp > 0));
@@ -386,6 +393,13 @@ export class Battle {
   /** True when the side's active mon fainted and it has a conscious replacement. */
   needsSwitch(s: Side): boolean {
     return !this.over && this.activeMon(s).hp <= 0 && this.bench(s).length > 0;
+  }
+
+  /** Can side `s` Mega Evolve its active mon this turn? */
+  canMega(s: Side): boolean {
+    const side = this.sides[s];
+    const m = this.activeMon(s);
+    return !this.over && side.megaRing && !side.megaUsed && !!m && m.hp > 0 && hasMega(m);
   }
 
   canRun(s: Side): boolean {
@@ -493,6 +507,11 @@ export class Battle {
 
     this.turnNo++;
     const acts: [Action, Action] = [this.sanitize(0, a0), this.sanitize(1, a1)];
+    // Mega Evolution happens before anything else, faster mon first; the new Speed counts this turn.
+    for (const s of this.speedOrder()) {
+      const a = acts[s];
+      if (a.kind === 'move' && a.mega && this.canMega(s)) this.doMega(s);
+    }
     for (const s of SIDES) {
       const v = this.vols[s];
       v.moved = false;
@@ -560,6 +579,12 @@ export class Battle {
    * Wild sides never use items or switch.
    */
   chooseAI(s: Side): Action {
+    const a = this.chooseAIBase(s);
+    if (a.kind === 'move' && this.canMega(s)) return { ...a, mega: true };
+    return a;
+  }
+
+  private chooseAIBase(s: Side): Action {
     if (this.over) return { kind: 'move', slot: BASH_SLOT };
     if (this.needsSwitch(s)) return { kind: 'switch', to: this.chooseReplacement(s) };
     const lvl = this.sides[s].ai;
@@ -676,6 +701,21 @@ export class Battle {
         return this.canRun(s) ? a : fallback();
     }
     return fallback();
+  }
+
+  private doMega(s: Side): void {
+    const side = this.sides[s];
+    const m = this.activeMon(s);
+    const sp = SPECIES_BY_KEY[m.sp];
+    if (!sp?.mega) return;
+    const oldMax = maxHp(m);
+    m.fm = 1;
+    side.megaUsed = true;
+    const newMax = maxHp(m);
+    if (m.hp > 0) m.hp = Math.max(1, Math.min(newMax, m.hp + (newMax - oldMax)));
+    this.emit({ t: 'mega', side: s, idx: this.active[s], species: m.sp, name: sp.mega.name, form: sp.mega.form });
+    const what = sp.mega.form === 'shadow' ? 'was swallowed by darkness and became' : 'Mega Evolved into';
+    this.msg(`${displayName(m)} ${what} ${sp.mega.name}!`);
   }
 
   private speedOrder(): Side[] {

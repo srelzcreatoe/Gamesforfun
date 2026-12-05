@@ -97,6 +97,14 @@ function art(kind) {
     case 'unknown': disc(g, 8, 8, 6.6, (x, y, d) => shade([110, 116, 134], 1.1 - d * 0.3)); sym(g, 'quest', 4, 4, 1, W); break;
     case 'coin': disc(g, 8, 8, 5.6, (x, y, d) => shade([250, 200, 60], 1.15 - d * 0.35)); disc(g, 8, 8, 3.2, () => [226, 160, 40]); g.set(6, 5, W); break;
     case 'badge_empty': disc(g, 8, 8, 5.6, () => [90, 94, 110]); disc(g, 8, 8, 4, (x, y) => null); disc(g, 8, 8, 3.9, () => [44, 46, 58]); break;
+    case 'mega': {
+      // Mega Ring sigil: gold ring around a swirling rainbow keystone
+      disc(g, 8, 8, 7, (x, y, d) => (d > 0.72 ? shade([246, 200, 80], 1.2 - d * 0.4) : null));
+      const rb = [[255, 110, 200], [255, 226, 90], [110, 240, 255], [180, 120, 255]];
+      disc(g, 8, 8, 4.4, (x, y, d) => { const a = Math.atan2(y + 0.5 - 8, x + 0.5 - 8); const k = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 4 + d * 1.5) % 4; return shade(rb[k], 1.15 - d * 0.35); });
+      g.set(6, 6, W); g.set(7, 5, W);
+      break;
+    }
     case 'pad': rect(g, 3, 1, 10, 14, [60, 120, 220]); rect(g, 4, 2, 8, 9, (x, y) => mix([150, 230, 255], [70, 170, 240], (y - 2) / 9)); disc(g, 8, 13, 1, () => W); break;
     default: break;
   }
@@ -137,7 +145,7 @@ export function buildUI({ ROOT, RP, species, types, league }) {
   const typeInfo = types.types;
 
   // menu buttons (32x32)
-  for (const k of ['party', 'pc', 'dex', 'bag', 'card', 'map', 'settings', 'back', 'next', 'run', 'fight']) upscale(art(k), 2).save(path.join(UI, `btn_${k}.png`));
+  for (const k of ['party', 'pc', 'dex', 'bag', 'card', 'map', 'settings', 'back', 'next', 'run', 'fight', 'mega']) upscale(art(k), 2).save(path.join(UI, `btn_${k}.png`));
   upscale(art('unknown'), 2).save(path.join(UI, 'unknown.png'));
   // type badges (32x32): coloured tile + white symbol
   for (const t of typeList) {

@@ -10,6 +10,7 @@ export interface PlayerData {
   v: number;
   party: MonData[];
   starter: string;          // chosen starter key ('' = not yet)
+  megaRing?: boolean;       // received the Mega Ring from the Professor
   coins: number;
   badges: number;           // bitmask of 8 gym badges
   elite: number;            // number of elite council members beaten in the current run (0..4)

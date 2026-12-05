@@ -320,19 +320,42 @@ const LEGENDS = [
   },
 ];
 
+
+// Mega / Shadow form designs: each one gets a new colour scheme, markings, glow and armour so the
+// transformation reads instantly (merged over the base look; colours over the base colours).
+const MEGA_DESIGN = {
+  calderam: { pattern: 'stripes', glow: 'body', aura: 'embers', back: 'flame_mane', extras: ['gauntlets', 'shoulder_spikes', 'crown_spikes', 'ruff'], colors: { primary: '#2b1d1a', secondary: '#ff8a2a', accent: '#ffe14d', detail: '#120a08', eye: '#ffe94a' } },
+  narvaliant: { pattern: 'bands', glow: 'spots', aura: 'bubbles', back: 'fins', extras: ['shoulder_pads', 'cape', 'orbs', 'crown_spikes'], capeColor: 'secondary', colors: { primary: '#10264f', secondary: '#7ff3ff', accent: '#e8fbff', detail: '#07122a', eye: '#ffe066' } },
+  antlarbor: { pattern: 'spots', glow: 'back', aura: 'leaves', back: 'leaves', extras: ['ruff', 'sprout', 'orbs', 'mane'], maneColor: 'secondary', colors: { primary: '#3d2a1c', secondary: '#ffd6ea', accent: '#ff7ac0', detail: '#1c120b', eye: '#7affd0' } },
+  haloback: { pattern: 'stripes', glow: 'body', aura: 'sparkle', extras: ['halo_big', 'hair_curls', 'knuckle_rocks', 'shoulder_spikes', 'gauntlets'], colors: { primary: '#fff6dc', secondary: '#ffcf3a', accent: '#ff8a2a', detail: '#3b2f2a', eye: '#ffe066' } },
+  kingfang: { pattern: 'stripes', glow: 'eyes', aura: 'wind', back: 'spikes', extras: ['mane', 'brow_horns', 'crown_spikes'], maneColor: 'accent', colors: { primary: '#2a1714', secondary: '#ffdfc4', accent: '#ff2a2a', detail: '#0f0807', eye: '#ffe14d' } },
+  thundrex: { pattern: 'stripes', glow: 'body', aura: 'sparks', back: 'crystals', extras: ['plasma_mane', 'brow_horns', 'back_ridge', 'shoulder_spikes'], colors: { primary: '#121a33', secondary: '#fff2a8', accent: '#5ff0ff', detail: '#070a14', eye: '#5ff0ff' } },
+  glaciknight: { pattern: 'split', glow: 'body', aura: 'snow', back: 'crystals', extras: ['cape', 'shoulder_pads', 'crown_spikes', 'wrist_blades'], capeColor: 'secondary', colors: { primary: '#dff6ff', secondary: '#4aa8ff', accent: '#9ff0ff', detail: '#163056', eye: '#ffd84a' } },
+  tectodon: { pattern: 'stripes', glow: 'back', aura: 'dust', back: 'crystals', extras: ['horn_nose', 'brow_horns', 'crown_spikes', 'back_ridge'], colors: { primary: '#3a3f4a', secondary: '#ffb347', accent: '#ff6a1f', detail: '#15181e', eye: '#ffb347' } },
+  stormtalon: { pattern: 'bands', glow: 'body', aura: 'sparks', back: 'wings_big', extras: ['ruff', 'plasma_mane', 'crown_spikes'], ruffColor: 'accent', colors: { primary: '#1b2238', secondary: '#fff2a8', accent: '#5ff0ff', detail: '#0a0e1a', eye: '#5ff0ff' } },
+  shinobog: { pattern: 'spots', glow: 'spots', aura: 'spores', extras: ['scarf', 'wrist_blades', 'cape', 'shoulder_pads'], scarfColor: 'accent', capeColor: 'detail', colors: { primary: '#1e1030', secondary: '#b6ff4f', accent: '#ff2f8a', detail: '#0b0612', eye: '#b6ff4f' } },
+  paladillo: { pattern: 'split', glow: 'body', aura: 'sparkle', back: 'shell', extras: ['shoulder_pads', 'cape', 'crown_spikes', 'gauntlets', 'chest_gem'], capeColor: 'secondary', colors: { primary: '#f2f2f6', secondary: '#ffcf3a', accent: '#4fa3ff', detail: '#2a2f3a', eye: '#4fa3ff' } },
+  noctisune: { pattern: 'mask', glow: 'spots', aura: 'shadow', back: 'flame_mane', extras: ['ruff', 'halo_big', 'orbs', 'cheek_tufts'], haloColor: 'accent', colors: { primary: '#0e0a18', secondary: '#ff4f6d', accent: '#c9a6ff', detail: '#050309', eye: '#ff4f6d' } },
+  solarion: { pattern: 'belly', glow: 'body', aura: 'embers', back: 'flame_mane', extras: ['mane', 'halo_big', 'crown_spikes'], maneColor: 'secondary', colors: { primary: '#fff2c8', secondary: '#ff8a2a', accent: '#ff3b1f', detail: '#4a2208', eye: '#3fa9ff' } },
+  sepulcrown: { pattern: 'gradient', glow: 'body', aura: 'wisps', extras: ['cape', 'orbs', 'crown_spikes', 'shoulder_pads'], capeColor: 'accent', colors: { primary: '#0d1022', secondary: '#7affd6', accent: '#b06bff', detail: '#05060f', eye: '#7affd6' } },
+  hercoleon: { pattern: 'bands', glow: 'back', aura: 'sparkle', back: 'shell', extras: ['shoulder_pads', 'wrist_blades', 'crown_spikes', 'gauntlets'], colors: { primary: '#2b2210', secondary: '#ffd84a', accent: '#ff7a1f', detail: '#120e06', eye: '#ff5f5f' } },
+  dracolossus: { pattern: 'spots', glow: 'spots', aura: 'sparkle', back: 'wings_big', extras: ['brow_horns', 'back_ridge', 'crown_spikes', 'orbs'], colors: { primary: '#1a1440', secondary: '#ffe8a0', accent: '#ff5af0', detail: '#0a0820', eye: '#ffe8a0' } },
+};
+
 // ------------------------------------------------------------------------------------------------
 const created = new Set([...LINES.flatMap((l) => l.keys), ...LEGENDS.map((l) => l.key)]);
 const out = species.filter((s) => !created.has(s.key));
 const sigKeys = new Set([...LINES, ...Object.values(OLD), ...LEGENDS].map((x) => x.sig && x.sig.key).filter(Boolean));
 const mvOut = moves.filter((m) => !sigKeys.has(m.key));
 
-function megaOf(m, base, baseLook) {
+function megaOf(m, base, baseLook, key) {
   const w = m.w;
   const sum = Object.values(w).reduce((a, b) => a + b, 0);
   const st = { ...base };
   for (const k of STATS) st[k] += Math.round((m.bst * (w[k] || 0)) / sum);
-  const look = { ...m.look, colors: { ...baseLook.colors, ...(m.look.colors || {}) } };
-  return { name: m.name, form: m.form || 'mega', stats: st, look };
+  const d = MEGA_DESIGN[key] || m.look;
+  const look = { ...d, colors: { ...baseLook.colors, ...(d.colors || {}) } };
+  return { name: m.name, form: m.form || 'mega', stats: st, scale: m.scale || 1.15, look };
 }
 function sigMove(s, owner) {
   return { key: s.key, name: s.name, type: s.type, cat: s.cat, power: s.power, acc: s.acc, pp: s.pp, prio: s.prio || 0, tier: 5, contact: !!s.contact, effects: s.effects, fx: s.fx, desc: s.desc, sig: owner, cine: s.key };
@@ -352,7 +375,7 @@ for (const L of LINES) {
       ride: i === 2 && L.heights[2] >= 1.9 ? (look.plan === 'bird' || look.plan === 'dragon' ? 'fly' : look.plan === 'floater' || look.plan === 'humanoid' ? 'none' : 'land') : 'none',
       dex: L.dex[i], look,
     };
-    if (i === 2) { sp.signature = L.sig.key; sp.mega = megaOf(L.mega, sp.stats, look); mvOut.push(sigMove(L.sig, key)); }
+    if (i === 2) { sp.signature = L.sig.key; sp.mega = megaOf(L.mega, sp.stats, look, key); mvOut.push(sigMove(L.sig, key)); }
     out.push(sp);
   });
 }
@@ -362,7 +385,7 @@ for (const G of LEGENDS) {
     catchRate: 3, xp: 340, growth: 'slow', rarity: G.rarity, habitats: G.habitats, time: G.time, levels: [60, 70],
     height: G.height, weight: G.weight, move: 'walk', ride: 'none', dex: G.dex, look: G.look, signature: G.sig.key,
   };
-  sp.mega = megaOf(G.mega, sp.stats, G.look);
+  sp.mega = megaOf(G.mega, sp.stats, G.look, G.key);
   out.push(sp);
   mvOut.push(sigMove(G.sig, G.key));
 }
@@ -370,7 +393,7 @@ for (const [key, o] of Object.entries(OLD)) {
   const sp = out.find((s) => s.key === key);
   Object.assign(sp.look, o.look);
   if (o.sig) { sp.signature = o.sig.key; mvOut.push(sigMove(o.sig, key)); }
-  if (o.mega) sp.mega = megaOf(o.mega, sp.stats, sp.look);
+  if (o.mega) sp.mega = megaOf(o.mega, sp.stats, sp.look, key);
 }
 fs.writeFileSync(SP, '[\n' + out.map((s) => '  ' + JSON.stringify(s)).join(',\n') + '\n]\n');
 fs.writeFileSync(MV, '[\n' + mvOut.map((m) => '  ' + JSON.stringify(m)).join(',\n') + '\n]\n');

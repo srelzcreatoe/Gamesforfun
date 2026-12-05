@@ -1,440 +1,449 @@
 [
- {
-  "key": "capsule",
-  "name": "Capsule",
-  "cat": "capsule",
-  "price": 200,
-  "badges": 0,
-  "rate": 1,
-  "color": "#e8443a",
-  "desc": "A sturdy cube that stores one DBMon. The standard choice."
- },
- {
-  "key": "prime_capsule",
-  "name": "Prime Capsule",
-  "cat": "capsule",
-  "price": 600,
-  "badges": 1,
-  "rate": 1.5,
-  "color": "#3a7be8",
-  "desc": "A better-sealed capsule. 1.5x catch power."
- },
- {
-  "key": "apex_capsule",
-  "name": "Apex Capsule",
-  "cat": "capsule",
-  "price": 1200,
-  "badges": 3,
-  "rate": 2,
-  "color": "#f2c230",
-  "desc": "High-grade capsule with twice the catch power."
- },
- {
-  "key": "swift_capsule",
-  "name": "Swift Capsule",
-  "cat": "capsule",
-  "price": 1000,
-  "badges": 2,
-  "rate": 1,
-  "cond": "first_turn",
-  "bonus": 4,
-  "color": "#3ad1e8",
-  "desc": "Very effective (4x) if thrown on the first turn of a battle."
- },
- {
-  "key": "dusk_capsule",
-  "name": "Dusk Capsule",
-  "cat": "capsule",
-  "price": 1000,
-  "badges": 2,
-  "rate": 1,
-  "cond": "dark",
-  "bonus": 3,
-  "color": "#4a3a6e",
-  "desc": "3x catch power at night or deep underground."
- },
- {
-  "key": "tide_capsule",
-  "name": "Tide Capsule",
-  "cat": "capsule",
-  "price": 1000,
-  "badges": 2,
-  "rate": 1,
-  "cond": "aqua_swarm",
-  "bonus": 3.5,
-  "color": "#2a9e9a",
-  "desc": "3.5x catch power on Aqua or Swarm DBMon."
- },
- {
-  "key": "heal_capsule",
-  "name": "Heal Capsule",
-  "cat": "capsule",
-  "price": 300,
-  "badges": 0,
-  "rate": 1,
-  "cond": "heal",
-  "color": "#f28ab8",
-  "desc": "Fully restores the DBMon it catches."
- },
- {
-  "key": "lux_capsule",
-  "name": "Lux Capsule",
-  "cat": "capsule",
-  "price": 1500,
-  "badges": 4,
-  "rate": 1,
-  "cond": "friend",
-  "color": "#2b2b2b",
-  "desc": "A luxurious capsule. Its DBMon grows friendly much faster."
- },
- {
-  "key": "omni_capsule",
-  "name": "Omni Capsule",
-  "cat": "capsule",
-  "price": 0,
-  "badges": 0,
-  "rate": 255,
-  "color": "#a64ae8",
-  "desc": "The ultimate capsule. Never fails."
- },
- {
-  "key": "tonic",
-  "name": "Tonic",
-  "cat": "medicine",
-  "price": 300,
-  "badges": 0,
-  "heal": 20,
-  "color": "#c060e0",
-  "desc": "Restores 20 HP."
- },
- {
-  "key": "super_tonic",
-  "name": "Super Tonic",
-  "cat": "medicine",
-  "price": 700,
-  "badges": 1,
-  "heal": 60,
-  "color": "#e05050",
-  "desc": "Restores 60 HP."
- },
- {
-  "key": "mega_tonic",
-  "name": "Mega Tonic",
-  "cat": "medicine",
-  "price": 1200,
-  "badges": 3,
-  "heal": 120,
-  "color": "#e0a020",
-  "desc": "Restores 120 HP."
- },
- {
-  "key": "max_tonic",
-  "name": "Max Tonic",
-  "cat": "medicine",
-  "price": 2500,
-  "badges": 5,
-  "heal": 9999,
-  "color": "#30a0e0",
-  "desc": "Fully restores HP."
- },
- {
-  "key": "cure_spray",
-  "name": "Cure Spray",
-  "cat": "medicine",
-  "price": 400,
-  "badges": 0,
-  "cure": true,
-  "color": "#f0e040",
-  "desc": "Heals any status condition."
- },
- {
-  "key": "full_restore",
-  "name": "Full Restore",
-  "cat": "medicine",
-  "price": 3000,
-  "badges": 6,
-  "heal": 9999,
-  "cure": true,
-  "color": "#40e0a0",
-  "desc": "Fully restores HP and heals status."
- },
- {
-  "key": "revive_shard",
-  "name": "Revive Shard",
-  "cat": "medicine",
-  "price": 1500,
-  "badges": 1,
-  "revive": 0.5,
-  "color": "#f0d060",
-  "desc": "Revives a fainted DBMon with half HP."
- },
- {
-  "key": "revive_core",
-  "name": "Revive Core",
-  "cat": "medicine",
-  "price": 0,
-  "badges": 0,
-  "revive": 1,
-  "color": "#ffe680",
-  "desc": "Revives a fainted DBMon with full HP."
- },
- {
-  "key": "pp_drop",
-  "name": "PP Drop",
-  "cat": "medicine",
-  "price": 1200,
-  "badges": 2,
-  "pp": 10,
-  "color": "#6080f0",
-  "desc": "Restores 10 PP to every move."
- },
- {
-  "key": "pp_flask",
-  "name": "PP Flask",
-  "cat": "medicine",
-  "price": 0,
-  "badges": 0,
-  "pp": 99,
-  "color": "#4040c0",
-  "desc": "Fully restores the PP of every move."
- },
- {
-  "key": "rosy_berry",
-  "name": "Rosy Berry",
-  "cat": "berry",
-  "price": 80,
-  "badges": 0,
-  "heal": 20,
-  "friend": 2,
-  "color": "#e84a6a",
-  "desc": "Restores 20 HP. Most DBMon love it."
- },
- {
-  "key": "mint_berry",
-  "name": "Mint Berry",
-  "cat": "berry",
-  "price": 120,
-  "badges": 0,
-  "cure": true,
-  "friend": 2,
-  "color": "#4ae8a0",
-  "desc": "Heals any status condition."
- },
- {
-  "key": "honey_berry",
-  "name": "Honey Berry",
-  "cat": "berry",
-  "price": 250,
-  "badges": 0,
-  "friend": 12,
-  "color": "#f0b030",
-  "desc": "A sweet treat that makes a DBMon much friendlier."
- },
- {
-  "key": "level_candy",
-  "name": "Level Candy",
-  "cat": "candy",
-  "price": 0,
-  "badges": 0,
-  "levels": 1,
-  "color": "#60c0ff",
-  "desc": "Raises a DBMon by one level."
- },
- {
-  "key": "xp_candy",
-  "name": "XP Candy",
-  "cat": "candy",
-  "price": 900,
-  "badges": 2,
-  "xpgain": 800,
-  "color": "#ffb060",
-  "desc": "Grants 800 experience points."
- },
- {
-  "key": "db_pad",
-  "name": "DBMon Pad",
-  "cat": "key",
-  "price": 0,
-  "badges": 0,
-  "color": "#e83a3a",
-  "desc": "Your trainer device: party, PC box, dex, bag, badges and map."
- },
- {
-  "key": "lure_rod",
-  "name": "Lure Rod",
-  "cat": "key",
-  "price": 2000,
-  "badges": 1,
-  "color": "#8a5a2a",
-  "desc": "Cast it into water to hook aquatic DBMon."
- },
- {
-  "key": "spawn_charm",
-  "name": "Lure Charm",
-  "cat": "key",
-  "price": 4000,
-  "badges": 4,
-  "color": "#f0f0f0",
-  "desc": "While held in the off hand, more DBMon appear nearby."
- },
- {
-  "key": "beast_crystal",
-  "name": "Beast Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "beast",
-  "color": "#c8b48c",
-  "desc": "A crystal humming with Beast energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "flame_crystal",
-  "name": "Flame Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "flame",
-  "color": "#ff6a2b",
-  "desc": "A crystal humming with Flame energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "aqua_crystal",
-  "name": "Aqua Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "aqua",
-  "color": "#3b8cff",
-  "desc": "A crystal humming with Aqua energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "leaf_crystal",
-  "name": "Leaf Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "leaf",
-  "color": "#4cc94a",
-  "desc": "A crystal humming with Leaf energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "volt_crystal",
-  "name": "Volt Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "volt",
-  "color": "#ffd21f",
-  "desc": "A crystal humming with Volt energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "frost_crystal",
-  "name": "Frost Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "frost",
-  "color": "#86e6ff",
-  "desc": "A crystal humming with Frost energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "terra_crystal",
-  "name": "Terra Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "terra",
-  "color": "#c08a4f",
-  "desc": "A crystal humming with Terra energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "gale_crystal",
-  "name": "Gale Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "gale",
-  "color": "#a9c1ff",
-  "desc": "A crystal humming with Gale energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "brawl_crystal",
-  "name": "Brawl Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "brawl",
-  "color": "#e0503c",
-  "desc": "A crystal humming with Brawl energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "toxic_crystal",
-  "name": "Toxic Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "toxic",
-  "color": "#b05de0",
-  "desc": "A crystal humming with Toxic energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "metal_crystal",
-  "name": "Metal Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "metal",
-  "color": "#a7b4c2",
-  "desc": "A crystal humming with Metal energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "shade_crystal",
-  "name": "Shade Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "shade",
-  "color": "#5b4a7a",
-  "desc": "A crystal humming with Shade energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "lumen_crystal",
-  "name": "Lumen Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "lumen",
-  "color": "#ffb3dc",
-  "desc": "A crystal humming with Lumen energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "spirit_crystal",
-  "name": "Spirit Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "spirit",
-  "color": "#9a7bff",
-  "desc": "A crystal humming with Spirit energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "swarm_crystal",
-  "name": "Swarm Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "swarm",
-  "color": "#a6c83a",
-  "desc": "A crystal humming with Swarm energy. Some DBMon evolve when exposed to it."
- },
- {
-  "key": "wyrm_crystal",
-  "name": "Wyrm Crystal",
-  "cat": "crystal",
-  "price": 2500,
-  "badges": 3,
-  "type": "wyrm",
-  "color": "#4f6bff",
-  "desc": "A crystal humming with Wyrm energy. Some DBMon evolve when exposed to it."
- }
+  {
+    "key": "capsule",
+    "name": "Capsule",
+    "cat": "capsule",
+    "price": 200,
+    "badges": 0,
+    "rate": 1,
+    "color": "#e8443a",
+    "desc": "A sturdy cube that stores one DBMon. The standard choice."
+  },
+  {
+    "key": "prime_capsule",
+    "name": "Prime Capsule",
+    "cat": "capsule",
+    "price": 600,
+    "badges": 1,
+    "rate": 1.5,
+    "color": "#3a7be8",
+    "desc": "A better-sealed capsule. 1.5x catch power."
+  },
+  {
+    "key": "apex_capsule",
+    "name": "Apex Capsule",
+    "cat": "capsule",
+    "price": 1200,
+    "badges": 3,
+    "rate": 2,
+    "color": "#f2c230",
+    "desc": "High-grade capsule with twice the catch power."
+  },
+  {
+    "key": "swift_capsule",
+    "name": "Swift Capsule",
+    "cat": "capsule",
+    "price": 1000,
+    "badges": 2,
+    "rate": 1,
+    "cond": "first_turn",
+    "bonus": 4,
+    "color": "#3ad1e8",
+    "desc": "Very effective (4x) if thrown on the first turn of a battle."
+  },
+  {
+    "key": "dusk_capsule",
+    "name": "Dusk Capsule",
+    "cat": "capsule",
+    "price": 1000,
+    "badges": 2,
+    "rate": 1,
+    "cond": "dark",
+    "bonus": 3,
+    "color": "#4a3a6e",
+    "desc": "3x catch power at night or deep underground."
+  },
+  {
+    "key": "tide_capsule",
+    "name": "Tide Capsule",
+    "cat": "capsule",
+    "price": 1000,
+    "badges": 2,
+    "rate": 1,
+    "cond": "aqua_swarm",
+    "bonus": 3.5,
+    "color": "#2a9e9a",
+    "desc": "3.5x catch power on Aqua or Swarm DBMon."
+  },
+  {
+    "key": "heal_capsule",
+    "name": "Heal Capsule",
+    "cat": "capsule",
+    "price": 300,
+    "badges": 0,
+    "rate": 1,
+    "cond": "heal",
+    "color": "#f28ab8",
+    "desc": "Fully restores the DBMon it catches."
+  },
+  {
+    "key": "lux_capsule",
+    "name": "Lux Capsule",
+    "cat": "capsule",
+    "price": 1500,
+    "badges": 4,
+    "rate": 1,
+    "cond": "friend",
+    "color": "#2b2b2b",
+    "desc": "A luxurious capsule. Its DBMon grows friendly much faster."
+  },
+  {
+    "key": "omni_capsule",
+    "name": "Omni Capsule",
+    "cat": "capsule",
+    "price": 0,
+    "badges": 0,
+    "rate": 255,
+    "color": "#a64ae8",
+    "desc": "The ultimate capsule. Never fails."
+  },
+  {
+    "key": "tonic",
+    "name": "Tonic",
+    "cat": "medicine",
+    "price": 300,
+    "badges": 0,
+    "heal": 20,
+    "color": "#c060e0",
+    "desc": "Restores 20 HP."
+  },
+  {
+    "key": "super_tonic",
+    "name": "Super Tonic",
+    "cat": "medicine",
+    "price": 700,
+    "badges": 1,
+    "heal": 60,
+    "color": "#e05050",
+    "desc": "Restores 60 HP."
+  },
+  {
+    "key": "mega_tonic",
+    "name": "Mega Tonic",
+    "cat": "medicine",
+    "price": 1200,
+    "badges": 3,
+    "heal": 120,
+    "color": "#e0a020",
+    "desc": "Restores 120 HP."
+  },
+  {
+    "key": "max_tonic",
+    "name": "Max Tonic",
+    "cat": "medicine",
+    "price": 2500,
+    "badges": 5,
+    "heal": 9999,
+    "color": "#30a0e0",
+    "desc": "Fully restores HP."
+  },
+  {
+    "key": "cure_spray",
+    "name": "Cure Spray",
+    "cat": "medicine",
+    "price": 400,
+    "badges": 0,
+    "cure": true,
+    "color": "#f0e040",
+    "desc": "Heals any status condition."
+  },
+  {
+    "key": "full_restore",
+    "name": "Full Restore",
+    "cat": "medicine",
+    "price": 3000,
+    "badges": 6,
+    "heal": 9999,
+    "cure": true,
+    "color": "#40e0a0",
+    "desc": "Fully restores HP and heals status."
+  },
+  {
+    "key": "revive_shard",
+    "name": "Revive Shard",
+    "cat": "medicine",
+    "price": 1500,
+    "badges": 1,
+    "revive": 0.5,
+    "color": "#f0d060",
+    "desc": "Revives a fainted DBMon with half HP."
+  },
+  {
+    "key": "revive_core",
+    "name": "Revive Core",
+    "cat": "medicine",
+    "price": 0,
+    "badges": 0,
+    "revive": 1,
+    "color": "#ffe680",
+    "desc": "Revives a fainted DBMon with full HP."
+  },
+  {
+    "key": "pp_drop",
+    "name": "PP Drop",
+    "cat": "medicine",
+    "price": 1200,
+    "badges": 2,
+    "pp": 10,
+    "color": "#6080f0",
+    "desc": "Restores 10 PP to every move."
+  },
+  {
+    "key": "pp_flask",
+    "name": "PP Flask",
+    "cat": "medicine",
+    "price": 0,
+    "badges": 0,
+    "pp": 99,
+    "color": "#4040c0",
+    "desc": "Fully restores the PP of every move."
+  },
+  {
+    "key": "rosy_berry",
+    "name": "Rosy Berry",
+    "cat": "berry",
+    "price": 80,
+    "badges": 0,
+    "heal": 20,
+    "friend": 2,
+    "color": "#e84a6a",
+    "desc": "Restores 20 HP. Most DBMon love it."
+  },
+  {
+    "key": "mint_berry",
+    "name": "Mint Berry",
+    "cat": "berry",
+    "price": 120,
+    "badges": 0,
+    "cure": true,
+    "friend": 2,
+    "color": "#4ae8a0",
+    "desc": "Heals any status condition."
+  },
+  {
+    "key": "honey_berry",
+    "name": "Honey Berry",
+    "cat": "berry",
+    "price": 250,
+    "badges": 0,
+    "friend": 12,
+    "color": "#f0b030",
+    "desc": "A sweet treat that makes a DBMon much friendlier."
+  },
+  {
+    "key": "level_candy",
+    "name": "Level Candy",
+    "cat": "candy",
+    "price": 0,
+    "badges": 0,
+    "levels": 1,
+    "color": "#60c0ff",
+    "desc": "Raises a DBMon by one level."
+  },
+  {
+    "key": "xp_candy",
+    "name": "XP Candy",
+    "cat": "candy",
+    "price": 900,
+    "badges": 2,
+    "xpgain": 800,
+    "color": "#ffb060",
+    "desc": "Grants 800 experience points."
+  },
+  {
+    "key": "db_pad",
+    "name": "DBMon Pad",
+    "cat": "key",
+    "price": 0,
+    "badges": 0,
+    "color": "#e83a3a",
+    "desc": "Your trainer device: party, PC box, dex, bag, badges and map."
+  },
+  {
+    "key": "lure_rod",
+    "name": "Lure Rod",
+    "cat": "key",
+    "price": 2000,
+    "badges": 1,
+    "color": "#8a5a2a",
+    "desc": "Cast it into water to hook aquatic DBMon."
+  },
+  {
+    "key": "spawn_charm",
+    "name": "Lure Charm",
+    "cat": "key",
+    "price": 4000,
+    "badges": 4,
+    "color": "#f0f0f0",
+    "desc": "While held in the off hand, more DBMon appear nearby."
+  },
+  {
+    "key": "mega_ring",
+    "name": "Mega Ring",
+    "cat": "key",
+    "price": 0,
+    "badges": 3,
+    "color": "#ffd84a",
+    "desc": "A ring set with a swirling Keystone. Lets one partner with a Mega form Mega Evolve once per battle."
+  },
+  {
+    "key": "beast_crystal",
+    "name": "Beast Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "beast",
+    "color": "#c8b48c",
+    "desc": "A crystal humming with Beast energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "flame_crystal",
+    "name": "Flame Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "flame",
+    "color": "#ff6a2b",
+    "desc": "A crystal humming with Flame energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "aqua_crystal",
+    "name": "Aqua Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "aqua",
+    "color": "#3b8cff",
+    "desc": "A crystal humming with Aqua energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "leaf_crystal",
+    "name": "Leaf Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "leaf",
+    "color": "#4cc94a",
+    "desc": "A crystal humming with Leaf energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "volt_crystal",
+    "name": "Volt Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "volt",
+    "color": "#ffd21f",
+    "desc": "A crystal humming with Volt energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "frost_crystal",
+    "name": "Frost Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "frost",
+    "color": "#86e6ff",
+    "desc": "A crystal humming with Frost energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "terra_crystal",
+    "name": "Terra Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "terra",
+    "color": "#c08a4f",
+    "desc": "A crystal humming with Terra energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "gale_crystal",
+    "name": "Gale Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "gale",
+    "color": "#a9c1ff",
+    "desc": "A crystal humming with Gale energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "brawl_crystal",
+    "name": "Brawl Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "brawl",
+    "color": "#e0503c",
+    "desc": "A crystal humming with Brawl energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "toxic_crystal",
+    "name": "Toxic Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "toxic",
+    "color": "#b05de0",
+    "desc": "A crystal humming with Toxic energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "metal_crystal",
+    "name": "Metal Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "metal",
+    "color": "#a7b4c2",
+    "desc": "A crystal humming with Metal energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "shade_crystal",
+    "name": "Shade Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "shade",
+    "color": "#5b4a7a",
+    "desc": "A crystal humming with Shade energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "lumen_crystal",
+    "name": "Lumen Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "lumen",
+    "color": "#ffb3dc",
+    "desc": "A crystal humming with Lumen energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "spirit_crystal",
+    "name": "Spirit Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "spirit",
+    "color": "#9a7bff",
+    "desc": "A crystal humming with Spirit energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "swarm_crystal",
+    "name": "Swarm Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "swarm",
+    "color": "#a6c83a",
+    "desc": "A crystal humming with Swarm energy. Some DBMon evolve when exposed to it."
+  },
+  {
+    "key": "wyrm_crystal",
+    "name": "Wyrm Crystal",
+    "cat": "crystal",
+    "price": 2500,
+    "badges": 3,
+    "type": "wyrm",
+    "color": "#4f6bff",
+    "desc": "A crystal humming with Wyrm energy. Some DBMon evolve when exposed to it."
+  }
 ]

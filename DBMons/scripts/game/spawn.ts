@@ -1,5 +1,5 @@
 // Natural spawning of wild DBMon around players, by biome habitat, time, rarity and progress.
-import { Player, Dimension, Vector3, world, EquipmentSlot, EntityEquippableComponent } from '@minecraft/server';
+import { Player, Dimension, Vector3, world, EquipmentSlot, EntityEquippableComponent, WeatherType } from '@minecraft/server';
 import { SPECIES } from '../core/data';
 import type { Species } from '../core/types';
 import { makeMon } from '../core/mon';
@@ -33,10 +33,15 @@ export function habitatOf(biomeId: string, y: number, underground: boolean): str
 const RARITY_W: Record<string, number> = { common: 100, uncommon: 42, rare: 14, very_rare: 4, starter: 1.5, legendary: 0.35, mythic: 0.12 };
 const WATER_MOVES = new Set(['swim']);
 
+/** Thunderstorms (tracked from weather changes): Volt DBMon swarm and Fulminyx may descend. */
+let storm = false;
+try { world.afterEvents.weatherChange.subscribe((e) => { if (e.dimension === 'minecraft:overworld' || e.dimension === 'overworld') storm = e.newWeather === WeatherType.Thunder; }); } catch { /* weather events unavailable */ }
+export const isStorm = () => storm;
+
 function isNight(): boolean { const t = world.getTimeOfDay(); return t >= 13000 && t < 23000; }
 
 /** Candidates for a habitat with weights (already filtered by time/progress). */
-export function candidates(habitat: string, night: boolean, badges: number, champ: boolean, water: boolean): { s: Species; w: number }[] {
+export function candidates(habitat: string, night: boolean, badges: number, champ: boolean, water: boolean, thunder = false): { s: Species; w: number }[] {
   const out: { s: Species; w: number }[] = [];
   for (const s of SPECIES) {
     if (!s.habitats.includes(habitat)) continue;
@@ -48,6 +53,7 @@ export function candidates(habitat: string, night: boolean, badges: number, cham
     if (water !== swimmer && !(water && s.move === 'amphibious')) continue;
     let w = RARITY_W[s.rarity] ?? 10;
     if (s.stage === 3) w *= 0.35; else if (s.stage === 2) w *= 0.6;
+    if (thunder && s.types.includes('volt')) w *= s.rarity === 'mythic' || s.rarity === 'legendary' ? 30 : 2.5;
     out.push({ s, w });
   }
   return out;
@@ -135,7 +141,7 @@ function trySpawnNear(p: Player, dim: Dimension, charm: boolean) {
   try { biome = dim.getBiome(loc).id; } catch { /* ignore */ }
   const hab = habitatOf(biome, loc.y, underground);
   const habitat = water && hab !== 'ocean' && hab !== 'river' && hab !== 'swamp' && hab !== 'beach' ? 'river' : hab;
-  const cands = candidates(habitat, isNight(), badgeCountSafe(d), d.champion > 0, water);
+  const cands = candidates(habitat, isNight(), badgeCountSafe(d), d.champion > 0, water, storm);
   const c = pick(cands);
   if (!c) return;
   const lv = wildLevel(c.s, loc, badgeCountSafe(d));

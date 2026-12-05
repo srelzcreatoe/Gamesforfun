@@ -38,6 +38,21 @@ export function renderControllers() {
           a: alpha,
         },
       },
+      'controller.render.dbmon_mega': {
+        arrays: {
+          textures: { 'Array.skins': ['Texture.default', 'Texture.shiny', 'Texture.mega', 'Texture.mega_shiny'] },
+          geometries: { 'Array.geos': ['Geometry.default', 'Geometry.mega'] },
+        },
+        geometry: "Array.geos[q.property('dbmon:form')]",
+        materials: [{ '*': 'Material.default' }],
+        textures: ["Array.skins[q.property('dbmon:form') * 2 + (q.property('dbmon:shiny') ? 1 : 0)]"],
+        overlay_color: {
+          r: `${pre} return ${tintChannel(0)};`,
+          g: `${pre} return ${tintChannel(1)};`,
+          b: `${pre} return ${tintChannel(2)};`,
+          a: alpha,
+        },
+      },
       'controller.render.dbmon_simple': {
         geometry: 'Geometry.default',
         materials: [{ '*': 'Material.default' }],
@@ -83,6 +98,16 @@ export function animationControllers() {
         states: {
           off: { transitions: [{ on: `${P} != 2 && ${P} != 3 && !q.is_invisible` }] },
           on: { particle_effects: [{ effect: 'aura', locator: 'center' }], transitions: [{ off: `${P} == 2 || ${P} == 3 || q.is_invisible` }] },
+        },
+      },
+      'controller.animation.dbmon.mega': {
+        initial_state: 'off',
+        states: {
+          off: { transitions: [{ on: "q.property('dbmon:form') == 1 && " + `${P} != 3 && ${P} != 2` }] },
+          on: {
+            particle_effects: [{ effect: 'mega_aura', locator: 'center' }, { effect: 'mega_form_aura', locator: 'center' }],
+            transitions: [{ off: "q.property('dbmon:form') != 1 || " + `${P} == 3 || ${P} == 2` }],
+          },
         },
       },
       'controller.animation.dbmon.shiny': {

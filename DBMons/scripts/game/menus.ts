@@ -25,7 +25,7 @@ export async function openPad(p: Player) {
     const c = await choose(p, '§l§cDB PAD', `§7Trainer §f${p.name}   §e${d.coins} coins   §6${badgeCount(d)}/8 badges\n§7Dex: §f${countBits(d.caught)} caught / ${countBits(d.seen)} seen`, [
       { text: '§lParty\n§r§8Your team of six', icon: 'textures/ui/dbmon/btn_party' },
       { text: '§lPC Boxes\n§r§8Stored DBMon', icon: 'textures/ui/dbmon/btn_pc' },
-      { text: '§lDex\n§r§8All 200 species', icon: 'textures/ui/dbmon/btn_dex' },
+      { text: `§lDex\n§r§8All ${SPECIES.length} species`, icon: 'textures/ui/dbmon/btn_dex' },
       { text: '§lBag\n§r§8Items & medicine', icon: 'textures/ui/dbmon/btn_bag' },
       { text: '§lTrainer Card\n§r§8Badges & records', icon: 'textures/ui/dbmon/btn_card' },
       { text: '§lGuide & Map\n§r§8Where to go next', icon: 'textures/ui/dbmon/btn_map' },

@@ -19,6 +19,8 @@ export interface TrainerDef {
   gym?: number;               // gym index 0..7
   elite?: number;             // 0..3
   items?: Record<string, number>;
+  /** Carries a Mega Ring (Mega Evolves its Mega-capable mon once per battle). */
+  megaRing?: boolean;
 }
 
 export const GYMS = LEAGUE.gyms;
@@ -75,6 +77,7 @@ export function gymTrainer(i: number): TrainerDef {
     id: `gym:${i}`, name: g.leader, title: `Gym Leader - ${g.gym}`, npc: g.npc, kind: 'gym', ai: i < 3 ? 1 : 2,
     team: teamOf(g.type, g.team, g.levels as [number, number], `gym${i}`), reward: g.reward, quote: g.quote, lose: g.lose, gym: i,
     items: { super_tonic: i < 4 ? 1 : 2 },
+    megaRing: i >= 6,
   };
 }
 export function eliteTrainer(i: number): TrainerDef {
@@ -83,6 +86,7 @@ export function eliteTrainer(i: number): TrainerDef {
     id: `elite:${i}`, name: e.name, title: e.title, npc: e.npc, kind: 'elite', ai: 3,
     team: teamOf(e.type, e.team, e.levels as [number, number], `elite${i}`), reward: 9000 + i * 1000, quote: e.quote, lose: 'Well fought. Go on - the next seat awaits.', elite: i,
     items: { mega_tonic: 2, full_restore: 1 },
+    megaRing: true,
   };
 }
 export function championTrainer(): TrainerDef {
@@ -95,13 +99,15 @@ export function championTrainer(): TrainerDef {
   types.forEach((t, i) => {
     const cands = pool(t, 2, 3).map((s) => evolveForLevel(s.key, c.levels[1])).filter((k) => !used.has(k));
     cands.sort((a, b) => bst(SPECIES_BY_KEY[b]) - bst(SPECIES_BY_KEY[a]));
-    const k = cands[Math.floor(r() * Math.min(3, cands.length))] ?? cands[0];
+    // the ace (first pick) is a Mega-capable partner when the type has one
+    const megaAce = i === 0 ? cands.find((x) => SPECIES_BY_KEY[x]?.mega) : undefined;
+    const k = megaAce ?? cands[Math.floor(r() * Math.min(3, cands.length))] ?? cands[0];
     if (!k) return;
     used.add(k);
     team.push(makeMon(k, i === 0 ? c.levels[1] : c.levels[0] + i, { rng: r, ot: 'Champion' }));
   });
   team.push(team.shift()!); // ace last
-  return { id: 'champion', name: c.name, title: c.title, npc: c.npc, kind: 'champion', ai: 3, team, reward: 25000, quote: c.quote, lose: c.lose, items: { full_restore: 3 } };
+  return { id: 'champion', name: c.name, title: c.title, npc: c.npc, kind: 'champion', ai: 3, team, reward: 25000, quote: c.quote, lose: c.lose, items: { full_restore: 3 }, megaRing: true };
 }
 
 const CLASSES = ['Rookie', 'Camper', 'Picnic Pal', 'Hiker', 'Diver', 'Ranger', 'Scholar', 'Ace Trainer', 'Ace Trainer', 'Swarm Keeper', 'Biker', 'Kindler', 'Mystic', 'Rider', 'Lass', 'Fisher'];

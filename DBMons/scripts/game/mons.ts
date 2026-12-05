@@ -33,6 +33,11 @@ export function ownerIdOf(e: Entity): string | undefined {
 }
 export const isWild = (e: Entity) => isDbMon(e) && !ownerIdOf(e);
 
+/** Battle form (Mega / Shadow) of an entity; only species with a Mega form have the property. */
+export function setForm(e: Entity | undefined, m: MonData) {
+  if (!isValid(e) || !SPECIES_BY_KEY[m.sp]?.mega) return;
+  try { e.setProperty('dbmon:form', m.fm ? 1 : 0); } catch { /* ignore */ }
+}
 export function setPose(e: Entity | undefined, pose: number) { if (isValid(e)) try { e.setProperty('dbmon:pose', pose); } catch { /* ignore */ } }
 export function setTint(e: Entity | undefined, tint: number) { if (isValid(e)) try { e.setProperty('dbmon:tint', tint); } catch { /* ignore */ } }
 export function play(e: Entity | undefined, anim: string, blendOut = 0.2) {
@@ -51,8 +56,9 @@ export function statusTint(st: string): number {
 export function nameTagFor(m: MonData, owned: boolean): string {
   const sp = SPECIES_BY_KEY[m.sp];
   const shiny = m.shiny ? '§e★ ' : '';
-  const name = owned ? `§b${displayName(m)}` : `§f${sp?.name ?? m.sp}`;
-  return `${shiny}${name} §7Lv.${m.lv}`;
+  const mega = m.fm && sp?.mega ? (sp.mega.form === 'shadow' ? '§4◆ ' : '§d✦ ') : '';
+  const name = owned ? `§b${m.nick || (m.fm && sp?.mega ? sp.mega.name : sp?.name ?? m.sp)}` : `§f${m.fm && sp?.mega ? sp.mega.name : sp?.name ?? m.sp}`;
+  return `${shiny}${mega}${name} §7Lv.${m.lv}`;
 }
 
 /** Spawn a wild mon entity for given data at a location. */
@@ -112,6 +118,7 @@ export function sendOut(p: Player, idx: number, opts: { at?: Vector3; frozen?: b
     e.setDynamicProperty(P_UID, m.uid);
     setMonOf(e, m);
     if (m.shiny) e.setProperty('dbmon:shiny', true);
+    setForm(e, m);
     e.nameTag = nameTagFor(m, true);
     e.addTag('dbmon_owned');
     e.addTag(`dbmon_owner_${p.id}`);

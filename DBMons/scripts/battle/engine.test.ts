@@ -7,7 +7,7 @@ import { mulberry32, pick, randInt } from '../core/rng';
 import type { Rng } from '../core/rng';
 import { clearLearnsetCache, getLearnset, isDamaging, learnableUpTo, movesAtLevel, newMovesAt } from '../core/learnset';
 import {
-  addEvs, calcStats, canEvolve, evolve, gainXp, healFull, learnMove, levelForXp, makeMon, maxHp, moveMaxPp, typeEffect,
+  addEvs, calcStats, canEvolve, formName, evolve, gainXp, healFull, learnMove, levelForXp, makeMon, maxHp, moveMaxPp, typeEffect,
   xpForLevel, xpYield,
 } from '../core/mon';
 import {
@@ -283,6 +283,40 @@ function learnableDamaging(sp: string, lv: number): number {
   return learnableUpTo(sp, lv).filter((k) => isDamaging(MOVE_BY_KEY[k])).length;
 }
 
+function testMega(): void {
+  const megaSp = SPECIES.find((x) => x.mega && x.key === 'haloback') ?? SPECIES.find((x) => x.mega);
+  if (!megaSp) { check(true, 'no mega species in data'); return; }
+  const plain = SPECIES.find((x) => !x.mega && x.stage === 3) ?? SPECIES[0];
+  const dmg = (k: string) => k;
+  const learn = (sp: string) => movesAtLevel(sp, 60).map(dmg);
+  // without a ring: never Mega Evolves, even when asked
+  let bt = duel(tmon(megaSp.key, 60, learn(megaSp.key)), tmon(plain.key, 60, learn(plain.key)), 3);
+  check(!bt.canMega(0), 'no ring -> cannot mega');
+  let ev = bt.turn({ kind: 'move', slot: 0, mega: true }, mv(0));
+  check(!ev.some((e) => e.t === 'mega') && !bt.activeMon(0).fm, 'no ring -> no mega event');
+  // with a ring: mega before moves, stats change, once per battle
+  const me = tmon(megaSp.key, 60, learn(megaSp.key));
+  const before = calcStats(me);
+  bt = duel(me, tmon(plain.key, 60, learn(plain.key)), 3, {}, { megaRing: true });
+  check(bt.canMega(0), 'ring -> can mega');
+  ev = bt.turn({ kind: 'move', slot: 0, mega: true }, mv(0));
+  const i = ev.findIndex((e) => e.t === 'mega');
+  const firstMove = ev.findIndex((e) => e.t === 'move');
+  check(i >= 0 && (firstMove < 0 || i < firstMove), 'mega happens before any move', { i, firstMove });
+  check(me.fm === 1, 'form set');
+  const after = calcStats(me);
+  check(after.atk + after.def + after.sat + after.sdf + after.spd > before.atk + before.def + before.sat + before.sdf + before.spd, 'mega raises stats', { before, after });
+  check(!bt.canMega(0), 'only once per battle');
+  check(formName(me) === megaSp.mega!.name, 'form name');
+  me.fm = 0;
+  check(calcStats(me).atk === before.atk, 'revert restores stats');
+  // AI with a ring Mega Evolves its mon
+  const foe = tmon(megaSp.key, 60, learn(megaSp.key));
+  bt = duel(tmon(plain.key, 60, learn(plain.key)), foe, 5, {}, {}, { megaRing: true, ai: 2 });
+  ev = bt.turn(mv(0), bt.chooseAI(1));
+  check(ev.some((e) => e.t === 'mega' && e.side === 1), 'AI uses mega');
+}
+
 function testLearnsets(): void {
   for (const spc of SPECIES) {
     const ls = getLearnset(spc.key);
@@ -300,11 +334,15 @@ function testLearnsets(): void {
       check(set.length >= 1 && set.length <= 4 && set.filter((k) => isDamaging(MOVE_BY_KEY[k])).length >= Math.min(2, learnableDamaging(spc.key, lv)), `movesAtLevel ${spc.key} ${lv}`, set);
     }
     check(newMovesAt(spc.key, 1).length >= 1, `newMovesAt(1) ${spc.key}`);
-    // family members with identical types share the exact learnset
+    // family members with identical types share the exact learnset (apart from a signature move)
     const root = SPECIES_BY_KEY[spc.family];
+    const noSig = (l: typeof ls) => JSON.stringify(l.filter((e) => !MOVE_BY_KEY[e.move].sig));
     if (root && root.key !== spc.key && root.types.join() === spc.types.join()) {
-      check(JSON.stringify(getLearnset(root.key)) === JSON.stringify(ls), `family shares learnset ${spc.key}`);
+      check(noSig(getLearnset(root.key)) === noSig(ls), `family shares learnset ${spc.key}`);
     }
+    // signature moves: only the owner learns them, the owner always does
+    check(ls.every((e) => !MOVE_BY_KEY[e.move].sig || MOVE_BY_KEY[e.move].sig === spc.key), `no foreign signature ${spc.key}`);
+    if (spc.signature) check(ls.some((e) => e.move === spc.signature), `learns its signature ${spc.key}`);
   }
   check(getLearnset('nope_not_real').length === 0, 'unknown species -> []');
   check(getLearnset(SPECIES[0].key) === getLearnset(SPECIES[0].key), 'cached');
@@ -1203,6 +1241,7 @@ export function runAll(log: (s: string) => void, opts: RunOpts = {}): number {
     ['capture', testCapture],
     ['run/items/flow/AI', testRunItemsFlow],
     ['AI strength', () => testAiStrength(log)],
+    ['mega evolution', testMega],
   ];
   for (const [name, fn] of sections) {
     const before = failed, pBefore = passed, ts = Date.now();

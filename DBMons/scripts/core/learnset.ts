@@ -10,6 +10,8 @@
 //    (legendary/mythic: 1-5, 6-17, 18-30, 31-43, 44-56). Moves inside a band are spread evenly,
 //    weaker moves first, with a small family-hashed jitter.
 //  * Lv 1 always has at least one damaging STAB move.
+//  * Signature moves (move.sig) are excluded from all pools; the owner learns its own at the level
+//    it evolves into its final form (legends: Lv 40).
 //
 // Members of a family with the same types get identical learnsets; a later stage that gains a type also
 // learns that type's moves. Later stages simply keep learning the higher tiers as they level up.
@@ -44,6 +46,7 @@ function typeTier(type: TypeKey, tier: number): Move[] {
   if (!movesByTypeTier) {
     movesByTypeTier = new Map();
     for (const m of MOVES) {
+      if (m.sig) continue; // signature moves are only learned by their owner
       const k = m.type + tier0(m.tier);
       let arr = movesByTypeTier.get(k);
       if (!arr) movesByTypeTier.set(k, (arr = []));
@@ -163,6 +166,13 @@ function buildLearnset(sp: Species): LearnEntry[] {
       const lv = Math.max(lo, Math.min(hi, lo + Math.floor(((i + 0.5 + jitter) * span) / list.length)));
       set(m.key, lv);
     });
+  }
+
+  // --- signature move: on evolving into the final form (or Lv 40 for legends) ---------------------
+  if (sp.signature && MOVE_BY_KEY[sp.signature]) {
+    const pre = SPECIES.find((x) => x.evolves.some((e) => e.to === sp.key && e.level));
+    const evoLv = pre?.evolves.find((e) => e.to === sp.key)?.level;
+    set(sp.signature, evoLv ?? (legendary ? 40 : 45));
   }
 
   const out: LearnEntry[] = [];

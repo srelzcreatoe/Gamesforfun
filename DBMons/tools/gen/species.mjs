@@ -25,7 +25,36 @@ export function buildSpeciesAssets(spec) {
   model.locators.root = { ...(model.locators.root || {}), center: [0, cy, 0], top: [0, r1(mx[1] + 2), 0], base: [0, 0, 0] };
   const geo = toGeometryJSON(model, `geometry.dbmon.${spec.key}`, W, H);
   const anims = buildAnimations(spec, meta, model);
-  return { model, S, meta, img, shinyImg, W, H, geo, anims, bounds: { mn, mx } };
+  const mega = spec.mega ? buildMegaAssets(spec, anims) : null;
+  return { model, S, meta, img, shinyImg, W, H, geo, anims, bounds: { mn, mx }, mega };
+}
+
+/** The species spec of a Mega / Shadow form: the Mega look merged over the base look. */
+export function megaSpec(spec) {
+  const L = spec.mega.look || {};
+  const colors = { ...spec.look.colors, ...(L.colors || {}) };
+  return { ...spec, height: +(spec.height * (spec.mega.scale || 1.15)).toFixed(2), look: { ...spec.look, ...L, colors, shiny: { ...(spec.look.shiny || {}), ...(L.shiny || {}) } } };
+}
+
+/** Mega geometry + textures. Bones only the Mega model has are animated by merging its animations into the base set. */
+function buildMegaAssets(spec, anims) {
+  const ms = megaSpec(spec);
+  const { model, S, meta } = buildCreature(ms);
+  const { img, W, H } = packAndPaint(model, makePainter({ pal: S.pal, look: S.look, seed: S.seed }));
+  const shinyPal = makePalette({ ...ms.look.colors, ...(spec.look.shiny || {}) });
+  const { img: shinyImg } = packAndPaint(model, makePainter({ pal: shinyPal, look: S.look, seed: S.seed }));
+  const { mn, mx } = model.bounds();
+  const cy = r1((mx[1] + Math.max(0, mn[1])) / 2);
+  model.locators.root = { ...(model.locators.root || {}), center: [0, cy, 0], top: [0, r1(mx[1] + 2), 0], base: [0, 0, 0] };
+  const geo = toGeometryJSON(model, `geometry.dbmon.${spec.key}.mega`, W, H);
+  const ma = buildAnimations(ms, meta, model);
+  for (const [name, an] of Object.entries(ma.animations)) {
+    const base = anims.animations[name];
+    if (!base) { anims.animations[name] = an; continue; }
+    base.bones = base.bones || {};
+    for (const [b, v] of Object.entries(an.bones || {})) if (!base.bones[b]) base.bones[b] = v;
+  }
+  return { model, img, shinyImg, geo, aura: ms.look.aura };
 }
 
 function sizeClass(meta) {
@@ -213,6 +242,7 @@ export function behaviorEntity(spec, A) {
           'dbmon:pose': { type: 'int', range: [0, 6], default: 0, client_sync: true },
           'dbmon:shiny': { type: 'bool', default: false, client_sync: true },
           'dbmon:tint': { type: 'int', range: [0, 9], default: 0, client_sync: true },
+          ...(spec.mega ? { 'dbmon:form': { type: 'int', range: [0, 1], default: 0, client_sync: true } } : {}),
         },
       },
       component_groups: groups,
@@ -236,6 +266,13 @@ export function clientEntity(spec, A) {
   animations['ctrl.shiny'] = 'controller.animation.dbmon.shiny';
   const particle_effects = { sleep: 'dbmon:sleep_z', shiny: 'dbmon:shiny_sparkle' };
   if (hasAura) particle_effects.aura = `dbmon:aura_${spec.look.aura}_${sizeClass(meta)}`;
+  const mega = spec.mega && A.mega;
+  if (mega) {
+    animations['ctrl.mega'] = 'controller.animation.dbmon.mega';
+    const shadow = spec.mega.form === 'shadow';
+    particle_effects.mega_aura = `dbmon:${shadow ? 'shadow' : 'mega'}_aura_${sizeClass(meta)}`;
+    particle_effects.mega_form_aura = `dbmon:aura_${mega.aura && mega.aura !== 'none' ? mega.aura : 'sparkle'}_${sizeClass(meta)}`;
+  }
   const c = spec.look.colors;
   return {
     format_version: '1.10.0',
@@ -243,8 +280,11 @@ export function clientEntity(spec, A) {
       description: {
         identifier: `dbmon:${key}`,
         materials: { default: 'entity_emissive_alpha' },
-        textures: { default: `textures/entity/dbmon/${key}`, shiny: `textures/entity/dbmon/${key}_shiny` },
-        geometry: { default: `geometry.dbmon.${key}` },
+        textures: {
+          default: `textures/entity/dbmon/${key}`, shiny: `textures/entity/dbmon/${key}_shiny`,
+          ...(mega ? { mega: `textures/entity/dbmon/${key}_mega`, mega_shiny: `textures/entity/dbmon/${key}_mega_shiny` } : {}),
+        },
+        geometry: { default: `geometry.dbmon.${key}`, ...(mega ? { mega: `geometry.dbmon.${key}.mega` } : {}) },
         animations,
         particle_effects,
         scripts: {
@@ -254,10 +294,10 @@ export function clientEntity(spec, A) {
             'v.idlew = 1.0 - v.walkw;',
             'v.air = (!q.is_on_ground && !q.is_in_water) ? 1.0 : 0.0;',
           ],
-          animate: ['blink', 'pupils', 'ctrl.pose', 'ctrl.aura', 'ctrl.shiny'].filter((n) => animations[n]),
+          animate: ['blink', 'pupils', 'ctrl.pose', 'ctrl.aura', 'ctrl.shiny', 'ctrl.mega'].filter((n) => animations[n]),
           ...(meta.renderScale < 0.999 ? { scale: String(Math.round(meta.renderScale * 1000) / 1000) } : {}),
         },
-        render_controllers: ['controller.render.dbmon'],
+        render_controllers: [mega ? 'controller.render.dbmon_mega' : 'controller.render.dbmon'],
         spawn_egg: { base_color: c.primary, overlay_color: c.accent },
       },
     },

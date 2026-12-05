@@ -15,11 +15,12 @@ Abilities: keys of `abilities.json`.
 ---------------------------------------------------------------------------------------------
 ## species.json
 
-A JSON array of exactly 200 objects, ordered by `id` 1..200.
+A JSON array of 200-255 objects (the species glyph page holds 256), ordered by `id` 1..n.
+Ids 201+ are the extra starter lines and legends made by `tools/data/new-species.mjs` (idempotent).
 
 ```jsonc
 {
-  "id": 1,                       // 1..200, unique, sequential
+  "id": 1,                       // 1..n, unique, sequential
   "key": "cindercub",            // unique snake_case, a-z and _ only, = lowercase name w/o spaces
   "name": "Cindercub",           // display name, 3-12 chars, letters only (one optional space ok)
   "types": ["flame"],            // 1 or 2 types
@@ -46,9 +47,21 @@ A JSON array of exactly 200 objects, ordered by `id` 1..200.
   "move": "walk",                // walk | fly | hover | swim | amphibious
   "ride": "none",                // none | land | swim | fly  (only big final stages / legends)
   "dex": "One or two sentences of original flavor text.",
-  "look": { ... see below ... }
+  "look": { ... see below ... },
+  // optional:
+  "signature": "halo_hammer",    // signature move key (moves.json entry with "sig": this species' key)
+  "mega": {                      // Mega / Shadow form, unlocked in battle with a Mega Ring (once per battle)
+    "name": "Mega Haloback",     // max 20 chars
+    "form": "mega",              // "mega" | "shadow" (Shadow Surge: darker cutscene and particles)
+    "stats": { ... },            // base stats of the form, each >= the normal form's
+    "scale": 1.15,               // model height multiplier of the form
+    "look": { ... }              // merged over the normal look (colors merged over its colors)
+  }
 }
 ```
+
+Signature moves are learned only by their owner: when it evolves into its final form (the level of
+that evolution), or at Lv 40 for single-stage legends. A Mega form lasts until the battle ends.
 
 ### look
 
@@ -57,7 +70,8 @@ that read well together. Models are blocky (Minecraft style) but cute/cool, with
 
 ```jsonc
 "look": {
-  "plan": "quad",        // quad | biped | bird | serpent | fish | blob | insect | dragon | floater | golem
+  "plan": "quad",        // quad | biped | bird | serpent | fish | blob | insect | dragon | floater | golem |
+                         // humanoid | ape
   "build": "normal",     // slim | normal | chunky
   "head": "big",         // small | normal | big   (babies/cute = big, imposing finals = normal/small)
   "colors": {            // all "#rrggbb"
@@ -81,8 +95,19 @@ that read well together. Models are blocky (Minecraft style) but cute/cool, with
                          // fins | mane | plates | cloud
   "arms": "normal",      // normal | big | claws | blades | fins | leafy  (used by biped / golem / insect)
   "glow": "tail",        // none | tail | head | back | eyes | spots | body   (emissive/glowing parts)
-  "aura": "embers"       // none | embers | bubbles | leaves | sparks | snow | dust | wind | shadow | sparkle |
+  "aura": "embers",      // none | embers | bubbles | leaves | sparks | snow | dust | wind | shadow | sparkle |
                          // spores | wisps   (ambient particles)
+  // optional fine-tuning:
+  "snout": "long",       // none | short | long | flat   (default from plan / maturity)
+  "legs": "long",        // long | stubby | normal | digi
+  "neck": 1,             // neck length multiplier (quads)
+  "headScale": 0.9,      // overrides the head-size rule
+  "extras": ["mane", "halo_big"],  // signature add-ons, see tools/model/extras.mjs EXTRAS:
+  //   mane ruff cheek_tufts shoulder_spikes chest_gem gauntlets hair_curls tusks_big sprout halo_big
+  //   knuckle_rocks scarf belt plasma_mane crown_spikes cape orbs whiskers horn_nose back_ridge
+  //   shoulder_pads brow_horns chest_tuft wrist_blades fur_skirt
+  //   colour keys for extras: maneColor tuftColor haloColor curlColor curlOutline ruffColor beltColor
+  //   scarfColor capeColor orbColor gauntletColor rockColor (values: primary|secondary|accent|detail)
 }
 ```
 
@@ -114,7 +139,9 @@ A JSON array of move objects.
   "contact": true,             // physical touch moves
   "effects": [ { "e": "burn", "chance": 10 } ],
   "fx": "bite",                // animation/particle style, see list below
-  "desc": "Short original description."
+  "desc": "Short original description.",
+  "sig": "haloback",           // optional: signature move of this species (excluded from other learnsets)
+  "cine": "halo_hammer"        // optional: cinematic sequence key (signature moves)
 }
 ```
 

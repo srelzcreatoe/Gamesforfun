@@ -75,6 +75,11 @@ for (const spec of list) {
   writeJSON(path.join(RP, `models/entity/dbmon/${k}.geo.json`), A.geo, false);
   A.img.save(path.join(RP, `textures/entity/dbmon/${k}.png`));
   A.shinyImg.save(path.join(RP, `textures/entity/dbmon/${k}_shiny.png`));
+  if (A.mega) {
+    writeJSON(path.join(RP, `models/entity/dbmon/${k}_mega.geo.json`), A.mega.geo, false);
+    A.mega.img.save(path.join(RP, `textures/entity/dbmon/${k}_mega.png`));
+    A.mega.shinyImg.save(path.join(RP, `textures/entity/dbmon/${k}_mega_shiny.png`));
+  }
   writeJSON(path.join(RP, `animations/dbmon/${k}.animation.json`), A.anims, false);
   writeJSON(path.join(RP, `entity/dbmon/${k}.entity.json`), clientEntity(spec, A));
   const bpe = behaviorEntity(spec, A);

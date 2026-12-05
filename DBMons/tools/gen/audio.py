@@ -1555,6 +1555,72 @@ def S_evolve_done(sr, r):
     return b + sparkle(len(b), sr, r, 7 * step, 7 * step + 1.0, 35, level=0.2)
 
 
+def S_mega_arm(sr, r):
+    """Mega Ring arming: bright rising arpeggio with a glassy shimmer."""
+    step = 0.055
+    b = jingle(sr, step, [
+        dict(duty=0.125, vol=0.45, d=0.15, s=0.6, r=0.2, notes=[(0, 1, 'E5'), (1, 1, 'G#5'), (2, 1, 'B5'), (3, 1, 'E6'), (4, 8, 'G#6')]),
+        dict(wave='tri', vol=0.35, notes=[(0, 4, 'E4'), (4, 8, 'B4')]),
+    ], tail=0.4)
+    return reverb(b + sparkle(len(b), sr, r, 0.15, 0.7, 50, level=0.25), sr, size=1.2, mix=0.35)
+
+
+def S_mega_charge(sr, r):
+    """Energy gathering into the crystal cocoon: sub swell, rising chord, filtered noise riser."""
+    d = 1.7
+    n = ns(d, sr)
+    t = tt(n, sr)
+    u = t / d
+    y = np.zeros(n)
+    for k, ratio in enumerate([1, 1.25, 1.5, 2, 3]):
+        y += osc('saw' if k < 2 else 'tri', 110 * ratio * 2 ** (1.5 * u ** 1.4), sr) / (k + 1.5)
+    y = filt(y, sr, [('lp', 600 + 5000 * 0.5, 0.7)])
+    y = nrm(y) * env_pts(n, sr, [(0, 0), (0.2, 0.3), (1.6, 1.0), (1.7, 0)])
+    sub = osc('sine', 45 + 20 * u, sr) * env_pts(n, sr, [(0, 0), (0.4, 0.8), (1.65, 1.0), (1.7, 0)])
+    riser = stft_filter(white(n, r), sr, lambda tc, f: np.abs(rbj_resp(('bp', 500 * 2 ** (3.4 * np.clip(tc / d, 0, 1)), 1.8), f, sr)))
+    riser = nrm(riser) * u ** 2
+    return 0.5 * y + 0.45 * sub + 0.35 * riser + sparkle(n, sr, r, 0.6, 1.7, 45, level=0.2)
+
+
+def S_mega_burst(sr, r):
+    """The transformation completes: deep impact, crystalline crash and a triumphant major chord."""
+    d = 2.2
+    n = ns(d, sr)
+    b = np.zeros(n)
+    _put(b, thump(sr, 90, 30, 0.9, 0.02, 0.5), 0, sr, 1.0)
+    crash = filt(white(ns(1.4, sr), r), sr, [('hp', 2500, 0.7)]) * env_ad(ns(1.4, sr), sr, 0.002, 1.3)
+    _put(b, crash, 0, sr, 0.45)
+    t = tt(n, sr)
+    chord = sum(osc('saw', nhz(nm), sr, n) for nm in ('C4', 'E4', 'G4', 'C5', 'G5')) / 5
+    chord = filt(chord, sr, [('lp', 3200, 0.7)]) * env_pts(n, sr, [(0, 0), (0.05, 1.0), (1.2, 0.6), (2.2, 0)])
+    return reverb(b + 0.5 * chord + sparkle(n, sr, r, 0.0, 1.6, 70, level=0.25), sr, size=1.6, mix=0.3)
+
+
+def S_shadow_surge(sr, r):
+    """Darkness gathers: detuned low drone, sinking pitch and a breathy noise swell."""
+    d = 1.8
+    n = ns(d, sr)
+    t = tt(n, sr)
+    u = t / d
+    y = osc('saw', 55 * 2 ** (-0.3 * u), sr) + osc('saw', 55.8 * 2 ** (-0.3 * u), sr) + 0.6 * osc('pulse', 27.5, sr, n)
+    y = filt(y, sr, [('lp', 420, 0.9)])
+    y = np.tanh(2.5 * nrm(y)) * env_pts(n, sr, [(0, 0), (0.5, 0.6), (1.7, 1.0), (1.8, 0)])
+    air = stft_filter(white(n, r), sr, lambda tc, f: np.abs(rbj_resp(('bp', 900 * 2 ** (-1.5 * np.clip(tc / d, 0, 1)), 1.2), f, sr)))
+    air = nrm(air) * env_pts(n, sr, [(0, 0), (1.2, 0.8), (1.8, 0)])
+    return 0.75 * y + 0.35 * air
+
+
+def S_shadow_burst(sr, r):
+    """Shadow form unleashed: heavy distorted boom with a minor stab and a long dark tail."""
+    d = 2.2
+    n = ns(d, sr)
+    b = np.zeros(n)
+    _put(b, thump(sr, 70, 24, 1.0, 0.02, 0.6), 0, sr, 1.0)
+    stab = sum(osc('saw', nhz(nm), sr, n) for nm in ('C3', 'Eb3', 'Gb3', 'C4')) / 4
+    stab = np.tanh(3 * filt(stab, sr, [('lp', 1400, 0.8)])) * env_pts(n, sr, [(0, 0), (0.03, 1.0), (0.9, 0.35), (2.2, 0)])
+    return reverb(b + 0.45 * stab, sr, size=1.8, mix=0.35, damp=2500.0)
+
+
 def S_encounter(sr, r):
     step = 0.03
     run = ['E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5', 'C#5']
@@ -1970,6 +2036,8 @@ SFX = {
     'miss': (S_miss, 'neutral', -5), 'faint': (S_faint, 'neutral', -3), 'stat_up': (S_stat_up, 'neutral', -4),
     'stat_down': (S_stat_down, 'neutral', -4), 'heal': (S_heal, 'neutral', -4), 'level_up': (S_level_up, 'ui', -3),
     'evolve_start': (S_evolve_start, 'ui', -3), 'evolve_done': (S_evolve_done, 'ui', -3),
+    'mega_arm': (S_mega_arm, 'ui', -4), 'mega_charge': (S_mega_charge, 'ui', -3), 'mega_burst': (S_mega_burst, 'ui', -2),
+    'shadow_surge': (S_shadow_surge, 'ui', -3), 'shadow_burst': (S_shadow_burst, 'ui', -2),
     'encounter': (S_encounter, 'ui', -3), 'ui_click': (S_ui_click, 'ui', -9), 'ui_open': (S_ui_open, 'ui', -7),
     'ui_close': (S_ui_close, 'ui', -8), 'ui_error': (S_ui_error, 'ui', -7), 'coin': (S_coin, 'ui', -5),
     'badge': (S_badge, 'ui', -3), 'heal_station': (S_heal_station, 'ui', -3), 'exclaim': (S_exclaim, 'ui', -3),

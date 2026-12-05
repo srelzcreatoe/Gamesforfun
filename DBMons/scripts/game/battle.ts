@@ -5,8 +5,9 @@ import { Battle, BattleEvent, Action, SideInit } from '../battle/engine';
 import type { MonData } from '../core/types';
 import { SPECIES_BY_KEY, MOVE_BY_KEY, ITEM_BY_KEY, ITEMS } from '../core/data';
 import { maxHp, displayName, gainXp, learnMove, evolve, addEvs, moveMaxPp, healFull } from '../core/mon';
+import type { BattleEvent as BEv } from '../battle/engine';
 import { getData, markDirty, saveData, markSeen, markCaught, depositToPC } from './store';
-import { meta, monOf, setMonOf, setPose, setTint, play, cry, statusTint, POSE, TINT, sendOut, recall, sentOut, nameTagFor, ringVars } from './mons';
+import { meta, monOf, setMonOf, setPose, setTint, setForm, play, cry, statusTint, POSE, TINT, sendOut, recall, sentOut, nameTagFor, ringVars } from './mons';
 import { setBattleHud, battleSideText, battleHudMode, hudRefresh } from './hud';
 import { choose, confirm, info } from './forms';
 import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
@@ -41,6 +42,8 @@ interface Ctx {
   pendingEvo: Map<string, string>; // uid -> species
   firstTurn: boolean;
   usedCapsule?: string;
+  megaArmed: boolean;
+  skipToFight?: boolean;
 }
 
 const active = new Map<string, Ctx>();
@@ -91,13 +94,13 @@ export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
   }
 
   for (const m of foeParty) markSeen(p, SPECIES_BY_KEY[m.sp]?.id ?? 0);
-  const sideA: SideInit = { name: p.name, party: d.party, ai: 2 };
+  const sideA: SideInit = { name: p.name, party: d.party, ai: 2, megaRing: countItem(p, 'mega_ring') > 0 };
   const sideB: SideInit = o.trainer
-    ? { name: o.trainer.name, party: foeParty, ai: o.trainer.ai, items: { ...(o.trainer.items ?? {}) } }
+    ? { name: o.trainer.name, party: foeParty, ai: o.trainer.ai, items: { ...(o.trainer.items ?? {}) }, megaRing: !!o.trainer.megaRing }
     : { name: 'Wild', party: foeParty, isWild: true, ai: 0 };
   const underground = (() => { try { const top = dim.getTopmostBlock({ x: Math.floor(p.location.x), z: Math.floor(p.location.z) }); return !!top && top.location.y > p.location.y + 8; } catch { return false; } })();
   const b = new Battle(sideA, sideB, { night: isNight(), underground, canRun: !o.trainer, canCapture: !o.trainer });
-  const ctx: Ctx = { p, dim, b, o, ent: [undefined, wildEnt], pos: [myPos, foePos], foeParty, over: false, log: [], pendingEvo: new Map(), firstTurn: true };
+  const ctx: Ctx = { p, dim, b, o, ent: [undefined, wildEnt], pos: [myPos, foePos], foeParty, over: false, log: [], pendingEvo: new Map(), firstTurn: true, megaArmed: false };
   active.set(p.id, ctx);
   d.steps++;
   markDirty(p);
@@ -210,7 +213,8 @@ async function chooseAction(ctx: Ctx): Promise<Action | undefined> {
     { text: '§l§aDB MONS', icon: 'textures/ui/dbmon/btn_party' },
     { text: o.trainer ? '§l§8FORFEIT' : '§l§9RUN', icon: 'textures/ui/dbmon/btn_run' },
   ];
-  const c = await choose(p, `§l${sp?.name ?? ''} - What will ${displayName(mine)} do?`, body, buttons);
+  const c = ctx.skipToFight ? 0 : await choose(p, `§l${sp?.name ?? ''} - What will ${displayName(mine)} do?`, body, buttons);
+  ctx.skipToFight = false;
   if (c === -1) { await sleep(10); return undefined; }
   if (c === 0) {
     const usable = mine.mv.filter((m) => m.pp > 0);
@@ -222,10 +226,18 @@ async function chooseAction(ctx: Ctx): Promise<Action | undefined> {
       return { text: `${mv?.name ?? x.k}${tag}\n§r§8${mv?.type.toUpperCase()} · PP ${x.pp}/${moveMaxPp(x.k)}`, icon: `textures/ui/dbmon/types/${mv?.type ?? 'beast'}` };
     });
     mb.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
-    const s = await choose(p, 'Choose a move', movesBody(mine), mb);
-    if (s < 0 || s >= mine.mv.length) return undefined;
-    if (mine.mv[s].pp <= 0) { actionbar(p, '§cNo PP left for that move!'); return undefined; }
-    return { kind: 'move', slot: s };
+    const canMega = b.canMega(0);
+    const megaName = SPECIES_BY_KEY[mine.sp]?.mega?.name ?? '';
+    if (canMega) mb.unshift({ text: ctx.megaArmed ? `§l§d✦ MEGA EVOLVE: ON\n§r§5${megaName}` : `§l§8✦ MEGA EVOLVE: OFF\n§r§7Tap to arm your Mega Ring`, icon: 'textures/ui/dbmon/btn_mega' });
+    const off = canMega ? 1 : 0;
+    const s = await choose(p, ctx.megaArmed && canMega ? '§dMega Evolve, then...' : 'Choose a move', movesBody(mine), mb);
+    if (canMega && s === 0) { ctx.megaArmed = !ctx.megaArmed; if (ctx.megaArmed) { psound(p, 'dbmon.sfx.mega_arm'); particle(ctx.dim, 'dbmon:mega_ring_glint', add(p.location, { x: 0, y: 1.1, z: 0 })); } return chooseMoveAgain(ctx); }
+    const slot = s - off;
+    if (slot < 0 || slot >= mine.mv.length) return undefined;
+    if (mine.mv[slot].pp <= 0) { actionbar(p, '§cNo PP left for that move!'); return undefined; }
+    const mega = canMega && ctx.megaArmed;
+    ctx.megaArmed = false;
+    return { kind: 'move', slot, mega };
   }
   if (c === 1) return bagMenu(ctx);
   if (c === 2) {
@@ -238,6 +250,12 @@ async function chooseAction(ctx: Ctx): Promise<Action | undefined> {
     return { kind: 'run' };
   }
   return undefined;
+}
+
+/** Re-opens the action menu straight on the move list (after toggling Mega). */
+async function chooseMoveAgain(ctx: Ctx): Promise<Action | undefined> {
+  ctx.skipToFight = true;
+  return chooseAction(ctx);
 }
 
 async function bagMenu(ctx: Ctx): Promise<Action | undefined> {
@@ -307,6 +325,7 @@ async function spawnSideEntity(ctx: Ctx, side: 0 | 1, idx: number) {
       e.addTag('dbmon_trainer_mon');
       setMonOf(e, m);
       if (m.shiny) e.setProperty('dbmon:shiny', true);
+      setForm(e, m);
       e.nameTag = nameTagFor(m, false);
       particle(dim, 'dbmon:sendout', add(at, { x: 0, y: meta(m.sp).cy, z: 0 }));
       sound(dim, 'dbmon.sfx.sendout', at);
@@ -481,6 +500,9 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
       await sleep(12);
       break;
     }
+    case 'mega':
+      await megaSequence(ctx, ev);
+      break;
     case 'capture':
       await captureSequence(ctx, ev.shakes, ev.success);
       break;
@@ -492,6 +514,68 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
       ctx.over = true;
       break;
   }
+}
+
+// ------------------------------------------------------------------------------------- mega
+/** Mega Evolution / Shadow Surge cutscene: ring glint, energy link, cocoon, form swap, burst. */
+async function megaSequence(ctx: Ctx, ev: Extract<BEv, { t: 'mega' }>) {
+  const { p, dim } = ctx;
+  const e = ctx.ent[ev.side];
+  const m = ctx.b.sides[ev.side].party[ev.idx];
+  if (!isValid(e) || !m) return;
+  const shadow = ev.form === 'shadow';
+  const trainerLoc = ev.side === 0 ? p.location : (ctx.o.npc && isValid(ctx.o.npc) ? ctx.o.npc.location : undefined);
+  const c = centerOf(e), sz = sizeOf(e);
+  const cam = getData(p).cam;
+  const shake = (i: number, t: number) => { try { p.runCommand(`camerashake add @s ${i} ${t} positional`); } catch { /* */ } };
+  // 1. the ring reacts
+  if (trainerLoc) {
+    const hand = add(trainerLoc, { x: 0, y: 1.2, z: 0 });
+    if (cam) try { p.camera.setCamera('minecraft:free', { location: add(hand, mul(norm(sub(c, hand)), -2.2)), facingLocation: hand, easeOptions: { easeTime: 0.6, easeType: EasingType.InOutSine } }); } catch { /* */ }
+    if (ev.side === 1 && ctx.o.npc) try { ctx.o.npc.playAnimation('animation.dbmon.npc.throw'); } catch { /* */ }
+    psound(p, shadow ? 'dbmon.sfx.shadow_surge' : 'dbmon.sfx.mega_arm');
+    for (let i = 0; i < 4; i++) { particle(dim, 'dbmon:mega_ring_glint', hand); await sleep(4); }
+    // 2. energy link from the trainer to the mon
+    for (let i = 0; i <= 14; i++) {
+      particle(dim, 'dbmon:mega_link', lerp3(hand, c, i / 14));
+      if (i % 2 === 0) await sleep(1);
+    }
+  }
+  // 3. cocoon
+  if (cam) {
+    const dir = norm(sub(ctx.pos[ev.side === 0 ? 1 : 0], ctx.pos[ev.side]));
+    const eye = add(add(c, mul(dir, 2.4 + sz * 1.6)), { x: 0, y: 0.6 + sz * 0.3, z: 0 });
+    try { p.camera.setCamera('minecraft:free', { location: eye, facingLocation: c, easeOptions: { easeTime: 0.7, easeType: EasingType.InOutSine } }); } catch { /* */ }
+  }
+  play(e, 'special');
+  psound(p, shadow ? 'dbmon.sfx.shadow_surge' : 'dbmon.sfx.mega_charge');
+  setTint(e, shadow ? TINT.shadow : TINT.flash);
+  particle(dim, 'dbmon:mega_sigil', add(e.location, { x: 0, y: 0.05, z: 0 }), sizeVars(sz + 0.6));
+  shake(0.15, 1.6);
+  for (let i = 0; i < 8; i++) {
+    particle(dim, shadow ? 'dbmon:shadow_cocoon' : 'dbmon:mega_cocoon', c, sizeVars(sz + 0.8 - i * 0.07));
+    if (i % 3 === 0) particle(dim, 'dbmon:evolve_swirl', e.location, sizeVars(sz * 0.6 + 0.3));
+    await sleep(4);
+  }
+  // 4. transform
+  setMonOf(e, m);
+  setForm(e, m);
+  e.nameTag = nameTagFor(m, ev.side === 0);
+  try { p.camera.fade({ fadeColor: shadow ? { red: 0.15, green: 0, blue: 0.1 } : { red: 1, green: 1, blue: 1 }, fadeTime: { fadeInTime: 0.08, holdTime: 0.12, fadeOutTime: 0.5 } }); } catch { /* */ }
+  await sleep(3);
+  setTint(e, TINT.none);
+  particle(dim, shadow ? 'dbmon:shadow_burst' : 'dbmon:mega_burst', c, sizeVars(sz + 0.5));
+  if (!shadow) particle(dim, 'dbmon:mega_shards', c, sizeVars(sz * 0.7 + 0.3));
+  particle(dim, 'dbmon:mega_beam', e.location, sizeVars(sz + 0.4));
+  particle(dim, 'dbmon:mega_sigil', add(e.location, { x: 0, y: 0.05, z: 0 }), sizeVars(sz + 1.2));
+  psound(p, shadow ? 'dbmon.sfx.shadow_burst' : 'dbmon.sfx.mega_burst');
+  shake(0.5, 0.6);
+  play(e, 'roar');
+  cry(e, shadow ? 0.8 : 1.05);
+  try { p.onScreenDisplay.setTitle(shadow ? `§4§l${ev.name}` : `§d§l${ev.name}`, { fadeInDuration: 4, stayDuration: 30, fadeOutDuration: 10, subtitle: shadow ? '§5Shadow Surge!' : '§eMega Evolution!' }); } catch { /* */ }
+  updateHud(ctx);
+  await sleep(36);
+  if (cam) battleCamera(ctx, -1);
 }
 
 // ------------------------------------------------------------------------------------- capture
@@ -714,6 +798,19 @@ async function finish(ctx: Ctx) {
     else recall(p, false);
   }
   for (const m of d.party) if (m.hp <= 0) m.st = '';
+  // Mega / Shadow forms end with the battle
+  for (const m of d.party) {
+    if (!m.fm) continue;
+    const r = maxHp(m) > 0 ? m.hp / maxHp(m) : 0;
+    m.fm = 0;
+    if (m.hp > 0) m.hp = Math.max(1, Math.min(maxHp(m), Math.round(r * maxHp(m))));
+    if (isValid(mine) && monOf(mine)?.uid === m.uid) {
+      setMonOf(mine, m);
+      setForm(mine, m);
+      mine.nameTag = nameTagFor(m, true);
+      particle(dim, 'dbmon:sendout', centerOf(mine));
+    }
+  }
 
   if (!p.isValid) return;
   if (won && o.trainer) {

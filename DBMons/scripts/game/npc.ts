@@ -3,7 +3,7 @@
 import { Player, Entity, Vector3, world, system } from '@minecraft/server';
 import { ModalFormData } from '@minecraft/server-ui';
 import LEAGUE from '../../data/league.json';
-import { SPECIES_BY_KEY, ITEMS, ITEM_BY_KEY } from '../core/data';
+import { SPECIES, SPECIES_BY_KEY, ITEMS, ITEM_BY_KEY } from '../core/data';
 import { makeMon, healFull, displayName } from '../core/mon';
 import type { MonData } from '../core/types';
 import { getData, markDirty, saveData, markSeen, markCaught, badgeCount, countBits } from './store';
@@ -17,7 +17,8 @@ import { hudRefresh } from './hud';
 import { floatText } from './fx';
 import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars } from './util';
 
-export const STARTERS = ['kindlekid', 'tusklet', 'budfawn'];
+/** Every first-stage starter (one line per element), in Dex order. */
+export const STARTERS = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
 const today = () => { try { return world.getDay(); } catch { return 0; } };
 const usable = (p: Player) => getData(p).party.some((m) => m.hp > 0);
 
@@ -58,7 +59,7 @@ function nextGoal(p: Player): string {
 async function professor(p: Player) {
   const d = getData(p);
   if (!d.starter) {
-    await info(p, '§lProfessor Ada Quill', `Welcome to the world of §bDBMon§r!\n\nThese clever creatures live in every biome - forests, oceans, caves, even the sky. Trainers befriend them, battle alongside them and catch them in §eCapsules§r.\n\nI have three young DBMon here, and one of them is looking for a partner. Choose wisely!`, 'Let me see!');
+    await info(p, '§lProfessor Ada Quill', `Welcome to the world of §bDBMon§r!\n\nThese clever creatures live in every biome - forests, oceans, caves, even the sky. Trainers befriend them, battle alongside them and catch them in §eCapsules§r.\n\nI look after ${STARTERS.length} young DBMon - one of every element - and each of them is looking for a partner. Choose wisely!`, 'Let me see!');
     for (;;) {
       const i = await choose(p, '§lChoose your partner', 'Pick the DBMon that will start your adventure.', STARTERS.map((k) => {
         const s = SPECIES_BY_KEY[k];
@@ -90,11 +91,22 @@ async function professor(p: Player) {
       return;
     }
   }
+  if (badgeCount(d) >= 3 && !d.megaRing) {
+    await info(p, '§lProfessor Ada Quill', `Three badges already! Then you are ready for this.\n\nThis is a §dMega Ring§r. The §dKeystone§r in it resonates with DBMon that share a deep bond with their trainer. Some fully evolved partners - and a few legends - can §dMega Evolve§r with it, once per battle.\n\n§7In battle, open FIGHT and arm the ring before choosing a move.`, 'Thank you!');
+    giveItem(p, 'mega_ring', 1);
+    d.megaRing = true;
+    markDirty(p);
+    saveData(p);
+    psound(p, 'dbmon.sfx.mega_arm');
+    particle(p.dimension, 'dbmon:mega_ring_glint', add(p.location, { x: 0, y: 1.2, z: 0 }));
+    msg(p, '§d§lYou received the Mega Ring!');
+    return;
+  }
   const seen = countBits(d.seen), caught = countBits(d.caught);
   const i = await choose(p, '§lProfessor Ada Quill', `How is your research going, ${p.name}?`, [{ text: 'Rate my DBDex' }, { text: 'Where should I go next?' }, { text: 'Goodbye' }]);
   if (i === 0) {
-    const r = caught >= 200 ? 'You did it - every single DBMon! You are a true DBMon Master!' : caught >= 150 ? 'Remarkable! Only the rarest remain.' : caught >= 80 ? 'Wonderful progress. Try different biomes, at night and underground.' : caught >= 30 ? 'A fine start! Remember: some DBMon only appear at night.' : 'Every journey starts somewhere. Weaken wild DBMon before you throw a Capsule!';
-    await info(p, '§lDBDex Rating', `Seen: §e${seen}§r / 200\nCaught: §a${caught}§r / 200\n\n${r}`);
+    const r = caught >= SPECIES.length ? 'You did it - every single DBMon! You are a true DBMon Master!' : caught >= SPECIES.length * 0.75 ? 'Remarkable! Only the rarest remain.' : caught >= 80 ? 'Wonderful progress. Try different biomes, at night and underground.' : caught >= 30 ? 'A fine start! Remember: some DBMon only appear at night.' : 'Every journey starts somewhere. Weaken wild DBMon before you throw a Capsule!';
+    await info(p, '§lDBDex Rating', `Seen: §e${seen}§r / ${SPECIES.length}\nCaught: §a${caught}§r / ${SPECIES.length}\n\n${r}`);
   } else if (i === 1) await info(p, '§lProfessor Ada Quill', nextGoal(p));
 }
 

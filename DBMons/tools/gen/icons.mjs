@@ -168,6 +168,16 @@ function rod() {
   return g.img;
 }
 
+function megaRing() {
+  // a gold band holding a swirling keystone
+  const g = canvas();
+  g.disc(8, 10, 5.2, (x, y, t) => (t > 0.62 ? (y < 10 ? [255, 222, 120] : [214, 160, 50]) : null));
+  const rb = [[255, 110, 200], [255, 226, 90], [110, 240, 255], [180, 120, 255]];
+  g.disc(8, 5, 3.4, (x, y, t) => { const a = Math.atan2(y + 0.5 - 5, x + 0.5 - 8); const k = Math.floor(((a + Math.PI) / (2 * Math.PI)) * 4 + t * 1.5) % 4; return t < 0.35 ? [255, 255, 255] : rb[k]; });
+  g.outline();
+  return g.img;
+}
+
 function charm() {
   const g = canvas();
   for (let i = 0; i < 6; i++) { g.set(4 + i, 1 + Math.round(Math.abs(i - 2.5)), [220, 200, 120]); }
@@ -202,6 +212,7 @@ export function itemIcon(item) {
     case 'key':
       if (item.key === 'db_pad') return pad(item.color);
       if (item.key === 'lure_rod') return rod();
+      if (item.key === 'mega_ring') return megaRing();
       return charm();
   }
   return gem(item.color, true);

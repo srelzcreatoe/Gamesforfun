@@ -24,6 +24,17 @@ export const DEFAULT_SHINY_ODDS = 1024;
 // ------------------------------------------------------------------------------------------------
 
 /** Species of a mon; throws a descriptive error for unknown keys. */
+/** Display name of the mon's current form (Mega name while Mega Evolved). */
+export function formName(mon: MonData): string {
+  const sp = SPECIES_BY_KEY[mon.sp];
+  return sp ? (mon.fm && sp.mega ? sp.mega.name : sp.name) : mon.sp;
+}
+
+/** Can this mon Mega Evolve (has a Mega form and is not already in it)? */
+export function hasMega(mon: MonData): boolean {
+  return !!SPECIES_BY_KEY[mon.sp]?.mega && !mon.fm;
+}
+
 export function speciesOf(mon: MonData): Species {
   const sp = SPECIES_BY_KEY[mon.sp];
   if (!sp) throw new Error(`Unknown DBMon species "${mon.sp}"`);
@@ -88,13 +99,14 @@ export function natureMult(nat: number, stat: StatKey): number {
  */
 export function calcStats(mon: MonData): Stats {
   const sp = speciesOf(mon);
+  const base = mon.fm && sp.mega ? sp.mega.stats : sp.stats;
   const lv = Math.max(1, Math.min(MAX_LEVEL, mon.lv | 0));
   const out = { hp: 0, atk: 0, def: 0, sat: 0, sdf: 0, spd: 0 } as Stats;
   for (let i = 0; i < 6; i++) {
     const k = STAT_KEYS[i];
     const iv = mon.iv?.[i] ?? 0;
     const ev = mon.ev?.[i] ?? 0;
-    const core = Math.floor(((2 * sp.stats[k] + iv + Math.floor(ev / 4)) * lv) / 100);
+    const core = Math.floor(((2 * base[k] + iv + Math.floor(ev / 4)) * lv) / 100);
     out[k] = k === 'hp' ? core + lv + 10 : Math.floor((core + 5) * natureMult(mon.nat, k));
   }
   return out;
