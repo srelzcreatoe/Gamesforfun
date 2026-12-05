@@ -50,6 +50,11 @@ const orphan = ow.spawnEntity('vorthanax:hitbox', { x: 0, y: 70, z: 0 });
 orphan.addTag('vtxo:99999'); orphan.addTag('vtxn:head_l');
 await tickN(45);
 check(!orphan.isValid, 'orphaned hitbox removed');
+// ...and so is a void-beam entity left over from before a reload (no live attack steers it)
+const strayBeam = ow.spawnEntity('vorthanax:void_beam', { x: 0, y: 80, z: 0 });
+strayBeam.addTag('vtxo:' + h2.id);
+await tickN(25);
+check(!strayBeam.isValid, 'stray void-beam entity removed');
 
 // 6) a corpse left by a death scene that was cut off by a reload finishes its scene
 const corpse = ow.spawnEntity('vorthanax:corpse', { x: -50, y: 64, z: -50 });

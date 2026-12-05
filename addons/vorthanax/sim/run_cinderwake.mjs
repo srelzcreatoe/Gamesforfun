@@ -164,7 +164,9 @@ await tickN(20000, (t) => {
   const ang = (t - t0) * 0.02;
   const r = 14 + 14 * (0.5 + 0.5 * Math.sin((t - t0) / 200));
   if (t % 10 === 0) p.teleport({ x: centre.x + Math.sin(ang) * r, y: phaseLeg === 0 ? 62 : REEF, z: centre.z + Math.cos(ang) * r }, { dimension: tide });
-  if (t % 4 === 0) { const l = parts(); if (l.length) l[(t / 4) % l.length | 0].applyDamage(9, { cause: 'entityAttack', damagingEntity: p }); }
+  // (a hit every 6 ticks: the fight lasts long enough that the rarer picks - the bite needs the player 14-34 blocks
+  //  straight ahead - come up every run, not on a lucky roll)
+  if (t % 6 === 0) { const l = parts(); if (l.length) l[(t / 6) % l.length | 0].applyDamage(9, { cause: 'entityAttack', damagingEntity: p }); }
 });
 const actName = Object.fromEntries(Object.entries(A).map(([k, v]) => [v, k]));
 console.log('   stages seen:', [...phases].join(','), '| names:', [...names].join(' / '));

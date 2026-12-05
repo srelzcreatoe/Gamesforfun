@@ -523,6 +523,266 @@ def gateway(G, x0, y0, z0, frame, portal, axis='x', w=3, h=4):
                 G.set(x0, y0 + j, z0 + i, b)
 
 
+# ===================================================================== THE THRONE OF VORTHANAX
+# A 128 x 128 arena split into four 64 x 64 x 64 tiles (rift_throne_nw/ne/sw/se). Floor blocks at
+# world y 90 (feet 91), centre (0, 260). The script reads THRONE (written to scripts/vx_data.js) for
+# the pillar crowns (void crystals rise there in stage II), the braziers (void-fire flames) and the
+# portal anchors.
+THRONE_ORIGIN = (-64, 52, 196)          # world corner of the combined 128 x 64 x 128 grid
+THRONE_TILE = 64
+THRONE_H = 64
+THRONE_FLOOR = 38                        # local floor row: 52 + 38 = world 90
+THRONE_R = 48                            # fighting floor radius (blocks)
+mc = lambda n: 'minecraft:' + n
+OBSIDIAN, CRYING, PURPUR, END_STONE, END_BRICKS = (mc('obsidian'), mc('crying_obsidian'), mc('purpur_block'),
+                                                   mc('end_stone'), mc('end_bricks'))
+AMETHYST, PEARL, MAGENTA_GLASS, PURPLE_GLASS = (mc('amethyst_block'), mc('pearlescent_froglight[pillar_axis=y]'),
+                                                mc('magenta_stained_glass'), mc('purple_stained_glass'))
+BLACKSTONE, PBB = mc('blackstone'), mc('polished_blackstone_bricks')
+THRONE = {}
+
+
+def build_throne(th):
+    """returns {tile name: Grid} and fills THRONE (world coordinates) for the script"""
+    N = THRONE_TILE * 2
+    c = N / 2                                  # grid centre (between blocks 63 and 64)
+    F = THRONE_FLOOR
+    ox, oy, oz = THRONE_ORIGIN
+    big = Grid((N, THRONE_H, N))
+    rnd = random.Random(260)
+    stone, brick, fancy, polished, crystal = th['stone'], th['brick'], th['fancy'], th['polished'], th['crystal']
+
+    def world(x, y, z):
+        return [x + ox, y + oy, z + oz]
+
+    # ---------------------------------------------------------------- the floating rock (inverted mountain)
+    for x in range(N):
+        for z in range(N):
+            d = math.hypot(x - c + 0.5, z - c + 0.5)
+            if d >= THRONE_R + 3.5:
+                continue
+            depth = int(30 * max(0.0, 1 - d / (THRONE_R + 4)) ** 0.55 + 3 + 3 * (fbm(5, x, z, 7) + 1))
+            for y in range(max(0, F - depth), F):
+                n = fbm(11, x * 1.3 + y * 0.7, z * 1.3 - y * 0.5, 9)
+                b = stone
+                if n > 0.42:
+                    b = END_STONE
+                elif n < -0.5:
+                    b = OBSIDIAN if rnd.random() > 0.15 else CRYING
+                elif rnd.random() < 0.02:
+                    b = th['ore']
+                big.set(x, y, z, b)
+    # ---------------------------------------------------------------- the floor: rings, spokes, a sigil
+    for x in range(N):
+        for z in range(N):
+            dx, dz = x - c + 0.5, z - c + 0.5
+            d = math.hypot(dx, dz)
+            if d >= THRONE_R + 3.5:
+                continue
+            ang = math.degrees(math.atan2(dz, dx)) % 360
+            off = abs((ang + 22.5) % 45 - 22.5)            # degrees to the nearest of the 8 spokes
+            on_spoke = d > 8 and d * math.radians(off) < 1.2
+            ring = int(d / 6)
+            if d < 3.2:
+                b = fancy
+            elif d < 7.5:
+                b = CRYING if (abs(dx) < 1 or abs(dz) < 1) else (PURPUR if int(d * 2) % 3 else fancy)
+            elif d % 6 < 0.95:
+                b = OBSIDIAN
+            elif on_spoke:
+                b = PURPUR if ring % 2 else END_BRICKS
+            else:
+                b = polished if ring % 2 else brick
+                if fbm(21, x, z, 5) > 0.58:            # worn patches: old end stone shows through
+                    b = END_STONE if rnd.random() < 0.6 else stone
+            if on_spoke and abs(d % 6 - 3) < 0.6:
+                b = CRYING                              # glowing studs where spokes cross the rings
+            if d >= THRONE_R:
+                b = OBSIDIAN if d < THRONE_R + 1.5 else brick
+            big.set(x, F, z, b)
+    # the rim: a lip with merlons every few blocks (keeps you on the floor, frames the void)
+    for x in range(N):
+        for z in range(N):
+            d = math.hypot(x - c + 0.5, z - c + 0.5)
+            if THRONE_R + 1.5 <= d < THRONE_R + 3.5:
+                ang = math.degrees(math.atan2(z - c + 0.5, x - c + 0.5)) % 360
+                big.set(x, F + 1, z, brick)
+                if int(ang / 4) % 3 == 0:
+                    big.set(x, F + 2, z, OBSIDIAN)
+                    if int(ang / 4) % 9 == 0:
+                        big.set(x, F + 3, z, MAGENTA_GLASS)
+    # ---------------------------------------------------------------- the altar (summoning point) at the centre
+    for (x, z) in ((c - 1, c - 1), (c, c), (c - 1, c), (c, c - 1)):
+        big.set(int(x), F + 1, int(z), crystal)
+    for sx in (-4, 3):
+        for sz in (-4, 3):
+            x, z = int(c + sx), int(c + sz)
+            big.set(x, F + 1, z, OBSIDIAN)
+            big.set(x, F + 2, z, PURPUR)
+            big.set(x, F + 3, z, PEARL)
+    # ---------------------------------------------------------------- eight great pillars with void crystal crowns
+    pillars = []
+    for i in range(8):
+        a = (i + 0.5) / 8 * math.tau
+        px, pz = int(round(c + math.cos(a) * 39)), int(round(c + math.sin(a) * 39))
+        broken = i in (2, 6)
+        hgt = (11 + rnd.randint(0, 3)) if broken else (19 + (i % 2) * 4)
+        top = F + hgt
+        for y in range(F + 1, top + 1):
+            k = y - F
+            r = 2 if k < hgt - 3 else 1                # 5 x 5 shaft, 3 x 3 neck
+            for x in range(px - r, px + r + 1):
+                for z in range(pz - r, pz + r + 1):
+                    corner = abs(x - px) == r and abs(z - pz) == r
+                    if broken and k > hgt - 4 and rnd.random() < 0.35:
+                        continue                          # shattered top
+                    if k % 6 == 0:
+                        b = CRYING if not corner else OBSIDIAN
+                    elif corner:
+                        b = OBSIDIAN
+                    elif r == 1:
+                        b = PURPUR
+                    else:
+                        b = PBB if (k // 6) % 2 else OBSIDIAN
+                    big.set(x, y, z, b)
+            if k == 1:                                     # plinth
+                for x in range(px - 3, px + 4):
+                    for z in range(pz - 3, pz + 4):
+                        if abs(x - px) == 3 or abs(z - pz) == 3:
+                            big.set(x, F + 1, z, END_BRICKS if (x + z) % 2 else PURPUR)
+        if broken:
+            for _ in range(14):                            # rubble around the fallen pillar
+                rx, rz = px + rnd.randint(-6, 6), pz + rnd.randint(-6, 6)
+                if math.hypot(rx - c, rz - c) < THRONE_R - 1:
+                    big.set(rx, F + 1, rz, rnd.choice((OBSIDIAN, PBB, END_BRICKS, PURPUR)))
+        else:
+            # the crown: amethyst cradle + a void crystal spire (the boss's crystals rise here)
+            for (x, z) in ((px - 1, pz), (px + 1, pz), (px, pz - 1), (px, pz + 1)):
+                big.set(x, top + 1, z, AMETHYST)
+            big.set(px, top + 1, pz, crystal)
+            pillars.append([px + ox, top + 1 + oy, pz + oz])
+    # ---------------------------------------------------------------- braziers ring the floor (void fire burns on top)
+    braziers = []
+    for i in range(16):
+        a = i / 16 * math.tau
+        bx, bz = int(round(c + math.cos(a) * 45)), int(round(c + math.sin(a) * 45))
+        if abs(bx - c) < 9 and bz < c:
+            continue                                       # (the Throne stands there)
+        for x in range(bx - 1, bx + 2):
+            for z in range(bz - 1, bz + 2):
+                big.set(x, F + 1, z, OBSIDIAN)
+                if abs(x - bx) + abs(z - bz) == 1:
+                    big.set(x, F + 2, z, CRYING)
+        big.set(bx, F + 2, bz, PEARL)
+        braziers.append([bx + ox + 0.5, F + 3 + oy, bz + oz + 0.5])
+    for (x, z) in ((c - 4, c - 4), (c + 3, c - 4), (c - 4, c + 3), (c + 3, c + 3)):
+        braziers.append([int(x) + ox + 0.5, F + 4 + oy, int(z) + oz + 0.5])
+    # ---------------------------------------------------------------- the Throne itself, at the north edge
+    tx, tz = int(c), int(c - 43)
+    for x in range(tx - 6, tx + 7):
+        for z in range(tz - 4, tz + 3):
+            for y in range(F + 1, F + 3):                 # dais
+                if y == F + 2 and (abs(x - tx) > 5 or z > tz + 1):
+                    continue
+                big.set(x, y, z, END_BRICKS if (x + z + y) % 3 else PURPUR)
+    for x in range(tx - 5, tx + 6):                       # the great back slab
+        for y in range(F + 3, F + 18):
+            k = y - F - 3
+            w = 5 if k < 10 else 5 - (k - 9)
+            if abs(x - tx) > w:
+                continue
+            edge = abs(x - tx) == w
+            big.set(x, y, tz - 3, CRYING if edge else (OBSIDIAN if (y % 4) else PURPUR))
+            big.set(x, y, tz - 4, OBSIDIAN)
+    for x in range(tx - 2, tx + 3):                       # seat
+        for z in range(tz - 2, tz + 1):
+            big.set(x, F + 3, z, PURPUR)
+    for sx in (-4, 4):                                    # armrests
+        for z in range(tz - 2, tz + 2):
+            big.set(tx + sx, F + 3, z, OBSIDIAN)
+            big.set(tx + sx, F + 4, z, OBSIDIAN)
+        big.set(tx + sx, F + 5, tz + 1, PEARL)
+    for k, y in enumerate(range(F + 18, F + 24)):          # crystal crown over the throne
+        big.set(tx, y, tz - 3, crystal)
+        if k < 3:
+            big.set(tx - 2 + k // 2, y - 1, tz - 3, AMETHYST)
+            big.set(tx + 2 - k // 2, y - 1, tz - 3, AMETHYST)
+    # ---------------------------------------------------------------- ruined colonnades on the rim + floating shards
+    for i in range(8):
+        a = i / 8 * math.tau + 0.2
+        rx, rz = c + math.cos(a) * (THRONE_R + 1), c + math.sin(a) * (THRONE_R + 1)
+        if abs(int(rx) - tx) < 9 and rz < c:                # not behind the throne
+            continue
+        hgt = 3 + rnd.randint(0, 6)
+        for j in (-2, 2):
+            x = int(rx - math.sin(a) * j)
+            z = int(rz + math.cos(a) * j)
+            for y in range(F + 2, F + 2 + hgt - abs(j) // 2):
+                big.set(x, y, z, PURPUR if y % 3 else END_BRICKS)
+        if hgt > 6:                                         # a fallen lintel
+            for j in range(-2, 3):
+                big.set(int(rx - math.sin(a) * j), F + 2 + hgt - 1, int(rz + math.cos(a) * j), END_BRICKS)
+    for i in range(4):                                      # four bastions jut out over the void
+        a = (i + 0.5) / 4 * math.tau
+        bx, bz = c + math.cos(a) * 56, c + math.sin(a) * 56
+        for x in range(int(bx) - 8, int(bx) + 9):
+            for z in range(int(bz) - 8, int(bz) + 9):
+                dd = math.hypot(x - bx, z - bz)
+                if dd >= 6.5 or not (0 <= x < N and 0 <= z < N):
+                    continue
+                for y in range(F - int(9 * (1 - dd / 6.5) ** 0.7) - 2, F):
+                    big.set(x, y, z, stone if (x + y + z) % 5 else END_STONE)
+                big.set(x, F, z, END_BRICKS if dd < 4.5 else OBSIDIAN)
+                if 5.4 <= dd:
+                    big.set(x, F + 1, z, brick)
+        for j in range(-1, 2):                              # open the rim towards the bastion
+            for y in (F + 1, F + 2, F + 3):
+                big.b.pop((int(c + math.cos(a) * (THRONE_R + 2) - math.sin(a) * j),
+                           y, int(c + math.sin(a) * (THRONE_R + 2) + math.cos(a) * j)), None)
+        sx_, sz_ = int(bx), int(bz)                         # an obsidian spire crowned with crystal
+        for y in range(F + 1, F + 15):
+            r = 1 if y < F + 10 else 0
+            for x in range(sx_ - r, sx_ + r + 1):
+                for z in range(sz_ - r, sz_ + r + 1):
+                    big.set(x, y, z, CRYING if (y - F) % 5 == 0 else OBSIDIAN)
+        for k in range(4):
+            big.set(sx_, F + 15 + k, sz_, crystal if k != 1 else AMETHYST)
+        for (dx_, dz_) in ((3, 0), (-3, 0), (0, 3), (0, -3)):
+            big.set(sx_ + dx_, F + 1, sz_ + dz_, OBSIDIAN)
+            big.set(sx_ + dx_, F + 2, sz_ + dz_, PEARL)
+            braziers.append([sx_ + dx_ + ox + 0.5, F + 3 + oy, sz_ + dz_ + oz + 0.5])
+    for _ in range(10):                                     # void-crystal shards adrift above the rim
+        a = rnd.random() * math.tau
+        r = rnd.uniform(THRONE_R - 6, THRONE_R + 8)
+        x0, z0 = int(c + math.cos(a) * r), int(c + math.sin(a) * r)
+        y0 = F + rnd.randint(16, 23)
+        for k in range(rnd.randint(2, 4)):
+            big.set(x0, y0 + k, z0, crystal if k % 2 == 0 else AMETHYST)
+        big.set(x0, y0 - 1, z0, AMETHYST)
+    # hanging crystals under the rock
+    for _ in range(70):
+        x, z = rnd.randint(14, N - 15), rnd.randint(14, N - 15)
+        ys = [y for y in range(F + 1) if big.get(x, y, z)]
+        if ys:
+            for k in range(rnd.randint(1, 6)):
+                big.set(x, min(ys) - 1 - k, z, crystal if k % 3 else AMETHYST)
+    # ---------------------------------------------------------------- split into four tiles
+    tiles = {}
+    for name, (ix, iz) in (('nw', (0, 0)), ('ne', (1, 0)), ('sw', (0, 1)), ('se', (1, 1))):
+        G = Grid((THRONE_TILE, THRONE_H, THRONE_TILE))
+        for (x, y, z), b in big.b.items():
+            if ix * THRONE_TILE <= x < (ix + 1) * THRONE_TILE and iz * THRONE_TILE <= z < (iz + 1) * THRONE_TILE:
+                G.b[(x - ix * THRONE_TILE, y, z - iz * THRONE_TILE)] = b
+        tiles[f'rift_throne_{name}'] = G
+    THRONE.clear()
+    THRONE.update(center=[ox + int(c), oy + F, oz + int(c)], floor_y=oy + F, radius=THRONE_R,
+                  pillars=pillars, braziers=braziers,
+                  tiles={k: [ox + ix * THRONE_TILE, oy, oz + iz * THRONE_TILE]
+                         for k, (ix, iz) in (('rift_throne_nw', (0, 0)), ('rift_throne_ne', (1, 0)),
+                                             ('rift_throne_sw', (0, 1)), ('rift_throne_se', (1, 1)))})
+    return tiles, big
+
+
 def build_rift_structures():
     th = THEMES['rift']
     S = {}
@@ -540,52 +800,8 @@ def build_rift_structures():
         G.set(x, 25, z, th['brick'])
         G.set(x, 26, z, th['crystal'])
     S['rift_arrival'] = G
-    # the Throne of Vorthanax - boss arena
-    G = Grid((64, 44, 64))
-    c = 32
-    for x in range(64):
-        for z in range(64):
-            d = math.hypot(x - c + 0.5, z - c + 0.5)
-            if d < 30:
-                ring = int(d) % 7
-                b = th['polished'] if ring not in (0, 6) else th['brick']
-                if d < 4.5:
-                    b = th['fancy']
-                G.set(x, 26, z, b)
-                depth = int(16 * (1 - d / 30) ** 0.6 + 2 + 3 * (fbm(5, x, z, 6) + 1))
-                for y in range(26 - depth, 26):
-                    G.set(x, y, z, th['stone'] if random.Random(x * 99 + z).random() > 0.05 else th['ore'])
-            elif d < 31.2:
-                G.set(x, 26, z, th['brick'])
-                G.set(x, 27, z, th['brick'] if (int(math.degrees(math.atan2(z - c, x - c))) // 6) % 3 else th['fancy'])
-    # altar
-    for x in range(c - 2, c + 2):
-        for z in range(c - 2, c + 2):
-            G.set(x, 27, z, th['fancy'])
-    G.set(c - 1, 28, c - 1, th['crystal'])
-    G.set(c, 28, c, th['crystal'])
-    G.set(c - 1, 28, c, th['crystal'])
-    G.set(c, 28, c - 1, th['crystal'])
-    # pillars with crystal crowns (void crystals spawn on top of these)
-    for i in range(6):
-        a = i / 6 * math.tau
-        px, pz = int(c + math.cos(a) * 24), int(c + math.sin(a) * 24)
-        hgt = 10 + (i % 2) * 4
-        for x in range(px - 1, px + 2):
-            for z in range(pz - 1, pz + 2):
-                for y in range(27, 27 + hgt):
-                    G.set(x, y, z, th['brick'] if (y - 27) % 5 else th['fancy'])
-        G.set(px, 27 + hgt, pz, th['crystal'])
-        G.set(px, 28 + hgt, pz, th['crystal'])
-    # hanging crystals under the arena
-    rnd = random.Random(9)
-    for _ in range(40):
-        x, z = rnd.randint(6, 58), rnd.randint(6, 58)
-        ys = [y for y in range(44) if G.get(x, y, z)]
-        if ys:
-            for k in range(rnd.randint(1, 5)):
-                G.set(x, min(ys) - 1 - k, z, th['crystal'])
-    S['rift_throne'] = G
+    # the Throne of Vorthanax - the boss arena, four tiles (see build_throne)
+    S.update(build_throne(th)[0])
     # scattered isles of several sizes
     for i, (R, depth, trees, cr) in enumerate([(9, 10, 1, 2), (13, 14, 2, 3), (17, 18, 3, 4), (21, 22, 4, 6), (11, 12, 0, 6)]):
         size = (R * 2 + 10, depth + 22, R * 2 + 10)
