@@ -10,6 +10,7 @@ from PIL import Image
 import paths as P
 import paint
 from geo import Model, face_texel_points, FACES
+import weapon_models
 
 NS = 'vorthanax'
 ICON_SRC = os.path.join(P.ROOT, 'assets_src', 'textures', 'items')
@@ -685,6 +686,7 @@ def build(BP, RP):
     W(f'{RP}/render_controllers/{NS}_gear.render_controllers.json', gear_render_controllers())
     for k, v in attachables().items():
         W(f'{RP}/attachables/{NS}_{k}.json', v)
+    weapon_models.write(RP, list(WEAPONS))      # 3D held models (attachables) for the six weapons
     for k, v in particles().items():
         W(f'{RP}/particles/{NS}_{k}.json', v)
     item_textures = {}

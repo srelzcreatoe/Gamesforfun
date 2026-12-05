@@ -20,12 +20,16 @@ check(p._slots.Chest.getLore().length > 0, 'armor pieces get their lore lines');
 
 const weapons = ['fang_greatsword', 'abyssal_maul', 'trimaw_staff', 'riftspear', 'voidreaver_scythe', 'molten_greataxe',
   'cinder_lance', 'reefsplitter', 'tidecaller', 'tyrant_cleaver', 'fission_blaster', 'meltdown_maul'];
-// the boss fights back during the weapon tests; a killed wielder would respawn 30 blocks away and every ability would
-// miss (the old "ability hits foes (0 hits)" flake), so the wielder is kept alive here
+// the boss fights back during the weapon tests (the old "ability hits foes (0 hits)" flake): a killed wielder would
+// respawn 30 blocks away, and its acid / barrage could kill all six zombies before a slow ability lands (the blaster's
+// beam starts 0.8 s after use), so the wielder is kept alive and the zombies are tough enough to outlast the boss
 p._invuln = true;
 for (const w of weapons) {
   for (const e of ow.getEntities({ type: 'minecraft:zombie' })) e.remove();
-  for (let i = 0; i < 6; i++) ow.spawnEntity('minecraft:zombie', { x: Math.cos(i) * 3, y: 64, z: 3 + Math.sin(i) * 2 });
+  for (let i = 0; i < 6; i++) {
+    const z = ow.spawnEntity('minecraft:zombie', { x: Math.cos(i) * 3, y: 64, z: 3 + Math.sin(i) * 2 });
+    z._hp = z._max = 2000;
+  }
   const wolf = ow.spawnEntity('minecraft:wolf', { x: 1, y: 64, z: 2 }); wolf._tame = { isTamed: true };
   const friend = addPlayer('Friend', { x: -1, y: 64, z: 2 }, ow);
   const villager = ow.spawnEntity('minecraft:villager_v2', { x: -1.5, y: 64, z: 3.5 });

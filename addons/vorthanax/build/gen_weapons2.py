@@ -1,6 +1,6 @@
 """Leviathan and Tyrant arms: the six boss weapons of Cinderwake (Tidewake Sea) and Skarnox (Glowscar
-Wastes), their crafting materials (tide scales, tyrant scales, the fission core), recipes, weapon-scale
-particles and sounds. The abilities themselves live in pack_src/scripts/gear.js.
+Wastes), their 3D held models (weapon_models.py), crafting materials (tide scales, tyrant scales, the
+fission core), recipes, weapon-scale particles and sounds. The abilities live in pack_src/scripts/gear.js.
 build(BP, RP) returns {'lang', 'sounds', 'item_textures', 'terrain_textures'} like every slice."""
 import os, sys, json, shutil
 import numpy as np
@@ -8,6 +8,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths as P
 from gen_cinderwake import _p, _seg, _burst, _flat, _grad, AGE, CYAN, STEAM, WATER
+import weapon_models
 
 NS = 'vorthanax'
 ICON_SRC = os.path.join(P.ROOT, 'assets_src', 'textures', 'items')
@@ -219,6 +220,7 @@ def build(BP, RP):
         W(f'{BP}/recipes/{NS}_arms_{k}.json', v)
     for k, v in particles().items():
         W(f'{RP}/particles/{NS}_{k}.json', v)
+    weapon_models.write(RP, list(WEAPONS))      # 3D held models (attachables) for the six weapons
     os.makedirs(f'{RP}/textures/items', exist_ok=True)
     tex = {}
     for name in LANG:

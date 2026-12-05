@@ -9,6 +9,7 @@ sys.path.insert(0, BUILD)
 import paths as PTH
 import scene
 import gen_gear as G
+import weapon_models as WM
 from geo import bone_matrices, model_quads
 from render import Renderer, model_mesh
 
@@ -376,8 +377,88 @@ def helmet_sheet():
     return p
 
 
+# ------------------------------------------------------------------ 5. weapons in hand (first + third person)
+SCALE = 0.9375 / 16          # player model px -> blocks
+VANILLA_TRIDENT = dict(      # vanilla geometry.trident (pivot 0 24 0) + its wield animations, as a reference
+    cubes=[((-0.5, -3, -0.5), (1, 31, 1)), ((-1.5, 22, -0.5), (3, 2, 1)), ((-2.5, 23, -0.5), (1, 4, 1)),
+           ((1.5, 23, -0.5), (1, 4, 1))],
+    tp=((1.5, -2.5, -10.5), (97.0, -1.5, -49.0)), fp=((-7.0, -3.0, -2.0), (152.0, -9.0, 25.0)))
+
+
+def _trident_rig():
+    R = WM.rig_model()
+    b = R.bones['weapon']
+    off = np.array(WM.RIGHT_ITEM) - np.array((0, 24, 0))
+    for o, s in VANILLA_TRIDENT['cubes']:
+        b.box(tuple(np.array(o) + off), s, 'w')
+    R.pack(width=64, pad=1)
+    img = np.zeros((R.tex_h, R.tex_w, 4), np.uint8)
+    img[..., :3] = (84, 150, 138)
+    img[..., 3] = 255
+    return R, Image.fromarray(img)
+
+
+def _held_tile(R, name, mode, W, H, rig, tex):
+    """one view: 'fp' from the eye with only the right arm, 'tp' a 3/4 front-right view of the player"""
+    R.load_texture(3, tex)
+    if name == 'trident':
+        pos, rot = VANILLA_TRIDENT[mode]
+        p = {k: dict(v) for k, v in (WM.TP_POSE if mode == 'tp' else WM.FP_POSE).items()}
+        p['weapon'] = {'pos': pos, 'rot': rot}
+    else:
+        p = WM.pose(name, mode)
+    Wm = np.diag([SCALE, SCALE, SCALE, 1.0])
+    man_pose = {k: v for k, v in p.items() if k in MAN.bones}
+    hidden = ('head', 'body', 'leftArm', 'rightLeg', 'leftLeg') if mode == 'fp' else ()
+    data = [model_mesh(MAN, bone_matrices(MAN, man_pose), Wm, 2, hidden),
+            model_mesh(rig, bone_matrices(rig, p), Wm, 3)]
+    if mode == 'fp':
+        eye = WM.EYE * SCALE
+        img = R.render(tuple(eye), tuple(eye + (0, 0, 1)), np.vstack(data), DAY, fov=70, t=0.4)
+    else:
+        img = R.render((3.9, 1.8, -1.8), (0.0, 1.45, -0.55), np.vstack(data), DAY, fov=52, t=0.4)
+    im = Image.fromarray(img).convert('RGBA')
+    if mode == 'fp':   # crosshair
+        d = ImageDraw.Draw(im)
+        cx, cy = W // 2, H // 2
+        d.line([(cx - 9, cy), (cx + 9, cy)], fill=(255, 255, 255, 220), width=2)
+        d.line([(cx, cy - 9), (cx, cy + 9)], fill=(255, 255, 255, 220), width=2)
+    return im
+
+
+def held_weapons():
+    """every weapon in hand, first person (left) and third person (right), with the vanilla trident for scale"""
+    import gen_weapons2 as G2
+    titles = {**{k: v[2:] for k, v in G.LANG.items()}, **{k: v[2:] for k, v in G2.LANG.items()}, 'trident': 'Vanilla Trident (reference)'}
+    TW, TH, LB = 480, 270, 34
+    names = WM.NAMES + ['trident']
+    cols = 3
+    rows = (len(names) + cols - 1) // cols
+    card = Image.new('RGBA', (cols * 2 * TW + (cols - 1) * 12, rows * (TH + LB) + 70), (14, 10, 22, 255))
+    d = ImageDraw.Draw(card)
+    d.text((20, 14), 'WEAPONS IN HAND', font=font(FT, 40), fill=(235, 200, 255))
+    d.text((360, 28), 'first person (with crosshair)  |  third person, rest pose', font=font(FS, 20, 600), fill=(210, 200, 230))
+    R = make_renderer(TW, TH)
+    R.load_texture(2, MTEX)
+    for i, name in enumerate(names):
+        if name == 'trident':
+            rig, tex = _trident_rig()
+        else:
+            rig = WM.rigged(name)
+            tex = WM.build(name)[1]
+        x = (i % cols) * (2 * TW + 12)
+        y = 70 + (i // cols) * (TH + LB)
+        d.text((x + 8, y + 4), titles.get(name, name), font=font(FS, 20, 800), fill=(255, 255, 255))
+        for k, mode in enumerate(('fp', 'tp')):
+            card.paste(_held_tile(R, name, mode, TW, TH, rig, tex), (x + k * TW, y + LB))
+    p = os.path.join(OUT, 'held_weapons.png')
+    card.convert('RGB').save(p)
+    return p
+
+
 if __name__ == '__main__':
-    which = sys.argv[1:] or ['dn', 'fg', 'wp', 'hs']
-    for k, fn in (('dn', day_night), ('fg', fold_glide), ('wp', weapons_sheet), ('hs', helmet_sheet)):
+    which = sys.argv[1:] or ['dn', 'fg', 'wp', 'hs', 'hw']
+    for k, fn in (('dn', day_night), ('fg', fold_glide), ('wp', weapons_sheet), ('hs', helmet_sheet),
+                  ('hw', held_weapons)):
         if k in which:
             print(fn())

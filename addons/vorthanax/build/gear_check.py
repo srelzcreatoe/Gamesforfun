@@ -195,5 +195,49 @@ def helmet_run():
     return bad
 
 
+def held_run():
+    """3D held weapons (weapon_models.py). First person: the crosshair stays clear, the top of the weapon is on
+    screen and it keeps to the right side. Third person: the weapon never clips the holder's head, body, left
+    arm, legs or the ground, at rest and through the walk swing (vanilla holding arm: x = -swing / 2 - 18)."""
+    import weapon_models as WM
+    boxes = {'head': ((-4, 24, -4), (4, 32, 4)), 'body': ((-4, 12, -2), (4, 24, 2)),
+             'left arm': ((-8, 12, -2), (-4, 24, 2))}           # three space px (right arm is +x)
+    legs = {'right leg': (1.9, ((-0.1, 0, -2), (3.9, 12, 2))), 'left leg': (-1.9, ((-3.9, 0, -2), (0.1, 12, 2)))}
+
+    def inside(P, lo, hi, eps=0.35):   # sub-pixel touches (a pommel as wide as the fist) do not count
+        return np.all((P > np.array(lo) + eps) & (P < np.array(hi) - eps), axis=1)
+
+    bad = total = 0
+    for name in WM.NAMES:
+        x0, y0, x1, y1, cover = WM.fp_view(name)
+        total += 1
+        if cover or y0 < 0.0 or x0 < 0.35:
+            bad += 1
+            print(f'held {name} first person: x {x0:.2f}-{x1:.2f} top {y0:.2f} crosshair {"covered" if cover else "clear"}')
+        R = WM.rigged(name)
+        local = np.concatenate([sample_cube(c) for c in R.bones['weapon'].cubes])
+        for swing in (-40, -20, 0, 20, 40):
+            pose = WM.pose(name, 'tp')
+            pose['rightArm'] = {'rot': (-18 - swing / 2, 0, 2.865)}
+            P = (np.c_[local, np.ones(len(local))] @ bone_matrices(R, pose)['weapon'].T)[:, :3]
+            where = [k for k, (lo, hi) in boxes.items() if inside(P, lo, hi).any()]
+            for k, (px, (lo, hi)) in legs.items():   # legs swing opposite to the right arm
+                a = math.radians(swing if k == 'right leg' else -swing)
+                Q = P - np.array([px, 12, 0])
+                y = Q[:, 1] * math.cos(a) + Q[:, 2] * math.sin(a)
+                z = -Q[:, 1] * math.sin(a) + Q[:, 2] * math.cos(a)
+                Ql = np.c_[Q[:, 0], y, z] + np.array([px, 12, 0])
+                if inside(Ql, lo, hi).any():
+                    where.append(k)
+            if P[:, 1].min() < -0.5:
+                where.append(f'ground ({P[:, 1].min():.1f} px)')
+            total += 1
+            if where:
+                bad += 1
+                print(f'held {name} third person, walk swing {swing}: clips {", ".join(where)}')
+    print(f'held weapon check: {bad} of {total} views with problems')
+    return bad
+
+
 if __name__ == '__main__':
-    sys.exit(1 if (run() + helmet_run()) else 0)
+    sys.exit(1 if (run() + helmet_run() + held_run()) else 0)
