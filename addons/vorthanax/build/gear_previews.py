@@ -1,5 +1,5 @@
 """Preview renders for the Hydra armor v2 + craftable weapons -> preview/dev/gear_*.png
-   python3 gear_previews.py [dn fg wp hs]   (day/night, fold/glide, weapons, helmet)"""
+   python3 gear_previews.py [dn fg wp hs hw]   (day/night, folded/flying, weapons, helmet, held weapons)"""
 import math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -165,7 +165,7 @@ def day_night():
     label(d, (W + 30, 24), 'NIGHT', 52, (225, 175, 255), 'trim, eye gems, horn tips and wing veins glow')
     stats = ['Dragon Head 6  /  Wingplate 16  /  Tassets 12  /  Talons 6 armor  (2x netherite)',
              'Durability 814 / 1184 / 1110 / 962  -  enchantable, repair with Hydra Scales',
-             'Full set: Fire Resistance + Resistance II, elytra-style wing glide']
+             'Full set: Fire Resistance + Resistance II, wing flight (double-tap Jump)']
     d.rectangle([0, H - 100, W * 2, H], fill=(8, 4, 14, 175))
     for i, s in enumerate(stats):
         d.text((30, H - 92 + i * 29), s, font=font(FS, 20, 600), fill=(236, 228, 250))
@@ -174,13 +174,14 @@ def day_night():
     return p
 
 
-# ------------------------------------------------------------------ 2. folded vs spread (gliding)
-GLIDE = {'head': {'rot': [-62, 0, 0]}, 'leftArm': {'rot': [4, 0, -8]}, 'rightArm': {'rot': [4, 0, 8]},
-         'leftLeg': {'rot': [3, 0, -3]}, 'rightLeg': {'rot': [-3, 0, 3]}}
+# ------------------------------------------------------------------ 2. folded vs spread (flying)
+# flying forward: the body leans into the wind (gear_fly), head up to look ahead, legs trailing
+FLY = {'head': {'rot': [-20, 0, 0]}, 'leftArm': {'rot': [6, 0, -6]}, 'rightArm': {'rot': [6, 0, 6]},
+       'leftLeg': {'rot': [8, 0, -4]}, 'rightLeg': {'rot': [12, 0, 4]}}
 
 
 def wind(parts, origin, fwd, n=26, seed=3):
-    """thin wind streaks trailing behind the glider"""
+    """thin wind streaks trailing behind the flier"""
     rng = np.random.default_rng(seed)
     for _ in range(n):
         off = (rng.random(3) - 0.5) * np.array([3.0, 1.6, 1.0])
@@ -205,20 +206,20 @@ def fold_glide():
     data = player((0, 0, 0), yaw_facing((0.35, 0, -1)), IDLE)
     img = R.render((0.9, 1.75, 3.95), (0.0, 1.25, 0.0), np.vstack(data), DAY, fov=38, t=0.4)
     halves.append(Image.fromarray(img))
-    # right: gliding, wings spread (night, glowing)
+    # right: flying forward, wings spread mid-beat (night, glowing)
     R2 = make_renderer(W, H, ground=False)
     R2.load_texture(2, MTEX)
     R2.load_texture(0, NIGHT_TEX)
-    fwd = np.array([0.0, -0.12, -1.0])
+    fwd = np.array([0.0, 0.0, -1.0])
     fwd /= np.linalg.norm(fwd)
     pos = (0.0, 6.0, 0.0)
-    data = player(pos, yaw_facing(fwd), GLIDE, pitch=80, wings='spread', t=0.35)
+    data = player(pos, yaw_facing(fwd), FLY, pitch=20, wings='hover', t=0.35)
     e = dict(NIGHT)
     e.update(shadow_center=pos, plight=(0.0, 7.2, 0.8), plight_col=(0.5, 0.22, 0.7), plight_rad=4.0, clouds=0.35,
              cloud_col=(0.16, 0.14, 0.26))
     parts = scene.Particles()
-    wind(parts, (0, 6.75, 0.4), fwd)
-    img = R2.render((1.35, 9.1, 4.3), (0.0, 6.4, -0.7), np.vstack(data), e, particles=parts.array(), fov=40, t=0.4)
+    wind(parts, (0, 7.0, 0.6), fwd)
+    img = R2.render((2.6, 8.4, 5.4), (0.0, 7.0, 0.0), np.vstack(data), e, particles=parts.array(), fov=40, t=0.4)
     halves.append(Image.fromarray(img))
     card = Image.new('RGB', (W * 2, H))
     card.paste(halves[0], (0, 0))
@@ -227,9 +228,9 @@ def fold_glide():
     d = ImageDraw.Draw(card)
     d.line([(W, 0), (W, H)], fill=(255, 255, 255, 200), width=3)
     label(d, (30, 24), 'WINGS FOLDED', 48, (255, 250, 230), 'tucked down the spine, clear of arms and head')
-    label(d, (W + 30, 24), 'WINGS SPREAD', 48, (225, 175, 255), ['jump mid-air to glide, jump again to beat',
-                                                               'the wings, sneak or land to stop'])
-    p = os.path.join(OUT, 'gear_wings_folded_vs_glide.png')
+    label(d, (W + 30, 24), 'WINGS SPREAD', 48, (225, 175, 255), ['double-tap Jump to fly, hold Jump to rise,',
+                                                               'Sneak to sink, double-tap again to land'])
+    p = os.path.join(OUT, 'gear_wings_folded_vs_flying.png')
     card.convert('RGB').save(p)
     return p
 

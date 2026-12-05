@@ -1,5 +1,6 @@
 """HYDRA GEAR: the Hydra armor set v2 (2x netherite, fire resistance, night glow, wings that
-spread for script-driven elytra-style gliding) and six craftable hydra weapons.
+spread for the script-driven creative-style flight) and six craftable hydra weapons with 3D held models
+(weapon_models.py).
 
 build(BP, RP) writes every gear file into the packs and returns the shared entries
 (lang, sounds, item textures) for gen_pack to merge."""
@@ -303,61 +304,116 @@ def armor_textures(models):
             Image.fromarray(nig.round().astype(np.uint8), 'RGBA'))
 
 
-# ===================================================================== WING / GLIDE ANIMATIONS
+# ===================================================================== WING / FLIGHT ANIMATIONS
 # Folded: spars hang down the back inside the spine corridor (|x| < 3, z >= 5) with the membranes
-# collapsed onto the spars; the tip folds back up. Spread: flat to the sides, slow elytra-like flap.
+# collapsed onto the spars; the tip folds back up. In flight four looping poses are blended by the
+# chestplate's animation controller from the wearer's speed (weights set in the attachable's
+# pre_animation, see FLY_WEIGHTS): a steady hover beat, a quick deep beat while rising, wings swept back
+# while flying fast, and wings held up in a shallow V while sinking.
 FOLD = {'arm_rz': 97.0, 'arm_ry': -6.0, 'tip_rz': -179.0, 'mem': 0.16, 'size': 0.55}
-SPREAD = {'arm_rz': -6.0, 'arm_ry': -36.0, 'tip_rz': 4.0, 'tip_ry': 22.0}
+# per pose (left wing; the right mirrors y/z rotation): arm sweep ry (more negative = swept back), arm raise
+# rz0 (negative = up), flap amplitude / frequency (deg of q.life_time per second), the sweep that rides on
+# the beat (back on the upstroke, forward on the downstroke), and the wing tip's own sweep / raise / flap
+# amplitude and lag behind the arm (degrees of phase)
+FLY_POSES = {
+    'hover': dict(ry=-32.0, rz0=-8.0, amp=20.0, freq=640.0, sw=8.0, tip_ry=18.0, tip_rz0=6.0, tip_amp=14.0, lag=50.0),
+    'rise': dict(ry=-30.0, rz0=-12.0, amp=26.0, freq=1080.0, sw=10.0, tip_ry=14.0, tip_rz0=8.0, tip_amp=20.0, lag=60.0),
+    'dash': dict(ry=-68.0, rz0=4.0, amp=4.0, freq=1400.0, sw=0.0, tip_ry=34.0, tip_rz0=8.0, tip_amp=3.0, lag=30.0),
+    'sink': dict(ry=-36.0, rz0=-22.0, amp=5.0, freq=900.0, sw=2.0, tip_ry=20.0, tip_rz0=-6.0, tip_amp=4.0, lag=30.0),
+}
+# blend weights (Molang, set every frame): rising above 2 m/s, sinking below -3 m/s, faster than 12 m/s
+FLY_WEIGHTS = [
+    "v.vtx_wr = math.clamp((q.vertical_speed - 2.0) / 5.0, 0.0, 1.0);",
+    "v.vtx_ws = math.clamp((-q.vertical_speed - 3.0) / 5.0, 0.0, 1.0);",
+    "v.vtx_wd = math.clamp((q.ground_speed - 12.0) / 6.0, 0.0, 1.0) * (1.0 - v.vtx_wr) * (1.0 - v.vtx_ws);",
+    "v.vtx_wh = math.max(0.0, 1.0 - v.vtx_wr - v.vtx_ws - v.vtx_wd);",
+]
+FLY_WEIGHT_VARS = {'hover': 'v.vtx_wh', 'rise': 'v.vtx_wr', 'dash': 'v.vtx_wd', 'sink': 'v.vtx_ws'}
 
 
-def wing_pose(state, t=0.0, side='l'):
-    """bone pose dict for previews / clip checks (mirrors the JSON animations)"""
+def fly_weights(vs, gs):
+    """the FLY_WEIGHTS for a vertical / ground speed in m/s (previews, checks)"""
+    cl = lambda v: min(max(v, 0.0), 1.0)
+    wr, ws = cl((vs - 2.0) / 5.0), cl((-vs - 3.0) / 5.0)
+    wd = cl((gs - 12.0) / 6.0) * (1 - wr) * (1 - ws)
+    return {'hover': max(0.0, 1 - wr - ws - wd), 'rise': wr, 'dash': wd, 'sink': ws}
+
+
+def _fly_angles(k, t):
+    """(arm ry, arm rz, tip ry, tip rz) of the left wing for pose k at time t (seconds)"""
+    q = FLY_POSES[k]
+    a = math.radians(t * q['freq'])
+    return (q['ry'] + math.sin(a) * q['sw'], q['rz0'] + math.sin(a) * q['amp'],
+            q['tip_ry'], q['tip_rz0'] + math.sin(a - math.radians(q['lag'])) * q['tip_amp'])
+
+
+def wing_pose(state, t=0.0, side='l', weights=None):
+    """bone pose dict for previews / clip checks (mirrors the JSON animations). state: 'folded', one of
+    FLY_POSES, or 'fly' with a weights dict (see fly_weights); 'spread' is the hover beat."""
     s = 1 if side == 'l' else -1
     if state == 'folded':
         return {f'vtx_wing_{side}': {'rot': (0, FOLD['arm_ry'] * s, FOLD['arm_rz'] * s), 'scale': FOLD['size']},
                 f'vtx_wing_{side}_tip': {'rot': (0, 0, FOLD['tip_rz'] * s)},
                 f'vtx_wing_{side}_mem': {'scale': (1, FOLD['mem'], 1)},
                 f'vtx_wing_{side}_tipmem': {'scale': (1, FOLD['mem'], 1)}}
-    fl = math.sin(t * math.radians(220)) * 9
-    return {f'vtx_wing_{side}': {'rot': (0, SPREAD['arm_ry'] * s, (SPREAD['arm_rz'] + fl) * s)},
-            f'vtx_wing_{side}_tip': {'rot': (0, SPREAD['tip_ry'] * s, (SPREAD['tip_rz'] + fl * 0.6) * s)}}
+    if state == 'spread':
+        state = 'hover'
+    w = weights if state == 'fly' else {state: 1.0}
+    ang = np.zeros(4)
+    for k, wk in w.items():
+        if wk:
+            ang += wk * np.array(_fly_angles(k, t))
+    ary, arz, tr_y, tr_z = ang
+    return {f'vtx_wing_{side}': {'rot': (0, ary * s, arz * s)},
+            f'vtx_wing_{side}_tip': {'rot': (0, tr_y * s, tr_z * s)}}
 
 
 def gear_animations():
     A = {}
-    flap = "math.sin(q.life_time * 220.0) * (9.0 + math.clamp(q.vertical_speed, 0.0, 8.0) * 2.0)"
-    bones_f, bones_s = {}, {}
+    bones_f = {}
     for side, s in (('l', 1), ('r', -1)):
         bones_f[f'vtx_wing_{side}'] = {"rotation": [0, FOLD['arm_ry'] * s, FOLD['arm_rz'] * s], "scale": FOLD['size']}
         bones_f[f'vtx_wing_{side}_tip'] = {"rotation": [0, 0, FOLD['tip_rz'] * s]}
         bones_f[f'vtx_wing_{side}_mem'] = {"scale": [1, FOLD['mem'], 1]}
         bones_f[f'vtx_wing_{side}_tipmem'] = {"scale": [1, FOLD['mem'], 1]}
-        sg = '' if s > 0 else '-'
-        bones_s[f'vtx_wing_{side}'] = {"rotation": [0, SPREAD['arm_ry'] * s, f"{sg}({SPREAD['arm_rz']} + {flap})"]}
-        bones_s[f'vtx_wing_{side}_tip'] = {"rotation": [0, SPREAD['tip_ry'] * s, f"{sg}({SPREAD['tip_rz']} + ({flap}) * 0.6)"]}
     A[f'animation.{NS}.gear_wings_folded'] = {"loop": True, "bones": bones_f}
-    A[f'animation.{NS}.gear_wings_spread'] = {"loop": True, "bones": bones_s}
-    # elytra-style flight pose for the player (played by script with player.playAnimation)
+    for k, q in FLY_POSES.items():
+        bones = {}
+        ph = f"q.life_time * {q['freq']}"
+        for side, s in (('l', 1), ('r', -1)):
+            sg = '' if s > 0 else '-'
+            bones[f'vtx_wing_{side}'] = {"rotation": [
+                0, f"{sg}({q['ry']} + math.sin({ph}) * {q['sw']})",f"{sg}({q['rz0']} + math.sin({ph}) * {q['amp']})"]}
+            bones[f'vtx_wing_{side}_tip'] = {"rotation": [
+                0, q['tip_ry'] * s, f"{sg}({q['tip_rz0']} + math.sin({ph} - {q['lag']}) * {q['tip_amp']})"]}
+        A[f'animation.{NS}.gear_wings_{k}'] = {"loop": True, "bones": bones}
+    # the wearer's flight pose (played by script with player.playAnimation): upright like creative flight,
+    # legs trailing a little, a lean into the wind that grows with speed (third person only; the lean pivots
+    # at the waist, 12 px up, so the feet swing back instead of the head pitching forward), and most of the
+    # walking arm swing taken out (swung back, an arm would meet the wings' downstroke)
     tp = "(v.is_first_person ? 0.0 : 1.0)"
-    A[f'animation.{NS}.gear_glide'] = {
-        "loop": True, "override_previous_animation": True,
+    lean = "math.clamp(q.ground_speed * 1.4, 0.0, 24.0)"
+    A[f'animation.{NS}.gear_fly'] = {
+        "loop": True,
         "bones": {
-            "root": {"rotation": [f"{tp} * (80.0 + math.clamp(q.vertical_speed * -1.5, -12.0, 12.0))", 0, 0],
-                     "position": [0, f"{tp} * 11.0", f"{tp} * 15.0"]},
-            "head": {"rotation": [f"{tp} * -62.0", 0, 0]},
-            "leftArm": {"rotation": [f"{tp} * 4.0", 0, f"{tp} * (-7.0 - math.sin(q.life_time * 220.0) * 2.0)"]},
-            "rightArm": {"rotation": [f"{tp} * 4.0", 0, f"{tp} * (7.0 + math.sin(q.life_time * 220.0) * 2.0)"]},
-            "leftLeg": {"rotation": [f"{tp} * math.sin(q.life_time * 160.0) * 4.0", 0, f"{tp} * -3.0"]},
-            "rightLeg": {"rotation": [f"{tp} * -math.sin(q.life_time * 160.0) * 4.0", 0, f"{tp} * 3.0"]},
+            "root": {"rotation": [f"{tp} * {lean}", 0, 0],
+                     "position": [0, f"{tp} * 12.0 * (1.0 - math.cos({lean}))", f"{tp} * 12.0 * math.sin({lean})"]},
+            "leftArm": {"rotation": [f"{tp} * variable.tcos0 * -0.8", 0, 0]},
+            "rightArm": {"rotation": [f"{tp} * variable.tcos0 * 0.8", 0, 0]},
+            "leftLeg": {"rotation": [f"{tp} * (8.0 + math.sin(q.life_time * 300.0) * 4.0)", 0, f"{tp} * -4.0"]},
+            "rightLeg": {"rotation": [f"{tp} * (12.0 - math.sin(q.life_time * 300.0) * 4.0)", 0, f"{tp} * 4.0"]},
         }}
     A[f'animation.{NS}.gear_helmet_maw'] = {"loop": True, "bones": {"vtx_maw": {"rotation": [
         f"-math.clamp(q.target_x_rotation - {MAW_START}, 0.0, {MAW_RANGE}) * {MAW_K}", 0, 0]}}}
-    A[f"animation.{NS}.gear_glide_end"] = {"loop": False, "animation_length": 0.05, "bones": {"root": {"rotation": [0, 0, 0]}}}
+    A[f"animation.{NS}.gear_fly_end"] = {"loop": False, "animation_length": 0.05, "bones": {"root": {"rotation": [0, 0, 0]}}}
     return {"format_version": "1.8.0", "animations": A}
 
 
-WING_SPREAD_Q = ("!q.is_on_ground && !q.is_in_water && !q.is_riding && "
-                 "(q.ground_speed > 10.5 || q.vertical_speed < -18.0)")
+# airborne (not swimming or riding) and one of: the take-off beat (gear.js pushes the flier up at
+# 13.6 m/s, faster than any plain jump), a long fall, or flying fast. The wings then stay open until
+# the wearer touches the ground, water or a mount.
+WING_AIR_Q = "!q.is_on_ground && !q.is_in_water && !q.is_riding"
+WING_OPEN_Q = f"{WING_AIR_Q} && (q.vertical_speed > 10.5 || q.vertical_speed < -18.0 || q.ground_speed > 12.0)"
 
 
 def gear_controllers():
@@ -365,10 +421,11 @@ def gear_controllers():
         f"controller.animation.{NS}.gear_wings": {
             "initial_state": "folded",
             "states": {
-                "folded": {"animations": ["folded"], "transitions": [{"spread": WING_SPREAD_Q}],
+                "folded": {"animations": ["folded"], "transitions": [{"fly": WING_OPEN_Q}],
                            "blend_transition": 0.3},
-                "spread": {"animations": ["spread"], "transitions": [{"folded": f"!({WING_SPREAD_Q})"}],
-                           "blend_transition": 0.35},
+                "fly": {"animations": [{k: FLY_WEIGHT_VARS[k]} for k in FLY_POSES],
+                        "transitions": [{"folded": f"!({WING_AIR_Q})"}],
+                        "blend_transition": 0.3},
             }}}}
 
 
@@ -404,8 +461,9 @@ def attachables():
             d["scripts"]["animate"] = ["maw"]
         if geo == 'chestplate':
             d["animations"] = {"wings": f"controller.animation.{NS}.gear_wings",
-                               "folded": f"animation.{NS}.gear_wings_folded",
-                               "spread": f"animation.{NS}.gear_wings_spread"}
+                               "folded": f"animation.{NS}.gear_wings_folded"}
+            d["animations"].update({k: f"animation.{NS}.gear_wings_{k}" for k in FLY_POSES})
+            d["scripts"]["pre_animation"] = [NIGHT_Q] + FLY_WEIGHTS
             d["scripts"]["animate"] = ["wings"]
         out[item] = {"format_version": "1.10.0", "minecraft:attachable": {"description": d}}
     return out
