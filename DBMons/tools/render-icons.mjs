@@ -1,5 +1,5 @@
 // Render a portrait icon of every species (transparent PNG) for menus, the Dex and the chat glyph font,
-// plus a contact sheet of all 200. Output: build/gen/icons/<key>.png (cached by the UI generator).
+// plus contact sheets of every species. Output: build/gen/icons/<key>.png (cached by the UI generator).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

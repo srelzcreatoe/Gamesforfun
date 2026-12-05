@@ -4,7 +4,7 @@ import { buildCreature } from '../model/plans.mjs';
 import { packAndPaint, toGeometryJSON } from '../model/model.mjs';
 import { makePainter, makePalette } from '../model/paint.mjs';
 import { buildAnimations } from '../anim/animations.mjs';
-import { clamp, r1 } from '../lib/util.mjs';
+import { clamp, r1, hex2rgb, rgb2hex, rgb2hsl, hsl2rgb } from '../lib/util.mjs';
 
 export const POSE = { normal: 0, battle: 1, sleep: 2, faint: 3, sit: 4, display: 5 };
 
@@ -30,9 +30,17 @@ export function buildSpeciesAssets(spec) {
 }
 
 /** The species spec of a Mega / Shadow form: the Mega look merged over the base look. */
+/** Dark armour still needs room for pixel shading: body colours get a minimum lightness. */
+function liftDark(hex, minL) {
+  if (!hex) return hex;
+  const [h, s, l] = rgb2hsl(hex2rgb(hex));
+  return l >= minL ? hex : rgb2hex(hsl2rgb([h, Math.min(1, s * 1.1), minL]));
+}
 export function megaSpec(spec) {
   const L = spec.mega.look || {};
   const colors = { ...spec.look.colors, ...(L.colors || {}) };
+  colors.primary = liftDark(colors.primary, 0.24);
+  colors.secondary = liftDark(colors.secondary, 0.2);
   return { ...spec, height: +(spec.height * (spec.mega.scale || 1.15)).toFixed(2), look: { ...spec.look, ...L, colors, shiny: { ...(spec.look.shiny || {}), ...(L.shiny || {}) } } };
 }
 

@@ -1,20 +1,24 @@
 # DBMon — a creature-collecting add-on for Minecraft Bedrock
 
 **DBMon** brings a full monster-catching adventure to Minecraft Bedrock, in the spirit of mods like
-Cobblemon and Pixelmon. It ships **200 original creatures** with blocky, Minecraft-style models.
-There are turn-based battles, capsules for catching, a party and PC, a Dex, trainers on the routes,
-8 gyms, an Elite Council and a Champion. Everything uses **stable APIs only**, so no experimental
-toggles are needed.
+Cobblemon and Pixelmon. It ships **241 original creatures** with blocky, Minecraft-style rigged models.
+There are turn-based battles with cinematic moves, **Mega Evolution**, capsules for catching, a party
+and PC, a Dex, trainers on the routes, 8 gyms, an Elite Council and a Champion, plus a small custom
+biome, the **Dreamroot Grove**. Everything uses **stable APIs only**, so no experimental toggles are needed.
 
 > All creatures, names, moves, music and art are original to this add-on.
 
-| Starter lines | | |
-|---|---|---|
-| ![](docs/previews/kindlekid.gif) Kindlekid (Flame) | ![](docs/previews/cinderhorn.gif) Cinderhorn | ![](docs/previews/calderam.gif) Calderam |
-| ![](docs/previews/tusklet.gif) Tusklet (Aqua) | ![](docs/previews/tidetusk.gif) Tidetusk | ![](docs/previews/narvaliant.gif) Narvaliant |
-| ![](docs/previews/budfawn.gif) Budfawn (Leaf) | ![](docs/previews/bloomstag.gif) Bloomstag | ![](docs/previews/antlarbor.gif) Antlarbor |
+| Monklet line (Brawl / Terra) | | | Legendaries | |
+|---|---|---|---|---|
+| ![](docs/previews/monklet.gif) Monklet | ![](docs/previews/tuskape.gif) Tuskape | ![](docs/previews/haloback.gif) Haloback | ![](docs/previews/fulminyx.gif) Fulminyx | ![](docs/previews/voidmind.gif) Voidmind |
 
-The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previews/dex_sheet_2.jpg) · [#101–150](docs/previews/dex_sheet_3.jpg) · [#151–200](docs/previews/dex_sheet_4.jpg)
+**Videos:** [all 16 starter lines](docs/videos/starters.mp4) · [Mega Evolutions](docs/videos/megas.mp4) · [Dreamroot Grove](docs/videos/grove_turntable.mp4)
+
+**Pictures:** [starter lines](docs/previews/starters_sheet.jpg) · [Megas](docs/previews/megas_sheet.jpg) · [UI screens](docs/previews/ui_sheet.jpg) · [Dreamroot Grove](docs/previews/grove.jpg) ([night](docs/previews/grove_night.jpg))
+
+The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previews/dex_sheet_2.jpg) · [#101–150](docs/previews/dex_sheet_3.jpg) · [#151–200](docs/previews/dex_sheet_4.jpg) · [#201–241](docs/previews/dex_sheet_5.jpg)
+
+![UI screens](docs/previews/ui_sheet.jpg)
 
 ## Install
 
@@ -26,18 +30,28 @@ The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previ
 ## How to play
 
 * **Start:** you get a **DBMon Pad** when you join. Visit **Professor Ada Quill** at the lab next to world spawn
-  and choose **Kindlekid** (Flame), **Tusklet** (Aqua) or **Budfawn** (Leaf). Each has 3 evolution stages.
+  and pick your partner from a grid of **16 starters**, one for every type. Each line has 3 stages, and
+  every final stage has its own **signature move** with a cinematic sequence.
   You also receive 10 Capsules, 5 Tonics and 3 Berries.
 * **Wild DBMon** spawn by biome (18 habitats), by time of day and underground. Rarer and stronger
   ones appear as you earn badges. Shinies are about 1 in 1024.
 * **Battle:** hit or interact with a wild DBMon. The camera frames the fight, both creatures face off,
-  and you pick Fight / Bag / DBMon (switch) / Run from the battle menu.
+  and you pick Fight / Bag / DBMon (switch) / Run. Move cards show type, category and PP; hover one for
+  power, accuracy, crit chance and how effective it is against the foe. Strong moves play camera shots,
+  lunges, beams and impact effects.
+* **Mega Evolution:** after your third badge the Professor gives you a **Mega Ring**. In battle, open
+  FIGHT and arm the ring before choosing a move: an eligible DBMon (every final starter, plus Fulminyx)
+  Mega Evolves for the rest of the battle, once per battle. Voidmind takes its **Shadow Form** instead.
 * **Catch:** throw a Capsule at a wild DBMon (use the item), or use one from the Bag in battle.
   The capsule wobbles 1–3 times before it locks. Weaken the target and inflict status first.
   Legendary and mythic DBMon must be battled first.
 * **Your DBMon** follows you once sent out. Sneak + interact for its menu. Interact to **ride**
-  any of the 48 rideable species: 19 walk, 10 swim (jump to rise) and 19 fly (hold jump to climb,
+  any of the 54 rideable species: 23 walk, 10 swim (jump to rise) and 21 fly (hold jump to climb,
   look and move to steer).
+* **Dreamroot Groves:** three small groves of mint moss, pale blossom trees, glowing caps and a crystal
+  shrine grow around the world the first time you come near. Inside, a pastel haze, petals and glowing
+  motes drift by, and wild DBMon there are mostly Lumen, Spirit, Leaf, Gale and Swarm types: rare ones
+  appear three times as often and shinies are 1 in 256. The Pad's *Guide & Map* points to the nearest one.
 * **DBMon Centers** (one at spawn, one by every gym, one at the League): the Medic heals your team and
   the Clerk sells and buys items. Healing Stations and PC Terminals work everywhere.
 * **Route trainers** stand in the wild. When one spots you they shout "!" and challenge you. They come
@@ -46,6 +60,35 @@ The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previ
   and the battle starts.
 * **Evolution** happens by level, by friendship, or with type **Crystals** (16 kinds). There is an
   evolution cutscene, and you can cancel it.
+* **Interface:** a Cobblemon-style UI with a party column on the left, battle cards with portraits,
+  team dots, stat stages and a turn counter, a battle log, and Info/Moves/Stats summary pages.
+  *Settings* on the Pad switches between light and dark themes, or back to the classic text panels.
+
+### Starter lines
+
+| Line | Type | Signature move |
+|---|---|---|
+| Kindlekid → Cinderhorn → Calderam | Flame | Magma Ram |
+| Tusklet → Tidetusk → Narvaliant | Aqua | Tidal Lance |
+| Budfawn → Bloomstag → Antlarbor | Leaf | Verdant Crown |
+| Monklet → Tuskape → Haloback | Brawl / Terra | Halo Hammer |
+| Snarlet → Rushound → Kingfang | Beast | Alpha Rush |
+| Zippex → Voltraptor → Thundrex | Volt | Dynamo Fang |
+| Chillpip → Penglace → Glaciknight | Frost | Glacier Waltz |
+| Molekin → Diggrind → Tectodon | Terra | Tectonic Drill |
+| Gustling → Galehawk → Stormtalon | Gale | Skyfall Talon |
+| Croaklet → Venotoad → Shinobog | Toxic | Venom Kata |
+| Armadink → Shieldillo → Paladillo | Metal | Aegis Breaker |
+| Shadekit → Gloomfox → Noctisune | Shade | Nightfall Veil |
+| Solcub → Sunmane → Solarion | Lumen | Dawn Roar |
+| Wispet → Phantorch → Sepulcrown | Spirit | Lantern Requiem |
+| Larvex → Beetlance → Hercoleon | Swarm | Horn Guillotine |
+| Scalekin → Wyverang → Dracolossus | Wyrm | Comet Cataclysm |
+
+Two legends have signature moves of their own. **Voidmind** (Spirit / Shade, *Void Psystorm*, Shadow
+Form) can appear at night in caves and the End once you hold all 8 badges. **Fulminyx** (Volt / Brawl,
+*Plasma Fang Rush*, Mega Fulminyx) is mythic: after you become Champion it may descend on mountains and
+savannas at night, far more often during a thunderstorm.
 
 ### The road to Champion
 
@@ -71,16 +114,17 @@ restarts the run. Then face Champion **Aurelia** (Lumen).
 
 | | |
 |---|---|
-| Creatures | 200 species in 122 families: 9 starters, 60 common, 50 uncommon, 40 rare, 26 very rare, 10 legendary, 5 mythic |
+| Creatures | 241 species in 137 families: 16 starter lines (48 species), 60 common, 50 uncommon, 40 rare, 26 very rare, 11 legendary, 6 mythic |
+| Mega Evolution | 18 forms (every final starter, Mega Fulminyx and Shadow Voidmind) with their own models, stats, auras and a transformation cutscene; Mega Ring |
 | Types | 16: Beast, Flame, Aqua, Leaf, Volt, Frost, Terra, Gale, Brawl, Toxic, Metal, Shade, Lumen, Spirit, Swarm, Wyrm |
-| Battle system | 179 moves, 40 abilities, 25 natures, IVs/EVs, stat stages, 6 status conditions, STAB, type chart, crits, priority, trainer AI (4 levels) |
+| Battle system | 197 moves (18 signature moves with cinematic sequences), 40 abilities, 25 natures, IVs/EVs, stat stages, 6 status conditions, STAB, type chart, crits, priority, trainer AI (4 levels) |
 | Items | 9 capsule kinds, medicine, revives, PP restores, berries, candies, 16 evolution crystals, DBMon Pad, Lure Rod, Spawn Charm |
-| Blocks | Healing Station, PC Terminal, League Tile |
-| World | Professor's lab, 10 DBMon Centers, 8 themed gyms, 4 Elite halls and the Champion hall, all built by script |
+| Blocks | Healing Station, PC Terminal, League Tile; Dreamroot Moss, Soil, Log and Blossoms, Glowcap, Dreambloom, Dream Crystal |
+| World | Professor's lab, 10 DBMon Centers, 8 themed gyms, 4 Elite halls and the Champion hall, 3 Dreamroot Groves (custom biome with its own fog and spawns), all built by script |
 | Trainers | Professor, medics, clerks, 8 gym leaders, Elite Council, Champion, townsfolk, procedurally generated route trainers (36 NPC skins) |
-| UI | Party HUD and battle HUD panels (JSON UI), glyph font with species portraits, HP/XP bars, type and status icons; DBMon Pad menus for party, 12-box PC, Dex, bag, trainer card, guide/map and settings |
-| Audio | 200 unique cries, 53 sound effects, 6 music tracks (town, wild, trainer, gym, champion, victory) |
-| Visuals | Per-species idle/walk/fly/battle/attack/special/hurt/faint/sleep/happy/capture/send-out/evolve animations, blinking eyes and moving pupils, glowing parts, shiny variants, type auras, 131 particle effects |
+| UI | Cobblemon-style JSON UI: party column, battle cards, move cards with tooltips, battle log, party switch screen, Info/Moves/Stats summary, starter grid; light and dark themes; 241 portraits; DBMon Pad menus for party, 12-box PC, Dex, bag, trainer card, guide/map and settings; classic text mode |
+| Audio | 241 unique cries, 59 sound effects, 6 music tracks (town, wild, trainer, gym, champion, victory) |
+| Visuals | Per-species idle/walk/fly/battle/attack/special/hurt/faint/sleep/happy/capture/send-out/evolve animations, blinking eyes and moving pupils, glowing parts, shiny variants, type auras, Mega auras, 273 particle effects |
 
 ## Commands
 
@@ -94,6 +138,7 @@ restarts the run. Then face Champion **Aurelia** (Lumen).
 | `/dbmon:badges <count>` | operators (cheats) | set badge count |
 | `/dbmon:structures <on/off>` | operators | turn automatic gym/town building on or off |
 | `/dbmon:rebuild <site>` | operators (cheats) | rebuild `lab`, `center_N`, `gym_N`, `elite_N` or `champion` |
+| `/dbmon:grove [grove_N/all]` | operators (cheats) | teleport to the nearest Dreamroot Grove, or regrow one |
 
 ## Crafting
 
@@ -108,16 +153,19 @@ by the tools in `tools/`.
 ```bash
 npm install
 npm run build      # generate packs -> typecheck -> bundle scripts -> validate -> package dist/DBMon.mcaddon
-npm test           # battle engine checks (16,964 checks)
+npm test           # battle engine + UI encoder checks (18,905 checks)
 node tools/check-models.mjs      # rig checker: every part attached, mirrored pairs symmetric
 node tools/render-icons.mjs      # species portraits + Dex contact sheets (headless Chromium)
 node tools/render-gifs.mjs       # animated previews
+node tools/ui-preview.mjs        # renders the JSON UI screens from real encoder output (build/ui-preview)
+node tools/grove-preview.mjs --video   # grows a Dreamroot Grove on a mock world and renders it
+node tools/render-media.mjs      # starter-line and Mega videos + contact sheets (build/media)
 ```
 
 Model notes: every creature is a rigged bone hierarchy. Limbs, tails, wings, ears and head pieces are
 children of the body or head with pivots at their joints, so they move together and never come apart.
 Left and right parts are mirror images. Rounded "bevelled" boxes give the soft, toy-like Cobblemon look.
-`tools/check-models.mjs` verifies all 200 rigs: no floating or detached parts, symmetric pairs, centred
+`tools/check-models.mjs` verifies all 241 rigs: no floating or detached parts, symmetric pairs, centred
 features.
 
 ## Known limitations
@@ -127,3 +175,5 @@ features.
 * Flying mounts steer with impulses (Bedrock has no native flying-mount controller), so they feel
   floatier than in Java mods.
 * The custom HUD uses the title/subtitle channel. Other add-ons that use titles heavily can conflict.
+* The Cobblemon-style screens were checked with an offline JSON UI renderer (`tools/ui-preview.mjs`),
+  not yet in the game. If a screen looks wrong, set *Interface style* to *Classic menus* in the Pad's Settings.
