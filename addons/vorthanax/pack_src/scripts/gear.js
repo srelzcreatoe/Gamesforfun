@@ -1,5 +1,5 @@
-// HYDRA GEAR - the Hydra armor set (fire resistance, Resistance II, elytra-style wing gliding)
-// and the six hydra weapons with their special abilities. Stable Script API only.
+// HYDRA GEAR - the Hydra armor set (fire resistance, Resistance II, creative-style wing flight)
+// and the twelve weapons with their special abilities. Stable Script API only.
 import {
   world,
   system,
@@ -41,16 +41,16 @@ const FX = {
   fisSpark: `${NS}:arm_fission_spark`, chargeGreen: `${NS}:arm_charge_green`, crystal: `${NS}:arm_crystal`,
   crystalFlash: `${NS}:arm_crystal_flash`, nova: `${NS}:arm_nova`, fallout: `${NS}:arm_fallout`, toxicPuff: `${NS}:arm_toxic_puff`,
 };
-const GLIDE_ANIM = `animation.${NS}.gear_glide`;
-const GLIDE_END = `animation.${NS}.gear_glide_end`;
-const GLIDE_CTRL = `${NS}.gear_glide`;
-const GLIDE_STOP = "!q.is_alive || q.is_on_ground || q.is_in_water || q.is_riding";
+const FLY_ANIM = `animation.${NS}.gear_fly`;
+const FLY_END = `animation.${NS}.gear_fly_end`;
+const FLY_CTRL = `${NS}.gear_fly`;
+const FLY_STOP = "!q.is_alive || q.is_on_ground || q.is_in_water || q.is_riding";
 
 const LORE = {
   [`${NS}:hydra_helmet`]: ["§7Hydra Armor", "§5Full set: §dFire Resistance, Resistance II", "§5Glows at night"],
-  [`${NS}:hydra_chestplate`]: ["§7Hydra Armor", "§5Full set: §dWing Glide", "§8Jump in mid-air to spread the wings,", "§8jump again to beat them, sneak to land"],
+  [`${NS}:hydra_chestplate`]: ["§7Hydra Armor", "§5Full set: §dWing Flight", "§8Double-tap Jump to take off or land,", "§8hold Jump to rise, Sneak to sink"],
   [`${NS}:hydra_leggings`]: ["§7Hydra Armor", "§5Full set: §dFire Resistance, Resistance II"],
-  [`${NS}:hydra_boots`]: ["§7Hydra Armor", "§5Full set: §dno fall damage while gliding"],
+  [`${NS}:hydra_boots`]: ["§7Hydra Armor", "§5Full set: §dno fall damage from flight"],
   [W.GREATSWORD]: ["§7Use: §dTri-Fang Rend", "§8Three rending slashes in a wide arc"],
   [W.MAUL]: ["§7Use: §dRift Quake", "§8Slam the ground, hurling foes skyward"],
   [W.STAFF]: ["§7Use: §dTri-Maw Lightning", "§8Three bolts of rift lightning that chain"],
@@ -599,75 +599,157 @@ world.afterEvents.itemUse.subscribe((ev) => {
   });
 });
 
-// ---------------------------------------------------------------- armor: set bonus + wing glide
-/** @type {Map<string, {speed:number, boostAt:number, t:number}>} */
-const gliders = new Map();
-const airTicks = new Map();
+// ---------------------------------------------------------------- armor: set bonus + wing flight
+// Creative-style flight for anyone in the full Hydra set:
+//   double-tap Jump (two presses within FLY.TAP ticks, on the ground or in mid-air) takes off and hovers,
+//   hold Jump to rise, hold Sneak to sink, move to fly where you face (sprint flies faster),
+//   double-tap Jump again to stop (a short slow fall, never fall damage); touching the ground also lands.
+// Bedrock players ignore applyImpulse, and applyKnockback REPLACES the player's motion (the client then
+// adds its own gravity and drag until the next push). So every tick the script sends the whole velocity
+// it wants, eased toward the input target so starts and stops are smooth, and a hover holds an altitude
+// target, which also cancels whatever gravity creeps in between pushes.
+// (The old elytra glide tied the climb rate to the look pitch: the usual slightly-down look made the very
+// first glide tick a dive, looking up stalled into a straight -0.3 drop, the boost the second tap asked
+// for sat on a 30-tick cooldown, and sneaking cancelled it. None of that exists here.)
+const FLY = {
+  TAP: 8,           // max ticks between the two presses of a double tap (0.4 s)
+  SPEED: 0.55,      // blocks/tick cruising (11 m/s, creative flight speed)
+  SPRINT: 1.05,     // blocks/tick while sprinting
+  RISE: 0.5,        // blocks/tick while Jump is held
+  SINK: 0.5,        // blocks/tick while Sneak is held
+  EASE_H: 0.24,     // per-tick easing toward the horizontal target
+  EASE_V: 0.3,      // per-tick easing toward the vertical target
+  HOLD: 0.22,       // hover altitude hold: target vy = (holdY - y) * HOLD
+  HOLD_MAX: 0.3,
+  POP: 0.68,        // take-off beat (vy for POP_T ticks): over 10.5 m/s, the wings' "spread now" cue
+  POP_T: 3,
+  GRACE: 6,         // ticks after take-off before ground contact lands you
+  DROP_SLOW: 30,    // slow-fall ticks after you stop in mid-air
+};
+/** @type {Map<string, {t:number, vel:{x:number,y:number,z:number}, holdY:number|undefined, fast:boolean, pop:number}>} */
+const fliers = new Map();
+/** players dropping after a mid-air stop (id -> tick): fall damage is cancelled until they land */
+const droppers = new Map();
+const landed = new Map();     // dropper id -> tick it touched down
+const lastJump = new Map();   // player id -> tick of the last Jump press (double-tap detection)
+const heldBtn = new Map();    // `${id}|${button}` -> pressed (fallback when inputInfo can't be read)
 
-function canGlide(p) {
-  return valid(p) && wearingFullSet(p) && !p.isOnGround && !p.isInWater && !p.isFlying && !p.isGliding && !riding(p)
-    && (airTicks.get(p.id) ?? 0) >= 3;
+function buttonHeld(p, button) {
+  const st = safe(() => p.inputInfo.getButtonState(button));
+  if (st !== undefined) return st === ButtonState.Pressed;
+  return !!heldBtn.get(`${p.id}|${button}`);
 }
-function startGlide(p) {
+function moveInput(p) {
+  // x > 0 = strafe left, y > 0 = forward (the same convention the pet ride uses)
+  const mv = safe(() => p.inputInfo.getMovementVector()) ?? { x: 0, y: 0 };
+  return { side: clamp(mv.x, -1, 1), fwd: clamp(mv.y, -1, 1) };
+}
+function canFly(p) {
+  if (!valid(p) || !wearingFullSet(p) || riding(p) || p.isInWater || p.isFlying || p.isGliding) return false;
+  const gm = safe(() => p.getGameMode());
+  return gm !== GameMode.Creative && gm !== GameMode.Spectator;   // creative players have their own flight
+}
+function startFlight(p) {
   const v = safe(() => p.getVelocity()) ?? V(0, 0, 0);
-  gliders.set(p.id, { speed: clamp(hlen(v) + 0.25, 0.65, 1.6), boostAt: system.currentTick + 10, t: 0 });
-  safe(() => p.playAnimation(GLIDE_ANIM, { controller: GLIDE_CTRL, blendOutTime: 0.25, stopExpression: GLIDE_STOP }));
+  fliers.set(p.id, { t: 0, vel: V(v.x, Math.max(0, v.y), v.z), holdY: undefined, fast: false, pop: FLY.POP_T });
+  droppers.delete(p.id);
+  landed.delete(p.id);
+  safe(() => p.playAnimation(FLY_ANIM, { controller: FLY_CTRL, blendOutTime: 0.25, stopExpression: FLY_STOP }));
   safe(() => p.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false }));
-  sound(p.dimension, "vorthanax.wing_flap", p.location, 1.0, 1.0);
-  sound(p.dimension, "vorthanax.glide_wind", p.location, 0.8, 1.0);
-  const d = p.getViewDirection();
-  safe(() => p.applyKnockback({ x: d.x * 0.9, z: d.z * 0.9 }, 0.35));
+  const dim = p.dimension;
+  sound(dim, "vorthanax.wing_flap", p.location, 0.7, 1.25);
+  sound(dim, "vorthanax.wing_boost", p.location, 0.6, 1.1);
+  particle(dim, FX.ring, add(p.location, V(0, 0.1, 0)));
+  for (let i = 0; i < 4; i++) particle(dim, FX.wind, add(p.location, V(rand(-0.8, 0.8), 0.6 + rand(0, 0.8), rand(-0.8, 0.8))));
 }
-function stopGlide(p, reason = "") {
-  gliders.delete(p.id);
+function stopFlight(p, reason = "") {
+  fliers.delete(p.id);
   if (!valid(p)) return;
-  safe(() => p.playAnimation(GLIDE_END, { controller: GLIDE_CTRL, blendOutTime: 0.2 }));
-  // a short slow-fall so a mid-air release never ends in a fall-damage splat
-  if (reason !== "ground") safe(() => p.addEffect("slow_falling", 50, { amplifier: 0, showParticles: false }));
+  safe(() => p.playAnimation(FLY_END, { controller: FLY_CTRL, blendOutTime: 0.2 }));
+  if (reason === "ground") return;
+  // in mid-air: a short slow fall, then you drop; any fall damage is cancelled until you land
+  droppers.set(p.id, system.currentTick);
+  landed.delete(p.id);
+  safe(() => p.addEffect("slow_falling", FLY.DROP_SLOW, { amplifier: 0, showParticles: false }));
+  sound(p.dimension, "vorthanax.wing_flap", p.location, 0.45, 0.95);
 }
-function boost(p, g) {
-  const now = system.currentTick;
-  if (now < g.boostAt) return;
-  g.boostAt = now + 30;
-  g.speed = Math.min(2.6, g.speed + 0.55);
-  g.lift = 4;
-  sound(p.dimension, "vorthanax.wing_boost", p.location, 1.0, 1.0);
-  sound(p.dimension, "vorthanax.wing_flap", p.location, 1.0, 0.8);
-  for (let i = 0; i < 3; i++) particle(p.dimension, FX.spark, add(p.location, V(rand(-1, 1), 1 + rand(0, 1), rand(-1, 1))));
-}
-function glideTick(p, g) {
-  g.t++;
-  if (p.isOnGround) return stopGlide(p, "ground");
-  if (p.isInWater || p.isSneaking || p.isFlying || riding(p)) return stopGlide(p);
-  if (g.t % 10 === 0 && !wearingFullSet(p)) return stopGlide(p);
-  const d = p.getViewDirection();
-  // energy model: diving builds speed, climbing bleeds it, drag caps it (an elytra-like feel)
-  g.speed = clamp(g.speed - d.y * 0.06 - 0.004 - Math.max(0, g.speed - 1.8) * 0.02, 0.3, 2.6);
-  const h = Math.sqrt(Math.max(0, 1 - d.y * d.y));
-  const hd = norm(V(d.x, 0, d.z));
-  let vy = d.y * g.speed - 0.05;
-  if (g.lift > 0) { vy += 0.3; g.lift--; }
-  if (d.y > 0.25 && g.speed < 0.5) vy = -0.3;  // stall
-  const hs = g.speed * Math.max(h, 0.35);
-  safe(() => p.applyKnockback({ x: hd.x * hs, z: hd.z * hs }, clamp(vy, -1.5, 1.2)));
-  // stopped dead against a wall: fold the wings
-  if (g.t > 6) {
-    const v = safe(() => p.getVelocity());
-    if (v && hlen(v) < 0.08 && g.speed > 0.6) return stopGlide(p);
+const ease = (a, b, k) => a + (b - a) * k;
+function flyTick(p, f) {
+  f.t++;
+  if (p.isInWater || riding(p) || p.isFlying || p.isGliding) return stopFlight(p, "water");
+  if (f.t % 10 === 0 && !wearingFullSet(p)) return stopFlight(p, "armor");
+  const jump = buttonHeld(p, InputButton.Jump);
+  const sneak = buttonHeld(p, InputButton.Sneak) || !!safe(() => p.isSneaking);   // on touch, sneak is a toggle
+  const up = jump && !sneak;
+  const down = sneak && !jump;
+  if (f.t > FLY.GRACE && p.isOnGround && !up) return stopFlight(p, "ground");
+  const loc = p.location;
+  // horizontal: creative style, relative to where you face (looking up or down never climbs or dives)
+  const inp = moveInput(p);
+  const fwd = flatForward(p);
+  const left = V(fwd.z, 0, -fwd.x);
+  let dir = add(mul(fwd, inp.fwd), mul(left, inp.side));
+  const m = Math.min(1, len(dir));
+  dir = m > 0.05 ? mul(norm(dir), m) : V(0, 0, 0);
+  if (inp.fwd > 0.3 && safe(() => p.isSprinting)) f.fast = true;   // sprint once: stay fast while moving forward
+  if (inp.fwd <= 0.1) f.fast = false;
+  const speed = f.fast ? FLY.SPRINT : FLY.SPEED;
+  // vertical: rise / sink while held, otherwise hold the altitude (no slow sink)
+  const top = (safe(() => p.dimension.heightRange.max) ?? 320) - 2;
+  let ty;
+  if (up) { ty = loc.y < top ? FLY.RISE : 0; f.holdY = undefined; }
+  else if (down) { ty = -FLY.SINK; f.holdY = undefined; }
+  else {
+    if (f.holdY === undefined) f.holdY = Math.min(top, loc.y + Math.max(0, f.vel.y) * 3);   // coast to a stop
+    ty = clamp((f.holdY - loc.y) * FLY.HOLD, -FLY.HOLD_MAX, FLY.HOLD_MAX);
   }
-  if (g.t % 20 === 0) safe(() => p.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false }));
-  if (g.t % 2 === 0) particle(p.dimension, FX.wind, add(p.location, V(0, 0.8, 0)));
-  if (g.t % 40 === 0) sound(p.dimension, "vorthanax.glide_wind", p.location, 0.4 + g.speed * 0.3, 0.8 + g.speed * 0.15);
-  if (g.t % 30 === 15 && g.speed < 1.0) sound(p.dimension, "vorthanax.wing_flap", p.location, 0.6, 1.1);
+  f.vel = V(ease(f.vel.x, dir.x * speed, FLY.EASE_H), ease(f.vel.y, ty, FLY.EASE_V), ease(f.vel.z, dir.z * speed, FLY.EASE_H));
+  if (f.pop > 0) {   // the take-off beat
+    f.pop--;
+    if (!down) f.vel = V(f.vel.x, FLY.POP, f.vel.z);
+    if (f.pop === 0) f.holdY = undefined;
+  }
+  safe(() => p.applyKnockback({ x: f.vel.x, z: f.vel.z }, f.vel.y));
+  // keep slow falling on: it softens any tick a push arrives late and rules out fall damage on landing
+  if (f.t % 20 === 0) safe(() => p.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false }));
+  // wingbeats and wind: quicker beats while climbing, a rush of wind when flying fast
+  const dim = p.dimension;
+  const hs = hlen(f.vel);
+  const beat = up ? 6 : hs > 0.8 ? 16 : 11;
+  if (f.t % beat === 0) sound(dim, "vorthanax.wing_flap", loc, up ? 0.5 : 0.32, up ? 1.35 : 1.2 + rand(-0.05, 0.05));
+  if (hs > 0.8 && f.t % 24 === 0) sound(dim, "vorthanax.glide_wind", loc, 0.35 + hs * 0.2, 0.9 + hs * 0.1);
+  if (f.t % (hs > 0.4 ? 3 : 8) === 0) {
+    const back = hs > 0.05 ? mul(norm(V(-f.vel.x, 0, -f.vel.z)), 0.6) : V(0, 0, 0);
+    particle(dim, FX.wind, add(loc, add(back, V(rand(-0.7, 0.7), 1.0 + rand(-0.3, 0.4), rand(-0.7, 0.7)))));
+  }
+  if (up && f.t % 6 === 3) particle(dim, FX.trail, add(loc, V(0, 0.2, 0)));
 }
 
+// double tap: take off / land. Each press is timed; two within FLY.TAP ticks toggle the flight. No cooldowns.
 world.afterEvents.playerButtonInput.subscribe((ev) => {
   const p = ev.player;
   if (!valid(p)) return;
-  const g = gliders.get(p.id);
-  if (g) { boost(p, g); return; }
-  if (canGlide(p)) startGlide(p);
+  const now = system.currentTick;
+  const prev = lastJump.get(p.id);
+  if (prev !== undefined && now - prev <= FLY.TAP) {
+    lastJump.delete(p.id);   // a third press starts a new double tap
+    if (fliers.has(p.id)) stopFlight(p, "toggle");
+    else if (canFly(p)) startFlight(p);
+    return;
+  }
+  lastJump.set(p.id, now);
 }, { buttons: [InputButton.Jump], state: ButtonState.Pressed });
+// remember held buttons from the events too, in case a client's input info can't be read
+world.afterEvents.playerButtonInput.subscribe((ev) => {
+  if (!valid(ev.player)) return;
+  heldBtn.set(`${ev.player.id}|${ev.button}`, ev.newButtonState === ButtonState.Pressed);
+}, { buttons: [InputButton.Jump, InputButton.Sneak] });
+// never fall damage from the wings: while flying, and after a mid-air stop until you land
+world.beforeEvents.entityHurt.subscribe((ev) => {
+  const e = ev.hurtEntity;
+  if (ev.damageSource.cause !== EntityDamageCause.fall || e.typeId !== "minecraft:player") return;
+  if (fliers.has(e.id) || droppers.has(e.id)) ev.cancel = true;
+});
 
 function setBonus(p) {
   safe(() => p.addEffect("fire_resistance", 60, { amplifier: 0, showParticles: false }));
@@ -687,16 +769,21 @@ function tagLore(p) {
 
 function gearTick() {
   const t = system.currentTick;
-  for (const [id, g] of gliders) {
+  for (const [id, f] of fliers) {
     const p = world.getEntity(id);
-    if (!p || !valid(p)) { gliders.delete(id); continue; }
-    try { glideTick(p, g); } catch (_) { gliders.delete(id); }
+    if (!p || !valid(p)) { fliers.delete(id); continue; }
+    try { flyTick(p, f); } catch (_) { fliers.delete(id); }
   }
-  for (const p of world.getAllPlayers()) {
-    if (!valid(p)) continue;
-    if (p.isOnGround) airTicks.set(p.id, 0);
-    else airTicks.set(p.id, (airTicks.get(p.id) ?? 0) + 1);
-    if (t % 20 === 0) {
+  for (const [id, since] of droppers) {   // dropping after a mid-air stop: done a few ticks after landing (or 30 s)
+    const p = world.getEntity(id);
+    if (!p || !valid(p) || t - since > 600) { droppers.delete(id); landed.delete(id); continue; }
+    if (!p.isOnGround && !p.isInWater) { landed.delete(id); continue; }
+    if (!landed.has(id)) landed.set(id, t);
+    else if (t - (landed.get(id) ?? t) > 4) { droppers.delete(id); landed.delete(id); }
+  }
+  if (t % 20 === 0) {
+    for (const p of world.getAllPlayers()) {
+      if (!valid(p)) continue;
       if (wearingFullSet(p)) setBonus(p);
       tagLore(p);
     }
@@ -704,7 +791,10 @@ function gearTick() {
 }
 system.runInterval(() => { try { gearTick(); } catch (_) { } }, 1);
 world.afterEvents.playerLeave.subscribe((ev) => {
-  gliders.delete(ev.playerId);
-  airTicks.delete(ev.playerId);
+  fliers.delete(ev.playerId);
+  droppers.delete(ev.playerId);
+  landed.delete(ev.playerId);
+  lastJump.delete(ev.playerId);
+  for (const k of heldBtn.keys()) if (k.startsWith(ev.playerId + "|")) heldBtn.delete(k);
   for (const k of cooldowns.keys()) if (k.startsWith(ev.playerId + "|")) cooldowns.delete(k);
 });

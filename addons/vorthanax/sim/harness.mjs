@@ -30,7 +30,7 @@ export async function setup() {
   patch('main.js', '        def.start(this, this.attack);', '        globalThis.__ATK(name, this.phase, this.grounded, this.def.key); def.start(this, this.attack);');
   if (fs.existsSync(path.join(DST, 'gear.js'))) {
     patch('gear.js', 'system.runInterval(() => { try { gearTick(); } catch (_) { } }, 1);', 'system.runInterval(() => { try { gearTick(); } catch (_) { globalThis.__TICK_ERR(_); } }, 1);');
-    patch('gear.js', 'try { glideTick(p, g); } catch (_) { gliders.delete(id); }', 'try { glideTick(p, g); } catch (_) { globalThis.__TICK_ERR(_); gliders.delete(id); }');
+    patch('gear.js', 'try { flyTick(p, f); } catch (_) { fliers.delete(id); }', 'try { flyTick(p, f); } catch (_) { globalThis.__TICK_ERR(_); fliers.delete(id); }');
   }
   const hp = path.join(here, '..', 'out', 'sim_heights.json');
   globalThis.__HEIGHTS = fs.existsSync(hp) ? JSON.parse(fs.readFileSync(hp, 'utf8')) : {};

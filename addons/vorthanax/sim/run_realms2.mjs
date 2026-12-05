@@ -20,12 +20,16 @@ const fills = (d) => [...(d._fillIdx?.values() ?? [])].flat();
 const blockAt = (d, x, y, z) => d.getBlock({ x, y, z })?.typeId;
 await tickN(10);
 
-// ------------------------------------------------------------ 1. the Tide Key opens the way to the sea
+// ------------------------------------------------------------ 1. the Tide Key raises a gateway to the sea
 const p = addPlayer('Alex', { x: 30, y: 64, z: 30 }, ow);
 p._slots.Mainhand = new ItemStack('vorthanax:tide_key', 1);
 world.afterEvents.itemUse.fire({ source: p, itemStack: p._slots.Mainhand });
+await tickN(60);
+check(ow.getBlock({ x: 29, y: 67, z: 33 }).typeId === 'vorthanax:tide_portal' && ow.getBlock({ x: 27, y: 66, z: 33 }).typeId === 'vorthanax:reef_bricks',
+  'the Tide Key raised a reef-brick gateway full of tide portal');
+p.teleport({ x: 29.5, y: 65, z: 33.5 }, { dimension: ow });   // walk in
 await tickN(140);
-check(p.dimension === tide, `the Tide Key took the player to the Tidewake Sea (now in ${p.dimension.id})`);
+check(p.dimension === tide, `the Tide Gateway took the player to the Tidewake Sea (now in ${p.dimension.id})`);
 check(STATS.titles.some((t) => plain(t).includes('TIDEWAKE SEA')), 'arrival title: THE TIDEWAKE SEA');
 check(has(tide, 'tide_arrival'), 'the arrival harbor is built');
 const A = SITES.tideArrival.spot;
@@ -132,12 +136,15 @@ p._slots.Mainhand = new ItemStack('vorthanax:tide_key', 1);
 await tickN(90);
 world.afterEvents.itemUse.fire({ source: p, itemStack: p._slots.Mainhand });
 await tickN(140);
-check(p.dimension === ow && Math.hypot(p.location.x - 30, p.location.z - 30) < 2, 'the Tide Key brings the player back home');
+check(p.dimension === ow && Math.hypot(p.location.x - 30, p.location.z - 31.5) < 1, 'the Tide Key used at sea brings the player back out in front of their gateway');
 p._slots.Mainhand = new ItemStack('vorthanax:scar_key', 1);
 await tickN(90);
-world.afterEvents.itemUse.fire({ source: p, itemStack: p._slots.Mainhand });
+world.afterEvents.itemUse.fire({ source: p, itemStack: p._slots.Mainhand });   // facing away from the tide gateway
+await tickN(60);
+check(ow.getBlock({ x: 29, y: 67, z: 28 }).typeId === 'vorthanax:glowscar_portal', 'the Scar Key raised its own gateway');
+p.teleport({ x: 29.5, y: 65, z: 28.5 }, { dimension: ow });
 await tickN(140);
-check(p.dimension === scar, `the Scar Key took the player to the Glowscar Wastes (now in ${p.dimension.id})`);
+check(p.dimension === scar, `the Glowscar Gateway took the player to the Glowscar Wastes (now in ${p.dimension.id})`);
 check(STATS.titles.some((t) => plain(t).includes('GLOWSCAR WASTES')), 'arrival title: THE GLOWSCAR WASTES');
 check(has(scar, 'scar_arrival'), 'the survivor outpost is built');
 await tickN(600, () => (['ground_zero_nw', 'ground_zero_ne', 'ground_zero_sw', 'ground_zero_se', 'reactor_vault'].every((x) => has(scar, x)) ? false : undefined));
@@ -174,6 +181,6 @@ check(p.dimension === scar && Math.hypot(p.location.x - SITES.scarArrival.spot.x
 p.teleport({ x: 0.5, y: 47, z: 0.5 }, { dimension: scar });
 scar._blocks.set('0,47,0', 'vorthanax:glowscar_portal');
 await tickN(80);
-check(p.dimension === ow, 'the glowscar gateway leads home');
+check(p.dimension === ow && Math.hypot(p.location.x - 30, p.location.z - 30.5) < 1, 'the outpost gateway leads home, out in front of the Glowscar Gateway');
 
 report();

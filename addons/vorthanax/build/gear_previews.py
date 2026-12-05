@@ -1,5 +1,5 @@
 """Preview renders for the Hydra armor v2 + craftable weapons -> preview/dev/gear_*.png
-   python3 gear_previews.py [dn fg wp hs]   (day/night, fold/glide, weapons, helmet)"""
+   python3 gear_previews.py [dn fg wp hs hw]   (day/night, folded/flying, weapons, helmet, held weapons)"""
 import math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -9,6 +9,7 @@ sys.path.insert(0, BUILD)
 import paths as PTH
 import scene
 import gen_gear as G
+import weapon_models as WM
 from geo import bone_matrices, model_quads
 from render import Renderer, model_mesh
 
@@ -165,7 +166,7 @@ def day_night():
     label(d, (W + 30, 24), 'NIGHT', 52, (225, 175, 255), 'trim, eye gems, horn tips and wing veins glow')
     stats = ['Dragon Head 6  /  Wingplate 16  /  Tassets 12  /  Talons 6 armor  (2x netherite)',
              'Durability 814 / 1184 / 1110 / 962  -  enchantable, repair with Hydra Scales',
-             'Full set: Fire Resistance + Resistance II, elytra-style wing glide']
+             'Full set: Fire Resistance + Resistance II, wing flight (double-tap Jump)']
     d.rectangle([0, H - 100, W * 2, H], fill=(8, 4, 14, 175))
     for i, s in enumerate(stats):
         d.text((30, H - 92 + i * 29), s, font=font(FS, 20, 600), fill=(236, 228, 250))
@@ -174,13 +175,14 @@ def day_night():
     return p
 
 
-# ------------------------------------------------------------------ 2. folded vs spread (gliding)
-GLIDE = {'head': {'rot': [-62, 0, 0]}, 'leftArm': {'rot': [4, 0, -8]}, 'rightArm': {'rot': [4, 0, 8]},
-         'leftLeg': {'rot': [3, 0, -3]}, 'rightLeg': {'rot': [-3, 0, 3]}}
+# ------------------------------------------------------------------ 2. folded vs spread (flying)
+# flying forward: the body leans into the wind (gear_fly), head up to look ahead, legs trailing
+FLY = {'head': {'rot': [-20, 0, 0]}, 'leftArm': {'rot': [6, 0, -6]}, 'rightArm': {'rot': [6, 0, 6]},
+       'leftLeg': {'rot': [8, 0, -4]}, 'rightLeg': {'rot': [12, 0, 4]}}
 
 
 def wind(parts, origin, fwd, n=26, seed=3):
-    """thin wind streaks trailing behind the glider"""
+    """thin wind streaks trailing behind the flier"""
     rng = np.random.default_rng(seed)
     for _ in range(n):
         off = (rng.random(3) - 0.5) * np.array([3.0, 1.6, 1.0])
@@ -205,20 +207,20 @@ def fold_glide():
     data = player((0, 0, 0), yaw_facing((0.35, 0, -1)), IDLE)
     img = R.render((0.9, 1.75, 3.95), (0.0, 1.25, 0.0), np.vstack(data), DAY, fov=38, t=0.4)
     halves.append(Image.fromarray(img))
-    # right: gliding, wings spread (night, glowing)
+    # right: flying forward, wings spread mid-beat (night, glowing)
     R2 = make_renderer(W, H, ground=False)
     R2.load_texture(2, MTEX)
     R2.load_texture(0, NIGHT_TEX)
-    fwd = np.array([0.0, -0.12, -1.0])
+    fwd = np.array([0.0, 0.0, -1.0])
     fwd /= np.linalg.norm(fwd)
     pos = (0.0, 6.0, 0.0)
-    data = player(pos, yaw_facing(fwd), GLIDE, pitch=80, wings='spread', t=0.35)
+    data = player(pos, yaw_facing(fwd), FLY, pitch=20, wings='hover', t=0.35)
     e = dict(NIGHT)
     e.update(shadow_center=pos, plight=(0.0, 7.2, 0.8), plight_col=(0.5, 0.22, 0.7), plight_rad=4.0, clouds=0.35,
              cloud_col=(0.16, 0.14, 0.26))
     parts = scene.Particles()
-    wind(parts, (0, 6.75, 0.4), fwd)
-    img = R2.render((1.35, 9.1, 4.3), (0.0, 6.4, -0.7), np.vstack(data), e, particles=parts.array(), fov=40, t=0.4)
+    wind(parts, (0, 7.0, 0.6), fwd)
+    img = R2.render((2.6, 8.4, 5.4), (0.0, 7.0, 0.0), np.vstack(data), e, particles=parts.array(), fov=40, t=0.4)
     halves.append(Image.fromarray(img))
     card = Image.new('RGB', (W * 2, H))
     card.paste(halves[0], (0, 0))
@@ -227,9 +229,9 @@ def fold_glide():
     d = ImageDraw.Draw(card)
     d.line([(W, 0), (W, H)], fill=(255, 255, 255, 200), width=3)
     label(d, (30, 24), 'WINGS FOLDED', 48, (255, 250, 230), 'tucked down the spine, clear of arms and head')
-    label(d, (W + 30, 24), 'WINGS SPREAD', 48, (225, 175, 255), ['jump mid-air to glide, jump again to beat',
-                                                               'the wings, sneak or land to stop'])
-    p = os.path.join(OUT, 'gear_wings_folded_vs_glide.png')
+    label(d, (W + 30, 24), 'WINGS SPREAD', 48, (225, 175, 255), ['double-tap Jump to fly, hold Jump to rise,',
+                                                               'Sneak to sink, double-tap again to land'])
+    p = os.path.join(OUT, 'gear_wings_folded_vs_flying.png')
     card.convert('RGB').save(p)
     return p
 
@@ -375,8 +377,88 @@ def helmet_sheet():
     return p
 
 
+# ------------------------------------------------------------------ 5. weapons in hand (first + third person)
+SCALE = 0.9375 / 16          # player model px -> blocks
+VANILLA_TRIDENT = dict(      # vanilla geometry.trident (pivot 0 24 0) + its wield animations, as a reference
+    cubes=[((-0.5, -3, -0.5), (1, 31, 1)), ((-1.5, 22, -0.5), (3, 2, 1)), ((-2.5, 23, -0.5), (1, 4, 1)),
+           ((1.5, 23, -0.5), (1, 4, 1))],
+    tp=((1.5, -2.5, -10.5), (97.0, -1.5, -49.0)), fp=((-7.0, -3.0, -2.0), (152.0, -9.0, 25.0)))
+
+
+def _trident_rig():
+    R = WM.rig_model()
+    b = R.bones['weapon']
+    off = np.array(WM.RIGHT_ITEM) - np.array((0, 24, 0))
+    for o, s in VANILLA_TRIDENT['cubes']:
+        b.box(tuple(np.array(o) + off), s, 'w')
+    R.pack(width=64, pad=1)
+    img = np.zeros((R.tex_h, R.tex_w, 4), np.uint8)
+    img[..., :3] = (84, 150, 138)
+    img[..., 3] = 255
+    return R, Image.fromarray(img)
+
+
+def _held_tile(R, name, mode, W, H, rig, tex):
+    """one view: 'fp' from the eye with only the right arm, 'tp' a 3/4 front-right view of the player"""
+    R.load_texture(3, tex)
+    if name == 'trident':
+        pos, rot = VANILLA_TRIDENT[mode]
+        p = {k: dict(v) for k, v in (WM.TP_POSE if mode == 'tp' else WM.FP_POSE).items()}
+        p['weapon'] = {'pos': pos, 'rot': rot}
+    else:
+        p = WM.pose(name, mode)
+    Wm = np.diag([SCALE, SCALE, SCALE, 1.0])
+    man_pose = {k: v for k, v in p.items() if k in MAN.bones}
+    hidden = ('head', 'body', 'leftArm', 'rightLeg', 'leftLeg') if mode == 'fp' else ()
+    data = [model_mesh(MAN, bone_matrices(MAN, man_pose), Wm, 2, hidden),
+            model_mesh(rig, bone_matrices(rig, p), Wm, 3)]
+    if mode == 'fp':
+        eye = WM.EYE * SCALE
+        img = R.render(tuple(eye), tuple(eye + (0, 0, 1)), np.vstack(data), DAY, fov=70, t=0.4)
+    else:
+        img = R.render((3.9, 1.8, -1.8), (0.0, 1.45, -0.55), np.vstack(data), DAY, fov=52, t=0.4)
+    im = Image.fromarray(img).convert('RGBA')
+    if mode == 'fp':   # crosshair
+        d = ImageDraw.Draw(im)
+        cx, cy = W // 2, H // 2
+        d.line([(cx - 9, cy), (cx + 9, cy)], fill=(255, 255, 255, 220), width=2)
+        d.line([(cx, cy - 9), (cx, cy + 9)], fill=(255, 255, 255, 220), width=2)
+    return im
+
+
+def held_weapons():
+    """every weapon in hand, first person (left) and third person (right), with the vanilla trident for scale"""
+    import gen_weapons2 as G2
+    titles = {**{k: v[2:] for k, v in G.LANG.items()}, **{k: v[2:] for k, v in G2.LANG.items()}, 'trident': 'Vanilla Trident (reference)'}
+    TW, TH, LB = 480, 270, 34
+    names = WM.NAMES + ['trident']
+    cols = 3
+    rows = (len(names) + cols - 1) // cols
+    card = Image.new('RGBA', (cols * 2 * TW + (cols - 1) * 12, rows * (TH + LB) + 70), (14, 10, 22, 255))
+    d = ImageDraw.Draw(card)
+    d.text((20, 14), 'WEAPONS IN HAND', font=font(FT, 40), fill=(235, 200, 255))
+    d.text((360, 28), 'first person (with crosshair)  |  third person, rest pose', font=font(FS, 20, 600), fill=(210, 200, 230))
+    R = make_renderer(TW, TH)
+    R.load_texture(2, MTEX)
+    for i, name in enumerate(names):
+        if name == 'trident':
+            rig, tex = _trident_rig()
+        else:
+            rig = WM.rigged(name)
+            tex = WM.build(name)[1]
+        x = (i % cols) * (2 * TW + 12)
+        y = 70 + (i // cols) * (TH + LB)
+        d.text((x + 8, y + 4), titles.get(name, name), font=font(FS, 20, 800), fill=(255, 255, 255))
+        for k, mode in enumerate(('fp', 'tp')):
+            card.paste(_held_tile(R, name, mode, TW, TH, rig, tex), (x + k * TW, y + LB))
+    p = os.path.join(OUT, 'held_weapons.png')
+    card.convert('RGB').save(p)
+    return p
+
+
 if __name__ == '__main__':
-    which = sys.argv[1:] or ['dn', 'fg', 'wp', 'hs']
-    for k, fn in (('dn', day_night), ('fg', fold_glide), ('wp', weapons_sheet), ('hs', helmet_sheet)):
+    which = sys.argv[1:] or ['dn', 'fg', 'wp', 'hs', 'hw']
+    for k, fn in (('dn', day_night), ('fg', fold_glide), ('wp', weapons_sheet), ('hs', helmet_sheet),
+                  ('hw', held_weapons)):
         if k in which:
             print(fn())
