@@ -55,22 +55,44 @@ export function buildHead(m, S, o) {
   const headCube = HB.front;
 
   // ---------------------------------------------------------------- snout / beak
+  // Snouts are split into an upper muzzle (nose on top) and a hinged lower jaw bone ('jaw'),
+  // so creatures can bare their teeth and roar. kind: short | long | flat
   let snout = null;
   if (o.snout && look.mouth !== 'beak') {
-    const sw = clamp(Math.round(w * 0.56), 2, P.w), sh = Math.max(2, Math.round(h * 0.42)), sd = Math.max(1, Math.round(d * (o.snoutLen || 0.32)));
+    const kind = o.snoutKind || look.snout || 'short';
+    const lf = o.snoutLen ? o.snoutLen / 0.32 : 1;
+    const sw = clamp(Math.round(w * (kind === 'long' ? 0.5 : kind === 'flat' ? 0.66 : 0.56)), 2, P.w);
+    const shT = Math.max(2, Math.round(h * (kind === 'long' ? 0.36 : kind === 'flat' ? 0.4 : 0.42)));
+    const sd = Math.max(1, Math.round(d * (kind === 'long' ? 0.5 : kind === 'flat' ? 0.2 : 0.32) * lf));
+    const jh = shT >= 3 ? Math.max(1, Math.floor(shT * 0.4)) : 0;
+    const uh = shT - jh;
     const sy = P.y0 + Math.max(0, Math.round(h * 0.04));
     const snDecals = [];
-    const sp = { mat: S.skinMat, zone: 'head', color: S.muzzleColor || 'secondary', pattern: false, smooth: true };
-    const SB = rbox(m, 'head', [-sw / 2, sy, z0 - sd], [sw, sh, sd + HB.bevel + 0.5], sp, { decals: snDecals, bevel: sw >= 6 && sh >= 4 && sd >= 3 ? 1 : 0 });
-    snout = { x0: SB.panel.x0, w: SB.panel.w, y0: SB.panel.y0, h: SB.panel.h, z0: z0 - sd };
-    snDecals.push({ face: 'north', draw: (g) => noseDecal(g, S, 0) });
-    snDecals.push({ face: 'north', draw: (g) => mouthDecal(g, S, true) });
+    // upper muzzle in the head colour with a lighter front/underside; the jaw is light
+    const mc = S.muzzleColor || 'secondary';
+    const sp = { mat: S.skinMat, zone: 'head', color: mc, pattern: false, smooth: true };
+    const up = { mat: S.skinMat, zone: 'head', smooth: true, pattern: false, belly: (p, n, f) => f === 'down' || p[1] < sy + jh + uh * 0.45 || (f === 'north' && p[1] < sy + jh + uh - 1), bellyColor: mc };
+    const SB = rbox(m, 'head', [-sw / 2, sy + jh, z0 - sd], [sw, uh, sd + HB.bevel + 0.5], up, { decals: snDecals, bevel: sw >= 6 && uh >= 4 && sd >= 3 ? 1 : 0 });
+    snout = { x0: SB.panel.x0, w: SB.panel.w, y0: sy, h: shT, z0: z0 - sd, jh, uh, sd, kind };
+    // nose: a small dark pad on the top front edge
+    const nw = Math.max(1, Math.min(sw - 2, Math.round(sw * 0.3)));
+    m.cube('head', { from: [-nw / 2, SB.panel.y0 + SB.panel.h - 0.8, z0 - sd - 0.3], size: [nw, 0.8, 0.8], paint: { mat: 'skin', color: 'nose', pattern: false }, uvKey: 'nose' });
+    if (jh > 0) {
+      // lower jaw (opens in attack/roar animations); inner mouth faces are painted dark red
+      m.bone('jaw', 'head', [0, sy + jh, z0 + HB.bevel]);
+      m.cube('jaw', { from: [-sw / 2 + 0.3, sy, z0 - sd + 0.4], size: [sw - 0.6, jh, sd + HB.bevel - 0.2], paint: { ...sp, tip: undefined }, uvKey: 'jaw' });
+      m.cube('jaw', { from: [-sw / 2 + 0.8, sy + jh - 0.02, z0 - sd + 0.9], size: [Math.max(0.4, sw - 1.6), 0.04, Math.max(0.4, sd - 0.6)], paint: { mat: 'mouth' }, faces: ['up'], uvKey: 'mouthin' });
+      m.cube('head', { from: [-sw / 2 + 0.8, sy + jh + 0.02, z0 - sd + 0.9], size: [Math.max(0.4, sw - 1.6), 0.04, Math.max(0.4, sd - 0.6)], paint: { mat: 'mouth' }, faces: ['down'], uvKey: 'mouthin' });
+      if (['fang', 'tusks', 'open'].includes(look.mouth) || S.mature)
+        m.pair((s, sx) => m.cube('head', mir(sx, { from: [sw / 2 - 1.5, sy + jh - 0.8, z0 - sd + 0.5], size: [0.7, 0.9, 0.6], paint: { mat: 'ivory' }, uvKey: 'fang' })));
+    } else snDecals.push({ face: 'north', draw: (g) => mouthDecal(g, S, true) });
   } else if (look.mouth === 'beak') {
-    const bw = Math.max(2, Math.round(w * 0.36)), bh = Math.max(1, Math.round(h * 0.26)), bd = Math.max(2, Math.round(d * 0.42));
+    const bw = Math.max(2, Math.round(w * 0.36)), bh = Math.max(1, Math.round(h * 0.26)), bd = Math.max(2, Math.round(d * (S.mature ? 0.5 : 0.42)));
     const by = P.y0 + Math.round(h * 0.16);
     m.bone('beak', 'head', [0, by, z0]);
     m.cube('beak', { from: [-bw / 2, by, z0 - bd], size: [bw, bh, bd + HB.bevel + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false, smooth: true, tip: { axis: 'z', from: z0, to: z0 - bd, color: 'accentDark', start: 0.75 } } });
     if (bd >= 2) m.cube('beak', { from: [-bw / 2 + 0.5, by - 1, z0 - bd + 1], size: [Math.max(1, bw - 1), 1, bd - 1 + HB.bevel + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false, smooth: true } });
+    if (S.mature && bd >= 3) m.cube('beak', { from: [-0.5, by - 1, z0 - bd - 0.6], size: [1, bh + 1, 1], paint: { mat: 'skin', color: 'accentDark', pattern: false }, uvKey: 'hook' });
   }
 
   // muzzle patch (rounded) on flat faces
@@ -114,6 +136,7 @@ export function buildHead(m, S, o) {
     });
   }
 
+  S.snout = snout;
   buildEars(m, S, hb);
   buildHeadExtra(m, S, hb);
   m.locators.head = { head_top: [0, hb.top + 1, z0 + d / 2] };
@@ -128,15 +151,17 @@ function eyeLayout(S, hb) {
   let ew, eh;
   const big = S.headF >= 1.2;
   switch (style) {
-    case 'cute': ew = clamp(Math.round(w * 0.27), 2, 5); eh = clamp(ew + 1, 3, 6); break;
-    case 'round': ew = clamp(Math.round(w * 0.26), 3, 5); eh = clamp(ew, 3, 5); break;
-    case 'fierce': ew = clamp(Math.round(w * 0.24), 3, 5); eh = clamp(ew - 1, 2, 4); break;
-    case 'sleepy': ew = clamp(Math.round(w * 0.24), 3, 5); eh = clamp(ew - 1, 2, 4); break;
+    case 'cute': ew = clamp(Math.round(w * 0.22), 2, 4); eh = clamp(ew + 1, 3, 5); break;
+    case 'round': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew, 2, 4); break;
+    case 'fierce': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew - 1, 2, 3); break;
+    case 'sleepy': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew - 1, 2, 3); break;
     case 'bead': ew = w >= 6 ? 2 : 1; eh = w >= 6 ? 3 : 2; break;
     case 'visor': ew = Math.max(3, w - Math.max(2, Math.round(w * 0.25))); eh = clamp(Math.round(P.h * 0.2), 1, 3); break;
     case 'compound': ew = clamp(Math.round(w * 0.3), 2, 5); eh = clamp(Math.round(P.h * 0.4), 2, 5); break;
     default: ew = 3; eh = 3;
   }
+  // round-bodied plans (the body is the head): keep eyes small so they don't read as babies
+  if (['blob', 'floater'].includes(S.plan) && !['visor', 'compound'].includes(style)) { ew = Math.min(ew, clamp(Math.round(w * 0.17), 2, 4)); eh = Math.min(eh, ew + (style === 'cute' ? 1 : 0)); }
   // rows of the face panel: eyes start a little below the top, keep >= 2 rows for the mouth
   const Hf = Math.round(P.h);
   let et = Math.max(1, Math.round(Hf * (big ? 0.22 : 0.2)));
@@ -188,13 +213,15 @@ function buildEye(m, S, e, z0) {
     m.bone(ln, name, [e.x, ey0 + e.eh, z0 - 3 * T]);
     m.cube(ln, { from: [ex0 - 0.05, ey0 - 0.05, z0 - 3.2 * T], size: [e.ew + 0.1, e.eh + 0.1, 0.15], paint: { mat: 'lid', color: S.lidColor || 'primary' }, faces: ['north', 'down'], uvKey: 'lid' });
   }
-  if (e.style === 'fierce') {
-    // a crisp brow over the inner part of the eye gives a determined slant without tilted cubes
+  if (e.style === 'fierce' || (S.mature && ['round', 'sleepy'].includes(e.style))) {
+    // angled brow ridge: the inner end dips over the eye for a determined, serious look
     const bn = `brow_${e.side}`;
-    m.bone(bn, 'head', [e.x, ey0 + e.eh, z0]);
-    const bw = Math.max(2, Math.round(e.ew * 0.67));
-    const inner = e.sx > 0 ? ex0 : ex0 + e.ew - bw; // inner edge is toward x = 0
-    m.cube(bn, { from: [inner - (e.sx > 0 ? 0.4 : 0), ey0 + e.eh - 1, z0 - 4 * T], size: [bw + 0.4, 1, 4 * T + 0.05], paint: { mat: 'brow', color: 'detail' }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `brow_${e.side}` });
+    const fierce = e.style === 'fierce';
+    const ang = fierce ? 16 : 7;
+    const bw = e.ew + (fierce ? 1 : 0.6);
+    const cy = ey0 + e.eh - (fierce ? 0.35 : 0.1);
+    m.bone(bn, 'head', [e.x, cy, z0]);
+    m.cube(bn, { from: [e.x - bw / 2, cy - 0.5, z0 - 0.7], size: [bw, 1, 0.95], rot: [0, 0, -e.sx * ang], pivot: [e.x, cy, z0], paint: { mat: 'brow', color: fierce ? 'detail' : S.lidColor || 'primary' }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `brow_${e.side}` });
   }
 }
 
@@ -579,6 +606,7 @@ export function buildTail(m, S, parent, at, thick, len, lift = 25) {
 /** body: {x0,w,y0,h,z0,d,bevel} torso box */
 export function buildBack(m, S, parent, body, opts = {}) {
   const { look } = S;
+  if (!opts.kind) S.bodyBox = { ...body, bone: parent };
   const kind = opts.kind || look.back;
   if (kind === 'none') return;
   const glow = look.glow === 'back';
@@ -703,7 +731,7 @@ export function buildWings(m, S, parent, body, scale = 1, membrane) {
   });
 }
 
-/** Biped/golem arms. Bones arm_r/arm_l. */
+/** Biped/golem/ape arms. Bones arm_r/arm_l (+ forearm_r/forearm_l when o.elbow). */
 export function buildArms(m, S, parent, body, o) {
   const { look } = S;
   const kind = look.arms;
@@ -716,30 +744,52 @@ export function buildArms(m, S, parent, body, o) {
     const px = body.w / 2 + aw / 2 - (o.inset ?? 0.5) - bev, py = body.y0 + body.h - Math.max(bev, aw * 0.4), pz = body.z0 + body.d / 2;
     m.bone(n, parent, mirP(sx, [px, py, pz]), mirR(sx, [o.restX || 0, 0, o.splay ?? 6]));
     const paint = { mat: S.skinMat, zone: 'limb', axis: 'y', smooth: S.smooth };
-    const rounded = aw >= 4 && al >= 5;
-    if (rounded) rbox(m, n, mir(sx, { from: [px - aw / 2, py - al, pz - aw / 2], size: [aw, al + aw * 0.3, aw] }).from, [aw, al + aw * 0.3, aw], paint, { bevel: 1, flatBottom: true, uvKey: 'arm' });
-    else m.cube(n, mir(sx, { from: [px - aw / 2, py - al, pz - aw / 2], size: [aw, al + aw * 0.3, aw], paint, uvKey: 'arm' }));
+    const seg = (bone, y0, len, w, key) => {
+      if (w >= 4 && len >= 5) rbox(m, bone, mir(sx, { from: [px - w / 2, y0, pz - w / 2], size: [w, len, w] }).from, [w, len, w], paint, { bevel: 1, uvKey: key });
+      else m.cube(bone, mir(sx, { from: [px - w / 2, y0, pz - w / 2], size: [w, len, w], paint, uvKey: key }));
+    };
     const handY = py - al;
+    let hb = n;
+    let ua0 = al;
+    if (o.elbow && al >= 5) {
+      const ua = Math.round(al * 0.48);
+      ua0 = ua;
+      const ey = py - ua;
+      seg(n, ey - 0.5, ua + aw * 0.3 + 0.5, aw, 'uarm');
+      const fn = `forearm_${s}`;
+      m.bone(fn, n, mirP(sx, [px, ey, pz]), [o.elbowBend ?? -14, 0, 0]);
+      const fw = o.forearmW || aw;
+      seg(fn, handY, al - ua + 0.5, fw, 'farm');
+      hb = fn;
+    } else {
+      const rounded = aw >= 4 && al >= 5;
+      if (rounded) rbox(m, n, mir(sx, { from: [px - aw / 2, py - al, pz - aw / 2], size: [aw, al + aw * 0.3, aw] }).from, [aw, al + aw * 0.3, aw], paint, { bevel: 1, flatBottom: true, uvKey: 'arm' });
+      else m.cube(n, mir(sx, { from: [px - aw / 2, py - al, pz - aw / 2], size: [aw, al + aw * 0.3, aw], paint, uvKey: 'arm' }));
+    }
+    const rounded = aw >= 4 && al >= 5;
+    if (sx > 0) S.arm = { px, py, pz, aw, al, ua: ua0, handY, handBone: hb.replace(/_l$/, ''), fist: o.fist || 0, elbow: hb !== n };
     if (o.fist) {
       const f = o.fist;
       const fp = { mat: S.skinMat, color: o.fistColor || 'primary', zone: 'limb', smooth: S.smooth };
-      rbox(m, n, mir(sx, { from: [px - f / 2, handY - f * 0.75, pz - f / 2], size: [f, f, f] }).from, [f, f, f], fp, { bevel: f >= 5 ? 1 : 0, uvKey: 'fist' });
+      rbox(m, hb, mir(sx, { from: [px - f / 2, handY - f * 0.75, pz - f / 2], size: [f, f, f] }).from, [f, f, f], fp, { bevel: f >= 5 ? 1 : 0, uvKey: 'fist' });
+      // knuckle ridge
+      if (f >= 4) m.cube(hb, mir(sx, { from: [px - f / 2 + 0.5, handY - f * 0.75 + f * 0.25, pz - f / 2 - 0.4], size: [f - 1, Math.max(1, Math.round(f * 0.3)), 0.6], paint: { ...fp, color: o.knuckleColor || 'detail', pattern: false }, uvKey: 'knuckle' }));
     }
     switch (kind) {
       case 'claws':
         {
           const cx = Math.max(0, Math.min(aw / 3, aw / 2 - 0.35 - (rounded ? 1 : 0)));
-          for (const dx of [-cx, 0, cx]) m.cube(n, mir(sx, { from: [px + dx - 0.35, handY - R(1.2), pz - aw / 2 + (rounded ? 0.8 : 0) - 0.2], size: [0.7, R(1.2) + 0.5, 0.8], paint: { mat: 'ivory' }, uvKey: 'claw' }));
+          for (const dx of [-cx, 0, cx]) m.cube(hb, mir(sx, { from: [px + dx - 0.35, handY - R(1.2), pz - aw / 2 + (rounded ? 0.8 : 0) - 0.2], size: [0.7, R(1.2) + 0.5, 0.8], paint: { mat: 'ivory' }, uvKey: 'claw' }));
         }
         break;
       case 'blades':
-        m.cube(n, mir(sx, { from: [px + aw / 2 - 0.4, handY - R(2), pz - 0.5], size: [0.8, al + R(1), R(2)], rot: [12, 0, 0], pivot: [px, py, pz], paint: { mat: 'crystal', color: 'accent', glow: look.glow === 'back' ? 0.5 : 0.15 }, uvKey: 'blade' }));
+        m.cube(hb, mir(sx, { from: [px + aw / 2 - 0.4, handY - R(2), pz - 0.5], size: [0.8, al * (hb === n ? 1 : 0.6) + R(1), R(2)], rot: [12, 0, 0], pivot: [px, handY, pz], paint: { mat: 'crystal', color: 'accent', glow: look.glow === 'back' ? 0.5 : 0.15 }, uvKey: 'blade' }));
         break;
       case 'fins':
-        m.cube(n, mir(sx, { from: [px + aw / 2 - 0.3, handY + al * 0.25, pz - 0.5], size: [0.6, al * 0.6, R(3)], paint: { mat: 'fin', color: 'accent' }, uvKey: 'afin' }));
+        m.cube(hb, mir(sx, { from: [px + aw / 2 - 0.3, handY + al * 0.1, pz - 0.5], size: [0.6, al * 0.45, R(3)], paint: { mat: 'fin', color: 'accent' }, uvKey: 'afin' }));
         break;
       case 'leafy':
-        m.cube(n, mir(sx, { from: [px + aw / 2 - 0.5, handY + al * 0.3, pz - R(1.5)], size: [R(2.5) + 0.5, 0.6, R(3)], rot: [0, 0, -40], pivot: [px + aw / 2 - 0.5, handY + al * 0.3 + 0.3, pz], paint: { mat: 'leaf', leafAxis: 'u' }, uvKey: 'aleaf' }));
+        m.cube(hb, mir(sx, { from: [px + aw / 2 - 0.5, handY + al * 0.2, pz - R(1.5)], size: [R(2.5) + 0.5, 0.6, R(3)], rot: [0, 0, -40], pivot: [px + aw / 2 - 0.5, handY + al * 0.2 + 0.3, pz], paint: { mat: 'leaf', leafAxis: 'u' }, uvKey: 'aleaf' }));
         break;
     }
   });

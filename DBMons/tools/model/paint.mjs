@@ -18,7 +18,7 @@ export function makePalette(colors) {
   pal.leaf = green ? green.c : [96, 184, 64];
   pal.ivory = [246, 240, 222];
   pal.accentDark = shade(pal.accent, 0.72);
-  pal.nose = mix(pal.detail, [200, 90, 110], 0.35);
+  pal.nose = shade(mix(pal.detail, [60, 30, 36], 0.4), 0.85);
   pal.mouth = shade(mix(pal.detail, [120, 30, 40], 0.5), 0.9);
   pal.tongue = [232, 112, 128];
   pal.blush = mix(mix(pal.primary, [255, 120, 150], 0.65), WHITE, 0.15);
@@ -116,6 +116,8 @@ export function makePainter(ctx) {
     if (P.belly && P.belly(p, t.n, t.face)) c = colorOf(pal, P.bellyColor || 'secondary');
     if (P.pattern !== false && c === base) c = applyPattern(t, c);
     if (P.socks && p[1] < P.socks) c = colorOf(pal, P.socksColor || 'secondary');
+    // outlined pieces (curls, plates): a 1-texel rim in another colour
+    if (P.outline && (t.tx === 0 || t.ty === 0 || t.tx === t.tw - 1 || t.ty === t.th - 1) && t.tw > 1 && t.th > 1) c = colorOf(pal, P.outline);
     // clean, toy-like finish: very light value noise, no speckle
     const out = shade(c, noiseK(p, P.smooth ? 0.018 : 0.04));
     return sideShade(t, out);

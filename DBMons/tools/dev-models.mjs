@@ -15,7 +15,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'build/dev');
 const which = process.argv[2];
 let specs = SAMPLES;
-if (which && which !== 'samples') {
+if (which && which.endsWith('.json')) specs = JSON.parse(fs.readFileSync(which, 'utf8'));
+else if (which && which !== 'samples') {
   const all = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/species.json'), 'utf8'));
   if (/[a-z]/.test(which)) { const ks = which.split(','); specs = ks.map((k) => all.find((s) => s.key === k)).filter(Boolean); }
   else { const [a, b] = which.split('-').map(Number); specs = all.filter((s) => s.id >= a && s.id <= (b || a)); }
@@ -44,5 +45,5 @@ await withRenderer(async (R) => {
   }
 });
 const files = items.map((it) => path.join(OUT, `${it.spec.key}_r.png`));
-execFileSync('montage', [...files, '-tile', '4x', '-geometry', '+4+4', '-background', '#bcd8ee', path.join(OUT, 'sheet.png')]);
+execFileSync('montage', [...files, '-tile', process.env.TILE || '4x', '-geometry', process.env.GEOM || '+4+4', '-background', '#bcd8ee', path.join(OUT, 'sheet.png')]);
 console.log('sheet', path.join(OUT, 'sheet.png'));

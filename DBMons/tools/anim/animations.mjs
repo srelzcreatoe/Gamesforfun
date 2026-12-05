@@ -13,7 +13,9 @@ export function buildAnimations(spec, meta, model) {
   const has = (b) => bones.has(b);
   const k = meta.k;
   const kk = Math.min(k, 2.2);
-  const plan = meta.plan;
+  // ape / humanoid bodies animate like bipeds (the ape keeps its forward pitch in the rest pose)
+  const plan = ['ape', 'humanoid'].includes(meta.plan) ? 'biped' : meta.plan;
+  const ape = meta.plan === 'ape';
   const seed = [...key].reduce((a, c) => a + c.charCodeAt(0), 0);
   const A = {};
   const anim = (name, opts = {}) => (A[name] = { ...opts, bones: {} });
@@ -86,6 +88,15 @@ export function buildAnimations(spec, meta, model) {
   if (has('neck') && plan === 'serpent') ch('idle', 'neck', 'rotation', [`math.sin(${LT} * 70) * 4`, `math.sin(${LT} * 45) * 6`, 0]);
   if (has('neck') && plan === 'dragon') ch('idle', 'neck', 'rotation', [`math.sin(${LT} * 60) * 3`, 0, 0]);
   if (has('abdomen')) ch('idle', 'abdomen', 'rotation', [`math.sin(${LT} * 100) * 3`, 0, 0]);
+  // new anatomy: neck sway, a breathing jaw, cape/scarf flutter, orbiting orbs, sprout wiggle
+  if (has('neck') && plan === 'quad') ch('idle', 'neck', 'rotation', [`math.sin(${LT} * 50) * 3`, 0, 0]);
+  ch('idle', 'jaw', 'rotation', [`math.max(0, math.sin(${LT} * 40 + v.seed * 50) - 0.8) * 30`, 0, 0]);
+  ch('idle', 'cape', 'rotation', [`4 + math.sin(${LT} * 90) * 4`, 0, `math.sin(${LT} * 60) * 2`]);
+  ch('idle', 'scarf', 'rotation', [`math.sin(${LT} * 110) * 8`, `math.sin(${LT} * 70) * 10`, 0]);
+  ch('idle', 'aura_orbit', 'rotation', [0, `${LT} * 90`, 0]);
+  ch('idle', 'aura_orbit', 'position', [0, `math.sin(${LT} * 120) * 0.6`, 0]);
+  ch('idle', 'sprout', 'rotation', [0, 0, `math.sin(${LT} * 140) * 6`]);
+  for (const [s] of sides) ch('idle', `forearm_${s}`, 'rotation', [`math.sin(${LT} * 60 + 30) * 3`, 0, 0]);
 
   // ----------------------------------------------------------------------------------- walk
   anim('walk', { loop: true });
@@ -138,6 +149,16 @@ export function buildAnimations(spec, meta, model) {
     if (has('neck')) ch('walk', 'neck', 'rotation', [0, `math.sin(${D} * ${freq * 1.5} + ${LT} * 120 + 60) * -8`, 0]);
   }
   tails.forEach((t, i) => ch('walk', t, 'rotation', [0, `math.sin(${D} * ${freq} - ${i * 50}) * 12`, 0]));
+  // knees bend while the leg swings forward (shins are children of the legs)
+  const knee = (ph, amp) => `math.max(0, math.sin(${D} * ${freq} + ${ph})) * ${amp}`;
+  for (const [s, sx] of sides) {
+    ch('walk', `shin_f${s}`, 'rotation', [knee(sx > 0 ? 180 : 0, -35), 0, 0]);
+    ch('walk', `shin_b${s}`, 'rotation', [knee(sx > 0 ? 0 : 180, 40), 0, 0]);
+    ch('walk', `shin_${s}`, 'rotation', [knee(sx > 0 ? 0 : 180, 45), 0, 0]);
+    ch('walk', `forearm_${s}`, 'rotation', [knee(sx > 0 ? 180 : 0, -25), 0, 0]);
+  }
+  ch('walk', 'cape', 'rotation', [`18 + math.sin(${D} * ${freq * 2}) * 6`, 0, 0]);
+  ch('walk', 'scarf', 'rotation', [`-20 + math.sin(${D} * ${freq * 2}) * 10`, 0, 0]);
 
   // ----------------------------------------------------------------------------------- fly
   anim('fly', { loop: true });
@@ -248,6 +269,9 @@ export function buildAnimations(spec, meta, model) {
   if (plan === 'floater') for (const [s] of sides) ch('attack', `arm_${s}`, 'rotation', { '0.0': [0, 0, 0], '0.3': [-90, 0, 0], '0.75': [0, 0, 0] });
   if (has('neck')) ch('attack', 'neck', 'rotation', { '0.0': [0, 0, 0], '0.15': [-15, 0, 0], '0.32': [25, 0, 0], '0.75': [0, 0, 0] });
   if (quadLegs.length) ch('attack', 'leg_fr', 'rotation', { '0.0': [0, 0, 0], '0.32': [-35, 0, 0], '0.75': [0, 0, 0] }), ch('attack', 'leg_fl', 'rotation', { '0.0': [0, 0, 0], '0.32': [-35, 0, 0], '0.75': [0, 0, 0] });
+  ch('attack', 'jaw', 'rotation', { '0.0': [0, 0, 0], '0.15': [38, 0, 0], '0.3': [0, 0, 0], '0.45': [10, 0, 0], '0.75': [0, 0, 0] });
+  ch('attack', 'forearm_r', 'rotation', { '0.0': [0, 0, 0], '0.18': [-60, 0, 0], '0.34': [0, 0, 0], '0.75': [0, 0, 0] });
+  if (ape) for (const [s] of sides) ch('attack', `arm_${s}`, 'rotation', { '0.0': [0, 0, 0], '0.25': [-150, 0, 0], '0.4': [8, 0, 0], '0.75': [0, 0, 0] });
   if (has('arm_r') && plan === 'insect') for (const [s] of sides) ch('attack', `arm_${s}`, 'rotation', { '0.0': [0, 0, 0], '0.2': [-40, 0, 0], '0.35': [40, 0, 0], '0.75': [0, 0, 0] });
 
   anim('special', { animation_length: 1.0 });
@@ -281,6 +305,11 @@ export function buildAnimations(spec, meta, model) {
     else ch('roar', `wing_${s}`, 'rotation', { '0.0': [0, 0, 0], '0.3': [0, 0, -sx * 35], '0.9': [0, 0, -sx * 35], '1.2': [0, 0, 0] });
     ch('roar', `arm_${s}`, 'rotation', { '0.0': [0, 0, 0], '0.3': [-30, 0, -sx * 50], '0.9': [-30, 0, -sx * 50], '1.2': [0, 0, 0] });
   }
+
+  ch('roar', 'jaw', 'rotation', { '0.0': [0, 0, 0], '0.25': [45, 0, 0], '0.95': [42, 0, 0], '1.2': [0, 0, 0] });
+  ch('special', 'jaw', 'rotation', { '0.0': [0, 0, 0], '0.35': [30, 0, 0], '0.7': [30, 0, 0], '1.0': [0, 0, 0] });
+  ch('battle', 'jaw', 'rotation', [`math.max(0, math.sin(${LT} * 90)) * 8`, 0, 0]);
+  ch('hurt', 'jaw', 'rotation', { '0.0': [0, 0, 0], '0.1': [25, 0, 0], '0.45': [0, 0, 0] });
 
   anim('capture', { animation_length: 0.6, loop: 'hold_on_last_frame' });
   ch('capture', 'root', 'scale', { '0.0': [1, 1, 1], '0.15': [1.1, 0.9, 1.1], '0.6': [0, 0, 0] });

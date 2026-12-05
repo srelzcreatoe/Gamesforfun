@@ -4,6 +4,7 @@ import { Model, rbox, mir, mirP } from './model.mjs';
 import { makePalette } from './paint.mjs';
 import { buildHead, buildTail, buildBack, buildWings, buildArms } from './parts.mjs';
 import { hashStr } from '../lib/util.mjs';
+import { buildExtras } from './extras.mjs';
 
 const pick = (b, slim, normal, chunky) => (b === 'slim' ? slim : b === 'chunky' ? chunky : normal);
 
@@ -30,6 +31,30 @@ function legsQuad(m, S, o) {
     });
 }
 
+/** Head scale from the look + evolution stage (later stages and legends get smaller heads). */
+export function headScale(spec) {
+  const look = spec.look;
+  if (look.headScale) return look.headScale;
+  const base = { small: 0.8, normal: 0.92, big: 1.08 }[look.head] || 0.92;
+  const st = spec.stage || 1;
+  const solo = st === 1 && !(spec.evolves || []).length && spec.rarity !== 'starter';
+  const f = solo ? (['legendary', 'mythic', 'very_rare'].includes(spec.rarity) ? 0.88 : 0.94) : st === 1 ? 1.06 : st === 2 ? 0.97 : 0.9;
+  return Math.round(base * f * 100) / 100;
+}
+
+/** Default snout per plan / mouth unless the look names one. */
+function snoutKind(S) {
+  const L = S.look;
+  if (L.snout) return L.snout === 'none' ? null : L.snout;
+  if (['beak', 'mandibles'].includes(L.mouth) || ['visor', 'compound'].includes(L.eyes)) return null;
+  if (S.plan === 'quad') return ['fang', 'tusks'].includes(L.mouth) || S.stage >= 2 ? 'long' : 'short';
+  if (S.plan === 'dragon' || S.plan === 'serpent') return 'long';
+  if (S.plan === 'biped') return S.mature || ['fang', 'tusks', 'open'].includes(L.mouth) ? 'short' : null;
+  if (S.plan === 'ape') return 'flat';
+  if (S.plan === 'humanoid') return L.mouth === 'neutral' ? null : 'short';
+  return null;
+}
+
 export function buildCreature(spec) {
   const look = spec.look;
   const pal = makePalette(look.colors);
@@ -40,15 +65,21 @@ export function buildCreature(spec) {
     types: spec.types,
     plan: look.plan,
     seed: hashStr(spec.key) % 100000,
-    headF: { small: 0.85, normal: 1, big: 1.32 }[look.head] || 1,
+    stage: spec.stage || 1,
+    // head size: Pokémon-like proportions. Big heads only on first stages; finals get smaller,
+    // more imposing heads. Blob/floater bodies ARE the head and keep their own scale (bodyF).
+    headF: headScale(spec),
+    bodyF: { small: 0.85, normal: 1, big: 1.2 }[look.head] || 1,
+    mature: (spec.stage || 1) >= 2 || ['rare', 'very_rare', 'legendary', 'mythic'].includes(spec.rarity) || look.head === 'small',
     build: look.build,
     // small creatures are modelled with more detail and scaled down in game (like vanilla babies)
-    Hpx: Math.max(spec.height * 16, Math.min(16, spec.height * 16 * 2.2)),
+    Hpx: Math.max(spec.height * 16, Math.min(24, spec.height * 16 * 2.6)),
     skinMat: 'skin',
     smooth: false,
     lidColor: 'primary',
     muzzleColor: 'secondary',
   };
+  S.snoutKind = snoutKind(S);
   const t0 = spec.types[0];
   if (look.plan === 'golem' && (t0 === 'terra' || spec.types.includes('terra'))) S.skinMat = 'rock';
   if (look.plan === 'golem' && (t0 === 'metal' || spec.types.includes('metal'))) S.skinMat = 'metal';
@@ -57,6 +88,7 @@ export function buildCreature(spec) {
   const m = new Model(spec.key);
   m.bone('root', null, [0, 0, 0]);
   const meta = PLANS[look.plan](m, S) || {};
+  buildExtras(m, S);
   meta.plan = look.plan;
   meta.k = S.k;
   const { mn, mx } = m.bounds();
@@ -69,67 +101,215 @@ export function buildCreature(spec) {
 
 const PLANS = {
   // ------------------------------------------------------------------------------------------
+  // Four-legged: chest + tucked hips, a neck on mature forms, two-part legs (thigh/haunch +
+  // shin) and a muzzle with a hinged jaw.
   quad(m, S) {
-    const b = S.build, hf = S.headF;
+    const b = S.build, hf = S.headF, L = S.look;
+    const legs = L.legs || (b === 'slim' && S.mature ? 'long' : 'normal');
+    const legF = legs === 'long' ? 1.25 : legs === 'stubby' ? 0.72 : 1;
     const D = {
-      legH: pick(b, 5.5, 4.5, 3.6), legW: pick(b, 2, 2.5, 3.2),
-      bw: pick(b, 5, 6, 8), bh: pick(b, 5, 6, 7), bl: pick(b, 10, 10, 11),
-      hw: 7 * hf, hh: 6 * hf, hd: 6 * hf,
+      legH: pick(b, 5.5, 4.7, 3.9) * legF, legW: pick(b, 2.1, 2.6, 3.3),
+      bw: pick(b, 5, 6, 8), bh: pick(b, 5, 6, 7), bl: pick(b, 10.5, 10.5, 11.5),
+      hw: 6.6 * hf, hh: 5.6 * hf, hd: 6 * hf, nl: 2.4 * (L.neck ?? (S.mature ? 1 : 0)),
     };
-    if (hf > 1.2) { D.bl *= 0.85; D.legH *= 0.85; }
-    const designH = D.legH + D.bh * 0.55 + D.hh;
+    const NA = 40, sinA = Math.sin((NA * Math.PI) / 180), cosA = Math.cos((NA * Math.PI) / 180);
+    const designH = D.legH + D.bh * 0.62 + D.nl * sinA + D.hh * 0.75;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
-    const legH = R(D.legH), legW = R(D.legW), bw = R(D.bw), bh = R(D.bh), bl = R(D.bl);
+    const legH = R(D.legH), legW = R(D.legW), bw = R(D.bw), bh = R(D.bh), bl = R(D.bl), nl = D.nl > 0 ? R(D.nl) : 0;
     const hw = R(D.hw), hh = R(D.hh), hd = R(D.hd);
     m.bone('body', 'root', [0, legH + bh / 2, 0]);
-    const belly = S.look.pattern === 'plain' || S.look.pattern === 'split' ? undefined : (p, n, f) => f === 'down' || (f === 'north' && p[1] < legH + bh * 0.72 && Math.abs(p[0]) < bw * 0.36);
-    const bev = torso(m, 'body', [-bw / 2, legH, -bl / 2], [bw, bh, bl], { mat: S.skinMat, zone: 'body', axis: 'z', belly, splitY: legH + bh * 0.45, grad: { axis: 'z', from: -bl / 2, to: bl / 2 }, period: Math.max(3, Math.round(bl / 3.2)), smooth: S.smooth });
+    const belly = L.pattern === 'plain' || L.pattern === 'split' ? undefined : (p, n, f) => f === 'down' || (f === 'north' && p[1] < legH + bh * 0.72 && Math.abs(p[0]) < bw * 0.36);
+    const tp = { mat: S.skinMat, zone: 'body', axis: 'z', belly, splitY: legH + bh * 0.45, grad: { axis: 'z', from: -bl / 2, to: bl / 2 }, period: Math.max(3, Math.round(bl / 3.2)), smooth: S.smooth };
+    // chest (front) and hips (rear, narrower with a tucked belly) on mature bodies
+    const twoPart = S.mature && bw >= 5 && bl >= 9;
+    const cl = twoPart ? Math.round(bl * 0.6) : bl;
+    const bev = torso(m, 'body', [-bw / 2, legH, -bl / 2], [bw, bh, cl], tp);
+    const hipW = twoPart ? bw - 2 * Math.max(1, Math.round(bw * 0.1)) : bw;
+    const tuck = twoPart ? Math.max(1, Math.round(bh * 0.14)) : 0;
+    if (twoPart) torso(m, 'body', [-hipW / 2, legH + tuck, -bl / 2 + cl - bev - 1], [hipW, bh - tuck, bl - cl + bev + 1], tp);
     const body = { x0: -bw / 2, w: bw, y0: legH, h: bh, z0: -bl / 2, d: bl, bevel: bev };
-    // legs (children of the body: they move with it)
-    legsQuad(m, S, { bw, bl, legH, legW, bev, k, inset: bw >= 8 ? 0.5 : 0, claws: false });
-    // head
-    const y0 = legH + bh * (hf > 1.2 ? 0.42 : 0.55);
-    const z0 = -bl / 2 - hd * (hf > 1.2 ? 0.55 : 0.68) + bev;
-    buildHead(m, S, { parent: 'body', pivot: [0, y0 + hh * 0.3, z0 + hd * 0.8], w: hw, h: hh, d: hd, y0, z0, snout: hf < 1.2 });
+    // legs (children of the body)
+    const lz = [-bl / 2 + legW / 2 + 0.5 + bev * 0.5, bl / 2 - legW / 2 - 0.5 - bev * 0.5];
+    const lp = { mat: S.skinMat, zone: 'limb', axis: 'y', socks: L.pattern === 'socks' ? legH * 0.5 : 0.01, socksColor: 'secondary', smooth: S.smooth };
+    for (const [fb, z] of [['f', lz[0]], ['b', lz[1]]]) {
+      const w0 = fb === 'b' && twoPart ? hipW : bw;
+      const lx = Math.min(w0 / 2 - legW / 2 - (bw >= 8 ? 0.5 : 0), w0 / 2 - bev - legW / 2 + 0.5);
+      const top = legH + (fb === 'b' ? tuck : 0);
+      m.pair((s, sx) => {
+        const n = `leg_${fb}${s}`;
+        m.bone(n, 'body', mirP(sx, [lx, top, z]));
+        if (legH >= 6 && S.mature) {
+          // thigh / upper leg (wider; hind legs get a haunch) + shin bone at the knee
+          const kneeY = Math.round(legH * 0.48);
+          const tw = legW + (fb === 'b' ? Math.max(1, Math.round(legW * 0.4)) : 0);
+          const tz = fb === 'b' ? z - tw / 2 + 0.3 : z - legW / 2;
+          const th = top - kneeY + 1 + bev;
+          if (tw >= 4) rbox(m, n, mir(sx, { from: [lx - tw / 2, kneeY - 0.5, tz], size: [tw, th + 0.5, tw] }).from, [tw, th + 0.5, tw], lp, { bevel: 1, uvKey: 'thigh' + fb });
+          else m.cube(n, mir(sx, { from: [lx - tw / 2, kneeY - 0.5, tz], size: [tw, th + 0.5, tw], paint: lp, uvKey: 'thigh' + fb }));
+          const sn = `shin_${fb}${s}`;
+          const sw = Math.max(1, legW - (legW >= 3 ? 1 : 0));
+          m.bone(sn, n, mirP(sx, [lx, kneeY, z]));
+          m.cube(sn, mir(sx, { from: [lx - sw / 2, 0.5, z - sw / 2], size: [sw, kneeY + 0.5, sw], paint: lp, uvKey: 'shin' }));
+          // paw: wider pad, toes poke forward
+          m.cube(sn, mir(sx, { from: [lx - legW / 2, 0, z - legW / 2 - 0.5], size: [legW, Math.max(1, Math.round(k * 0.8)), legW + 0.5], paint: { ...lp, socks: undefined }, uvKey: 'paw' }));
+          m.cube(sn, mir(sx, { from: [lx - legW / 2 + 0.01, 0, z - legW / 2 - 0.62], size: [legW - 0.02, Math.max(0.5, Math.round(k * 0.6)), 0.4], paint: { mat: 'skin', color: 'detail', pattern: false }, faces: ['north'], uvKey: 'toes' }));
+        } else {
+          const from = [lx - legW / 2, 0, z - legW / 2], size = [legW, top + 1 + bev, legW];
+          if (legW >= 4 && legH >= 4) rbox(m, n, mir(sx, { from, size }).from, size, lp, { bevel: 1, flatBottom: true, uvKey: 'leg' });
+          else m.cube(n, mir(sx, { from, size, paint: lp, uvKey: 'leg' }));
+          m.cube(n, mir(sx, { from: [lx - legW / 2 - 0.01, 0, z - legW / 2 - 0.2], size: [legW + 0.02, Math.max(0.5, Math.round(k * 0.6)), 0.4], paint: { mat: 'skin', color: 'detail', pattern: false }, faces: ['north'], uvKey: 'toes' }));
+        }
+      });
+    }
+    // neck + head
+    let parent = 'body', hy0, hz0;
+    if (nl > 0) {
+      const nw = Math.max(2, Math.round(Math.min(bw, hw) * 0.62));
+      const npz = -bl / 2 + nw * 0.5 + bev, npy = legH + bh - nw * 0.55 - bev * 0.5;
+      m.bone('neck', 'body', [0, npy, npz], [-NA, 0, 0]);
+      const np = { mat: S.skinMat, zone: 'body', axis: 'z', belly: (p, n, f) => f === 'down', smooth: S.smooth };
+      if (nw >= 5) rbox(m, 'neck', [-nw / 2, npy - nw / 2, npz - nl], [nw, nw, nl + nw * 0.5], np, { bevel: 1 }); else m.cube('neck', { from: [-nw / 2, npy - nw / 2, npz - nl], size: [nw, nw, nl + nw * 0.5], paint: np });
+      parent = 'neck'; hy0 = npy; hz0 = npz - nl;
+    }
+    if (parent === 'neck') {
+      const y0 = hy0 - hh * 0.38, z0 = hz0 - hd * 0.62;
+      buildHead(m, S, { parent: 'neck', pivot: [0, hy0, hz0], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
+      m.byName.get('head').rotation = [NA, 0, 0];
+    } else {
+      const y0 = legH + bh * 0.5;
+      const z0 = -bl / 2 - hd * 0.62 + bev;
+      buildHead(m, S, { parent: 'body', pivot: [0, y0 + hh * 0.3, z0 + hd * 0.8], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
+    }
     buildTail(m, S, 'body', [0, legH + bh * 0.7, bl / 2 - 0.5 - bev], R(1.8), R(7), 30);
     buildBack(m, S, 'body', body);
     return { seatY: legH + bh, bodyLen: bl, legH, stride: legH, kind: 'quad' };
   },
 
   // ------------------------------------------------------------------------------------------
+  // Upright two-legged: chest + waist, thigh/shin legs (digitigrade option), elbowed arms.
   biped(m, S) {
-    const b = S.build, hf = S.headF;
+    const b = S.build, hf = S.headF, L = S.look;
+    const hum = S.plan === 'humanoid';
+    const torsoK = L.torso || (hum ? 'vshape' : b === 'chunky' ? 'barrel' : S.types.includes('brawl') ? 'vshape' : 'normal');
+    const legs = L.legs || (hum ? 'digi' : 'normal');
     const D = {
-      legH: pick(b, 5, 4, 3.4), legW: pick(b, 2.4, 3, 3.6),
-      bw: pick(b, 6, 7, 9), bh: pick(b, 7, 7, 8) * (hf > 1.2 ? 0.75 : 1), bd: pick(b, 4, 5, 6),
-      armW: pick(b, 2, 2.4, 3), armL: pick(b, 5, 5.5, 6) * (hf > 1.2 ? 0.75 : 1),
-      hw: 7 * hf, hh: 7 * hf, hd: 6 * hf,
+      legH: pick(b, 5, 4.2, 3.6) * (legs === 'long' || legs === 'digi' ? 1.3 : legs === 'stubby' ? 0.7 : 1) * (hum ? 1.25 : 1),
+      legW: pick(b, 2.4, 3, 3.6),
+      bw: pick(b, 6, 7, 9), bh: pick(b, 7, 7, 8) * (hum ? 1.15 : 1), bd: pick(b, 4, 5, 6),
+      armW: pick(b, 2, 2.4, 3), armL: pick(b, 5.5, 6, 6.5) * (hum ? 1.2 : 1),
+      hw: 6.4 * hf, hh: 6.2 * hf, hd: 6 * hf, neck: S.mature ? 1 : 0.4,
     };
-    const designH = D.legH + D.bh + D.hh - 0.5;
+    const designH = D.legH + D.bh + D.neck + D.hh - 0.5;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
     const legH = R(D.legH), legW = R(D.legW), bw = R(D.bw), bh = R(D.bh), bd = R(D.bd);
-    const hw = R(D.hw), hh = R(D.hh), hd = R(D.hd);
+    const hw = R(D.hw), hh = R(D.hh), hd = R(D.hd), neck = Math.round(D.neck * k);
     m.bone('body', 'root', [0, legH, 0]);
-    const belly = S.look.pattern === 'plain' || S.look.pattern === 'split' ? undefined : (p, n, f) => f === 'north' && Math.abs(p[0]) < bw * 0.32 && p[1] < legH + bh * 0.85;
-    const bev = torso(m, 'body', [-bw / 2, legH, -bd / 2], [bw, bh, bd], { mat: S.skinMat, zone: 'body', axis: 'y', belly, splitY: legH + bh * 0.5, grad: { axis: 'y', from: legH, to: legH + bh }, period: Math.max(3, Math.round(bh / 2.6)), smooth: S.smooth });
-    const body = { x0: -bw / 2, w: bw, y0: legH, h: bh, z0: -bd / 2, d: bd, bevel: bev };
-    const lx = Math.min(bw / 2 - legW / 2 - 0.3, bw / 2 - bev - legW / 2 + 0.5);
+    const belly = L.pattern === 'plain' || L.pattern === 'split' ? undefined : (p, n, f) => f === 'north' && Math.abs(p[0]) < bw * 0.3 && p[1] < legH + bh * 0.85;
+    const tp = { mat: S.skinMat, zone: 'body', axis: 'y', belly, splitY: legH + bh * 0.5, grad: { axis: 'y', from: legH, to: legH + bh }, period: Math.max(3, Math.round(bh / 2.6)), smooth: S.smooth };
+    // waist/hips (lower) + chest (upper). vshape: broad chest, narrow waist; barrel: one big trunk.
+    const two = torsoK !== 'barrel' && bh >= 7;
+    const wh = two ? Math.round(bh * 0.45) : bh;
+    const ww = two ? (torsoK === 'vshape' ? bw - 2 * Math.max(1, Math.round(bw * 0.15)) : torsoK === 'pear' ? bw + 2 : bw - 2 * Math.max(1, Math.round(bw * 0.08))) : bw;
+    const cw = two && torsoK === 'vshape' ? bw + 2 * Math.max(1, Math.round(bw * 0.08)) : bw;
+    const bev = torso(m, 'body', [-ww / 2, legH, -bd / 2 + (two ? 0.25 : 0)], [ww, wh + (two ? 1 : 0), bd - (two ? 0.5 : 0)], tp);
+    if (two) torso(m, 'body', [-cw / 2, legH + wh, -bd / 2], [cw, bh - wh, bd], tp);
+    const body = { x0: -cw / 2, w: cw, y0: legH, h: bh, z0: -bd / 2, d: bd, bevel: bev };
+    // legs: thigh -> shin -> foot
+    const lx = Math.min(ww / 2 - legW / 2 - 0.3, ww / 2 - bev - legW / 2 + 0.5);
+    const digi = legs === 'digi';
     m.pair((s, sx) => {
       const n = `leg_${s}`;
-      m.bone(n, 'body', mirP(sx, [lx, legH, 0]));
-      const lp = { mat: S.skinMat, zone: 'limb', axis: 'y', socks: S.look.pattern === 'socks' ? legH * 0.6 : undefined, smooth: S.smooth };
-      if (legW >= 4 && legH >= 4) rbox(m, n, mir(sx, { from: [lx - legW / 2, 0, -legW / 2], size: [legW, legH + 1 + bev, legW] }).from, [legW, legH + 1 + bev, legW], lp, { bevel: 1, flatBottom: true, uvKey: 'leg' });
-      else m.cube(n, mir(sx, { from: [lx - legW / 2, 0, -legW / 2], size: [legW, legH + 1 + bev, legW], paint: lp, uvKey: 'leg' }));
-      m.cube(n, mir(sx, { from: [lx - legW / 2 - 0.3, 0, -legW / 2 - R(1)], size: [legW + 0.6, Math.max(1, R(0.9)), legW + R(1)], paint: { mat: 'skin', color: 'detail', pattern: false }, uvKey: 'foot' }));
+      const lp = { mat: S.skinMat, zone: 'limb', axis: 'y', socks: L.pattern === 'socks' ? legH * 0.6 : undefined, smooth: S.smooth };
+      m.bone(n, 'body', mirP(sx, [lx, legH, 0]), digi ? [-22, 0, 0] : [0, 0, 0]);
+      const kneeY = Math.round(legH * (digi ? 0.5 : 0.45));
+      const tw = legW + (legW >= 3 ? 1 : 0);
+      if (legH >= 5) {
+        // the knee sits a bit lower when the thigh is tilted forward (digitigrade)
+        const thH = legH - kneeY + 1 + bev;
+        if (tw >= 4) rbox(m, n, mir(sx, { from: [lx - tw / 2, kneeY - 0.5, -tw / 2], size: [tw, thH + 0.5, tw] }).from, [tw, thH + 0.5, tw], lp, { bevel: 1, uvKey: 'thigh' });
+        else m.cube(n, mir(sx, { from: [lx - tw / 2, kneeY - 0.5, -tw / 2], size: [tw, thH + 0.5, tw], paint: lp, uvKey: 'thigh' }));
+        const sn = `shin_${s}`;
+        m.bone(sn, n, mirP(sx, [lx, kneeY, 0]), digi ? [44, 0, 0] : [0, 0, 0]);
+        const sw = Math.max(1, legW - (legW >= 4 ? 1 : 0));
+        m.cube(sn, mir(sx, { from: [lx - sw / 2, 0.5, -sw / 2], size: [sw, kneeY + 0.5, sw], paint: lp, uvKey: 'shin' }));
+        const fb = digi ? `foot_${s}` : sn;
+        if (digi) m.bone(fb, sn, mirP(sx, [lx, 1, 0]), [-22, 0, 0]);
+        m.cube(fb, mir(sx, { from: [lx - legW / 2 - 0.3, 0, -legW / 2 - R(1.1)], size: [legW + 0.6, Math.max(1, R(0.9)), legW + R(1.1)], paint: { mat: 'skin', color: L.feet || 'detail', pattern: false }, uvKey: 'foot' }));
+        if (L.arms === 'claws' || hum) for (const dx of [-legW / 3, legW / 3]) m.cube(fb, mir(sx, { from: [lx + dx - 0.35, 0, -legW / 2 - R(1.1) - 0.6], size: [0.7, 0.7, 0.8], paint: { mat: 'ivory' }, uvKey: 'fclaw' }));
+      } else {
+        if (legW >= 4 && legH >= 4) rbox(m, n, mir(sx, { from: [lx - legW / 2, 0, -legW / 2], size: [legW, legH + 1 + bev, legW] }).from, [legW, legH + 1 + bev, legW], lp, { bevel: 1, flatBottom: true, uvKey: 'leg' });
+        else m.cube(n, mir(sx, { from: [lx - legW / 2, 0, -legW / 2], size: [legW, legH + 1 + bev, legW], paint: lp, uvKey: 'leg' }));
+        m.cube(n, mir(sx, { from: [lx - legW / 2 - 0.3, 0, -legW / 2 - R(1)], size: [legW + 0.6, Math.max(1, R(0.9)), legW + R(1)], paint: { mat: 'skin', color: L.feet || 'detail', pattern: false }, uvKey: 'foot' }));
+      }
     });
-    buildArms(m, S, 'body', body, { armW: R(D.armW), armL: R(D.armL), splay: 8, fist: S.look.arms === 'big' ? R(D.armW * 1.5) : 0 });
-    const y0 = legH + bh - 0.5;
-    const z0 = -hd / 2 - 0.4;
-    const snout = hf < 1.2 && (hf < 0.9 || ['fang', 'tusks', 'open'].includes(S.look.mouth));
-    buildHead(m, S, { parent: 'body', pivot: [0, y0, z0 + hd / 2], w: hw, h: hh, d: hd, y0, z0, snout });
-    buildTail(m, S, 'body', [0, legH + bh * 0.22, bd / 2 - 0.5 - bev], R(1.8), R(6), 5);
+    buildArms(m, S, 'body', body, { armW: R(D.armW), armL: R(D.armL), splay: 8, elbow: S.mature || hum, fist: L.arms === 'big' ? R(D.armW * 1.5) : 0 });
+    // short neck (inside the chest top) + head
+    const y0 = legH + bh - 0.5 + Math.max(0, neck - 1);
+    const z0 = -hd / 2 - 0.4 - (S.snoutKind ? 0.5 : 0);
+    if (neck >= 2) {
+      const nw = Math.max(2, Math.round(hw * 0.5));
+      m.cube('body', { from: [-nw / 2, legH + bh - 1.5, -nw / 2], size: [nw, neck + 1.5, nw], paint: { mat: S.skinMat, zone: 'body', smooth: S.smooth }, uvKey: 'neck' });
+    }
+    buildHead(m, S, { parent: 'body', pivot: [0, y0, z0 + hd / 2], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
+    buildTail(m, S, 'body', [0, legH + bh * 0.22, bd / 2 - 0.5 - bev], R(1.8), R(hum ? 9 : 6), hum ? 12 : 5);
+    buildBack(m, S, 'body', body);
+    return { seatY: legH + bh, legH, stride: legH, kind: 'biped' };
+  },
+
+  humanoid(m, S) {
+    return PLANS.biped(m, S);
+  },
+
+  // ------------------------------------------------------------------------------------------
+  // Great-ape posture: huge shoulders and arms that reach the ground (knuckle stance), short
+  // thick legs, the head set low in front of the shoulders, chest pitched forward.
+  ape(m, S) {
+    const b = S.build, hf = S.headF, L = S.look;
+    const P = 16; // forward pitch of the torso (degrees)
+    const D = {
+      legH: pick(b, 4, 3.5, 3.2), legW: pick(b, 3, 3.4, 4),
+      bw: pick(b, 9, 10, 12), bh: pick(b, 8, 8.5, 9), bd: pick(b, 6, 6.5, 7.5),
+      armW: pick(b, 3, 3.4, 4.2), hw: 6.8 * hf, hh: 6.4 * hf, hd: 6.2 * hf,
+    };
+    const designH = D.legH + D.bh * 0.96 + D.hh * 0.55;
+    const k = (S.k = S.Hpx / designH);
+    const R = (v) => Math.max(1, Math.round(v * k));
+    const legH = R(D.legH), legW = R(D.legW), bw = R(D.bw), bh = R(D.bh), bd = R(D.bd), aw = R(D.armW);
+    const hw = R(D.hw), hh = R(D.hh), hd = R(D.hd);
+    m.bone('body', 'root', [0, legH, 0], [P, 0, 0]);
+    const belly = L.pattern === 'plain' ? undefined : (p, n, f) => f === 'north' && Math.abs(p[0]) < bw * 0.28 && p[1] < legH + bh * 0.8;
+    const tp = { mat: S.skinMat, zone: 'body', axis: 'y', belly, splitY: legH + bh * 0.5, grad: { axis: 'y', from: legH, to: legH + bh }, period: Math.max(3, Math.round(bh / 2.6)), smooth: S.smooth };
+    const ww = bw - 2 * Math.max(1, Math.round(bw * 0.14)), wh = Math.round(bh * 0.42);
+    const bev = torso(m, 'body', [-ww / 2, legH, -bd / 2 + 0.5], [ww, wh + 1, bd - 1], tp);
+    torso(m, 'body', [-bw / 2, legH + wh, -bd / 2], [bw, bh - wh, bd], tp);
+    // shoulder humps
+    const sh = Math.max(2, Math.round(bw * 0.22));
+    m.pair((s, sx) => rbox(m, 'body', mir(sx, { from: [bw / 2 - sh - 0.5, legH + bh - 1, -sh / 2 + 0.5], size: [sh, Math.max(1, Math.round(sh * 0.4)) + 1, sh] }).from, [sh, Math.max(1, Math.round(sh * 0.4)) + 1, sh], tp, { bevel: sh >= 5 ? 1 : 0, uvKey: 'hump' }));
+    const body = { x0: -bw / 2, w: bw, y0: legH, h: bh, z0: -bd / 2, d: bd, bevel: bev };
+    // legs: short and thick, counter-rotated so they stand straight
+    const lx = Math.min(ww / 2 - legW / 2, ww / 2 - bev - legW / 2 + 0.5);
+    m.pair((s, sx) => {
+      const n = `leg_${s}`;
+      m.bone(n, 'body', mirP(sx, [lx, legH, 0]), [-P, 0, 0]);
+      const lp = { mat: S.skinMat, zone: 'limb', axis: 'y', smooth: S.smooth };
+      const size = [legW, legH + 1 + bev, legW];
+      if (legW >= 4) rbox(m, n, mir(sx, { from: [lx - legW / 2, 0, -legW / 2], size }).from, size, lp, { bevel: 1, flatBottom: true, uvKey: 'leg' });
+      else m.cube(n, mir(sx, { from: [lx - legW / 2, 0, -legW / 2], size, paint: lp, uvKey: 'leg' }));
+      m.cube(n, mir(sx, { from: [lx - legW / 2 - 0.3, 0, -legW / 2 - R(1)], size: [legW + 0.6, Math.max(1, R(0.9)), legW + R(1)], paint: { mat: 'skin', color: L.feet || 'detail', pattern: false }, uvKey: 'foot' }));
+    });
+    // long arms reaching the ground in front of the body (knuckle stance)
+    const shoulderY = legH + bh - Math.max(bev, aw * 0.5);
+    const fist = Math.round(aw * 1.45);
+    // shoulder height after the pitch, minus the fist: the knuckles rest on the ground
+    const reach = Math.max(4, Math.round((legH + (shoulderY - legH) * Math.cos((P * Math.PI) / 180)) / Math.cos((8 * Math.PI) / 180) - fist * 0.75 + 0.5));
+    buildArms(m, S, 'body', body, { armW: aw, armL: reach, splay: 6, restX: -P - 8, elbow: true, elbowBend: 0, inset: -0.4, fist, fistColor: L.fists || 'primary', knuckleColor: L.knuckles || 'detail' });
+    // head low and forward, counter-rotated to look ahead
+    const y0 = legH + bh - hh * 0.42, z0 = -bd / 2 - hd * 0.72;
+    buildHead(m, S, { parent: 'body', pivot: [0, y0 + hh * 0.3, z0 + hd * 0.7], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
+    m.byName.get('head').rotation = [-P, 0, 0];
+    buildTail(m, S, 'body', [0, legH + bh * 0.25, bd / 2 - 0.5 - bev], R(1.8), R(6), -10);
     buildBack(m, S, 'body', body);
     return { seatY: legH + bh, legH, stride: legH, kind: 'biped' };
   },
@@ -203,10 +383,10 @@ const PLANS = {
     const nl = R(4);
     m.bone('neck', 'body', [0, t / 2, 0.5], [-35, 0, 0]);
     rbox(m, 'neck', [-t / 2 + 0.25, 0.25, 0.5 - nl - 0.5], [t - 0.5, t - 0.5, nl + 1.5], { mat: S.skinMat, zone: 'body', axis: 'z', belly, smooth: S.smooth }, { bevel: t >= 6 ? 1 : 0 });
-    const ang = (35 * Math.PI) / 180;
-    const ny = t / 2 + nl * Math.sin(ang), nz = 0.5 - nl * Math.cos(ang);
-    const y0 = ny - hh * 0.35, z0 = nz - hd * 0.75;
-    buildHead(m, S, { parent: 'neck', pivot: [0, ny, nz], w: hw, h: hh, d: hd, y0, z0, snout: hf < 1.2, snoutLen: 0.36 });
+    // the head pivot sits at the neck's end in the neck's own (unrotated) frame
+    const ny = t / 2, nz = 0.5 - nl + 0.5;
+    const y0 = ny - hh * 0.4, z0 = nz - hd * 0.72;
+    buildHead(m, S, { parent: 'neck', pivot: [0, ny, nz], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind, snoutLen: 0.36 });
     // un-rotate the head so it looks forward: apply compensating rotation on head bone
     m.byName.get('head').rotation = [35, 0, 0];
     if (S.look.tail !== 'none') buildTail(m, S, parent, [0, t / 2, z], Math.max(1, th), R(4), 0);
@@ -257,15 +437,15 @@ const PLANS = {
 
   // ------------------------------------------------------------------------------------------
   blob(m, S) {
-    const b = S.build, hf = S.headF;
-    const D = { w: pick(b, 7, 8, 10) * hf, h: pick(b, 8, 7.5, 7) * hf, d: pick(b, 7, 7.5, 9) * hf, foot: 1.5 };
+    const b = S.build, hf = S.bodyF;
+    const D = { w: pick(b, 7, 8, 10) * hf, h: pick(b, 7, 6.5, 6.2) * hf, d: pick(b, 7, 7.5, 9) * hf, foot: 1.8 };
     const designH = D.h + D.foot;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
     const w = R(D.w), h = R(D.h), d = R(D.d), fh = R(D.foot);
     m.bone('body', 'root', [0, 0, 0]);
     S.nose = false;
-    buildHead(m, S, { parent: 'body', pivot: [0, fh, 0], w, h, d, y0: fh, z0: -d / 2, snout: false, dome: w >= 12 ? 2 : 1 });
+    buildHead(m, S, { parent: 'body', pivot: [0, fh, 0], w, h, d, y0: fh, z0: -d / 2, snout: false, dome: w >= 10 ? 2 : 1 });
     const hbv = S.headBox.bevel;
     for (const c of m.byName.get('head').cubes) {
       if (c.paint.mat !== S.skinMat || c.paint.zone !== 'head') continue;
@@ -356,9 +536,9 @@ const PLANS = {
     m.bone('neck', 'body', [0, npy, npz], [-38, 0, 0]);
     const np = { mat: S.skinMat, zone: 'body', axis: 'z', belly: (p, n, f) => f === 'down', smooth: S.smooth };
     if (nw >= 5) rbox(m, 'neck', [-nw / 2, npy - nw / 2, npz - nl], [nw, nw, nl + 1.5], np, { bevel: 1 }); else m.cube('neck', { from: [-nw / 2, npy - nw / 2, npz - nl], size: [nw, nw, nl + 1.5], paint: np });
-    const hy = npy + nl * sin35, hz = npz - nl * cos35;
+    const hy = npy, hz = npz - nl + 0.5;
     const y0 = hy - hh * 0.45, z0 = hz - hd * 0.7;
-    buildHead(m, S, { parent: 'neck', pivot: [0, hy, hz], w: hw, h: hh, d: hd, y0, z0, snout: true, snoutLen: 0.42 });
+    buildHead(m, S, { parent: 'neck', pivot: [0, hy, hz], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind, snoutLen: 0.42 });
     m.byName.get('head').rotation = [38, 0, 0];
     if (S.look.tail === 'none') S.look = { ...S.look, tail: 'long' };
     buildTail(m, S, 'body', [0, legH + bh * 0.62, bl / 2 - 0.5 - bev], R(2.6), R(13), 8);
@@ -369,7 +549,7 @@ const PLANS = {
 
   // ------------------------------------------------------------------------------------------
   floater(m, S) {
-    const b = S.build, hf = S.headF;
+    const b = S.build, hf = S.bodyF;
     const D = { hover: 3, w: pick(b, 7, 8, 10) * Math.max(1, hf * 0.9), h: pick(b, 9, 8, 8) * Math.max(1, hf * 0.9), d: pick(b, 6, 7, 8.5) * Math.max(1, hf * 0.9) };
     const designH = D.hover + D.h;
     const k = (S.k = S.Hpx / designH);

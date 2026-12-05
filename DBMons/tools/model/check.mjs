@@ -136,7 +136,9 @@ export function checkModel(model, opts = {}) {
     for (const c of bn.cubes) {
       if (near(c.from[0], -(c.from[0] + c.size[0]))) {
         const ry = c.rot ? c.rot[1] : 0, rz = c.rot ? c.rot[2] : 0;
-        const diamond = (Math.abs(((Math.abs(ry) % 90) - 45)) < 0.01 && near(c.size[0], c.size[2])) || (Math.abs(ry % 90) < 0.01 && Math.abs(rz) < 0.01);
+        const diamond = (Math.abs(((Math.abs(ry) % 90) - 45)) < 0.01 && near(c.size[0], c.size[2])) || (Math.abs(ry % 90) < 0.01 && Math.abs(rz) < 0.01)
+          || (Math.abs(ry) < 0.01 && Math.abs(((Math.abs(rz) % 90) - 45)) < 0.01 && near(c.size[0], c.size[1])); // a square turned 45° on the front is symmetric
+        if (Math.abs(ry) < 0.01 && diamond && Math.abs(rz) > 0.01) continue;
         if ((Math.abs(rz) > 0.01 || (Math.abs(ry) > 0.01 && !diamond)) && !near(c.pivot ? c.pivot[0] : 0, 0, 0.01) === false) issues.push({ kind: 'tilted', bone: bn.name });
         continue;
       }
