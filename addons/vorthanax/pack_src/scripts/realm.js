@@ -4,7 +4,8 @@
 //  * the Tidewake Sea (vorthanax:tidewake_sea) and the Glowscar Wastes (vorthanax:glowscar_wastes): this module
 //    lays their ground chunk by chunk around explorers (a sand seabed under open water / a scarstone plain), then
 //    places towns, ruins, wrecks and landmarks on it and fills them with villagers, guards and loot.
-// It also handles the keys / gateways that take you there and back and keeps vanilla monsters out. Stable API only.
+// It also handles the trips there and back (portals.js raises the key portals and watches the gateways) and keeps
+// vanilla monsters out. Stable API only.
 import { world, system, StructureRotation, EntityInitializationCause, BlockVolume, EntityDamageCause } from "@minecraft/server";
 import { STRUCTS } from "./realm_data.js";
 import { STRUCTS2, META2, SCATTER2 } from "./realm2_data.js";
@@ -14,10 +15,6 @@ import {
 } from "./lib.js";
 
 const SIZES = { ...STRUCTS, ...STRUCTS2 };
-const RIFT_KEY = `${NS}:rift_key`;
-const CINDER_KEY = `${NS}:cinder_key`;
-const TIDE_KEY = `${NS}:tide_key`;
-const SCAR_KEY = `${NS}:scar_key`;
 const CELL = 96;               // one scatter cell
 const RANGE = 2;               // cells around each explorer kept generated
 const ROTS = [StructureRotation.None, StructureRotation.Rotate90, StructureRotation.Rotate180, StructureRotation.Rotate270];
@@ -33,8 +30,8 @@ const REALM_SITES = {
   [TIDE]: [SITES.tideArrival, ...expand(SITES.reefArena), SITES.sunkenCitadel],
   [SCAR]: [SITES.scarArrival, ...expand(SITES.groundZero), SITES.reactorVault],
 };
-const ARRIVAL = { [RIFT]: SITES.riftArrival, [ABYSS]: SITES.abyssArrival, [TIDE]: SITES.tideArrival, [SCAR]: SITES.scarArrival };
-const LOOK = {
+export const ARRIVAL = { [RIFT]: SITES.riftArrival, [ABYSS]: SITES.abyssArrival, [TIDE]: SITES.tideArrival, [SCAR]: SITES.scarArrival };
+export const LOOK = {
   [RIFT]: { title: "§d§lTHE SHATTERED RIFT", sub: "§7Where the Ender Hydra was born", fx: "rift", vortex: "vortex",
     fade: { red: 0.6, green: 0.3, blue: 0.9 }, ambient: "rift_motes",
     isles: ["rift_isle_0", "rift_isle_1", "rift_isle_2", "rift_isle_3", "rift_isle_4"], isleW: [4, 4, 3, 2, 3],
@@ -242,7 +239,7 @@ function pump() {
   later(() => { if (!finished) { finished = true; jobs.push(job); done(); } }, 200);
 }
 
-function ensureSites(dimId) {
+export function ensureSites(dimId) {
   for (const site of REALM_SITES[dimId] ?? []) {
     if (sitePlaced(site)) continue;
     const oy = META2[site.struct]?.oy;
@@ -403,13 +400,40 @@ function scatter(p) {
 }
 
 // ---------------------------------------------------------------- travel
+// The keys raise permanent portals (portals.js). Stepping through one pushes the spot in front of it onto the
+// player's return trail; the realm's own gateway (or its key used inside the realm) takes the newest entry for
+// that realm back off, so the way out always leads back to the portal you came through.
 const travelling = new Set();
-const portalCool = new Map();
+/** every realm dimension (portals.js adds realms registered later) */
+export const REALMS = new Set([RIFT, ABYSS, TIDE, SCAR]);
+export function isTravelling(p) { return travelling.has(p.id); }
 
-function saveReturn(p) {
-  if (realmOf(p.dimension)) return;
-  const l = p.location;
-  safe(() => p.setDynamicProperty("vtx:return", JSON.stringify({ d: p.dimension.id, x: l.x, y: l.y, z: l.z })));
+const TRAIL = "vtx:trail";   // [{ r: realm entered, d: dimension left, x, y, z: where you come back out, ry: facing }]
+function trailOf(p) {
+  const raw = safe(() => p.getDynamicProperty(TRAIL));
+  const t = typeof raw === "string" ? safe(() => JSON.parse(raw)) : undefined;
+  return Array.isArray(t) ? t : [];
+}
+function saveTrail(p, t) { safe(() => p.setDynamicProperty(TRAIL, JSON.stringify(t.slice(-8)))); }
+/** a player enters `realm`; leaving it again brings them to `spot` in `fromDim`. Entering from outside every
+ *  realm starts a fresh trail and also remembers the spot as home (vtx:return: falling out of the Rift) */
+export function pushReturn(p, realm, fromDim, spot, yaw = 0) {
+  const e = { r: realm, d: fromDim, x: +spot.x.toFixed(2), y: +spot.y.toFixed(2), z: +spot.z.toFixed(2), ry: Math.round(yaw) };
+  const home = !REALMS.has(fromDim);
+  const t = home ? [] : trailOf(p);
+  t.push(e);
+  saveTrail(p, t);
+  if (home) safe(() => p.setDynamicProperty("vtx:return", JSON.stringify({ d: fromDim, x: e.x, y: e.y, z: e.z })));
+}
+/** the newest way back out of `realm` (taken off the trail together with anything after it) */
+function popReturn(p, realm) {
+  const t = trailOf(p);
+  for (let i = t.length - 1; i >= 0; i--) {
+    if (t[i].r !== realm) continue;
+    saveTrail(p, t.slice(0, i));
+    return t[i];
+  }
+  return undefined;
 }
 function returnPoint(p) {
   const raw = safe(() => p.getDynamicProperty("vtx:return"));
@@ -431,14 +455,15 @@ function safeLanding(p, secs = 20) {
   safe(() => p.addEffect("resistance", 100, { amplifier: 4, showParticles: false }));
 }
 
-/** take a player to a realm landmark; holds them in place until the ground has been built */
-function sendToSite(p, site, opts = {}) {
+/** take a player to a realm landmark; holds them in place until the ground has been built.
+ *  opts.sky: drop in from high above; opts.look: title / fade for a realm this module has no LOOK for */
+export function sendToSite(p, site, opts = {}) {
   if (travelling.has(p.id)) return;
   travelling.add(p.id);
   const dim = dimOf(site.dim);
   if (!dim) { travelling.delete(p.id); return; }
   ensureSites(site.dim);
-  const L = LOOK[site.dim];
+  const L = opts.look ?? LOOK[site.dim] ?? LOOK[RIFT];
   fade(p, L.fade);
   sound(p.dimension, "vorthanax.gateway_open", p.location, 2, 1.0);
   later(() => {
@@ -477,22 +502,30 @@ function sendToSite(p, site, opts = {}) {
   }, 14);
 }
 
-function sendHome(p) {
+/** leave the realm the player is in: back out through the portal they came in by (the Ember Abyss falls back
+ *  to the Rift's arrival isle, the other realms to the saved home point / spawn) */
+export function sendHome(p) {
   if (travelling.has(p.id)) return;
+  const realm = safe(() => p.dimension.id);
+  const back = popReturn(p, realm);
+  const backDim = back && dimOf(back.d);
+  if (!backDim && realm === ABYSS) { sendToSite(p, SITES.riftArrival); return; }
   travelling.add(p.id);
-  const r = returnPoint(p);
+  const r = backDim ? { dim: backDim, loc: V(back.x, back.y, back.z), known: true } : returnPoint(p);
   fade(p, { red: 0.1, green: 0.05, blue: 0.15 });
   sound(p.dimension, "vorthanax.gateway_open", p.location, 2, 0.8);
   later(() => {
     travelling.delete(p.id);
     if (!valid(p) || !r.dim) return;
     if (!r.known) safeLanding(p, 40);
-    safe(() => p.teleport(r.loc, { dimension: r.dim }));
+    else if (backDim) safe(() => p.addEffect("slow_falling", 40, { amplifier: 0, showParticles: false }));
+    safe(() => p.teleport(r.loc, backDim ? { dimension: r.dim, rotation: { x: 0, y: back.ry ?? 0 } } : { dimension: r.dim }));
   }, 14);
 }
 
-/** the key opens a rift in front of the player; everyone standing close travels together */
-function openRift(p, toDim) {
+/** a rift tears open in front of the player; everyone standing close travels together (to `toDim`'s arrival
+ *  isle, or - with no `toDim` - out of the realm they are in, each back to their own portal) */
+export function openRift(p, toDim) {
   const dim = p.dimension;
   const at = add(add(p.location, mul(dirFromYaw(safe(() => p.getRotation().y) ?? 0), 3)), V(0, 1.4, 0));
   const L = toDim ? LOOK[toDim] : LOOK[dim.id] ?? LOOK[RIFT];
@@ -514,7 +547,7 @@ function openRift(p, toDim) {
         if (!party.some((q) => q.id === p.id) && valid(p)) party.push(p);
         for (const q of party) {
           if (toDim) {
-            saveReturn(q);
+            pushReturn(q, toDim, dim.id, q.location, safe(() => q.getRotation().y) ?? 0);
             sendToSite(q, ARRIVAL[toDim]);
           } else sendHome(q);
         }
@@ -522,31 +555,6 @@ function openRift(p, toDim) {
     } catch (_) { system.clearRun(id); }
   }, 1);
 }
-
-const keyCool = new Map();
-world.afterEvents.itemUse.subscribe((ev) => {
-  const id = ev.itemStack?.typeId;
-  if (id !== RIFT_KEY && id !== CINDER_KEY && id !== TIDE_KEY && id !== SCAR_KEY) return;
-  const p = ev.source;
-  const now = system.currentTick;
-  if ((keyCool.get(p.id) ?? -999) > now - 80) return;
-  keyCool.set(p.id, now);
-  const here = p.dimension.id;
-  system.run(() => {
-    if (id === RIFT_KEY) {
-      if (here === RIFT) openRift(p, undefined);           // Rift -> home
-      else openRift(p, RIFT);                              // anywhere else (the Abyss too) -> Rift
-    } else if (id === CINDER_KEY) {
-      if (here === ABYSS) openRift(p, RIFT);
-      else if (here === RIFT) openRift(p, ABYSS);
-      else safe(() => p.sendMessage("§6The Cinder Key only burns inside the Shattered Rift. Travel there with a Rift Key first."));
-    } else if (id === TIDE_KEY) {
-      openRift(p, here === TIDE ? undefined : TIDE);       // the sea, or home from it
-    } else {
-      openRift(p, here === SCAR ? undefined : SCAR);       // the wastes, or home from them
-    }
-  });
-});
 
 // Riftfruit grows on the Rift isles: eating one mends you and makes the fall between isles gentle.
 world.afterEvents.itemCompleteUse.subscribe((ev) => {
@@ -559,7 +567,6 @@ world.afterEvents.itemCompleteUse.subscribe((ev) => {
 });
 
 // ---------------------------------------------------------------- per-player realm upkeep
-const HOME_PORTALS = [`${NS}:rift_portal`, `${NS}:tide_portal`, `${NS}:glowscar_portal`];
 const lastLoop = new Map();
 function realmTick() {
   const explorers = [];
@@ -585,18 +592,8 @@ function realmTick() {
       }
       continue;
     }
-    // gateways back
+    // (the gateways back out are watched by portals.js)
     const now = system.currentTick;
-    if (!travelling.has(p.id) && (portalCool.get(p.id) ?? -999) < now - 60) {
-      const feet = safe(() => dim.getBlock(V(Math.floor(l.x), Math.floor(l.y), Math.floor(l.z)))?.typeId);
-      const head = safe(() => dim.getBlock(V(Math.floor(l.x), Math.floor(l.y + 1), Math.floor(l.z)))?.typeId);
-      if (HOME_PORTALS.includes(feet) || HOME_PORTALS.includes(head)) { portalCool.set(p.id, now); sendHome(p); continue; }
-      if (feet === `${NS}:cinder_portal` || head === `${NS}:cinder_portal`) {
-        portalCool.set(p.id, now);
-        sendToSite(p, SITES.riftArrival);
-        continue;
-      }
-    }
     ensureSites(dimId);
     scatter(p);
     if (GROUND[dimId]) explorers.push(p);
@@ -619,7 +616,9 @@ function realmTick() {
   groundAround(explorers);
 }
 
-// keep the realms free of vanilla monsters (the guards our structures post are tagged and stay)
+// keep the realms free of vanilla monsters (the guards our structures post, realm mobs from realm_spawns.js
+// and boss summons are tagged and stay)
+const KEEP_TAGS = ["vtx_guard", "vtx_resident", "vtx_realm_mob", "vtx_summon"];
 world.afterEvents.entitySpawn.subscribe((ev) => {
   const e = ev.entity;
   if (!valid(e) || ev.cause !== EntityInitializationCause.Spawned) return;
@@ -628,7 +627,7 @@ world.afterEvents.entitySpawn.subscribe((ev) => {
   if (!NO_SPAWN.includes(e.typeId)) return;
   if (d === RIFT && e.typeId === "minecraft:enderman") return;
   system.run(() => {
-    if (!valid(e) || safe(() => e.hasTag("vtx_guard")) || safe(() => e.hasTag("vtx_resident"))) return;
+    if (!valid(e) || KEEP_TAGS.some((t) => safe(() => e.hasTag(t)))) return;
     safe(() => e.remove());
   });
 });

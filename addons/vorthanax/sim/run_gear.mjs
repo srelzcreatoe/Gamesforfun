@@ -21,7 +21,8 @@ const weapons = ['fang_greatsword', 'abyssal_maul', 'trimaw_staff', 'riftspear',
   'cinder_lance', 'reefsplitter', 'tidecaller', 'tyrant_cleaver', 'fission_blaster', 'meltdown_maul'];
 for (const w of weapons) {
   for (const e of ow.getEntities({ type: 'minecraft:zombie' })) e.remove();
-  for (let i = 0; i < 6; i++) ow.spawnEntity('minecraft:zombie', { x: Math.cos(i) * 3, y: 64, z: 3 + Math.sin(i) * 2 });
+  // tough targets: the boss's own area attacks used to kill them all before a slow ability (a charged beam) fired
+  for (let i = 0; i < 6; i++) { const z = ow.spawnEntity('minecraft:zombie', { x: Math.cos(i) * 3, y: 64, z: 3 + Math.sin(i) * 2 }); z._hp = z._max = 1000; }
   const wolf = ow.spawnEntity('minecraft:wolf', { x: 1, y: 64, z: 2 }); wolf._tame = { isTamed: true };
   const friend = addPlayer('Friend', { x: -1, y: 64, z: 2 }, ow);
   const villager = ow.spawnEntity('minecraft:villager_v2', { x: -1.5, y: 64, z: 3.5 });
@@ -29,11 +30,13 @@ for (const w of weapons) {
   p._slots.Mainhand = it; STATS.dmg.length = 0;
   const bossHp = boss._hp;
   world.afterEvents.itemUse.fire({ source: p, itemStack: it });
-  await tickN(60);
+  // the wielder stands next to a fighting boss for the whole loop, and the mock knows no Resistance: keep them alive,
+  // or a death (respawn at 0, 64, 30) fires the ability from the wrong spot
+  await tickN(60, () => { p._hp = p._max; });
   const byWielder = () => STATS.dmg.filter((d) => d[3] === p.id);   // the boss is fighting too: count only the wielder's hits
   const hits = byWielder().length;
   world.afterEvents.itemUse.fire({ source: p, itemStack: it });
-  await tickN(2);
+  await tickN(2, () => { p._hp = p._max; });
   const mine = byWielder();
   const mobHits = mine.filter((d) => d[0] === 'minecraft:zombie').length;
   const partHits = mine.filter((d) => d[0] === 'vorthanax:hitbox').length;
