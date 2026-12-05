@@ -588,9 +588,11 @@ function deathTick(ctx) {
     sound(dim, S.roar, head, 10, 0.7);
     safe(() => ctx.corpse.setProperty(P_CHARGE, 8));
   }
-  // the crystals flicker and go out while it staggers
+  // the crystals flicker and go out while it staggers: lit gaps grow longer until they stay dark
+  // (a fixed pattern, so they always visibly gutter rather than sometimes just switching off once)
   if (t >= 18 && t < 74 && t % 3 === 0) {
-    const on = Math.random() > (t - 18) / 56;
+    const k = (t - 18) / 3;
+    const on = k < 3 || (k < 16 && k % (2 + (k >> 2)) === 0);
     safe(() => ctx.corpse.setProperty(P_CHARGE, on ? 8 : 0));
     const p = ctx.pt(`cry${randInt(0, NCRY - 1)}`);
     particle(dim, on ? FX.glow : FX.smoke, p);
