@@ -321,7 +321,37 @@ def xref():
     return len(problems)
 
 
+def anim_check():
+    """the client refuses catmullrom on keyframes that hold Molang ("Precomputed cubic interpolation requires
+    keyframes have constant data"): any channel with a string value must be all-linear"""
+    bad = []
+    for f in sorted(glob.glob(f'{RP}/animations/*.json')):
+        for an, a in json.load(open(f)).get('animations', {}).items():
+            for bone, chans in (a.get('bones') or {}).items():
+                for ch, kfs in chans.items():
+                    if not isinstance(kfs, dict):
+                        continue
+                    vals = [v for v in kfs.values()]
+                    flat = []
+                    cat = False
+                    for v in vals:
+                        if isinstance(v, dict):
+                            cat |= v.get('lerp_mode') == 'catmullrom'
+                            for k in ('pre', 'post'):
+                                x = v.get(k)
+                                flat += x if isinstance(x, list) else [x]
+                        else:
+                            flat += v if isinstance(v, list) else [v]
+                    if cat and any(isinstance(x, str) for x in flat):
+                        bad.append(f'{os.path.basename(f)} {an} {bone}.{ch}')
+    print('catmullrom-with-molang channels:', len(bad))
+    for b in bad[:20]:
+        print('  -', b)
+    return len(bad)
+
+
 if __name__ == '__main__':
     a = schema_check()
     b = xref()
-    sys.exit(1 if (a or b) else 0)
+    c = anim_check()
+    sys.exit(1 if (a or b or c) else 0)

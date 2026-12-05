@@ -10,14 +10,25 @@ AT = 'q.anim_time'
 def kf(**frames):
     """kf(t0=[..], t0_5=[..]) -> {"0.0": [...], "0.5": [...]} with catmullrom."""
     out = {}
+    smooth = not _has_expr(frames.items())
     for k, v in frames.items():
         t = float(k[1:].replace('_', '.'))
-        out[f'{t:g}'] = {'post': v, 'lerp_mode': 'catmullrom'}
+        out[f'{t:g}'] = {'post': v, 'lerp_mode': 'catmullrom'} if smooth else v
     return out
+
+
+def _has_expr(pairs):
+    """Bedrock only precomputes catmullrom on constant keyframes: a channel holding any Molang string is linear"""
+    for _, v in pairs:
+        for c in (v if isinstance(v, (list, tuple)) else [v]):
+            if isinstance(c, str):
+                return True
+    return False
 
 
 def K(*pairs, smooth=True):
     """K((0,[x,y,z]), (0.5,[...]), ...)"""
+    smooth = smooth and not _has_expr(pairs)
     out = {}
     for t, v in pairs:
         key = f'{float(t):.4g}'

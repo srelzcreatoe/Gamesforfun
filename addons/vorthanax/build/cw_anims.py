@@ -17,7 +17,17 @@ NECK = ['neck0', 'neck1', 'neck2']
 LEGS = ['fl', 'fr', 'hl', 'hr']
 
 
+def _has_expr(pairs):
+    """Bedrock only precomputes catmullrom on constant keyframes: a channel holding any Molang string is linear"""
+    for _, v in pairs:
+        for c in (v if isinstance(v, (list, tuple)) else [v]):
+            if isinstance(c, str):
+                return True
+    return False
+
+
 def K(*pairs, smooth=True):
+    smooth = smooth and not _has_expr(pairs)
     out = {}
     for t, v in pairs:
         out[f'{float(t):.4g}'] = {'post': v, 'lerp_mode': 'catmullrom'} if smooth else v
