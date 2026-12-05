@@ -8,6 +8,7 @@ export const SPRITES = [
   'puff', 'swirl', 'wisp', 'diamond', 'spore', 'heart', 'zee', 'note',
   'drop', 'plus', 'shard', 'ring', 'tbubble', 'rock', 'feather', 'petal',
   'exclaim', 'up', 'down', 'cstar', 'pixel', 'star5', 'spiral', 'slash',
+  'streak', 'crescent', 'glow', 'fang', 'fist', 'feather2', 'flare', 'hexa',
 ];
 const idx = (n) => { const i = SPRITES.indexOf(n); if (i < 0) throw new Error('sprite ' + n); return i; };
 export const spriteUV = (n) => { const i = idx(n); return [(i % COLS) * CELL, Math.floor(i / COLS) * CELL]; };
@@ -71,6 +72,14 @@ function drawSprite(name, set) {
     case 'pixel': for (let y = 5; y < 11; y++) for (let x = 5; x < 11; x++) px(x, y, 1); break;
     case 'star5': poly([[8, 0], [10.5, 5.5], [16, 6], [12, 10], [13.5, 16], [8, 13], [2.5, 16], [4, 10], [0, 6], [5.5, 5.5]], (x, y) => (y < 9 ? 1 : 0.85)); break;
     case 'spiral': for (let a = 0; a < 720; a += 5) { const r = a / 110; px(Math.round(8 + Math.cos((a * Math.PI) / 180) * r), Math.round(8 + Math.sin((a * Math.PI) / 180) * r), 1); } break;
+    case 'streak': for (let y = 0; y < 16; y++) { const a = Math.sin((y / 15) * Math.PI); px(7, y, 1, a); px(8, y, 1, a); px(6, y, 0.7, a * 0.4); px(9, y, 0.7, a * 0.4); } break;
+    case 'crescent': disc(8, 8, 7.5, (x, y, t) => { const d2 = Math.hypot(x + 0.5 - 10.5, y + 0.5 - 6); if (t > 0.55 && d2 > 6.2) px(x, y, 1, Math.min(1, (t - 0.55) * 4)); }); break;
+    case 'glow': disc(8, 8, 7.9, (x, y, t) => px(x, y, 1, Math.pow(1 - t, 2.4))); break;
+    case 'fang': poly([[2, 1], [14, 1], [12, 5], [10, 15], [8, 5], [6, 15], [4, 5]], (x, y) => (y < 4 ? 0.85 : 1)); break;
+    case 'fist': disc(8, 8, 6, (x, y, t) => px(x, y, t < 0.7 ? 1 : 0.8)); for (let i = 0; i < 4; i++) px(4 + i * 2, 4, 0.6); break;
+    case 'feather2': for (let y = 0; y < 16; y++) { const w = Math.sin((y / 15) * Math.PI) * 3.2; for (let x = 0; x < 16; x++) { const X = x + 0.5 - 8 - (y - 8) * 0.25; if (Math.abs(X) <= w) px(x, y, Math.abs(X) < 0.7 ? 0.6 : 1); } } break;
+    case 'flare': for (let a = 0; a < 8; a++) { const ang = (a / 8) * Math.PI * 2; for (let r = 0; r < 8; r++) px(Math.round(8 + Math.cos(ang) * r), Math.round(8 + Math.sin(ang) * r), 1, 1 - r / 8); } disc(8, 8, 3, (x, y, t) => px(x, y, 1)); break;
+    case 'hexa': poly([[8, 1], [14, 4.5], [14, 11.5], [8, 15], [2, 11.5], [2, 4.5]], (x, y) => (x === 2 || x === 13 || y < 3 || y > 13 ? 1 : 0.35)); break;
     case 'slash': for (let i = 0; i < 3; i++) for (let t = 0; t < 14; t++) { px(2 + t + i * 2 - 2, 14 - t, 1, 1 - Math.abs(t - 7) / 10); } break;
   }
 }
@@ -95,6 +104,7 @@ const rgbaN = (hex, a = 1) => { const [r, g, b] = hex2rgb(hex); return [+(r / 25
  */
 function effect(o) {
   const comps = {};
+  if (o.init) comps['minecraft:emitter_initialization'] = { creation_expression: o.init };
   if (o.rate.instant !== undefined) comps['minecraft:emitter_rate_instant'] = { num_particles: o.rate.instant };
   else comps['minecraft:emitter_rate_steady'] = { spawn_rate: o.rate.steady, max_particles: o.rate.max || 50 };
   if (o.loop) comps['minecraft:emitter_lifetime_looping'] = { active_time: 1 };
@@ -113,6 +123,7 @@ function effect(o) {
   const age = 'v.particle_age / v.particle_lifetime';
   const sz = o.size || 0.1;
   const sizeExpr = o.shrink === false ? `${sz}` : `${sz} * (1 - math.pow(${age}, 2))`;
+  const sizeArr = o.w !== undefined ? [String(o.w), String(o.h)] : [sizeExpr, sizeExpr];
   const sprites = o.sprites || [o.sprite];
   const uvs = sprites.map(spriteUV);
   let uv;
@@ -123,7 +134,7 @@ function effect(o) {
     const first = Math.min(...sprites.map(idx));
     uv = { texture_width: ATLAS, texture_height: ATLAS, flipbook: { base_UV: spriteUV(SPRITES[first]), size_UV: [CELL, CELL], step_UV: [CELL, 0], frames_per_second: 0, max_frame: sprites.length, stretch_to_lifetime: false, loop: false } };
   }
-  comps['minecraft:particle_appearance_billboard'] = { size: [sizeExpr, sizeExpr], facing_camera_mode: o.facing || 'rotate_xyz', uv };
+  comps['minecraft:particle_appearance_billboard'] = { size: sizeArr, facing_camera_mode: o.facing || 'rotate_xyz', uv };
   if (o.colors === 'var') comps['minecraft:particle_appearance_tinting'] = { color: ['v.color.r', 'v.color.g', 'v.color.b', o.fade === false ? 'v.color.a' : `v.color.a * (1 - math.pow(${age}, 3))`] };
   else {
     const cols = o.colors || ['#ffffff'];
@@ -193,6 +204,39 @@ export function buildParticles() {
     add({ ...base, id: `dbmon:rise_${t}`, rate: { instant: 22 }, shape: { type: 'disc', r: 'v.size', surface: true, dir: [0, 1, 0] }, speed: 'math.random(1.5, 3.5)', drag: 1.5, accel: [0, 1, 0], plife: 'math.random(0.6, 1.1)', size: 0.13 });
     add({ ...base, id: `dbmon:rain_${t}`, rate: { instant: 30 }, shape: { type: 'disc', r: 'v.size', offset: [0, 3.5, 0], dir: [0, -1, 0] }, speed: 'math.random(5, 9)', accel: [0, -6, 0], plife: 'math.random(0.5, 0.8)', size: 0.12 });
   }
+  // cinematic move library (per type) ----------------------------------------------------------------
+  // Script passes world-space deltas: v.dx v.dy v.dz (unit direction), v.len (distance), v.size.
+  const DIRV = "v.dx = v.dx ?? 0; v.dy = v.dy ?? 0; v.dz = v.dz ?? 1; v.len = v.len ?? 3; v.size = v.size ?? 1;";
+  for (const [t, F] of Object.entries(TYPE_FX)) {
+    const base = { material: F.mat, sprites: F.sprites, colors: F.cols, spin: F.spin, lit: F.lit };
+    const hot = F.cols;
+    // energy gathering into the user (accelerating inward)
+    add({ ...base, id: `dbmon:charge_${t}`, init: DIRV, active: 0.6, rate: { steady: 70, max: 120 }, shape: { type: 'sphere', r: 'v.size * 1.7', surface: true, dir: 'inwards' }, speed: 0.2, drag: -4.5, plife: 0.42, size: 0.13 });
+    // beam: one long billboard from the midpoint, length = distance (outer glow + white core)
+    add({ id: `dbmon:beam_${t}`, init: DIRV, material: 'add', sprite: 'glow', colors: [hot[0], hot[1], hot[hot.length - 1]], rate: { instant: 1 }, shape: { type: 'point', dir: ['v.dx', 'v.dy', 'v.dz'] }, speed: 0.001, plife: 0.16, w: '0.56 * v.len', h: `0.42 * v.size * (1 - math.pow(v.particle_age / v.particle_lifetime, 2) * 0.6)`, facing: 'lookat_direction' });
+    add({ id: `dbmon:beamcore_${t}`, init: DIRV, material: 'add', sprite: 'streak', colors: ['#ffffff', hot[0]], rate: { instant: 1 }, shape: { type: 'point', dir: ['v.dx', 'v.dy', 'v.dz'] }, speed: 0.001, plife: 0.12, w: '0.52 * v.len', h: '0.14 * v.size', facing: 'lookat_direction' });
+    // breath / stream: a sweeping cone that stops at the target
+    add({ ...base, id: `dbmon:stream_${t}`, init: DIRV, active: 0.55, rate: { steady: 90, max: 160 }, shape: { type: 'point', dir: ['v.dx + math.random(-0.22, 0.22)', 'v.dy + math.random(-0.12, 0.18)', 'v.dz + math.random(-0.22, 0.22)'] }, speed: 'v.len * 2.4', drag: 2.6, accel: F.accel ? F.accel.map((v) => v * 0.2) : [0, 0, 0], plife: 'math.random(0.55, 0.85)', size: 0.2 });
+    // big impact: fast pop, hard stop
+    add({ ...base, id: `dbmon:impact_${t}`, init: DIRV, rate: { instant: 46 }, shape: { type: 'sphere', r: '0.15 * v.size' }, speed: 'math.random(5, 12) * v.size', drag: 6, accel: F.accel || [0, 0, 0], plife: 'math.random(0.3, 0.75)', size: 0.24, collide: F.collide });
+    // pillar erupting upward
+    add({ ...base, id: `dbmon:pillar_${t}`, init: DIRV, rate: { instant: 60 }, shape: { type: 'disc', r: 'v.size * 0.45', dir: [0, 1, 0] }, speed: 'math.random(6, 13)', drag: 2.2, accel: [0, -2, 0], plife: 'math.random(0.6, 1.1)', size: 0.22 });
+    // spiralling vortex around a point (rising)
+    add({ ...base, id: `dbmon:vortex_${t}`, init: DIRV, active: 0.8, rate: { steady: 60, max: 120 }, shape: { type: 'point', offset: ['math.sin(v.emitter_age * 900) * v.size', 'v.emitter_age * v.size * 1.6', 'math.cos(v.emitter_age * 900) * v.size'] }, speed: 0.3, accel: [0, 1.2, 0], plife: 0.6, size: 0.16 });
+  }
+  // shared cinematic pieces (colour from v.color, size from v.size)
+  add({ id: 'dbmon:shockwave', init: DIRV, material: 'add', sprite: 'glow', colors: 'var', rate: { instant: 110 }, shape: { type: 'point', dir: ['math.sin(v.particle_random_1 * 360)', 0.02, 'math.cos(v.particle_random_1 * 360)'] }, speed: 'v.size * 11', drag: 5.5, plife: 0.55, size: 0.3 });
+  add({ id: 'dbmon:flash', init: DIRV, material: 'add', sprite: 'glow', colors: 'var', rate: { instant: 1 }, shape: { type: 'point' }, speed: 0, plife: 0.28, w: '(0.4 + v.particle_age * 9) * v.size', h: '(0.4 + v.particle_age * 9) * v.size' });
+  add({ id: 'dbmon:flare', init: DIRV, material: 'add', sprite: 'flare', colors: 'var', rate: { instant: 2 }, shape: { type: 'point' }, speed: 0, plife: 0.35, size: 'v.size', shrink: true, spin: 'math.random(-200, 200)' });
+  add({ id: 'dbmon:speedlines', init: DIRV, material: 'add', sprite: 'streak', colors: ['#ffffff', '#dfefff'], rate: { instant: 16 }, shape: { type: 'sphere', r: 'v.size * 0.8', dir: ['-v.dx', '-v.dy', '-v.dz'] }, speed: 'math.random(10, 16)', drag: 1, plife: 0.22, w: 0.9, h: 0.05, facing: 'lookat_direction' });
+  add({ id: 'dbmon:scorch', init: DIRV, material: 'blend', sprite: 'glow', colors: ['#1a1410', '#1a1410'], rate: { instant: 1 }, shape: { type: 'point' }, speed: 0, plife: 2.4, size: 'v.size', shrink: false, facing: 'emitter_transform_xz' });
+  add({ id: 'dbmon:crescent', init: DIRV, material: 'add', sprite: 'crescent', colors: 'var', rate: { instant: 1 }, shape: { type: 'point' }, speed: 0, plife: 0.3, w: '(0.6 + v.particle_age * 4) * v.size', h: '(0.6 + v.particle_age * 4) * v.size', spin: 'math.random(-60, 60)' });
+  add({ id: 'dbmon:fangs', init: DIRV, material: 'add', sprite: 'fang', colors: 'var', rate: { instant: 2 }, shape: { type: 'point', offset: [0, 0, 0] }, speed: 0, plife: 0.3, size: '0.7 * v.size', shrink: false });
+  add({ id: 'dbmon:fist', init: DIRV, material: 'add', sprite: 'fist', colors: 'var', rate: { instant: 1 }, shape: { type: 'point' }, speed: 0, plife: 0.22, w: '(1.1 - v.particle_age * 2) * v.size', h: '(1.1 - v.particle_age * 2) * v.size' });
+  add({ id: 'dbmon:hexshield', init: DIRV, material: 'add', sprites: ['hexa'], colors: 'var', rate: { instant: 70 }, shape: { type: 'sphere', r: 'v.size', surface: true }, speed: 0.05, plife: 0.8, size: 0.2, facing: 'rotate_xyz' });
+  add({ id: 'dbmon:feathers', init: DIRV, material: 'blend', sprite: 'feather2', colors: 'var', rate: { instant: 18 }, shape: { type: 'sphere', r: 'v.size * 0.6' }, speed: 'math.random(1.5, 4)', accel: [0, -1.4, 0], drag: 1.6, plife: 'math.random(0.9, 1.6)', size: 0.2, spin: 'math.random(-160, 160)' });
+  add({ id: 'dbmon:meteor_trail', init: DIRV, material: 'add', sprites: ['glow'], colors: ['#ffffff', '#ffd27a', '#ff6a1f', '#5a1a08'], rate: { instant: 6 }, shape: { type: 'sphere', r: '0.25 * v.size' }, speed: 'math.random(0.2, 1.2)', drag: 2, plife: 'math.random(0.35, 0.7)', size: '0.5 * v.size' });
+  add({ id: 'dbmon:dust_ring', init: DIRV, material: 'blend', sprite: 'puff', colors: ['#d8c8a8', '#9a8a70'], rate: { instant: 40 }, shape: { type: 'point', dir: ['math.sin(v.particle_random_1 * 360)', 0.1, 'math.cos(v.particle_random_1 * 360)'] }, speed: 'v.size * 6', drag: 4, accel: [0, 0.6, 0], plife: 'math.random(0.6, 1.1)', size: 0.4, lit: true });
   // generic, colour from v.color ------------------------------------------------------------------
   add({ id: 'dbmon:ring', material: 'add', sprite: 'soft', colors: 'var', rate: { instant: 40 }, shape: { type: 'disc', r: 0.2, surface: true }, speed: 'v.size * 6', drag: 4, plife: 0.5, size: 0.18 });
   add({ id: 'dbmon:orb', material: 'add', sprite: 'soft', colors: 'var', rate: { instant: 1 }, plife: 0.12, size: 'v.size', shrink: false, fade: false });

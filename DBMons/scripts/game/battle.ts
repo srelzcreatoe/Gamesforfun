@@ -11,6 +11,7 @@ import { meta, monOf, setMonOf, setPose, setTint, setForm, play, cry, statusTint
 import { setBattleHud, battleSideText, battleHudMode, hudRefresh } from './hud';
 import { choose, confirm, info } from './forms';
 import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
+import { hasCine, playCine } from './cine';
 import { countItem, consumeItem } from './inventory';
 import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, typeLabel, sizeVars, colorVars, errorLog, lerp3 } from './util';
 import { speciesGlyph } from '../core/glyphs';
@@ -386,10 +387,16 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
       if (getData(p).cam) battleCamera(ctx, ev.side === 0 ? 1 : 0);
       if (isValid(user)) {
         const mv = MOVE_BY_KEY[ev.move];
-        play(user, mv?.contact ? 'attack' : ev.cat === 'status' ? 'roar' : 'special');
-        if (ev.cat === 'status') cry(user, 1.1);
-        if (isValid(target)) await moveFx(dim, user, ev.cat === 'status' && ['buff', 'aura', 'heal', 'shield'].includes(ev.fx) ? user : target, ev.fx, ev.type, ev.cat);
-        else await sleep(8);
+        const cam = getData(p).cam;
+        if (mv?.cine && hasCine(mv.cine) && isValid(target)) {
+          await playCine(mv.cine, dim, user, target, ev.type, ev.name, { player: p, cam, power: mv.power });
+        } else {
+          if (!mv?.contact) play(user, ev.cat === 'status' ? 'roar' : 'special');
+          if (ev.cat === 'status') cry(user, 1.1);
+          if (isValid(target)) await moveFx(dim, user, ev.cat === 'status' && ['buff', 'aura', 'heal', 'shield'].includes(ev.fx) ? user : target, ev.fx, ev.type, ev.cat, { player: p, cam, power: mv?.power });
+          else await sleep(8);
+        }
+        if (cam) system.runTimeout(() => { if (!ctx.over) battleCamera(ctx, -1); }, 12);
       }
       break;
     }

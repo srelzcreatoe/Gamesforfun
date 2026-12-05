@@ -1555,6 +1555,22 @@ def S_evolve_done(sr, r):
     return b + sparkle(len(b), sr, r, 7 * step, 7 * step + 1.0, 35, level=0.2)
 
 
+def S_signature(sr, r):
+    """Signature-move sting: orchestral hit, rising brass-like fifths and a cymbal swell."""
+    d = 1.6
+    n = ns(d, sr)
+    b = np.zeros(n)
+    _put(b, thump(sr, 110, 36, 0.7, 0.02, 0.35), 0, sr, 0.9)
+    for k, (nm, t0) in enumerate((('D4', 0.0), ('A4', 0.0), ('D5', 0.18), ('A5', 0.36))):
+        m = ns(d - t0, sr)
+        tone = osc('saw', nhz(nm), sr, m) + 0.5 * osc('saw', nhz(nm) * 1.003, sr, m)
+        tone = filt(tone, sr, [('lp', 2400, 0.7)]) * env_pts(m, sr, [(0, 0), (0.03, 1.0), (0.5, 0.7), (d - t0, 0)])
+        _put(b, tone, t0, sr, 0.22)
+    sw = stft_filter(white(n, r), sr, lambda tc, f: np.abs(rbj_resp(('hp', 3000 + 4000 * np.clip(tc / d, 0, 1), 0.7), f, sr)))
+    b += 0.18 * nrm(sw) * env_pts(n, sr, [(0, 0), (1.2, 1.0), (1.6, 0)])
+    return reverb(b, sr, size=1.4, mix=0.3)
+
+
 def S_mega_arm(sr, r):
     """Mega Ring arming: bright rising arpeggio with a glassy shimmer."""
     step = 0.055
@@ -2036,7 +2052,7 @@ SFX = {
     'miss': (S_miss, 'neutral', -5), 'faint': (S_faint, 'neutral', -3), 'stat_up': (S_stat_up, 'neutral', -4),
     'stat_down': (S_stat_down, 'neutral', -4), 'heal': (S_heal, 'neutral', -4), 'level_up': (S_level_up, 'ui', -3),
     'evolve_start': (S_evolve_start, 'ui', -3), 'evolve_done': (S_evolve_done, 'ui', -3),
-    'mega_arm': (S_mega_arm, 'ui', -4), 'mega_charge': (S_mega_charge, 'ui', -3), 'mega_burst': (S_mega_burst, 'ui', -2),
+    'signature': (S_signature, 'ui', -3), 'mega_arm': (S_mega_arm, 'ui', -4), 'mega_charge': (S_mega_charge, 'ui', -3), 'mega_burst': (S_mega_burst, 'ui', -2),
     'shadow_surge': (S_shadow_surge, 'ui', -3), 'shadow_burst': (S_shadow_burst, 'ui', -2),
     'encounter': (S_encounter, 'ui', -3), 'ui_click': (S_ui_click, 'ui', -9), 'ui_open': (S_ui_open, 'ui', -7),
     'ui_close': (S_ui_close, 'ui', -8), 'ui_error': (S_ui_error, 'ui', -7), 'coin': (S_coin, 'ui', -5),
