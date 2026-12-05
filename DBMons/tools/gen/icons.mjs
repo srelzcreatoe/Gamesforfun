@@ -243,5 +243,99 @@ export function blockTextures() {
   { const im = new Img(16, 16); noiseFill(im, [80, 100, 130], 0.1, 4); for (let i = 0; i < 16; i++) { im.set(i, 0, [110, 130, 160]); im.set(i, 15, [40, 50, 70]); } for (let y = 4; y < 12; y += 2) for (let x = 3; x < 13; x++) im.set(x, y, [60, 76, 100]); T.dbmon_terminal_side = im; }
   // league floor tile
   { const im = new Img(16, 16); noiseFill(im, [230, 225, 214], 0.06, 5); for (let i = 0; i < 16; i++) { im.set(i, 0, [200, 190, 170]); im.set(0, i, [200, 190, 170]); } im.set(8, 8, [220, 180, 80]); im.set(7, 8, [220, 180, 80]); im.set(8, 7, [220, 180, 80]); im.set(9, 8, [220, 180, 80]); im.set(8, 9, [220, 180, 80]); T.dbmon_tile = im; }
+  Object.assign(T, groveTextures());
+  return T;
+}
+
+// ------------------------------------------------------------------------------- Dreamroot Grove
+// A small custom biome: mint moss over violet soil, pale lilac dreamroot trees with blossom canopies,
+// glowing caps, pink blooms and dream crystals.
+function groveTextures() {
+  const T = {};
+  const H = (x, y, s) => hash3(x, y, s);
+  const DIRT = [112, 82, 94];
+  const dirt = (s) => {
+    const im = new Img(16, 16); noiseFill(im, DIRT, 0.16, s);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = H(x, y, s + 9); if (h < 0.07) im.set(x, y, [84, 58, 74]); else if (h > 0.95) im.set(x, y, [156, 124, 138]); }
+    return im;
+  };
+  const GRASS = [[102, 184, 138], [120, 200, 150], [148, 220, 168], [84, 160, 124]];
+  T.dbmon_grove_dirt = dirt(31);
+  { const im = new Img(16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const h = H(x, y, 32); im.set(x, y, GRASS[h < 0.3 ? 0 : h < 0.7 ? 1 : h < 0.9 ? 2 : 3]); }
+    for (const [x, y] of [[3, 4], [11, 2], [7, 11], [13, 12]]) im.set(x, y, [255, 176, 214]);   // fallen petals
+    for (const [x, y] of [[5, 13], [12, 7]]) im.set(x, y, [196, 255, 246]);                     // glow specks
+    T.dbmon_grove_grass_top = im; }
+  { const im = dirt(33);
+    for (let x = 0; x < 16; x++) {
+      const drip = 3 + Math.floor(H(x, 0, 34) * 3) - (x % 5 === 2 ? 1 : 0);
+      for (let y = 0; y < drip; y++) { const h = H(x, y, 35); im.set(x, y, GRASS[y === drip - 1 ? 3 : h < 0.5 ? 0 : 1]); }
+    }
+    im.set(4, 1, [255, 176, 214]); im.set(12, 0, [196, 255, 246]);
+    T.dbmon_grove_grass_side = im; }
+  // dreamroot log: pale lilac bark with faint cyan runes
+  { const im = new Img(16, 16); noiseFill(im, [204, 186, 224], 0.08, 36);
+    for (let x = 0; x < 16; x++) {
+      const groove = x % 4 === 1 || (x % 4 === 3 && H(x, 0, 37) < 0.4);
+      if (groove) for (let y = 0; y < 16; y++) if (H(x, y, 38) > 0.15) im.set(x, y, [164, 140, 196]);
+    }
+    for (let y = 0; y < 16; y++) if (H(0, y, 39) < 0.3) im.set(Math.floor(H(1, y, 39) * 16), y, [226, 212, 238]);
+    for (const [x, y] of [[6, 3], [6, 4], [7, 5], [6, 6], [10, 10], [11, 10], [10, 11], [2, 12], [3, 13]]) im.set(x, y, [126, 238, 236]);
+    T.dbmon_grove_log = im; }
+  { const im = new Img(16, 16); noiseFill(im, [232, 218, 238], 0.05, 40);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const r = Math.hypot(x - 7.5, y - 7.5);
+      if (r > 6.6) im.set(x, y, [168, 144, 200]);
+      else if (r <= 1.2) im.set(x, y, [150, 240, 236]);
+      else if (Math.round(r) % 2 === 0) im.set(x, y, [206, 188, 222]);
+    }
+    T.dbmon_grove_log_top = im; }
+  // blossom leaves (alpha tested)
+  { const im = new Img(16, 16);
+    const C = [[238, 146, 198], [250, 176, 216], [214, 124, 190], [186, 136, 226], [255, 214, 236]];
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      if (H(x, y, 41) < 0.16) continue;                       // holes
+      const k = H(x, y, 42);
+      im.set(x, y, C[k < 0.35 ? 0 : k < 0.62 ? 1 : k < 0.8 ? 2 : k < 0.93 ? 3 : 4]);
+    }
+    T.dbmon_grove_leaves = im; }
+  // glowcap (cross plant): a tall cyan cap and a small violet one
+  { const im = new Img(16, 16);
+    const cap = (cx, cy, rx, ry, base, hi) => {
+      for (let y = Math.floor(cy - ry); y <= cy; y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+        const t = ((x - cx) / (rx + 0.5)) ** 2 + ((y - cy) / (ry + 0.5)) ** 2;
+        if (t <= 1) im.set(x, y, y < cy - ry / 2 ? hi : base);
+      }
+    };
+    for (let y = 9; y < 16; y++) { im.set(6, y, [230, 226, 240]); im.set(7, y, [206, 200, 222]); }
+    cap(6.5, 9, 4, 4, [70, 214, 226], [160, 250, 250]);
+    for (const [x, y] of [[4, 7], [8, 6], [6, 8]]) im.set(x, y, [255, 255, 255]);
+    for (let y = 12; y < 16; y++) im.set(12, y, [226, 220, 238]);
+    cap(12, 12, 2, 2, [168, 120, 255], [214, 186, 255]);
+    im.set(12, 10, [255, 255, 255]);
+    T.dbmon_glowcap = im; }
+  // grove bloom (cross plant)
+  { const im = new Img(16, 16);
+    const stem = [76, 158, 116], leaf = [96, 186, 132];
+    for (let y = 7; y < 16; y++) im.set(8, y, stem);
+    for (let y = 10; y < 16; y++) im.set(4, y, stem);
+    for (const [x, y] of [[9, 12], [10, 11], [7, 13], [6, 12], [5, 14], [3, 13]]) im.set(x, y, leaf);
+    const flower = (cx, cy, r, petal, dark, core) => {
+      for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) { const d = Math.hypot(x - cx, y - cy); if (d <= r + 0.3) im.set(x, y, d > r - 0.7 ? dark : petal); }
+      im.set(cx, cy, core);
+    };
+    flower(8, 5, 3, [255, 150, 206], [226, 104, 172], [255, 232, 120]);
+    flower(4, 9, 1, [196, 160, 255], [160, 120, 236], [255, 240, 160]);
+    T.dbmon_grove_bloom = im; }
+  // dream crystal: cyan-to-violet facets
+  { const im = new Img(16, 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const c = mix([150, 246, 255], [168, 110, 246], y / 15);
+      const facet = (x + y) % 6 === 0 ? 1.25 : (x - y + 16) % 7 === 0 ? 0.85 : 1;
+      im.set(x, y, shade(c, facet));
+    }
+    for (let y = 0; y < 16; y++) { im.set(0, y, [110, 80, 200]); im.set(15, y, [110, 80, 200]); }
+    for (let y = 1; y < 6; y++) im.set(3, y, [255, 255, 255]);
+    T.dbmon_dream_crystal = im; }
   return T;
 }

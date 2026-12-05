@@ -173,32 +173,79 @@ const bt = blockTextures();
 const terrain = {};
 for (const [k, im] of Object.entries(bt)) { im.save(path.join(RP, `textures/blocks/dbmon/${k}.png`)); terrain[k] = { textures: `textures/blocks/dbmon/${k}` }; }
 writeJSON(path.join(RP, 'textures/terrain_texture.json'), { resource_pack_name: 'dbmons', texture_name: 'atlas.terrain', padding: 8, num_mip_levels: 4, texture_data: terrain });
+const NATURE = { category: 'nature' };
+const PLANT_SOIL = ['minecraft:grass_block', 'minecraft:dirt', 'minecraft:podzol', 'minecraft:moss_block', 'minecraft:coarse_dirt', 'dbmon:grove_grass', 'dbmon:grove_soil'];
 const BLOCKS = [
   { key: 'healing_station', name: 'Healing Station', inst: { '*': 'dbmon_station_side', up: 'dbmon_station_top' }, light: 10, color: '#e86a9a' },
   { key: 'pc_terminal', name: 'PC Terminal', inst: { '*': 'dbmon_terminal_side', north: 'dbmon_terminal_front', south: 'dbmon_terminal_front' }, light: 7, color: '#3a6a9a' },
   { key: 'league_tile', name: 'League Tile', inst: { '*': 'dbmon_tile' }, light: 0, color: '#e6e1d6' },
+  // Dreamroot Grove (custom biome blocks)
+  { key: 'grove_grass', name: 'Dreamroot Moss', inst: { '*': 'dbmon_grove_grass_side', up: 'dbmon_grove_grass_top', down: 'dbmon_grove_dirt' }, light: 0, color: '#68cca8', menu: NATURE, sound: 'grass', mine: 0.6 },
+  { key: 'grove_soil', name: 'Dreamroot Soil', inst: { '*': 'dbmon_grove_dirt' }, light: 0, color: '#70525e', menu: NATURE, sound: 'gravel', mine: 0.5 },
+  { key: 'grove_log', name: 'Dreamroot Log', inst: { '*': 'dbmon_grove_log', up: 'dbmon_grove_log_top', down: 'dbmon_grove_log_top' }, light: 0, color: '#ccbae0', menu: NATURE, sound: 'wood', mine: 2 },
+  { key: 'grove_leaves', name: 'Dreamroot Blossoms', inst: { '*': 'dbmon_grove_leaves' }, render: 'alpha_test', light: 3, dampen: 1, color: '#f092c6', menu: NATURE, sound: 'grass', mine: 0.3 },
+  { key: 'glowcap', name: 'Glowcap', inst: { '*': 'dbmon_glowcap' }, geo: 'geometry.dbmon_cross', render: 'alpha_test', plant: true, light: 9, color: '#46d6e2', menu: NATURE, sound: 'grass', mine: 0 },
+  { key: 'grove_bloom', name: 'Dreambloom', inst: { '*': 'dbmon_grove_bloom' }, geo: 'geometry.dbmon_cross', render: 'alpha_test', plant: true, light: 2, color: '#ff96ce', menu: NATURE, sound: 'grass', mine: 0 },
+  { key: 'dream_crystal', name: 'Dream Crystal', inst: { '*': 'dbmon_dream_crystal' }, geo: 'geometry.dbmon_crystal', render: 'alpha_test', light: 12, dampen: 0, color: '#a87af6', menu: NATURE, sound: 'glass', mine: 1,
+    collision: { origin: [-4, 0, -4], size: [8, 10, 8] }, selection: { origin: [-5, 0, -5], size: [10, 12, 10] } },
 ];
 const blocksJson = { format_version: '1.21.0' };
 for (const b of BLOCKS) {
   const mi = {};
-  for (const [f, t] of Object.entries(b.inst)) mi[f] = { texture: t, render_method: 'opaque' };
+  for (const [f, t] of Object.entries(b.inst)) mi[f] = { texture: t, render_method: b.render || 'opaque', ...(b.geo ? { ambient_occlusion: false, face_dimming: false } : {}) };
+  const comps = {
+    'minecraft:geometry': b.geo || 'minecraft:geometry.full_block',
+    'minecraft:material_instances': mi,
+    'minecraft:destructible_by_mining': { seconds_to_destroy: b.mine ?? 1.2 },
+    'minecraft:destructible_by_explosion': { explosion_resistance: b.menu ? 3 : 30 },
+    'minecraft:light_emission': b.light,
+    'minecraft:map_color': b.color,
+    'minecraft:display_name': b.name,
+  };
+  if (b.dampen !== undefined || b.plant) comps['minecraft:light_dampening'] = b.plant ? 0 : b.dampen;
+  if (b.plant) {
+    comps['minecraft:collision_box'] = false;
+    comps['minecraft:selection_box'] = { origin: [-5, 0, -5], size: [10, 11, 10] };
+    comps['minecraft:placement_filter'] = { conditions: [{ allowed_faces: ['up'], block_filter: PLANT_SOIL }] };
+  }
+  if (b.collision) comps['minecraft:collision_box'] = b.collision;
+  if (b.selection) comps['minecraft:selection_box'] = b.selection;
   writeJSON(path.join(BP, `blocks/${b.key}.json`), {
     format_version: '1.21.0',
     'minecraft:block': {
-      description: { identifier: `dbmon:${b.key}`, menu_category: { category: 'items', group: 'itemGroup.name.dbmon_tools' } },
-      components: {
-        'minecraft:geometry': 'minecraft:geometry.full_block',
-        'minecraft:material_instances': mi,
-        'minecraft:destructible_by_mining': { seconds_to_destroy: 1.2 },
-        'minecraft:destructible_by_explosion': { explosion_resistance: 30 },
-        'minecraft:light_emission': b.light,
-        'minecraft:map_color': b.color,
-        'minecraft:display_name': b.name,
-      },
+      description: { identifier: `dbmon:${b.key}`, menu_category: b.menu || { category: 'items', group: 'itemGroup.name.dbmon_tools' } },
+      components: comps,
     },
   });
-  blocksJson[`dbmon:${b.key}`] = { sound: 'stone' };
+  blocksJson[`dbmon:${b.key}`] = { sound: b.sound || 'stone' };
 }
+// custom block geometry: crossed planes for plants and a crystal cluster
+const face = (u, v, w, h) => ({ uv: [u, v], uv_size: [w, h] });
+const plane = (ry) => ({ origin: [-8, 0, 0], size: [16, 16, 0], pivot: [0, 0, 0], rotation: [0, ry, 0], uv: { north: face(0, 0, 16, 16), south: face(0, 0, 16, 16) } });
+const shard = (o, sz, pivot, rot) => {
+  const [w, h, d] = sz;
+  return { origin: o, size: sz, pivot, rotation: rot, uv: { north: face(2, 15 - h, w, h), south: face(6, 15 - h, w, h), east: face(10, 15 - h, d, h), west: face(1, 15 - h, d, h), up: face(4, 0, w, d), down: face(8, 12, w, d) } };
+};
+const blockGeo = (id, cubes) => ({ format_version: '1.12.0', 'minecraft:geometry': [{ description: { identifier: id, texture_width: 16, texture_height: 16, visible_bounds_width: 2, visible_bounds_height: 2.5, visible_bounds_offset: [0, 0.75, 0] }, bones: [{ name: 'root', pivot: [0, 0, 0], cubes }] }] });
+writeJSON(path.join(RP, 'models/blocks/dbmon_cross.geo.json'), blockGeo('geometry.dbmon_cross', [plane(45), plane(-45)]));
+writeJSON(path.join(RP, 'models/blocks/dbmon_crystal.geo.json'), blockGeo('geometry.dbmon_crystal', [
+  shard([-2, 0, -2], [4, 13, 4], [0, 0, 0], [0, 45, 0]),
+  shard([-5, 0, -1.5], [3, 8, 3], [-3.5, 0, 0], [0, 0, 22.5]),
+  shard([2, 0, -1.5], [3, 7, 3], [3.5, 0, 0], [0, 0, -22.5]),
+  shard([-1.5, 0, 2], [3, 6, 3], [0, 0, 3.5], [-22.5, 0, 0]),
+  shard([-1, 0, -4.5], [2, 5, 2], [0, 0, -3.5], [22.5, 0, 0]),
+]));
+// grove atmosphere: a soft pastel haze pushed onto players inside a Dreamroot Grove
+writeJSON(path.join(RP, 'fogs/grove_fog.json'), {
+  format_version: '1.16.100',
+  'minecraft:fog_settings': {
+    description: { identifier: 'dbmon:grove_fog' },
+    distance: {
+      air: { fog_start: 0.18, fog_end: 0.85, fog_color: '#d8b8ee', render_distance_type: 'render' },
+      weather: { fog_start: 0.1, fog_end: 0.6, fog_color: '#a890c8', render_distance_type: 'render' },
+    },
+  },
+});
 writeJSON(path.join(RP, 'blocks.json'), blocksJson);
 
 // recipes (capsules & medicine craftable early so the game is playable without shops)

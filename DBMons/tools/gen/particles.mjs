@@ -293,6 +293,10 @@ export function buildParticles() {
   add({ id: 'dbmon:mega_ring_glint', material: 'add', sprite: 'star4', colors: ['#ffffff', '#ffe066', '#ff7ad8'], rate: { instant: 14 }, shape: { type: 'sphere', r: 0.15 }, speed: 'math.random(1, 3)', drag: 3, plife: 0.6, size: 0.12 });
   // world / NPC ----------------------------------------------------------------------------------
   add({ id: 'dbmon:station', material: 'add', sprite: 'plus', colors: ['#ffd0e0', '#ff7aa8'], loop: true, rate: { steady: 2, max: 10 }, shape: { type: 'box', half: [0.35, 0.1, 0.35] }, speed: 0.4, accel: [0, 0.4, 0], plife: 1.2, size: 0.1 });
+  // Dreamroot Grove ambience (spawned by script around players inside a grove)
+  add({ id: 'dbmon:grove_mote', material: 'add', sprites: ['soft', 'star4'], colors: ['#d8fff8', '#9af0ff', '#c8a0ff'], rate: { instant: 7 }, shape: { type: 'box', half: [9, 2.5, 9], offset: [0, 1.5, 0] }, speed: 'math.random(0.1, 0.4)', accel: [0, 0.18, 0], drag: 0.3, plife: 'math.random(3, 5)', size: 0.1, shrink: false });
+  add({ id: 'dbmon:grove_petal', material: 'blend', sprite: 'petal', colors: ['#ffd0ea', '#ff9ccc', '#e88ad0'], rate: { instant: 6 }, shape: { type: 'box', half: [10, 1, 10], offset: [0, 7, 0], dir: [0.3, -1, 0.1] }, speed: 0.4, accel: [0.25, -0.55, 0.12], drag: 0.6, plife: 'math.random(5, 7)', size: 0.11, shrink: false, spin: 'math.random(-120, 120)', lit: true });
+  add({ id: 'dbmon:grove_shrine', material: 'add', sprite: 'star4', colors: ['#ffffff', '#b8f8ff', '#c8a0ff'], rate: { instant: 10 }, shape: { type: 'disc', r: 3, surface: true, dir: [0, 1, 0] }, speed: 'math.random(0.4, 1.2)', accel: [0, 0.3, 0], drag: 0.8, plife: 'math.random(1.2, 2)', size: 0.13 });
   add({ id: 'dbmon:portal', material: 'add', sprite: 'star4', colors: ['#ffffff', '#c0a0ff', '#7a50ff'], loop: true, rate: { steady: 12, max: 60 }, shape: { type: 'disc', r: 1.2, surface: true, dir: [0, 1, 0] }, speed: 0.8, accel: [0, 0.6, 0], plife: 1.5, size: 0.12 });
   return out;
 }

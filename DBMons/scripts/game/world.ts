@@ -134,7 +134,7 @@ export function arenaOf(s: Site) {
 
 // ------------------------------------------------------------------------------- terrain probing
 const NOT_GROUND = /(leaves|log|_wood|vine|short_grass|tall_grass|fern|flower|bush|snow_layer|mushroom|bamboo|sapling|cactus|sugar_cane|kelp|seagrass|coral|azalea|dripleaf|carpet|pumpkin|melon|dandelion|poppy|tulip|orchid|allium|bluet|daisy|cornflower|lily|rose|peony|lilac|torchflower|pitcher|web|hanging_roots|spore|glow_lichen|sweet_berry|pink_petals)/;
-function surfaceY(dim: Dimension, x: number, z: number): number | undefined {
+export function surfaceY(dim: Dimension, x: number, z: number): number | undefined {
   let b;
   try { b = dim.getTopmostBlock({ x, z }); } catch { return undefined; }
   if (!b) return undefined;

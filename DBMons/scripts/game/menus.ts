@@ -14,6 +14,7 @@ import { partyForm, summaryForm, FORMS, type SummaryTab } from '../core/uicodec'
 import { inBattle, evolveSequence, promptLearn } from './battle';
 import { GYMS } from './trainers';
 import { gymLocation, leagueLocation } from './world';
+import { nearestGrove } from './grove';
 
 const ICON = (sp: string) => `textures/dbm/p/${sp}`;
 const BACK = { text: '§7Back', icon: 'textures/ui/dbmon/btn_back' };
@@ -383,6 +384,8 @@ export async function guide(p: Player) {
   GYMS.forEach((g, i) => { const l = gymLocation(i); lines.push(`${d.badges & (1 << i) ? '§6●' : '§8○'} §f${g.gym} §7(${titleCase(g.type)}) - ${dirText(p, l.x, l.z)}`); });
   const ll = leagueLocation();
   lines.push(`§d◆ §fDBMon League §7- ${dirText(p, ll.x, ll.z)}`);
+  const gv = nearestGrove(p.location);
+  if (gv) lines.push(`§a● §fDreamroot Grove §7(rare DBMon, more shinies) - ${dirText(p, gv.cx, gv.cz)}`);
   lines.push('', '§lHow to play', '§7• Hit or interact with a wild DBMon to battle it.', '§7• Throw Capsules (use the item) at wild DBMon to catch them. Weaken them first!', '§7• Sneak + interact with your DBMon for its menu; interact to ride big ones.', '§7• Healing Stations & Medics restore your team. Clerks sell items.', '§7• Route trainers challenge you on sight. Gym Leaders give badges.', '§7• Use the DBMon Pad (or /dbmon:pad) any time.');
   await info(p, '§lGuide & Map', lines.join('\n'));
 }

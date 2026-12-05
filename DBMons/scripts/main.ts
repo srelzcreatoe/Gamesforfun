@@ -12,6 +12,7 @@ import { isDbMon, isWild, ownerIdOf, partyIndexByUid, recall, cleanupOwned, refr
 import { hudTick, hudForget, hudRefresh } from './game/hud';
 import { spawnTick } from './game/spawn';
 import { initSites, worldTick, setStructures, rebuildSite, allSites, labLocation } from './game/world';
+import { initGroves, groveTick, groveForget, regrowGrove, nearestGrove, allGroves } from './game/grove';
 import { onNpcInteract, routeTick, routeCleanup, healParty } from './game/npc';
 import { castLure, rideTick } from './game/field';
 import { choose } from './game/forms';
@@ -85,6 +86,17 @@ system.beforeEvents.startup.subscribe((ev) => {
       system.run(() => { if (!rebuildSite(id)) world.sendMessage(`§cUnknown site '${id}'. Sites: ${allSites().map((s) => s.id).join(', ')}`); });
       return ok();
     });
+    r.registerCommand({ name: 'dbmon:grove', description: 'Teleport to the nearest Dreamroot Grove (or regrow one: grove_0..2 / all).', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, optionalParameters: [{ name: 'regrow', type: CustomCommandParamType.String }] }, (o, id?: string) => {
+      const p = asPlayer(o);
+      system.run(() => {
+        if (id) { if (!regrowGrove(id)) world.sendMessage(`§cUnknown grove '${id}'. Groves: ${allGroves().map((g) => g.id).join(', ')}, all`); return; }
+        const g = p && nearestGrove(p.location);
+        if (!p || !g) return;
+        p.teleport({ x: g.cx + 0.5, y: g.gy !== undefined ? g.gy + 2 : 160, z: g.cz - 3.5 });
+        if (g.gy === undefined) p.addEffect('slow_falling', 600, { showParticles: false });
+      });
+      return ok();
+    });
   } catch (e) { console.warn(`[DBMon] command registration failed: ${e}`); }
 });
 
@@ -94,6 +106,7 @@ function start() {
   if (started) return;
   started = true;
   try { initSites(); } catch (e) { errorLog('initSites', e); }
+  try { initGroves(); } catch (e) { errorLog('initGroves', e); }
   for (const p of onlinePlayers()) welcome(p, false);
 }
 world.afterEvents.worldLoad.subscribe(() => start());
@@ -120,7 +133,7 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
   const p = ev.player;
   const id = p.id;
   try { saveData(p); } catch { /* */ }
-  system.run(() => { hudForget(id); forget(id); });
+  system.run(() => { hudForget(id); forget(id); groveForget(id); });
 });
 
 // ------------------------------------------------------------------------------------- items
@@ -227,6 +240,7 @@ system.runInterval(() => {
   if (tick % 10 === 0) for (const p of players) { try { hudTick(p); } catch (e) { errorLog('hud', e); } }
   if (tick % 10 === 5) for (const p of players) routeTick(p);
   if (tick % 20 === 0) { try { worldTick(); } catch (e) { errorLog('worldTick', e); } }
+  if (tick % 15 === 3) { try { groveTick(); } catch (e) { errorLog('groveTick', e); } }
   if (tick % 30 === 7) for (const p of players) if (!inBattle(p)) spawnTick(p);
   if (tick % 100 === 50) { routeCleanup(); try { cleanupOwned(world.getDimension('overworld'), new Set(players.map((p) => p.id))); } catch { /* */ } }
   if (tick % 300 === 0) { try { flushAll(); } catch (e) { errorLog('flush', e); } }
