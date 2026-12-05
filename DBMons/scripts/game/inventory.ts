@@ -1,4 +1,4 @@
-// Player inventory helpers for DB Mons items (the bag is the real Minecraft inventory).
+// Player inventory helpers for DBMon items (the bag is the real Minecraft inventory).
 import { Player, ItemStack, EntityInventoryComponent } from '@minecraft/server';
 
 function container(p: Player) {

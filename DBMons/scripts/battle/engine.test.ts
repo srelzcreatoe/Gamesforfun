@@ -1,4 +1,4 @@
-// Tests for the DB Mons core (rng, learnsets, mon progression) and the battle engine.
+// Tests for the DBMon core (rng, learnsets, mon progression) and the battle engine.
 // Bundled and run in node by tools/test-battle.mjs:  node tools/test-battle.mjs [fuzzCount]
 // No Node APIs are used here; output goes through the `log` callback.
 import { ITEMS, MOVES, MOVE_BY_KEY, SPECIES, SPECIES_BY_ID, SPECIES_BY_KEY, TYPES, TYPE_ORDER, ABILITIES } from '../core/data';
@@ -1187,7 +1187,7 @@ export interface RunOpts { fuzz?: number }
 /** Runs every test; returns the number of failed checks. */
 export function runAll(log: (s: string) => void, opts: RunOpts = {}): number {
   const usingFixture = installFixtureIfNeeded();
-  log(`DB Mons engine tests — species: ${SPECIES.length}${usingFixture ? ' (FIXTURE: data/species.json missing/empty)' : ' (data/species.json)'}, moves: ${MOVES.length}, items: ${ITEMS.length}`);
+  log(`DBMon engine tests — species: ${SPECIES.length}${usingFixture ? ' (FIXTURE: data/species.json missing/empty)' : ' (data/species.json)'}, moves: ${MOVES.length}, items: ${ITEMS.length}`);
   const t0 = Date.now();
   const sections: [string, () => void][] = [
     ['type chart', testTypeChart],

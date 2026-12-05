@@ -1,4 +1,4 @@
-# DB Mons data schema
+# DBMon data schema
 
 All gameplay data lives in this folder as JSON. The generator (`tools/`) turns it into
 Minecraft Bedrock behavior/resource packs, and the scripts read a compiled copy at runtime.

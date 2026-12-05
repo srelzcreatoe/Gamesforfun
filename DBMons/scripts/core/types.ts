@@ -1,4 +1,4 @@
-// Shared data types for DB Mons scripts. Mirrors data/SCHEMA.md.
+// Shared data types for DBMon scripts. Mirrors data/SCHEMA.md.
 export type StatKey = 'hp' | 'atk' | 'def' | 'sat' | 'sdf' | 'spd';
 export const STAT_KEYS: StatKey[] = ['hp', 'atk', 'def', 'sat', 'sdf', 'spd'];
 export type TypeKey =
@@ -70,7 +70,7 @@ export interface Nature { name: string; up: StatKey | null; down: StatKey | null
 /** Persistent status, '' = healthy. */
 export type Status = '' | 'brn' | 'psn' | 'tox' | 'par' | 'slp' | 'frz';
 
-/** A DB Mon owned by a player or NPC. Stored as JSON in dynamic properties, so keep keys short. */
+/** A DBMon owned by a player or NPC. Stored as JSON in dynamic properties, so keep keys short. */
 export interface MonData {
   uid: string;                // unique id
   sp: string;                 // species key

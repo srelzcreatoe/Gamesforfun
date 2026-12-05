@@ -1,4 +1,4 @@
-// DB Mons pack generator: data/*.json -> build/packs/{DBMons_BP,DBMons_RP}
+// DBMon pack generator: data/*.json -> build/packs/{DBMon_BP,DBMon_RP}
 // Usage: node tools/build.mjs [--only=<key,key>] [--no-audio]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,8 +15,8 @@ import * as NA from './gen/npc_assets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'build/packs');
-const BP = path.join(OUT, 'DBMons_BP');
-const RP = path.join(OUT, 'DBMons_RP');
+const BP = path.join(OUT, 'DBMon_BP');
+const RP = path.join(OUT, 'DBMon_RP');
 const GEN = path.join(ROOT, 'build/gen');
 const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
@@ -53,14 +53,14 @@ writeJSON(path.join(BP, 'manifest.json'), {
     { module_name: '@minecraft/server', version: '2.4.0' },
     { module_name: '@minecraft/server-ui', version: '2.0.0' },
   ],
-  metadata: { authors: ['DB Mons Team'], product_type: 'addon' },
+  metadata: { authors: ['DBMon Team'], product_type: 'addon' },
 });
 writeJSON(path.join(RP, 'manifest.json'), {
   format_version: 2,
   header: { name: 'pack.name', description: 'pack.description', uuid: uuid('rp'), version: VERSION, min_engine_version: MIN_ENGINE },
   modules: [{ type: 'resources', uuid: uuid('rp-res'), version: VERSION }],
   dependencies: [{ uuid: uuid('bp'), version: VERSION }],
-  metadata: { authors: ['DB Mons Team'], product_type: 'addon' },
+  metadata: { authors: ['DBMon Team'], product_type: 'addon' },
 });
 
 // ------------------------------------------------------------------------------------ species
@@ -152,10 +152,10 @@ for (const it of items) {
     'minecraft:item': { description: { identifier: `dbmon:${it.key}`, menu_category: { category: it.cat === 'key' ? 'equipment' : 'items', group: groups[it.cat] } }, components: comps },
   });
 }
-L('itemGroup.name.dbmon_capsules', 'DB Mons Capsules');
-L('itemGroup.name.dbmon_medicine', 'DB Mons Medicine');
-L('itemGroup.name.dbmon_crystals', 'DB Mons Crystals');
-L('itemGroup.name.dbmon_tools', 'DB Mons Tools');
+L('itemGroup.name.dbmon_capsules', 'DBMon Capsules');
+L('itemGroup.name.dbmon_medicine', 'DBMon Medicine');
+L('itemGroup.name.dbmon_crystals', 'DBMon Crystals');
+L('itemGroup.name.dbmon_tools', 'DBMon Tools');
 // badges (textures used by the UI / trainer card; also exposed as icons)
 const league = load('league.json');
 league.gyms.forEach((g, i) => {
@@ -241,7 +241,7 @@ L('action.interact.dbmon.talk', 'Talk');
 L('tile.dbmon:healing_station.name', 'Healing Station');
 L('tile.dbmon:pc_terminal.name', 'PC Terminal');
 L('tile.dbmon:league_tile.name', 'League Tile');
-const packTexts = ['pack.name=DB Mons', 'pack.description=Catch, train and battle 200 original DB Mons. Gyms, Elite Council & Champion!'];
+const packTexts = ['pack.name=DBMon', 'pack.description=Catch, train and battle 200 original DBMon. Gyms, Elite Council & Champion!'];
 writeText(path.join(RP, 'texts/en_US.lang'), [...packTexts, ...lang].join('\n') + '\n');
 writeText(path.join(BP, 'texts/en_US.lang'), packTexts.join('\n') + '\n');
 for (const d of [BP, RP]) writeJSON(path.join(d, 'texts/languages.json'), ['en_US']);

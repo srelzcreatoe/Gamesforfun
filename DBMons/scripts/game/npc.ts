@@ -1,4 +1,4 @@
-// NPCs: Professor (starters), DB Center medic + clerk (shop), gym leaders, Elite Council, Champion,
+// NPCs: Professor (starters), DBMon Center medic + clerk (shop), gym leaders, Elite Council, Champion,
 // townsfolk, and route trainers that are generated per world cell and challenge players on sight.
 import { Player, Entity, Vector3, world, system } from '@minecraft/server';
 import { ModalFormData } from '@minecraft/server-ui';
@@ -21,7 +21,7 @@ export const STARTERS = ['kindlekid', 'tusklet', 'budfawn'];
 const today = () => { try { return world.getDay(); } catch { return 0; } };
 const usable = (p: Player) => getData(p).party.some((m) => m.hp > 0);
 
-/** Heal the whole party (DB Center / healing station). */
+/** Heal the whole party (DBMon Center / healing station). */
 export function healParty(p: Player, at?: Vector3) {
   const d = getData(p);
   for (const m of d.party) healFull(m);
@@ -50,17 +50,17 @@ function nextGoal(p: Player): string {
     const g = GYMS[i];
     return `The ${g.gym} (${typeLabel(g.type)}) led by ${g.leader} is ${dirText(p.location, gymLocation(i))}.`;
   }
-  if (d.champion === 0) return `You have all 8 badges! The DB Mons League is ${dirText(p.location, leagueLocation())}.`;
-  return 'You are the Champion! Try completing your DB Dex, or challenge the League again for a rematch.';
+  if (d.champion === 0) return `You have all 8 badges! The DBMon League is ${dirText(p.location, leagueLocation())}.`;
+  return 'You are the Champion! Try completing your DBDex, or challenge the League again for a rematch.';
 }
 
 // ------------------------------------------------------------------------------------- professor
 async function professor(p: Player) {
   const d = getData(p);
   if (!d.starter) {
-    await info(p, '§lProfessor Ada Quill', `Welcome to the world of §bDB Mons§r!\n\nThese clever creatures live in every biome - forests, oceans, caves, even the sky. Trainers befriend them, battle alongside them and catch them in §eCapsules§r.\n\nI have three young DB Mons here, and one of them is looking for a partner. Choose wisely!`, 'Let me see!');
+    await info(p, '§lProfessor Ada Quill', `Welcome to the world of §bDBMon§r!\n\nThese clever creatures live in every biome - forests, oceans, caves, even the sky. Trainers befriend them, battle alongside them and catch them in §eCapsules§r.\n\nI have three young DBMon here, and one of them is looking for a partner. Choose wisely!`, 'Let me see!');
     for (;;) {
-      const i = await choose(p, '§lChoose your partner', 'Pick the DB Mon that will start your adventure.', STARTERS.map((k) => {
+      const i = await choose(p, '§lChoose your partner', 'Pick the DBMon that will start your adventure.', STARTERS.map((k) => {
         const s = SPECIES_BY_KEY[k];
         return { text: `§l${s.name}§r\n${s.types.map(typeLabel).join(' ')}`, icon: `textures/ui/dbmon/icons/${k}` };
       }));
@@ -85,22 +85,22 @@ async function professor(p: Player) {
       hudRefresh(p);
       psound(p, 'dbmon.sfx.badge');
       particle(p.dimension, 'dbmon:evolve_burst', add(p.location, { x: 0, y: 1.2, z: 0 }));
-      msg(p, `§a§l${s.name} joined your team!§r §7Received 10 Capsules, 5 Tonics, 3 Rosy Berries and your §bDB Pad§7.`);
-      await info(p, '§lProfessor Ada Quill', `${s.name} already looks happy with you!\n\n§eTips:§r\n• Use your §bDB Pad§r to see your party, PC, Dex and bag.\n• Hit a wild DB Mon to start a battle, or throw a Capsule at it.\n• Sneak + use on your own DB Mon to open its menu. Ride big ones!\n• Heal at §dDB Centers§r. Trainers on the routes will challenge you on sight.\n\n${nextGoal(p)}`, 'Thanks, Professor!');
+      msg(p, `§a§l${s.name} joined your team!§r §7Received 10 Capsules, 5 Tonics, 3 Rosy Berries and your §bDBMon Pad§7.`);
+      await info(p, '§lProfessor Ada Quill', `${s.name} already looks happy with you!\n\n§eTips:§r\n• Use your §bDBMon Pad§r to see your party, PC, Dex and bag.\n• Hit a wild DBMon to start a battle, or throw a Capsule at it.\n• Sneak + use on your own DBMon to open its menu. Ride big ones!\n• Heal at §dDBMon Centers§r. Trainers on the routes will challenge you on sight.\n\n${nextGoal(p)}`, 'Thanks, Professor!');
       return;
     }
   }
   const seen = countBits(d.seen), caught = countBits(d.caught);
-  const i = await choose(p, '§lProfessor Ada Quill', `How is your research going, ${p.name}?`, [{ text: 'Rate my DB Dex' }, { text: 'Where should I go next?' }, { text: 'Goodbye' }]);
+  const i = await choose(p, '§lProfessor Ada Quill', `How is your research going, ${p.name}?`, [{ text: 'Rate my DBDex' }, { text: 'Where should I go next?' }, { text: 'Goodbye' }]);
   if (i === 0) {
-    const r = caught >= 200 ? 'You did it - every single DB Mon! You are a true DB Master!' : caught >= 150 ? 'Remarkable! Only the rarest remain.' : caught >= 80 ? 'Wonderful progress. Try different biomes, at night and underground.' : caught >= 30 ? 'A fine start! Remember: some DB Mons only appear at night.' : 'Every journey starts somewhere. Weaken wild DB Mons before you throw a Capsule!';
-    await info(p, '§lDB Dex Rating', `Seen: §e${seen}§r / 200\nCaught: §a${caught}§r / 200\n\n${r}`);
+    const r = caught >= 200 ? 'You did it - every single DBMon! You are a true DBMon Master!' : caught >= 150 ? 'Remarkable! Only the rarest remain.' : caught >= 80 ? 'Wonderful progress. Try different biomes, at night and underground.' : caught >= 30 ? 'A fine start! Remember: some DBMon only appear at night.' : 'Every journey starts somewhere. Weaken wild DBMon before you throw a Capsule!';
+    await info(p, '§lDBDex Rating', `Seen: §e${seen}§r / 200\nCaught: §a${caught}§r / 200\n\n${r}`);
   } else if (i === 1) await info(p, '§lProfessor Ada Quill', nextGoal(p));
 }
 
 // ------------------------------------------------------------------------------------- shop
 async function clerk(p: Player) {
-  const i = await choose(p, '§lDB Mart', `Welcome! You have §e${getData(p).coins}§r coins.`, [{ text: 'Buy' }, { text: 'Sell' }, { text: 'Leave' }]);
+  const i = await choose(p, '§lDBMon Mart', `Welcome! You have §e${getData(p).coins}§r coins.`, [{ text: 'Buy' }, { text: 'Sell' }, { text: 'Leave' }]);
   if (i === 0) await buy(p);
   else if (i === 1) await sell(p);
 }
@@ -109,11 +109,11 @@ async function buy(p: Player) {
   const d = getData(p);
   const badges = badgeCount(d);
   const stock = ITEMS.filter((it) => it.price && it.price > 0 && (it.badges ?? 0) <= badges);
-  const i = await choose(p, '§lDB Mart - Buy', `Coins: §e${d.coins}§r\n§7More items unlock as you earn badges.`, stock.map((it) => ({ text: `${it.name}\n§8${it.price} coins`, icon: `textures/items/dbmon/${it.key}` })));
+  const i = await choose(p, '§lDBMon Mart - Buy', `Coins: §e${d.coins}§r\n§7More items unlock as you earn badges.`, stock.map((it) => ({ text: `${it.name}\n§8${it.price} coins`, icon: `textures/items/dbmon/${it.key}` })));
   if (i < 0) return;
   const it = stock[i];
   const max = Math.min(64, Math.floor(d.coins / (it.price ?? 1)));
-  if (max < 1) { await info(p, '§lDB Mart', `You can't afford ${it.name}.`); return; }
+  if (max < 1) { await info(p, '§lDBMon Mart', `You can't afford ${it.name}.`); return; }
   const f = new ModalFormData().title(`Buy ${it.name}`).slider(`${it.desc}\n\nPrice: ${it.price} coins each. How many?`, 1, max, { valueStep: 1, defaultValue: 1 });
   const r = await askModal(p, f);
   if (!r) return;
@@ -132,8 +132,8 @@ async function sell(p: Player) {
   const d = getData(p);
   const b = bag(p);
   const list = Object.entries(b).filter(([k]) => ITEM_BY_KEY[k] && (ITEM_BY_KEY[k].price ?? 0) > 0 && ITEM_BY_KEY[k].cat !== 'key');
-  if (!list.length) { await info(p, '§lDB Mart - Sell', 'You have nothing I can buy.'); return; }
-  const i = await choose(p, '§lDB Mart - Sell', 'I pay half the shop price.', list.map(([k, n]) => ({ text: `${ITEM_BY_KEY[k].name} x${n}\n§8${Math.floor((ITEM_BY_KEY[k].price ?? 0) / 2)} each`, icon: `textures/items/dbmon/${k}` })));
+  if (!list.length) { await info(p, '§lDBMon Mart - Sell', 'You have nothing I can buy.'); return; }
+  const i = await choose(p, '§lDBMon Mart - Sell', 'I pay half the shop price.', list.map(([k, n]) => ({ text: `${ITEM_BY_KEY[k].name} x${n}\n§8${Math.floor((ITEM_BY_KEY[k].price ?? 0) / 2)} each`, icon: `textures/items/dbmon/${k}` })));
   if (i < 0) return;
   const [k, have] = list[i];
   const f = new ModalFormData().title(`Sell ${ITEM_BY_KEY[k].name}`).slider('How many?', 1, Math.max(1, have), { valueStep: 1, defaultValue: 1 });
@@ -160,8 +160,8 @@ function prepareArena(p: Player, npc: Entity, siteId: string) {
 }
 
 async function canChallenge(p: Player): Promise<boolean> {
-  if (!getData(p).party.length) { await info(p, 'Hold on!', 'You need a DB Mon first! Visit Professor Ada Quill at the lab near spawn.'); return false; }
-  if (!usable(p)) { await info(p, 'Hold on!', 'All of your DB Mons have fainted. Heal them at a DB Center first.'); return false; }
+  if (!getData(p).party.length) { await info(p, 'Hold on!', 'You need a DBMon first! Visit Professor Ada Quill at the lab near spawn.'); return false; }
+  if (!usable(p)) { await info(p, 'Hold on!', 'All of your DBMon have fainted. Heal them at a DBMon Center first.'); return false; }
   return true;
 }
 
@@ -238,7 +238,7 @@ async function champion(p: Player, e: Entity, siteId: string) {
       try { pl.onScreenDisplay.setTitle('§6§lCHAMPION!', { subtitle: `${pl.name} - Hall of Fame`, fadeInDuration: 10, stayDuration: 80, fadeOutDuration: 20 }); } catch { /* */ }
       for (let k = 0; k < 6; k++) { particle(pl.dimension, 'dbmon:evolve_burst', add(pl.location, { x: Math.random() * 4 - 2, y: 2 + Math.random() * 2, z: Math.random() * 4 - 2 })); await sleep(6); }
       const team = dd.party.map((m: MonData) => `${displayName(m)} Lv${m.lv}`).join(', ');
-      world.sendMessage(`§6§l${pl.name} became the DB Mons League Champion!§r §7Team: ${team}`);
+      world.sendMessage(`§6§l${pl.name} became the DBMon League Champion!§r §7Team: ${team}`);
       msg(pl, '§dYou received an Omni Capsule - it never fails. Use it wisely!');
     },
     onLose: (pl) => { const dd = getData(pl); dd.elite = 0; markDirty(pl); },
@@ -246,15 +246,15 @@ async function champion(p: Player, e: Entity, siteId: string) {
 }
 
 const TIPS = [
-  'DB Mons that are asleep or paralysed are much easier to catch!',
+  'DBMon that are asleep or paralysed are much easier to catch!',
   'Dusk Capsules work best at night and in caves.',
-  'Some DB Mons only evolve when you use a type Crystal on them.',
-  'A happy DB Mon might evolve when it levels up. Feed it berries!',
-  'Big DB Mons can be ridden. Sneak and use on them to open their menu.',
+  'Some DBMon only evolve when you use a type Crystal on them.',
+  'A happy DBMon might evolve when it levels up. Feed it berries!',
+  'Big DBMon can be ridden. Sneak and use on them to open their menu.',
   'Route trainers come back for a rematch every new day.',
-  'Fishing with a Lure Rod near water can hook rare aqua DB Mons.',
+  'Fishing with a Lure Rod near water can hook rare aqua DBMon.',
   'Type matchups matter: Flame beats Leaf, Leaf beats Aqua, Aqua beats Flame.',
-  'Shiny DB Mons sparkle and have different colors. They are super rare!',
+  'Shiny DBMon sparkle and have different colors. They are super rare!',
 ];
 
 export async function onNpcInteract(p: Player, e: Entity) {
@@ -265,10 +265,10 @@ export async function onNpcInteract(p: Player, e: Entity) {
     switch (n.role) {
       case 'professor': await professor(p); break;
       case 'medic': {
-        if (!getData(p).party.length) { await info(p, n.name, 'Welcome to the DB Center! Come back once you have a DB Mon.'); break; }
-        if (await confirm(p, n.name, 'Welcome to the DB Center!\nShall I restore your DB Mons to full health?', 'Yes please', 'No thanks')) {
+        if (!getData(p).party.length) { await info(p, n.name, 'Welcome to the DBMon Center! Come back once you have a DBMon.'); break; }
+        if (await confirm(p, n.name, 'Welcome to the DBMon Center!\nShall I restore your DBMon to full health?', 'Yes please', 'No thanks')) {
           healParty(p, e.location);
-          await info(p, n.name, 'Your DB Mons are fighting fit! We hope to see you again!');
+          await info(p, n.name, 'Your DBMon are fighting fit! We hope to see you again!');
         }
         break;
       }

@@ -55,7 +55,7 @@ export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
   if (active.has(p.id)) return;
   const d = getData(p);
   const lead = d.party.findIndex((m) => m.hp > 0);
-  if (lead < 0) { msg(p, '§cAll of your DB Mons have fainted! Heal them at a Healing Station first.'); return; }
+  if (lead < 0) { msg(p, '§cAll of your DBMon have fainted! Heal them at a Healing Station first.'); return; }
   let foeParty: MonData[];
   let wildEnt: Entity | undefined;
   if (o.wild) {
@@ -275,10 +275,10 @@ async function chooseReplacement(ctx: Ctx, forced: boolean): Promise<number> {
       icon: `textures/ui/dbmon/icons/${m.sp}`,
     }));
     if (!forced) btns.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
-    const s = await choose(p, forced ? 'Choose your next DB Mon!' : 'Switch DB Mon', forced ? 'Your DB Mon fainted. Who\'s next?' : '', btns);
+    const s = await choose(p, forced ? 'Choose your next DBMon!' : 'Switch DBMon', forced ? 'Your DBMon fainted. Who\'s next?' : '', btns);
     if (s < 0) { if (!forced) return -1; if (!p.isValid) return -1; await sleep(10); continue; }
     if (s >= d.party.length) return -1;
-    if (d.party[s].hp <= 0) { actionbar(p, '§cThat DB Mon has fainted!'); continue; }
+    if (d.party[s].hp <= 0) { actionbar(p, '§cThat DBMon has fainted!'); continue; }
     if (s === b.active[0] && !b.needsSwitch(0)) { actionbar(p, '§7Already in battle!'); if (!forced) return -1; continue; }
     return s;
   }
@@ -729,7 +729,7 @@ async function finish(ctx: Ctx) {
   } else if (lost) {
     const lose = Math.floor(d.coins * 0.1);
     d.coins -= lose;
-    msg(p, `§c§lYou are out of usable DB Mons!§r §7You dropped ${lose} coins in a panic and rushed back to safety...`);
+    msg(p, `§c§lYou are out of usable DBMon!§r §7You dropped ${lose} coins in a panic and rushed back to safety...`);
     if (o.onLose) await o.onLose(p);
     if (!o.noLoseTeleport) {
       try { p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0.5, holdTime: 1, fadeOutTime: 0.8 } }); } catch { /* */ }
@@ -737,7 +737,7 @@ async function finish(ctx: Ctx) {
       const to = d.lastHeal ?? world.getDefaultSpawnLocation();
       try { p.teleport({ x: to.x + 0.5, y: to.y + 1, z: to.z + 0.5 }, { dimension: world.getDimension('overworld') }); } catch { /* */ }
       for (const m of d.party) healFull(m);
-      msg(p, '§dYour DB Mons were fully healed.');
+      msg(p, '§dYour DBMon were fully healed.');
     }
   } else if (b.endReason === 'run') {
     actionbar(p, '§7Got away safely!');

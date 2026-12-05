@@ -1,4 +1,4 @@
-// Natural spawning of wild DB Mons around players, by biome habitat, time, rarity and progress.
+// Natural spawning of wild DBMon around players, by biome habitat, time, rarity and progress.
 import { Player, Dimension, Vector3, world, EquipmentSlot, EntityEquippableComponent } from '@minecraft/server';
 import { SPECIES } from '../core/data';
 import type { Species } from '../core/types';

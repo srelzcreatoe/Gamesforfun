@@ -34,7 +34,7 @@ function canvas() {
   return g;
 }
 
-// isometric cube capsule (the DB Mons "capsule" is a cube, not a ball)
+// isometric cube capsule (the DBMon "capsule" is a cube, not a ball)
 export function capsuleIcon(hex, opts = {}) {
   const g = canvas();
   const c = hex2rgb(hex);

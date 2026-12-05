@@ -1,4 +1,4 @@
-// World structures: Professor's lab + DB Centers + 8 themed gyms + the DB Mons League (4 Elite halls + Champion hall).
+// World structures: Professor's lab + DBMon Centers + 8 themed gyms + the DBMon League (4 Elite halls + Champion hall).
 // Sites are placed around the world spawn at fixed distances/angles and built lazily (fillBlocks over a few ticks)
 // the first time a player comes near and the chunks are loaded. NPCs are (re)spawned by the same tick.
 import { Dimension, Vector3, system, world, BlockVolume, Entity } from '@minecraft/server';
@@ -84,7 +84,7 @@ export function initSites() {
     const cc = { x: Math.round(c.x + (toS.x / l) * 26 + (toS.z / l) * 14), z: Math.round(c.z + (toS.z / l) * 26 - (toS.x / l) * 14) };
     list.push(centerSite(`center_${i + 1}`, cc, S));
   });
-  // League: a plaza with a DB Center at the front, four Elite halls in an arc and the Champion hall at the back
+  // League: a plaza with a DBMon Center at the front, four Elite halls in an arc and the Champion hall at the back
   const L = polar(S, LEAGUE.leagueDist, LEAGUE.leagueAngle);
   const back = { x: L.x - S.x, z: L.z - S.z };
   const bl = Math.hypot(back.x, back.z) || 1;
@@ -289,13 +289,13 @@ function buildSite(dim: Dimension, s: Site) {
     building.delete(s.id);
     worldSet(SITES_KEY, sites);
     spawnSiteNpcs(dim, s);
-    for (const p of onlinePlayers()) if (dist2(p.location, { x: s.cx, y: 0, z: s.cz }) < 96) p.sendMessage(`§7[DB Mons] §f${siteTitle(s)}§7 appeared nearby!`);
+    for (const p of onlinePlayers()) if (dist2(p.location, { x: s.cx, y: 0, z: s.cz }) < 96) p.sendMessage(`§7[DBMon] §f${siteTitle(s)}§7 appeared nearby!`);
   })());
 }
 
 export function siteTitle(s: Site): string {
   if (s.kind === 'lab') return "Professor Quill's Lab";
-  if (s.kind === 'center') return 'DB Center';
+  if (s.kind === 'center') return 'DBMon Center';
   if (s.kind === 'gym') return LEAGUE.gyms[s.index ?? 0].gym;
   if (s.kind === 'elite') return `Elite Hall of ${LEAGUE.elite[s.index ?? 0].name}`;
   return 'Champion Hall';

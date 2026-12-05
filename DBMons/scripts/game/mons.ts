@@ -1,4 +1,4 @@
-// World-side DB Mon entities: wild spawns, sending out / recalling party members, entity <-> data.
+// World-side DBMon entities: wild spawns, sending out / recalling party members, entity <-> data.
 import { Entity, Player, Dimension, Vector3, EntityTameableComponent, system } from '@minecraft/server';
 import type { MonData } from '../core/types';
 import { SPECIES_BY_KEY } from '../core/data';

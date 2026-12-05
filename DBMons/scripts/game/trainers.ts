@@ -110,7 +110,7 @@ const CLASS_TYPES: Record<string, string[]> = {
   Scholar: ['spirit', 'lumen'], 'Ace Trainer': [], 'Swarm Keeper': ['swarm'], Biker: ['toxic', 'metal'], Kindler: ['flame'], Mystic: ['shade', 'spirit'], Rider: ['gale', 'wyrm'], Lass: ['beast', 'lumen'], Fisher: ['aqua'],
 };
 const FIRST = ['Ari', 'Bo', 'Cal', 'Dina', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lev', 'Mae', 'Nico', 'Ola', 'Pip', 'Quin', 'Rae', 'Sol', 'Tam', 'Uma', 'Vic', 'Wren', 'Xan', 'Yara', 'Zed'];
-const LINES = ['Our eyes met - that means a battle!', "My team's been training all week!", "I won't go easy on you!", 'Ready? Let\'s go!', "I've been waiting for a challenger like you.", 'Show me your best DB Mon!', "Hey! You look strong. Battle me!", "Win or lose, it'll be fun!"];
+const LINES = ['Our eyes met - that means a battle!', "My team's been training all week!", "I won't go easy on you!", 'Ready? Let\'s go!', "I've been waiting for a challenger like you.", 'Show me your best DBMon!', "Hey! You look strong. Battle me!", "Win or lose, it'll be fun!"];
 
 /** Deterministic route trainer for a world position; level from distance and the player's badges. */
 export function routeTrainer(x: number, z: number, badges: number, distFromSpawn: number): TrainerDef {

@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const out = path.join(ROOT, 'build/packs/DBMons_BP/scripts/main.js');
+const out = path.join(ROOT, 'build/packs/DBMon_BP/scripts/main.js');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 const t0 = Date.now();
 const r = await build({

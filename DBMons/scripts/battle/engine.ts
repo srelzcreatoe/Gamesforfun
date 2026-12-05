@@ -1,5 +1,5 @@
 /**
- * DB Mons turn-based singles battle engine. Pure logic: NO @minecraft imports, runs in plain node.
+ * DBMon turn-based singles battle engine. Pure logic: NO @minecraft imports, runs in plain node.
  *
  * ── Usage ──────────────────────────────────────────────────────────────────────────────────────
  *   const b = new Battle({ name: 'Alex', party }, { name: 'Wild', party: [wildMon], isWild: true },
@@ -708,8 +708,8 @@ export class Battle {
     const a0 = this.hasConscious(0), a1 = this.hasConscious(1);
     if (a0 && a1) return false;
     const w: Side | -1 = a0 ? 0 : a1 ? 1 : -1;
-    if (w === -1) this.msg('Both sides are out of DB Mons!');
-    else if (w === 1) this.msg(`${this.sides[0].name} has no DB Mons left to battle!`);
+    if (w === -1) this.msg('Both sides are out of DBMon!');
+    else if (w === 1) this.msg(`${this.sides[0].name} has no DBMon left to battle!`);
     else if (!this.sides[1].isWild) this.msg(`${this.sides[1].name} was defeated!`);
     this.finish(w, 'faint');
     return true;

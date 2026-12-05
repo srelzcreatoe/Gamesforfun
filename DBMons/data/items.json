@@ -7,7 +7,7 @@
   "badges": 0,
   "rate": 1,
   "color": "#e8443a",
-  "desc": "A sturdy cube that stores one DB Mon. The standard choice."
+  "desc": "A sturdy cube that stores one DBMon. The standard choice."
  },
  {
   "key": "prime_capsule",
@@ -63,7 +63,7 @@
   "cond": "aqua_swarm",
   "bonus": 3.5,
   "color": "#2a9e9a",
-  "desc": "3.5x catch power on Aqua or Swarm DB Mons."
+  "desc": "3.5x catch power on Aqua or Swarm DBMon."
  },
  {
   "key": "heal_capsule",
@@ -74,7 +74,7 @@
   "rate": 1,
   "cond": "heal",
   "color": "#f28ab8",
-  "desc": "Fully restores the DB Mon it catches."
+  "desc": "Fully restores the DBMon it catches."
  },
  {
   "key": "lux_capsule",
@@ -85,7 +85,7 @@
   "rate": 1,
   "cond": "friend",
   "color": "#2b2b2b",
-  "desc": "A luxurious capsule. Its DB Mon grows friendly much faster."
+  "desc": "A luxurious capsule. Its DBMon grows friendly much faster."
  },
  {
   "key": "omni_capsule",
@@ -166,7 +166,7 @@
   "badges": 1,
   "revive": 0.5,
   "color": "#f0d060",
-  "desc": "Revives a fainted DB Mon with half HP."
+  "desc": "Revives a fainted DBMon with half HP."
  },
  {
   "key": "revive_core",
@@ -176,7 +176,7 @@
   "badges": 0,
   "revive": 1,
   "color": "#ffe680",
-  "desc": "Revives a fainted DB Mon with full HP."
+  "desc": "Revives a fainted DBMon with full HP."
  },
  {
   "key": "pp_drop",
@@ -207,7 +207,7 @@
   "heal": 20,
   "friend": 2,
   "color": "#e84a6a",
-  "desc": "Restores 20 HP. Most DB Mons love it."
+  "desc": "Restores 20 HP. Most DBMon love it."
  },
  {
   "key": "mint_berry",
@@ -228,7 +228,7 @@
   "badges": 0,
   "friend": 12,
   "color": "#f0b030",
-  "desc": "A sweet treat that makes a DB Mon much friendlier."
+  "desc": "A sweet treat that makes a DBMon much friendlier."
  },
  {
   "key": "level_candy",
@@ -238,7 +238,7 @@
   "badges": 0,
   "levels": 1,
   "color": "#60c0ff",
-  "desc": "Raises a DB Mon by one level."
+  "desc": "Raises a DBMon by one level."
  },
  {
   "key": "xp_candy",
@@ -252,7 +252,7 @@
  },
  {
   "key": "db_pad",
-  "name": "DB Pad",
+  "name": "DBMon Pad",
   "cat": "key",
   "price": 0,
   "badges": 0,
@@ -266,7 +266,7 @@
   "price": 2000,
   "badges": 1,
   "color": "#8a5a2a",
-  "desc": "Cast it into water to hook aquatic DB Mons."
+  "desc": "Cast it into water to hook aquatic DBMon."
  },
  {
   "key": "spawn_charm",
@@ -275,7 +275,7 @@
   "price": 4000,
   "badges": 4,
   "color": "#f0f0f0",
-  "desc": "While held in the off hand, more DB Mons appear nearby."
+  "desc": "While held in the off hand, more DBMon appear nearby."
  },
  {
   "key": "beast_crystal",
@@ -285,7 +285,7 @@
   "badges": 3,
   "type": "beast",
   "color": "#c8b48c",
-  "desc": "A crystal humming with Beast energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Beast energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "flame_crystal",
@@ -295,7 +295,7 @@
   "badges": 3,
   "type": "flame",
   "color": "#ff6a2b",
-  "desc": "A crystal humming with Flame energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Flame energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "aqua_crystal",
@@ -305,7 +305,7 @@
   "badges": 3,
   "type": "aqua",
   "color": "#3b8cff",
-  "desc": "A crystal humming with Aqua energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Aqua energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "leaf_crystal",
@@ -315,7 +315,7 @@
   "badges": 3,
   "type": "leaf",
   "color": "#4cc94a",
-  "desc": "A crystal humming with Leaf energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Leaf energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "volt_crystal",
@@ -325,7 +325,7 @@
   "badges": 3,
   "type": "volt",
   "color": "#ffd21f",
-  "desc": "A crystal humming with Volt energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Volt energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "frost_crystal",
@@ -335,7 +335,7 @@
   "badges": 3,
   "type": "frost",
   "color": "#86e6ff",
-  "desc": "A crystal humming with Frost energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Frost energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "terra_crystal",
@@ -345,7 +345,7 @@
   "badges": 3,
   "type": "terra",
   "color": "#c08a4f",
-  "desc": "A crystal humming with Terra energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Terra energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "gale_crystal",
@@ -355,7 +355,7 @@
   "badges": 3,
   "type": "gale",
   "color": "#a9c1ff",
-  "desc": "A crystal humming with Gale energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Gale energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "brawl_crystal",
@@ -365,7 +365,7 @@
   "badges": 3,
   "type": "brawl",
   "color": "#e0503c",
-  "desc": "A crystal humming with Brawl energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Brawl energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "toxic_crystal",
@@ -375,7 +375,7 @@
   "badges": 3,
   "type": "toxic",
   "color": "#b05de0",
-  "desc": "A crystal humming with Toxic energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Toxic energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "metal_crystal",
@@ -385,7 +385,7 @@
   "badges": 3,
   "type": "metal",
   "color": "#a7b4c2",
-  "desc": "A crystal humming with Metal energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Metal energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "shade_crystal",
@@ -395,7 +395,7 @@
   "badges": 3,
   "type": "shade",
   "color": "#5b4a7a",
-  "desc": "A crystal humming with Shade energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Shade energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "lumen_crystal",
@@ -405,7 +405,7 @@
   "badges": 3,
   "type": "lumen",
   "color": "#ffb3dc",
-  "desc": "A crystal humming with Lumen energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Lumen energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "spirit_crystal",
@@ -415,7 +415,7 @@
   "badges": 3,
   "type": "spirit",
   "color": "#9a7bff",
-  "desc": "A crystal humming with Spirit energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Spirit energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "swarm_crystal",
@@ -425,7 +425,7 @@
   "badges": 3,
   "type": "swarm",
   "color": "#a6c83a",
-  "desc": "A crystal humming with Swarm energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Swarm energy. Some DBMon evolve when exposed to it."
  },
  {
   "key": "wyrm_crystal",
@@ -435,6 +435,6 @@
   "badges": 3,
   "type": "wyrm",
   "color": "#4f6bff",
-  "desc": "A crystal humming with Wyrm energy. Some DB Mons evolve when exposed to it."
+  "desc": "A crystal humming with Wyrm energy. Some DBMon evolve when exposed to it."
  }
 ]

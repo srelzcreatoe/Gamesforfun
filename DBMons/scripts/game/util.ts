@@ -98,5 +98,5 @@ export function groundAt(dim: Dimension, x: number, y: number, z: number, range 
 }
 
 export function errorLog(where: string, e: unknown) {
-  console.warn(`[DBMons] ${where}: ${e instanceof Error ? e.message + '\n' + e.stack : String(e)}`);
+  console.warn(`[DBMon] ${where}: ${e instanceof Error ? e.message + '\n' + e.stack : String(e)}`);
 }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BP = path.join(ROOT, 'build/packs/DBMons_BP'), RP = path.join(ROOT, 'build/packs/DBMons_RP');
+const BP = path.join(ROOT, 'build/packs/DBMon_BP'), RP = path.join(ROOT, 'build/packs/DBMon_RP');
 const errors = [], warns = [];
 const err = (m) => errors.push(m), warn = (m) => warns.push(m);
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])) : []);

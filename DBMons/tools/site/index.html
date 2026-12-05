@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DB Mons Dex</title>
+<title>DBMon Dex</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700;6..12,800&display=swap" rel="stylesheet">
 <style>
@@ -84,8 +84,8 @@ dialog::backdrop{background:rgba(10,8,4,.55)}
   <div class="wrap">
     <div class="top">
       <div>
-        <h1>DB Mons</h1>
-        <p class="lede">A creature-collecting add-on for Minecraft Bedrock: 200 original DB Mons, turn-based battles, capsules, gyms, the Elite Council and a Champion. No experimental toggles needed.</p>
+        <h1>DBMon</h1>
+        <p class="lede">A creature-collecting add-on for Minecraft Bedrock: 200 original DBMon, turn-based battles, capsules, gyms, the Elite Council and a Champion. No experimental toggles needed.</p>
       </div>
       <div class="facts"><span><b>200</b>creatures</span><span><b>16</b>types</span><span><b>179</b>moves</span><span><b>8</b>gyms</span></div>
     </div>
@@ -108,7 +108,7 @@ dialog::backdrop{background:rgba(10,8,4,.55)}
     <div class="gyms" id="gyms"></div>
   </div>
 </section>
-<footer class="wrap foot">Portraits and animations are rendered from the add-on's own models. Install: open <code>DBMons/dist/DBMons.mcaddon</code> on Minecraft Bedrock 1.21.130 or newer.</footer>
+<footer class="wrap foot">Portraits and animations are rendered from the add-on's own models. Install: open <code>DBMons/dist/DBMon.mcaddon</code> on Minecraft Bedrock 1.21.130 or newer.</footer>
 <dialog id="dlg" aria-labelledby="dname"><div style="position:relative"><button class="close" id="x" aria-label="Close">×</button><div class="dl" id="dbody"></div></div></dialog>
 <script>
 {
@@ -129,7 +129,7 @@ function render() {
   const words = q.trim().toLowerCase();
   const list = D.species.filter((s) => (!active.size || s.types.some((t) => active.has(t))) && (!words || s.name.toLowerCase().includes(words) || String(s.id) === words.replace('#', '') || s.types.some((t) => D.types[t].name.toLowerCase().startsWith(words))));
   $('#count').textContent = `${list.length} of ${D.species.length}`;
-  $('#dex').innerHTML = list.length ? list.map((s) => `<button class="card" data-k="${esc(s.key)}"><img loading="lazy" src="icons/${esc(s.key)}.png" alt="${esc(s.name)}"><span class="num">#${String(s.id).padStart(3, '0')}</span><span class="nm">${esc(s.name)}</span><span class="types">${s.types.map(pill).join('')}</span><span class="rar">${esc(RAR[s.rarity] || s.rarity)}</span></button>`).join('') : '<p class="empty">No DB Mons match. Try another type or name.</p>';
+  $('#dex').innerHTML = list.length ? list.map((s) => `<button class="card" data-k="${esc(s.key)}"><img loading="lazy" src="icons/${esc(s.key)}.png" alt="${esc(s.name)}"><span class="num">#${String(s.id).padStart(3, '0')}</span><span class="nm">${esc(s.name)}</span><span class="types">${s.types.map(pill).join('')}</span><span class="rar">${esc(RAR[s.rarity] || s.rarity)}</span></button>`).join('') : '<p class="empty">No DBMon match. Try another type or name.</p>';
 }
 function open(key) {
   const s = D.species.find((x) => x.key === key);

@@ -1,4 +1,4 @@
-// DB Pad: party, PC boxes, Dex, bag, trainer card, guide, settings.
+// DBMon Pad: party, PC boxes, Dex, bag, trainer card, guide, settings.
 import { Player, world } from '@minecraft/server';
 import { ModalFormData } from '@minecraft/server-ui';
 import { SPECIES, SPECIES_BY_KEY, MOVE_BY_KEY, ITEM_BY_KEY, ITEMS, NATURES, ABILITIES } from '../core/data';
@@ -20,11 +20,11 @@ const BACK = { text: '§7Back', icon: 'textures/ui/dbmon/btn_back' };
 export async function openPad(p: Player) {
   if (inBattle(p)) return;
   const d = getData(p);
-  if (!d.starter) { await info(p, 'DB Pad', 'Visit §eProfessor Ada Quill§r at the lab near world spawn to receive your first DB Mon!\n\n§7Tip: the lab is marked on your Guide page.'); return guide(p); }
+  if (!d.starter) { await info(p, 'DBMon Pad', 'Visit §eProfessor Ada Quill§r at the lab near world spawn to receive your first DBMon!\n\n§7Tip: the lab is marked on your Guide page.'); return guide(p); }
   for (;;) {
     const c = await choose(p, '§l§cDB PAD', `§7Trainer §f${p.name}   §e${d.coins} coins   §6${badgeCount(d)}/8 badges\n§7Dex: §f${countBits(d.caught)} caught / ${countBits(d.seen)} seen`, [
       { text: '§lParty\n§r§8Your team of six', icon: 'textures/ui/dbmon/btn_party' },
-      { text: '§lPC Boxes\n§r§8Stored DB Mons', icon: 'textures/ui/dbmon/btn_pc' },
+      { text: '§lPC Boxes\n§r§8Stored DBMon', icon: 'textures/ui/dbmon/btn_pc' },
       { text: '§lDex\n§r§8All 200 species', icon: 'textures/ui/dbmon/btn_dex' },
       { text: '§lBag\n§r§8Items & medicine', icon: 'textures/ui/dbmon/btn_bag' },
       { text: '§lTrainer Card\n§r§8Badges & records', icon: 'textures/ui/dbmon/btn_card' },
@@ -51,10 +51,10 @@ function monButton(m: MonData, out: boolean) {
 export async function partyMenu(p: Player) {
   for (;;) {
     const d = getData(p);
-    if (!d.party.length) { await info(p, 'Party', 'You have no DB Mons yet.'); return; }
+    if (!d.party.length) { await info(p, 'Party', 'You have no DBMon yet.'); return; }
     const btns = d.party.map((m) => monButton(m, m.uid === d.out));
     btns.push(BACK);
-    const s = await choose(p, '§lParty', '§7Choose a DB Mon.  §e»§7 = currently out', btns);
+    const s = await choose(p, '§lParty', '§7Choose a DBMon.  §e»§7 = currently out', btns);
     if (s < 0 || s >= d.party.length) return;
     await monMenu(p, s);
   }
@@ -91,7 +91,7 @@ export async function monMenu(p: Player, idx: number) {
       if (n !== undefined) { const clean = n.replace(/§./g, '').trim().slice(0, 14); m.nick = clean || undefined; markDirty(p); refreshOut(p); }
     } else if (c === 5 && idx > 0) { d.party.splice(idx, 1); d.party.unshift(m); markDirty(p); hudRefresh(p); return; }
     else if (c === 6) {
-      if (d.party.length <= 1) { actionbar(p, '§cYou must keep at least one DB Mon in your party.'); continue; }
+      if (d.party.length <= 1) { actionbar(p, '§cYou must keep at least one DBMon in your party.'); continue; }
       const box = findBoxWithRoom(p);
       if (box < 0) { actionbar(p, '§cYour PC is full!'); continue; }
       if (out) recall(p, true);
@@ -139,7 +139,7 @@ export async function useItemOn(p: Player, idx: number, preselect?: string) {
   const m = d.party[idx];
   if (!m) return;
   const usable = ITEMS.filter((it) => ['medicine', 'berry', 'candy', 'crystal'].includes(it.cat) && countItem(p, it.key) > 0 && (!preselect || it.key === preselect));
-  if (!usable.length) { actionbar(p, '§7You have no items that can be used on DB Mons.'); return; }
+  if (!usable.length) { actionbar(p, '§7You have no items that can be used on DBMon.'); return; }
   let it = usable[0];
   if (!preselect) {
     const s = await choose(p, `Use on ${displayName(m)}`, '', [...usable.map((x) => ({ text: `${x.name} §8x${countItem(p, x.key)}\n§r§8${x.desc.slice(0, 44)}`, icon: `textures/items/dbmon/${x.key}` })), BACK]);
@@ -193,12 +193,12 @@ export async function pcMenu(p: Player) {
       { text: `§lDeposit from party`, icon: 'textures/ui/dbmon/btn_party' },
       ...mons.map((m) => monButton(m, false)),
     ];
-    const s = await choose(p, `§lPC Box ${box + 1}`, `§7${mons.length}/${BOX_SIZE} DB Mons. Choose one to withdraw, view or release.`, btns);
+    const s = await choose(p, `§lPC Box ${box + 1}`, `§7${mons.length}/${BOX_SIZE} DBMon. Choose one to withdraw, view or release.`, btns);
     if (s < 0) return;
     if (s === 0) { box = (box + BOX_COUNT - 1) % BOX_COUNT; continue; }
     if (s === 1) { box = (box + 1) % BOX_COUNT; continue; }
     if (s === 2) {
-      if (d.party.length <= 1) { actionbar(p, '§cKeep at least one DB Mon in your party.'); continue; }
+      if (d.party.length <= 1) { actionbar(p, '§cKeep at least one DBMon in your party.'); continue; }
       if (mons.length >= BOX_SIZE) { actionbar(p, '§cThis box is full.'); continue; }
       const i = await choose(p, 'Deposit', '', [...d.party.map((m) => monButton(m, m.uid === d.out)), BACK]);
       if (i < 0 || i >= d.party.length) continue;
@@ -264,7 +264,7 @@ export async function dexMenu(p: Player) {
 async function bagMenu(p: Player) {
   const b = bag(p);
   const keys = Object.keys(b).filter((k) => ITEM_BY_KEY[k]);
-  if (!keys.length) { await info(p, 'Bag', 'Your bag is empty.\n\n§7Craft §fCapsules§7 (red dye, iron nuggets, a button, white dye) and §fTonics§7, or buy items from the Clerk in any DB Center.'); return; }
+  if (!keys.length) { await info(p, 'Bag', 'Your bag is empty.\n\n§7Craft §fCapsules§7 (red dye, iron nuggets, a button, white dye) and §fTonics§7, or buy items from the Clerk in any DBMon Center.'); return; }
   const s = await choose(p, '§lBag', '§7Items are kept in your normal inventory.', [...keys.map((k) => ({ text: `${ITEM_BY_KEY[k].name} §8x${b[k]}\n§r§8${ITEM_BY_KEY[k].desc.slice(0, 44)}`, icon: `textures/items/dbmon/${k}` })), BACK]);
   if (s < 0 || s >= keys.length) return;
   const it = ITEM_BY_KEY[keys[s]];
@@ -311,13 +311,13 @@ export async function guide(p: Player) {
     lines.push(`§e► Next: ${g.gym} (${titleCase(g.type)} type, Lv. ~${g.levels[1]})\n  Leader ${g.leader}: ${dirText(p, loc.x, loc.z)}`);
   } else {
     const loc = leagueLocation();
-    lines.push(`§e► All 8 badges! Challenge the DB Mons League: ${dirText(p, loc.x, loc.z)}`);
+    lines.push(`§e► All 8 badges! Challenge the DBMon League: ${dirText(p, loc.x, loc.z)}`);
   }
   lines.push('', '§lGyms');
   GYMS.forEach((g, i) => { const l = gymLocation(i); lines.push(`${d.badges & (1 << i) ? '§6●' : '§8○'} §f${g.gym} §7(${titleCase(g.type)}) - ${dirText(p, l.x, l.z)}`); });
   const ll = leagueLocation();
-  lines.push(`§d◆ §fDB Mons League §7- ${dirText(p, ll.x, ll.z)}`);
-  lines.push('', '§lHow to play', '§7• Hit or interact with a wild DB Mon to battle it.', '§7• Throw Capsules (use the item) at wild DB Mons to catch them. Weaken them first!', '§7• Sneak + interact with your DB Mon for its menu; interact to ride big ones.', '§7• Healing Stations & Medics restore your team. Clerks sell items.', '§7• Route trainers challenge you on sight. Gym Leaders give badges.', '§7• Use the DB Pad (or /dbmon:pad) any time.');
+  lines.push(`§d◆ §fDBMon League §7- ${dirText(p, ll.x, ll.z)}`);
+  lines.push('', '§lHow to play', '§7• Hit or interact with a wild DBMon to battle it.', '§7• Throw Capsules (use the item) at wild DBMon to catch them. Weaken them first!', '§7• Sneak + interact with your DBMon for its menu; interact to ride big ones.', '§7• Healing Stations & Medics restore your team. Clerks sell items.', '§7• Route trainers challenge you on sight. Gym Leaders give badges.', '§7• Use the DBMon Pad (or /dbmon:pad) any time.');
   await info(p, '§lGuide & Map', lines.join('\n'));
 }
 

@@ -15,7 +15,7 @@ const isNight = () => { const t = world.getTimeOfDay(); return t >= 13000 && t <
 export async function castLure(p: Player) {
   if (fishing.has(p.id) || inBattle(p)) return;
   const d = getData(p);
-  if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cYour DB Mons need healing before you can fish.'); return; }
+  if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cYour DBMon need healing before you can fish.'); return; }
   let hit;
   try { hit = p.getBlockFromViewDirection({ includeLiquidBlocks: true, includePassableBlocks: false, maxDistance: 16 }); } catch { hit = undefined; }
   if (!hit || !hit.block.typeId.includes('water')) { actionbar(p, '§7Aim the Lure Rod at water to fish.'); return; }

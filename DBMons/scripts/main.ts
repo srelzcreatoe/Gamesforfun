@@ -1,4 +1,4 @@
-// DB Mons - entry point. Wires world events, ticks and custom commands to the gameplay modules.
+// DBMon - entry point. Wires world events, ticks and custom commands to the gameplay modules.
 import {
   world, system, Player, Entity, CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType, CustomCommandOrigin,
 } from '@minecraft/server';
@@ -33,32 +33,32 @@ system.beforeEvents.startup.subscribe((ev) => {
   const r = ev.customCommandRegistry;
   try {
     r.registerEnum('dbmon:onoff', ['on', 'off']);
-    r.registerCommand({ name: 'dbmon:pad', description: 'Open your DB Pad (party, PC, Dex, bag, map).', permissionLevel: CommandPermissionLevel.Any }, (o) => {
+    r.registerCommand({ name: 'dbmon:pad', description: 'Open your DBMon Pad (party, PC, Dex, bag, map).', permissionLevel: CommandPermissionLevel.Any }, (o) => {
       const p = asPlayer(o);
       if (!p) return fail('Players only.');
       system.run(() => void openPad(p));
       return ok();
     });
-    r.registerCommand({ name: 'dbmon:party', description: 'Open your DB Mons party.', permissionLevel: CommandPermissionLevel.Any }, (o) => {
+    r.registerCommand({ name: 'dbmon:party', description: 'Open your DBMon party.', permissionLevel: CommandPermissionLevel.Any }, (o) => {
       const p = asPlayer(o);
       if (!p) return fail('Players only.');
       system.run(() => void partyMenu(p));
       return ok();
     });
-    r.registerCommand({ name: 'dbmon:heal', description: 'Fully heal your DB Mons party.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true }, (o) => {
+    r.registerCommand({ name: 'dbmon:heal', description: 'Fully heal your DBMon party.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true }, (o) => {
       const p = asPlayer(o);
       if (!p) return fail('Players only.');
       system.run(() => healParty(p));
       return ok('Party healed.');
     });
     r.registerCommand({
-      name: 'dbmon:give', description: 'Give yourself a DB Mon.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true,
+      name: 'dbmon:give', description: 'Give yourself a DBMon.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true,
       mandatoryParameters: [{ name: 'species', type: CustomCommandParamType.String }], optionalParameters: [{ name: 'level', type: CustomCommandParamType.Integer }, { name: 'shiny', type: CustomCommandParamType.Boolean }],
     }, (o, species: string, level?: number, shiny?: boolean) => {
       const p = asPlayer(o);
       if (!p) return fail('Players only.');
       const key = String(species).toLowerCase().replace(/^dbmon:/, '');
-      if (!SPECIES_BY_KEY[key]) return fail(`Unknown DB Mon '${species}'.`);
+      if (!SPECIES_BY_KEY[key]) return fail(`Unknown DBMon '${species}'.`);
       system.run(() => {
         const m = makeMon(key, Math.max(1, Math.min(100, level ?? 5)), { ot: p.name, shiny: shiny ?? false });
         void addCaughtMon(p, m, 'capsule');
@@ -85,7 +85,7 @@ system.beforeEvents.startup.subscribe((ev) => {
       system.run(() => { if (!rebuildSite(id)) world.sendMessage(`§cUnknown site '${id}'. Sites: ${allSites().map((s) => s.id).join(', ')}`); });
       return ok();
     });
-  } catch (e) { console.warn(`[DB Mons] command registration failed: ${e}`); }
+  } catch (e) { console.warn(`[DBMon] command registration failed: ${e}`); }
 });
 
 // ------------------------------------------------------------------------------------- world start
@@ -106,8 +106,8 @@ function welcome(p: Player, first: boolean) {
   hudRefresh(p);
   if (!d.starter) {
     const lab = labLocation();
-    msg(p, `§b§lWelcome to DB Mons!§r §7Visit §eProfessor Ada Quill§7 at the lab (${Math.round(lab.x)}, ${Math.round(lab.y)}, ${Math.round(lab.z)}) to choose your first partner. Open your §bDB Pad§7 any time for the guide and map.`);
-    if (first) try { p.onScreenDisplay.setTitle('§b§lDB Mons', { subtitle: 'Find the Professor\'s lab to begin!', fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch { /* */ }
+    msg(p, `§b§lWelcome to DBMon!§r §7Visit §eProfessor Ada Quill§7 at the lab (${Math.round(lab.x)}, ${Math.round(lab.y)}, ${Math.round(lab.z)}) to choose your first partner. Open your §bDBMon Pad§7 any time for the guide and map.`);
+    if (first) try { p.onScreenDisplay.setTitle('§b§lDBMon', { subtitle: 'Find the Professor\'s lab to begin!', fadeInDuration: 10, stayDuration: 60, fadeOutDuration: 20 }); } catch { /* */ }
   }
 }
 
@@ -137,9 +137,9 @@ world.afterEvents.itemUse.subscribe((ev) => {
     const it = ITEM_BY_KEY[key];
     if (it && USE_ON_MON.has(it.cat)) {
       const d = getData(p);
-      if (!d.party.length) { actionbar(p, '§7You have no DB Mons to use this on.'); return; }
+      if (!d.party.length) { actionbar(p, '§7You have no DBMon to use this on.'); return; }
       void (async () => {
-        const i = await choose(p, `Use ${it.name}`, `${it.desc}\n\nOn which DB Mon?`, d.party.map((m) => ({ text: `${m.nick || SPECIES_BY_KEY[m.sp].name} Lv${m.lv}\n§8HP ${m.hp}`, icon: `textures/ui/dbmon/icons/${m.sp}` })));
+        const i = await choose(p, `Use ${it.name}`, `${it.desc}\n\nOn which DBMon?`, d.party.map((m) => ({ text: `${m.nick || SPECIES_BY_KEY[m.sp].name} Lv${m.lv}\n§8HP ${m.hp}`, icon: `textures/ui/dbmon/icons/${m.sp}` })));
         if (i >= 0) await useItemOn(p, i, key);
       })();
     }
@@ -170,8 +170,8 @@ world.afterEvents.projectileHitBlock.subscribe((ev) => {
 async function tryWildBattle(p: Player, e: Entity) {
   if (inBattle(p) || entityInBattle(e) || !isWild(e)) return;
   const d = getData(p);
-  if (!d.party.length) { actionbar(p, '§eYou need a DB Mon to battle! Visit the Professor\'s lab.'); return; }
-  if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cAll your DB Mons have fainted! Heal them first.'); return; }
+  if (!d.party.length) { actionbar(p, '§eYou need a DBMon to battle! Visit the Professor\'s lab.'); return; }
+  if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cAll your DBMon have fainted! Heal them first.'); return; }
   recall(p, true);
   await startBattle(p, { wild: e });
 }
@@ -207,9 +207,9 @@ world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   if (inBattle(p)) return;
   try {
     if (b.typeId === 'dbmon:healing_station') {
-      if (!getData(p).party.length) { actionbar(p, '§7No DB Mons to heal yet.'); return; }
+      if (!getData(p).party.length) { actionbar(p, '§7No DBMon to heal yet.'); return; }
       healParty(p, b.center());
-      actionbar(p, '§d§lYour DB Mons are fully healed!');
+      actionbar(p, '§d§lYour DBMon are fully healed!');
     } else if (b.typeId === 'dbmon:pc_terminal') {
       psound(p, 'dbmon.sfx.ui_open');
       void pcMenu(p);
@@ -233,4 +233,4 @@ system.runInterval(() => {
   if (tick % 600 === 0) for (const p of players) { const d = getData(p); d.play++; markDirty(p); }
 }, 2);
 
-console.log('[DB Mons] scripts loaded');
+console.log('[DBMon] scripts loaded');

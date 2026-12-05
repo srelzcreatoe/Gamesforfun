@@ -1,4 +1,4 @@
-// DB Mon creation, stats and progression (XP, levels, EVs, moves, evolution). Pure logic, no
+// DBMon creation, stats and progression (XP, levels, EVs, moves, evolution). Pure logic, no
 // @minecraft imports. All functions mutate the given MonData in place where noted.
 import { ABILITIES, MOVE_BY_KEY, NATURES, SPECIES_BY_KEY, TYPES } from './data';
 import type { MonData, Species, StatKey, TypeKey } from './types';
@@ -26,7 +26,7 @@ export const DEFAULT_SHINY_ODDS = 1024;
 /** Species of a mon; throws a descriptive error for unknown keys. */
 export function speciesOf(mon: MonData): Species {
   const sp = SPECIES_BY_KEY[mon.sp];
-  if (!sp) throw new Error(`Unknown DB Mon species "${mon.sp}"`);
+  if (!sp) throw new Error(`Unknown DBMon species "${mon.sp}"`);
   return sp;
 }
 
@@ -138,7 +138,7 @@ export interface MakeMonOpts {
 export function makeMon(speciesKey: string, level: number, opts: MakeMonOpts = {}): MonData {
   const rng = opts.rng ?? Math.random;
   const sp = SPECIES_BY_KEY[speciesKey];
-  if (!sp) throw new Error(`Unknown DB Mon species "${speciesKey}"`);
+  if (!sp) throw new Error(`Unknown DBMon species "${speciesKey}"`);
   const lv = Math.max(1, Math.min(MAX_LEVEL, Math.round(level)));
   const iv = STAT_KEYS.map(() => randInt(rng, 0, 31));
   const nat = opts.nat !== undefined ? opts.nat : randInt(rng, 0, NATURES.length - 1);
@@ -324,7 +324,7 @@ export interface EvolveResult {
 /** Evolves in place: keeps the HP ratio, recalculates stats, offers moves of the new form. */
 export function evolve(mon: MonData, toKey: string): EvolveResult {
   const to = SPECIES_BY_KEY[toKey];
-  if (!to) throw new Error(`Unknown DB Mon species "${toKey}"`);
+  if (!to) throw new Error(`Unknown DBMon species "${toKey}"`);
   const from = mon.sp;
   const oldMax = maxHp(mon);
   const ratio = oldMax > 0 ? mon.hp / oldMax : 1;

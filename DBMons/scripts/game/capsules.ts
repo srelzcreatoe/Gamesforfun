@@ -1,4 +1,4 @@
-// Capsule throwing outside of battle: item use -> projectile -> hit a wild DB Mon -> capture attempt.
+// Capsule throwing outside of battle: item use -> projectile -> hit a wild DBMon -> capture attempt.
 import { Player, Entity, Vector3, world, system, EntityProjectileComponent, ItemStack } from '@minecraft/server';
 import { ITEM_BY_KEY, SPECIES_BY_KEY } from '../core/data';
 import { captureValue } from '../battle/engine';
@@ -48,7 +48,7 @@ export async function onCapsuleHitEntity(projId: string, target: Entity, startBa
   if (!p || !isValid(target)) return;
   if (!isWild(target) || target.hasTag('dbmon_inbattle')) {
     try { target.dimension.spawnItem(new ItemStack(`dbmon:${info.cap}`, 1), target.location); } catch { /* */ }
-    if (target.hasTag('dbmon_owned')) actionbar(p, '§cYou can\'t capture someone else\'s DB Mon!');
+    if (target.hasTag('dbmon_owned')) actionbar(p, '§cYou can\'t capture someone else\'s DBMon!');
     return;
   }
   const m = monOf(target);

@@ -41,7 +41,7 @@ export function getData(p: Player): PlayerData {
   try {
     const raw = p.getDynamicProperty(KEY);
     if (typeof raw === 'string' && raw.length) d = { ...d, ...JSON.parse(raw) };
-  } catch (e) { console.warn('[DBMons] corrupt player data, resetting', e); }
+  } catch (e) { console.warn('[DBMon] corrupt player data, resetting', e); }
   cache.set(p.id, d!);
   return d!;
 }
@@ -53,10 +53,10 @@ export function saveData(p: Player) {
   if (!d) return;
   try {
     const s = JSON.stringify(d);
-    if (s.length > 32000) console.warn('[DBMons] player data near size limit', s.length);
+    if (s.length > 32000) console.warn('[DBMon] player data near size limit', s.length);
     p.setDynamicProperty(KEY, s);
     dirty.delete(p.id);
-  } catch (e) { console.warn('[DBMons] save failed', e); }
+  } catch (e) { console.warn('[DBMon] save failed', e); }
 }
 
 export function flushAll() {

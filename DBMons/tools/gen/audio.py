@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DB Mons - procedural audio generator (creature cries, sound effects, chiptune music).
+"""DBMon - procedural audio generator (creature cries, sound effects, chiptune music).
 
     python3 tools/gen/audio.py --data data --out <dir> [--jobs N] [--only cry,sfx,music]
                                [--force] [--preview previews/audio]
@@ -2183,7 +2183,7 @@ def make_preview(out_dir, preview_dir, species):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='DB Mons procedural audio generator')
+    ap = argparse.ArgumentParser(description='DBMon procedural audio generator')
     ap.add_argument('--data', default='data', help='data folder (species.json, moves.json)')
     ap.add_argument('--out', required=True, help='output folder (sounds/dbmon/... + sound_manifest.json)')
     ap.add_argument('--jobs', type=int, default=os.cpu_count() or 2)
