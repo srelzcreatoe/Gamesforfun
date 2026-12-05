@@ -258,3 +258,13 @@ export function mir(sx, o) {
 /** Mirror a bone pivot / rotation defined for the left side. */
 export const mirP = (sx, p) => (sx > 0 ? p : [-p[0], p[1], p[2]]);
 export const mirR = (sx, r) => (sx > 0 ? r : [r[0], -r[1], -r[2]]);
+
+/** Rotate a Bedrock-space vector by a Bedrock cube/bone rotation [rx, ry, rz] (degrees), matching the engine. */
+export function rotVec(rot, v) {
+  const D = Math.PI / 180, a = -rot[0] * D, b = -rot[1] * D, c = rot[2] * D;
+  let [x, y, z] = [-v[0], v[1], v[2]];
+  [y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+  [x, z] = [x * Math.cos(b) + z * Math.sin(b), -x * Math.sin(b) + z * Math.cos(b)];
+  [x, y] = [x * Math.cos(c) - y * Math.sin(c), x * Math.sin(c) + y * Math.cos(c)];
+  return [-x, y, z];
+}

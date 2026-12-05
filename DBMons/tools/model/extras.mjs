@@ -2,7 +2,7 @@
 // (manes, ruffs, tusks, gauntlets, curls, capes, plasma spikes ...). They attach to geometry the
 // body plan recorded on S: S.headBox (head bone), S.bodyBox (torso + its bone), S.arm (left arm,
 // mirrored), S.snout. Conventions as in parts.mjs: front -Z, up +Y, creature's left +X.
-import { rbox, mir, mirP, mirR } from './model.mjs';
+import { rbox, mir, mirP, mirR, rotVec } from './model.mjs';
 
 export const EXTRAS = [
   'mane', 'ruff', 'cheek_tufts', 'shoulder_spikes', 'chest_gem', 'gauntlets', 'hair_curls', 'tusks_big',
@@ -115,10 +115,11 @@ export function buildExtras(m, S) {
         m.pair((s, sx) => {
           const x = w / 2 - 0.4;
           const l1 = R(2.6), l2 = R(2.2);
-          m.cube(bone, mir(sx, { from: [x - 0.7, y - 0.5, z - 0.7], size: [1.4, l1 + 0.5, 1.4], rot: [-20, 0, 25], pivot: [x, y, z], paint: { mat: 'ivory' }, uvKey: 'tusk1' }));
-          const a = (25 * Math.PI) / 180, b2 = (20 * Math.PI) / 180;
-          const ex = x + Math.sin(a) * l1, ey = y + Math.cos(a) * Math.cos(b2) * l1, ez = z - Math.sin(b2) * l1;
-          m.cube(bone, mir(sx, { from: [ex - 0.55, ey - 0.6, ez - 0.55], size: [1.1, l2 + 0.6, 1.1], rot: [-40, 0, -5], pivot: [ex, ey, ez], paint: { mat: 'ivory', tip: { axis: 'y', from: ey, to: ey + l2, color: 'accent', start: 0.7 } }, uvKey: 'tusk2' }));
+          const r1 = [14, 0, 25], r2 = [-12, 0, -6];
+          m.cube(bone, mir(sx, { from: [x - 0.7, y - 0.5, z - 0.7], size: [1.4, l1 + 0.5, 1.4], rot: r1, pivot: [x, y, z], paint: { mat: 'ivory' }, uvKey: 'tusk1' }));
+          const tv = rotVec(r1, [0, l1 - 0.2, 0]);
+          const ex = x + tv[0], ey = y + tv[1], ez = z + tv[2];
+          m.cube(bone, mir(sx, { from: [ex - 0.55, ey - 0.6, ez - 0.55], size: [1.1, l2 + 0.6, 1.1], rot: r2, pivot: [ex, ey, ez], paint: { mat: 'ivory', tip: { axis: 'y', from: ey, to: ey + l2, color: 'accent', start: 0.7 } }, uvKey: 'tusk2' }));
         });
         break;
       }

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EXTRAS } from './model/extras.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -11,7 +12,7 @@ const which = process.argv[2] || 'all';
 const types = D('types.json').order;
 const abilities = Object.keys(D('abilities.json'));
 const E = {
-  plan: ['quad', 'biped', 'bird', 'serpent', 'fish', 'blob', 'insect', 'dragon', 'floater', 'golem'],
+  plan: ['quad', 'biped', 'bird', 'serpent', 'fish', 'blob', 'insect', 'dragon', 'floater', 'golem', 'humanoid', 'ape'],
   build: ['slim', 'normal', 'chunky'],
   head: ['small', 'normal', 'big'],
   pattern: ['plain', 'belly', 'stripes', 'spots', 'mask', 'socks', 'gradient', 'split', 'bands'],
@@ -41,7 +42,7 @@ const err = (where, msg) => errors.push(`${where}: ${msg}`);
 
 export function validateSpecies(list) {
   if (!Array.isArray(list)) return err('species', 'not an array');
-  if (list.length !== 200) err('species', `expected 200 entries, got ${list.length}`);
+  if (list.length < 200 || list.length > 255) err('species', `expected 200-255 entries (glyph page limit), got ${list.length}`);
   const keys = new Map();
   const names = new Set();
   list.forEach((s, i) => {
@@ -69,6 +70,12 @@ export function validateSpecies(list) {
     if (typeof s.dex !== 'string' || s.dex.length < 20 || s.dex.length > 220) err(w, 'bad dex text length');
     const L = s.look || {};
     for (const f of ['plan', 'build', 'head', 'pattern', 'eyes', 'mouth', 'ears', 'head_extra', 'tail', 'back', 'arms', 'glow', 'aura']) if (!E[f].includes(L[f])) err(w, `bad look.${f} "${L[f]}"`);
+    if (L.extras && (!Array.isArray(L.extras) || L.extras.some((x) => !EXTRAS.includes(x)))) err(w, `bad look.extras ${JSON.stringify(L.extras)}`);
+    if (s.mega) {
+      if (typeof s.mega.name !== 'string' || s.mega.name.length > 20) err(w, 'bad mega.name');
+      if (!s.mega.stats || STATS.some((k) => !Number.isInteger(s.mega.stats[k]) || s.mega.stats[k] < s.stats[k])) err(w, 'bad mega.stats');
+      if (s.mega.look?.extras && s.mega.look.extras.some((x) => !EXTRAS.includes(x))) err(w, 'bad mega.look.extras');
+    }
     if (typeof L.cheeks !== 'boolean') err(w, 'look.cheeks must be boolean');
     for (const c of ['primary', 'secondary', 'accent', 'detail', 'eye']) if (!HEX.test(L.colors?.[c] || '')) err(w, `bad color ${c}`);
     if (L.shiny) for (const c of ['primary', 'secondary', 'accent']) if (!HEX.test(L.shiny[c] || '')) err(w, `bad shiny color ${c}`);
@@ -96,7 +103,7 @@ export function validateSpecies(list) {
   starters.forEach((s, i) => { if (!s.types?.includes(want[i])) err(`species[${i}]`, `starter slot should include ${want[i]}`); if (s.rarity !== 'starter') err(`species[${i}]`, 'starter rarity'); });
   const plans = {};
   list.forEach((s) => { plans[s.look?.plan] = (plans[s.look?.plan] || 0) + 1; });
-  for (const p of E.plan) if ((plans[p] || 0) < 8) warn.push(`plan ${p} only used ${plans[p] || 0} times`);
+  for (const p of E.plan) if ((plans[p] || 0) < 2) warn.push(`plan ${p} only used ${plans[p] || 0} times`);
   return { plans };
 }
 

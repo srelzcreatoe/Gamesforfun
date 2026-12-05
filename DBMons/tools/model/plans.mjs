@@ -615,7 +615,7 @@ const PLANS = {
     });
     buildArms(m, S, 'body', body, { armW: R(D.armW), armL: R(D.armL), splay: 10, inset: 0.2, fist: Math.round(R(D.armW) * 1.35), fistColor: 'accent' });
     const y0 = legH + bh - hs * 0.45 - bev, z0 = -bd / 2 - hs * 0.55 + bev;
-    buildHead(m, S, { parent: 'body', pivot: [0, y0, z0 + hs / 2], w: hs, h: hs, d: hs, y0, z0, snout: false });
+    buildHead(m, S, { parent: 'body', pivot: [0, y0, z0 + hs / 2], w: hs, h: hs, d: hs, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
     buildBack(m, S, 'body', body);
     if (S.look.tail !== 'none') buildTail(m, S, 'body', [0, legH + bh * 0.25, bd / 2 - 0.5 - bev], R(2.2), R(5), 10);
     return { seatY: legH + bh, legH, stride: legH, kind: 'golem' };
