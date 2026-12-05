@@ -1,6 +1,7 @@
 // Signature-move cinematics. Each final starter form and each legend has its own sequence: camera
 // shots, the user moving through the arena, layered particles, flashes and camera shake. A sequence
 // resolves at the moment of impact (the battle then shows the damage) and returns the user home.
+import { hudBanner } from './hud';
 import { Entity, Dimension, Vector3, Player, EasingType } from '@minecraft/server';
 import { add, mul, lerp3, particle, colorVars, sizeVars, sound, isValid, sleep } from './util';
 import { play, cry, setTint, TINT } from './mons';
@@ -28,7 +29,7 @@ const hide = (e: Entity, on: boolean) => { try { if (on) e.addEffect('invisibili
 
 async function title(c: C, name: string, sub: string) {
   if (!c.p) return;
-  try { c.p.onScreenDisplay.setTitle(`§l${name}`, { subtitle: sub, fadeInDuration: 2, stayDuration: 26, fadeOutDuration: 8 }); } catch { /* */ }
+  hudBanner(c.p, `§l${name}\n${sub}`, 30);
 }
 
 /** Charge-up close-up on the user with type energy gathering in. */

@@ -21,6 +21,8 @@ export interface PlayerData {
   out: string;              // uid of the party mon that is currently sent out ('' = none)
   cam: boolean;             // battle camera on
   hud: boolean;             // party HUD on
+  ui?: 'c' | 'k';           // interface style: c = Cobblemon-style screens (default), k = classic forms/text HUD
+  theme?: 'l' | 'd';        // light / dark theme of the custom screens
   steps: number;            // battles fought (stats)
   caughtCount: number;
   play: number;             // minutes played

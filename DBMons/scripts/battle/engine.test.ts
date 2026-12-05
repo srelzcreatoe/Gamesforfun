@@ -14,6 +14,8 @@ import {
   Battle, BASH_SLOT, captureProbability, captureValue, xpForDefeat,
 } from './engine';
 import type { Action, BattleEvent, Side, SideInit, BattleOpts } from './engine';
+import HUDL from '../../data/hud_layout.json';
+import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, overflow, FORMS, moveTooltip } from '../core/uicodec';
 
 // ================================================================================================
 // Mini test harness
@@ -281,6 +283,51 @@ function testXp(): void {
 
 function learnableDamaging(sp: string, lv: number): number {
   return learnableUpTo(sp, lv).filter((k) => isDamaging(MOVE_BY_KEY[k])).length;
+}
+
+function testUI(): void {
+  const width = (defs: (string | number)[][]) => defs.reduce((a, d) => a + Number(d[1]), 0);
+  const partyLen = HUDL.party.prefix.length + width(HUDL.party.head) + HUDL.party.slots * width(HUDL.party.slot);
+  const battleLen = HUDL.battle.prefix.length + width(HUDL.battle.head) + HUDL.battle.sides * width(HUDL.battle.side);
+  const sts: Status[] = ['', 'brn', 'psn', 'tox', 'par', 'slp', 'frz'];
+  const rng = mulberry32(99);
+  const all = SPECIES.map((sp) => {
+    const m = makeMon(sp.key, 1 + (sp.id % 100), { rng });
+    m.st = sts[sp.id % 7];
+    if (sp.id % 5 === 0) m.hp = 0;
+    m.shiny = sp.id % 3 === 0;
+    if (sp.mega) m.fm = 1;
+    if (sp.id % 4 === 0) m.nick = 'Ünïcode~|§cNick';
+    return m;
+  });
+  overflow.length = 0;
+  for (let i = 0; i < all.length; i += 6) {
+    const team = all.slice(i, i + 6);
+    for (const theme of ['l', 'd'] as const) {
+      const pr = partyRecord(team, team[0].uid, { theme, show: true, banner: '§lBanner ✦' });
+      check(pr.startsWith(HUDL.party.prefix) && pr.slice(0, partyLen).length === partyLen && /^[\x20-\x7e]*$/.test(pr.slice(0, partyLen)), 'party record fixed ASCII', pr.slice(0, 80));
+      check(pr.slice(partyLen) === '§lBanner ✦', 'party banner after record');
+      const a = { mon: team[0], team, stages: { atk: 6, def: -6, sat: 2, sdf: -1, spd: 3, acc: -2, eva: 1 }, foe: false, wild: false };
+      const f = { mon: team[team.length - 1], team, foe: true, wild: i % 12 === 0 };
+      const br = battleRecord(a, f, { theme, show: true, turn: 123, trainer: 'Elite Council Member With A Long Name', log: ['§fLine 1', 'Line 2 ✦'] });
+      check(br.slice(0, battleLen).length === battleLen && /^[\x20-\x7e]*$/.test(br.slice(0, battleLen)), 'battle record fixed ASCII', br.slice(0, 80));
+      check(br.slice(battleLen) === '§fLine 1\nLine 2 ✦', 'battle log after record');
+      const fm = battleForm({ theme, ally: a, foe: f, turn: 3, log: [], prompt: 'x', phase: 'moves', trainerBattle: true, moves: team[0].mv.map((x) => ({ key: x.k, pp: x.pp, eff: 2, dmg: [10, 12] as [number, number] })), mega: 'on' });
+      check(fm.buttons.length === FORMS.battle.count && fm.title === 'dbm.battle.moves', 'battle form size/title');
+      check(fm.buttons.slice(0, team[0].mv.length).every((b) => !!b.icon && b.text.length > 0), 'move buttons have card + text');
+      const pf = partyForm(team, { theme, header: 'Party' });
+      check(pf.buttons.length === FORMS.party.count && pf.buttons.slice(0, team.length).every((b) => b.icon?.startsWith('textures/dbm/p/')), 'party form portraits');
+      for (const tab of ['info', 'moves', 'stats'] as const) {
+        const sf = summaryForm(team[1] ?? team[0], { theme, tab, actions: ['A', 'B', '', 'D', 'E'], canPrev: true, canNext: false });
+        check(sf.buttons.length === FORMS.summary.count && sf.title === `dbm.summary.${tab}` && sf.buttons[FORMS.summary.next].text === '', 'summary form', sf.title);
+      }
+    }
+  }
+  check(overflow.length === 0, 'no texture path cut by a field width', overflow.slice(0, 5));
+  const starters = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
+  const sf = starterForm(starters, 0, 'l');
+  check(starters.length <= FORMS.starter.ntiles && sf.buttons.length === FORMS.starter.count, 'starters fit the grid', starters.length);
+  check(MOVES.every((m) => moveTooltip({ key: m.key, pp: m.pp, eff: 1 }).split('\n').length <= 10), 'tooltips fit');
 }
 
 function testMega(): void {
@@ -1242,6 +1289,7 @@ export function runAll(log: (s: string) => void, opts: RunOpts = {}): number {
     ['run/items/flow/AI', testRunItemsFlow],
     ['AI strength', () => testAiStrength(log)],
     ['mega evolution', testMega],
+    ['ui records/forms', testUI],
   ];
   for (const [name, fn] of sections) {
     const before = failed, pBefore = passed, ts = Date.now();

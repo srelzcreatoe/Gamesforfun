@@ -6,6 +6,8 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { Img, hex2rgb, shade, mix, writeJSON } from '../lib/util.mjs';
 import { badgeIcon, capsuleIcon } from './icons.mjs';
+import { buildUIArt } from './uiart.mjs';
+import { buildUIScreens } from './uiscreens.mjs';
 
 const OUT = [22, 20, 30];
 const W = [255, 255, 255];
@@ -20,7 +22,7 @@ const SYM = {
   frost: ['...x...', '.x.x.x.', '..xxx..', 'xxxxxxx', '..xxx..', '.x.x.x.', '...x...'],
   terra: ['.......', '..xxx..', '.xxxxx.', '.xxx.xx', 'xxxxxxx', 'xx.xxxx', 'xxxxxxx'],
   gale: ['.......', 'xxxxx..', '.....x.', 'xxxxxx.', '.......', 'xxxx...', '....x..'],
-  brawl: ['.xxxx..', 'xxxxxx.', 'xxxxxxx', 'xxxxxxx', '.xxxxxx', '..xxxx.', '..xxx..'],
+  brawl: ['.x.x.x.', 'xxxxxxx', 'x.x.x.x', 'xxxxxxx', '.xxxxx.', '..xxxx.', '..xxx..'],
   toxic: ['.....x.', '..x.x.x', '.xxx.x.', 'xxxxx..', 'xxxxx..', 'xxxxx..', '.xxx...'],
   metal: ['..xxx..', '.xxxxx.', 'xxx.xxx', 'xx...xx', 'xxx.xxx', '.xxxxx.', '..xxx..'],
   shade: ['..xxx..', '.xx....', 'xx.....', 'xx.....', 'xx.....', '.xx....', '..xxx..'],
@@ -157,8 +159,8 @@ export function buildUI({ ROOT, RP, species, types, league }) {
   let have = 0;
   for (const s of species) {
     const f = path.join(ICONS, `${s.key}.png`);
-    if (fs.existsSync(f)) { fs.copyFileSync(f, path.join(UI, 'icons', `${s.key}.png`)); have++; }
-    else upscale(art('unknown'), 4).save(path.join(UI, 'icons', `${s.key}.png`));
+    if (fs.existsSync(f)) { fs.mkdirSync(path.join(RP, 'textures/dbm/p'), { recursive: true }); fs.copyFileSync(f, path.join(RP, 'textures/dbm/p', `${s.key}.png`)); have++; }
+    else upscale(art('unknown'), 4).save(path.join(RP, 'textures/dbm/p', `${s.key}.png`));
   }
   // HUD panel (nine-slice)
   const hp = new Img(16, 16);
@@ -199,38 +201,10 @@ export function buildUI({ ROOT, RP, species, types, league }) {
   }
   E2.save(path.join(RP, 'font/glyph_E2.png'));
 
-  // ------------------------------------------------------------------ HUD overlay (JSON UI)
-  const panel = (prefix, source) => ({
-    type: 'image', texture: 'textures/ui/dbmon/hud_panel', size: ['100%c + 10px', '100%c + 8px'], alpha: 0.9, layer: 30,
-    bindings: [
-      { binding_name: source, binding_name_override: '#raw', binding_type: 'global' },
-      { binding_type: 'view', source_property_name: `((not ((#raw - '${prefix}') = #raw)) and (not ((#raw - '${prefix}') = '')))`, target_property_name: '#visible' },
-    ],
-    controls: [{
-      text: {
-        type: 'label', size: ['default', 'default'], max_size: [240, 'default'], text: '#text', color: [1, 1, 1], shadow: true, layer: 31, offset: [0, 0.5],
-        bindings: [
-          { binding_name: source, binding_name_override: '#raw', binding_type: 'global' },
-          { binding_type: 'view', source_property_name: `(#raw - '${prefix}')`, target_property_name: '#text' },
-        ],
-      },
-    }],
-  });
-  const hud = {
-    namespace: 'hud',
-    root_panel: {
-      modifications: [{ array_name: 'controls', operation: 'insert_back', value: [{ 'dbm_party@hud.dbm_party_panel': {} }, { 'dbm_battle@hud.dbm_battle_panel': {} }] }],
-    },
-    dbm_party_panel: { ...panel('dbp:', '#hud_title_text_string'), anchor_from: 'left_middle', anchor_to: 'left_middle', offset: [3, -10] },
-    dbm_battle_panel: { ...panel('dbb:', '#hud_subtitle_text_string'), anchor_from: 'top_middle', anchor_to: 'top_middle', offset: [0, 3] },
-    // hide the vanilla title/subtitle while our channel is in use
-    hud_title_text: {
-      bindings: [
-        { binding_name: '#hud_title_text_string' },
-        { binding_type: 'view', source_property_name: "((#hud_title_text_string - 'dbp:') = #hud_title_text_string)", target_property_name: '#visible' },
-      ],
-    },
-  };
-  writeJSON(path.join(RP, 'ui/hud_screen.json'), hud);
+  // ------------------------------------------------------------------ Cobblemon-style screens + HUD (JSON UI)
+  buildUIArt({ RP, types });
+  buildUIScreens({ RP });
   console.log(`[ui] ${have}/${species.length} portraits, glyph pages E1/E2, ${typeList.length} type badges, HUD overlay`);
 }
+
+export { SYM, sym, outline, disc, rect, art, symIcon, upscale, downscale, loadPNG };

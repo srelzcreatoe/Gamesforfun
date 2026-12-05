@@ -8,7 +8,8 @@ import { maxHp, displayName, gainXp, learnMove, evolve, addEvs, moveMaxPp, healF
 import type { BattleEvent as BEv } from '../battle/engine';
 import { getData, markDirty, saveData, markSeen, markCaught, depositToPC } from './store';
 import { meta, monOf, setMonOf, setPose, setTint, setForm, play, cry, statusTint, POSE, TINT, sendOut, recall, sentOut, nameTagFor, ringVars } from './mons';
-import { setBattleHud, battleSideText, battleHudMode, hudRefresh } from './hud';
+import { setBattleView, battleSideText, battleHudMode, hudRefresh, hudBanner, cobbleUI, themeOf } from './hud';
+import { battleForm, partyForm, FORMS, type SideView } from '../core/uicodec';
 import { choose, confirm, info } from './forms';
 import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
 import { hasCine, playCine } from './cine';
@@ -188,12 +189,76 @@ async function loop(ctx: Ctx) {
   }
 }
 
-function updateHud(ctx: Ctx) {
+function sideView(ctx: Ctx, s: 0 | 1): SideView {
+  const { b, o } = ctx;
+  return { mon: b.activeMon(s), team: b.sides[s].party, stages: b.stages(s), foe: s === 1, wild: s === 1 && !o.trainer };
+}
+function updateHud(ctx: Ctx, formOpen = false) {
   const { b, p, o } = ctx;
+  if (ctx.over && !active.has(p.id)) return;
   const mine = b.activeMon(0), foe = b.activeMon(1);
   const foeName = o.trainer ? `${o.trainer.title} ${o.trainer.name}` : undefined;
   const balls = o.trainer ? '  ' + b.sides[1].party.map((m) => (m.hp > 0 ? '§c■' : '§8■')).join('') : '';
-  setBattleHud(p, `${battleSideText(foe, true, foeName)}${balls}\n§r \n${battleSideText(mine, false)}`);
+  const classic = `${battleSideText(foe, true, foeName)}${balls}\n§r \n${battleSideText(mine, false)}`;
+  setBattleView(p, { ally: sideView(ctx, 0), foe: sideView(ctx, 1), turn: b.turnNo, trainer: foeName, log: ctx.log, formOpen, classic });
+}
+
+/** Shows the Cobblemon-style battle form (menu or move phase); hides the HUD cards meanwhile. */
+async function battleScreen(ctx: Ctx, phase: 'menu' | 'moves'): Promise<number> {
+  const { b, p, o } = ctx;
+  const mine = b.activeMon(0);
+  const foeMax = maxHp(b.activeMon(1));
+  const canMega = b.canMega(0);
+  const f = battleForm({
+    theme: themeOf(p), ally: sideView(ctx, 0), foe: sideView(ctx, 1), turn: b.turnNo, trainer: o.trainer ? `${o.trainer.title} ${o.trainer.name}` : undefined,
+    log: ctx.log, prompt: phase === 'menu' ? `What will ${displayName(mine)} do?` : ctx.megaArmed && canMega ? '§dMega Evolve, then use...' : 'Choose a move',
+    phase, trainerBattle: !!o.trainer, mega: canMega ? (ctx.megaArmed ? 'on' : 'off') : 'none',
+    moves: mine.mv.map((x) => {
+      const mv = MOVE_BY_KEY[x.k];
+      if (!mv || mv.cat === 'status') return { key: x.k, pp: x.pp };
+      const r = b.damageRange(0, x.k);
+      return { key: x.k, pp: x.pp, eff: r.eff, dmg: [Math.min(100, Math.round((r.min / foeMax) * 100)), Math.min(100, Math.round((r.max / foeMax) * 100))] as [number, number] };
+    }),
+  });
+  updateHud(ctx, true);
+  const s = await choose(p, f.title, f.body, f.buttons);
+  updateHud(ctx, false);
+  return s;
+}
+
+async function chooseActionCobble(ctx: Ctx): Promise<Action | undefined> {
+  const { b, p, o } = ctx;
+  const mine = b.activeMon(0);
+  let phase: 'menu' | 'moves' = ctx.skipToFight ? 'moves' : 'menu';
+  ctx.skipToFight = false;
+  for (let guard = 0; guard < 60; guard++) {
+    if (!p.isValid || b.over) return undefined;
+    const c = await battleScreen(ctx, phase);
+    if (phase === 'menu') {
+      if (c === -1) { await sleep(10); return undefined; }
+      if (c === 0) { if (!mine.mv.some((m) => m.pp > 0)) return { kind: 'move', slot: -1 }; phase = 'moves'; continue; }
+      if (c === 1) return bagMenu(ctx);
+      if (c === 2) { const to = await chooseReplacement(ctx, false); if (to < 0) continue; return { kind: 'switch', to }; }
+      if (c === 3) {
+        if (o.trainer) { if (await confirm(p, 'Forfeit?', 'You will lose this battle.', 'Forfeit', 'Keep fighting')) { await runEvents(ctx, b.forfeit(0)); ctx.over = true; return undefined; } continue; }
+        return { kind: 'run' };
+      }
+      continue;
+    }
+    if (c === -1 || c === FORMS.battle.back) { phase = 'menu'; continue; }
+    if (c === FORMS.battle.mega && b.canMega(0)) {
+      ctx.megaArmed = !ctx.megaArmed;
+      if (ctx.megaArmed) { psound(p, 'dbmon.sfx.mega_arm'); particle(ctx.dim, 'dbmon:mega_ring_glint', add(p.location, { x: 0, y: 1.1, z: 0 })); }
+      continue;
+    }
+    if (c >= 0 && c < mine.mv.length) {
+      if (mine.mv[c].pp <= 0) { actionbar(p, '§cNo PP left for that move!'); continue; }
+      const mega = b.canMega(0) && ctx.megaArmed;
+      ctx.megaArmed = false;
+      return { kind: 'move', slot: c, mega };
+    }
+  }
+  return undefined;
 }
 
 function movesBody(m: MonData): string {
@@ -204,6 +269,7 @@ function movesBody(m: MonData): string {
 }
 
 async function chooseAction(ctx: Ctx): Promise<Action | undefined> {
+  if (cobbleUI(ctx.p)) return chooseActionCobble(ctx);
   const { b, p, o } = ctx;
   const mine = b.activeMon(0), foe = b.activeMon(1);
   const sp = SPECIES_BY_KEY[mine.sp];
@@ -276,7 +342,15 @@ async function bagMenu(ctx: Ctx): Promise<Action | undefined> {
   }
   // medicine: choose target
   const d = getData(p);
-  const tb = d.party.map((m) => ({ text: `${displayName(m)} §7Lv.${m.lv}\n§r§8HP ${m.hp}/${maxHp(m)}${m.st ? ' · ' + m.st.toUpperCase() : ''}`, icon: `textures/ui/dbmon/icons/${m.sp}` }));
+  if (cobbleUI(p)) {
+    const f = partyForm(d.party, { theme: themeOf(p), header: `Use ${it.name} on...`, activeUid: d.party[b.active[0]]?.uid });
+    const t = await choose(p, f.title, '', f.buttons);
+    if (t < 0 || t >= d.party.length) return undefined;
+    if (!b.canUseItem(0, it.key, t)) { actionbar(p, '§cIt won\'t have any effect.'); return undefined; }
+    if (!consumeItem(p, it.key)) return undefined;
+    return { kind: 'item', item: it.key, target: t };
+  }
+  const tb = d.party.map((m) => ({ text: `${displayName(m)} §7Lv.${m.lv}\n§r§8HP ${m.hp}/${maxHp(m)}${m.st ? ' · ' + m.st.toUpperCase() : ''}`, icon: `textures/dbm/p/${m.sp}` }));
   tb.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
   const t = await choose(p, `Use ${it.name} on...`, '', tb);
   if (t < 0 || t >= d.party.length) return undefined;
@@ -289,9 +363,18 @@ async function chooseReplacement(ctx: Ctx, forced: boolean): Promise<number> {
   const { p, b } = ctx;
   const d = getData(p);
   for (let tries = 0; tries < 20; tries++) {
+    if (cobbleUI(p)) {
+      const f = partyForm(d.party, { theme: themeOf(p), header: forced ? 'Choose your next DBMon!' : 'Switch DBMon', activeUid: d.party[b.active[0]]?.uid, back: forced ? '' : 'Back' });
+      const s = await choose(p, f.title, '', f.buttons);
+      if (s < 0) { if (!forced) return -1; if (!p.isValid) return -1; await sleep(10); continue; }
+      if (s >= d.party.length) { if (!forced) return -1; continue; }
+      if (d.party[s].hp <= 0) { actionbar(p, '§cThat DBMon has fainted!'); continue; }
+      if (s === b.active[0] && !b.needsSwitch(0)) { actionbar(p, '§7Already in battle!'); if (!forced) return -1; continue; }
+      return s;
+    }
     const btns = d.party.map((m, i) => ({
       text: `${i === b.active[0] ? '§e' : m.hp > 0 ? '§f' : '§8'}${displayName(m)} §7Lv.${m.lv}\n§r§8HP ${m.hp}/${maxHp(m)}${m.hp <= 0 ? ' · FAINTED' : m.st ? ' · ' + m.st.toUpperCase() : ''}`,
-      icon: `textures/ui/dbmon/icons/${m.sp}`,
+      icon: `textures/dbm/p/${m.sp}`,
     }));
     if (!forced) btns.push({ text: '§7Back', icon: 'textures/ui/dbmon/btn_back' });
     const s = await choose(p, forced ? 'Choose your next DBMon!' : 'Switch DBMon', forced ? 'Your DBMon fainted. Who\'s next?' : '', btns);
@@ -353,7 +436,8 @@ function faceEachOther(ctx: Ctx) {
 function say(ctx: Ctx, text: string) {
   ctx.log.push(text);
   if (ctx.log.length > 6) ctx.log.shift();
-  actionbar(ctx.p, text);
+  if (cobbleUI(ctx.p)) updateHud(ctx);
+  else actionbar(ctx.p, text);
 }
 
 async function runEvents(ctx: Ctx, evs: BattleEvent[]) {
@@ -579,7 +663,7 @@ async function megaSequence(ctx: Ctx, ev: Extract<BEv, { t: 'mega' }>) {
   shake(0.5, 0.6);
   play(e, 'roar');
   cry(e, shadow ? 0.8 : 1.05);
-  try { p.onScreenDisplay.setTitle(shadow ? `§4§l${ev.name}` : `§d§l${ev.name}`, { fadeInDuration: 4, stayDuration: 30, fadeOutDuration: 10, subtitle: shadow ? '§5Shadow Surge!' : '§eMega Evolution!' }); } catch { /* */ }
+  hudBanner(p, shadow ? `§4§l${ev.name}\n§5Shadow Surge!` : `§d§l${ev.name}\n§eMega Evolution!`, 40);
   updateHud(ctx);
   await sleep(36);
   if (cam) battleCamera(ctx, -1);
@@ -772,7 +856,7 @@ async function finish(ctx: Ctx) {
   try { p.camera.clear(); } catch { /* */ }
   try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true); } catch { /* */ }
   battleHudMode(p, false);
-  setBattleHud(p, '');
+  setBattleView(p, undefined);
   try { p.stopMusic(); } catch { /* */ }
 
   // foe entities

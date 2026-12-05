@@ -1,0 +1,52 @@
+// Sample UI states for tools/ui-preview.mjs, built with the real encoders (scripts/core/uicodec.ts).
+import { makeMon } from '../scripts/core/mon';
+import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, type Theme, type SideView } from '../scripts/core/uicodec';
+import { SPECIES } from '../scripts/core/data';
+import type { MonData } from '../scripts/core/types';
+
+let seed = 7;
+const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+const mon = (k: string, lv: number, o: Partial<MonData> = {}): MonData => Object.assign(makeMon(k, lv, { rng, ot: 'Alex' } as any), o);
+
+const party: MonData[] = [
+  mon('haloback', 52, { nick: 'Kong' }), mon('calderam', 48), mon('tidetusk', 31), mon('thundrex', 40), mon('bloomstag', 28), mon('noctisune', 45),
+];
+party[1].hp = Math.round(party[1].hp * 0.42);
+party[2].hp = 0;
+party[3].st = 'par';
+party[4].hp = Math.round(party[4].hp * 0.15);
+party[5].shiny = true;
+party[0].mv = [{ k: 'halo_hammer', pp: 5 }, ...party[0].mv.filter((m) => m.k !== 'halo_hammer').slice(0, 3)];
+const foeTeam: MonData[] = [mon('dracolossus', 55), mon('stormtalon', 50), mon('kingfang', 51)];
+foeTeam[0].hp = Math.round(foeTeam[0].hp * 0.63);
+foeTeam[1].hp = 0;
+foeTeam[0].fm = 1;
+
+const ally: SideView = { mon: party[0], team: party, stages: { atk: 2, spd: -1 }, foe: false, wild: false };
+const foe: SideView = { mon: foeTeam[0], team: foeTeam, stages: { def: 1 }, foe: true, wild: false };
+const log = ['§fKong used §aHalo Hammer§f!', '§6It\'s super effective!', '§fDracolossus Mega Evolved into §dMega Dracolossus§f!', '§fMega Dracolossus used §bComet Cataclysm§f!', '§fKong\'s Attack rose sharply!'];
+
+export interface Scenario { name: string; hud?: { title: string; subtitle: string }; form?: { title: string; body: string; buttons: { text: string; icon?: string }[]; hover?: number }; bg: string }
+const out: Scenario[] = [];
+for (const theme of ['l', 'd'] as Theme[]) {
+  const T = theme === 'l' ? 'light' : 'dark';
+  out.push({ name: `hud_party_${T}`, bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme, show: true }), subtitle: '' } });
+  out.push({ name: `hud_battle_${T}`, bg: 'battle', hud: { title: partyRecord(party, party[0].uid, { theme, show: false, banner: '§d§lMega Dracolossus\n§eMega Evolution!' }), subtitle: battleRecord(ally, foe, { theme, show: true, turn: 4, trainer: 'Champion Valen', log }) } });
+  const base = { theme, ally, foe, turn: 4, trainer: 'Champion Valen', log, trainerBattle: true } as const;
+  const fm = battleForm({ ...base, phase: 'menu', prompt: 'What will Kong do?' });
+  out.push({ name: `battle_menu_${T}`, bg: 'battle', form: { ...fm, hover: 0 } });
+  const moves = party[0].mv.map((x, i) => ({ key: x.k, pp: x.pp, eff: [2, 1, 0.5, 1][i], dmg: [[38, 45], [20, 24], [8, 10], [14, 17]][i] as [number, number] }));
+  const fv = battleForm({ ...base, phase: 'moves', prompt: 'Choose a move', moves, mega: 'off' });
+  out.push({ name: `battle_moves_${T}`, bg: 'battle', form: { ...fv, hover: 0 } });
+  out.push({ name: `battle_moves_tip2_${T}`, bg: 'battle', form: { ...fv, hover: 3 } });
+  const pf = partyForm(party, { theme, header: 'Switch DBMon', activeUid: party[0].uid });
+  out.push({ name: `party_${T}`, bg: 'battle', form: { title: pf.title, body: '', buttons: pf.buttons, hover: 1 } });
+  for (const tab of ['info', 'moves', 'stats'] as const) {
+    const sf = summaryForm(party[0], { theme, tab, actions: ['Recall', 'Item', 'Name', '', 'To PC'], canPrev: false, canNext: true });
+    out.push({ name: `summary_${tab}_${T}`, bg: 'field', form: { title: sf.title, body: '', buttons: sf.buttons } });
+  }
+  const starters = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
+  const st = starterForm(starters, 4, theme);
+  out.push({ name: `starter_${T}`, bg: 'lab', form: { title: st.title, body: '', buttons: st.buttons, hover: 9 } });
+}
+(globalThis as any).__SCENARIOS__ = out;

@@ -139,7 +139,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
       const d = getData(p);
       if (!d.party.length) { actionbar(p, '§7You have no DBMon to use this on.'); return; }
       void (async () => {
-        const i = await choose(p, `Use ${it.name}`, `${it.desc}\n\nOn which DBMon?`, d.party.map((m) => ({ text: `${m.nick || SPECIES_BY_KEY[m.sp].name} Lv${m.lv}\n§8HP ${m.hp}`, icon: `textures/ui/dbmon/icons/${m.sp}` })));
+        const i = await choose(p, `Use ${it.name}`, `${it.desc}\n\nOn which DBMon?`, d.party.map((m) => ({ text: `${m.nick || SPECIES_BY_KEY[m.sp].name} Lv${m.lv}\n§8HP ${m.hp}`, icon: `textures/dbm/p/${m.sp}` })));
         if (i >= 0) await useItemOn(p, i, key);
       })();
     }

@@ -13,7 +13,8 @@ import { startBattle, inBattle } from './battle';
 import { gymTrainer, eliteTrainer, championTrainer, routeTrainer, GYMS } from './trainers';
 import { npcInfo, siteById, arenaOf, spawnNpc, allSites, NPC_SKIN, gymLocation, leagueLocation } from './world';
 import { recall } from './mons';
-import { hudRefresh } from './hud';
+import { hudRefresh, hudBanner, cobbleUI, themeOf } from './hud';
+import { starterForm, FORMS } from '../core/uicodec';
 import { floatText } from './fx';
 import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars } from './util';
 
@@ -60,15 +61,28 @@ async function professor(p: Player) {
   const d = getData(p);
   if (!d.starter) {
     await info(p, '§lProfessor Ada Quill', `Welcome to the world of §bDBMon§r!\n\nThese clever creatures live in every biome - forests, oceans, caves, even the sky. Trainers befriend them, battle alongside them and catch them in §eCapsules§r.\n\nI look after ${STARTERS.length} young DBMon - one of every element - and each of them is looking for a partner. Choose wisely!`, 'Let me see!');
+    let sel = 0;
     for (;;) {
-      const i = await choose(p, '§lChoose your partner', 'Pick the DBMon that will start your adventure.', STARTERS.map((k) => {
-        const s = SPECIES_BY_KEY[k];
-        return { text: `§l${s.name}§r\n${s.types.map(typeLabel).join(' ')}`, icon: `textures/ui/dbmon/icons/${k}` };
-      }));
-      if (i < 0) return;
+      let i: number;
+      if (cobbleUI(p)) {
+        const f = starterForm(STARTERS, sel, themeOf(p));
+        const c = await choose(p, f.title, '', f.buttons);
+        if (c < 0 || c === FORMS.starter.close) return;
+        if (c < STARTERS.length) { sel = c; psound(p, 'random.click'); continue; }
+        if (c !== FORMS.starter.go) continue;
+        i = sel;
+      } else {
+        i = await choose(p, '§lChoose your partner', 'Pick the DBMon that will start your adventure.', STARTERS.map((k) => {
+          const s = SPECIES_BY_KEY[k];
+          return { text: `§l${s.name}§r\n${s.types.map(typeLabel).join(' ')}`, icon: `textures/dbm/p/${k}` };
+        }));
+        if (i < 0) return;
+      }
       const s = SPECIES_BY_KEY[STARTERS[i]];
-      const ok = await confirm(p, s.name, `§l${s.name}§r  ${s.types.map(typeLabel).join(' ')}\n\n${s.dex}\n\nDo you want ${s.name} as your partner?`, `Yes, ${s.name}!`, 'Let me think...');
-      if (!ok) continue;
+      if (!cobbleUI(p)) {
+        const ok = await confirm(p, s.name, `§l${s.name}§r  ${s.types.map(typeLabel).join(' ')}\n\n${s.dex}\n\nDo you want ${s.name} as your partner?`, `Yes, ${s.name}!`, 'Let me think...');
+        if (!ok) continue;
+      }
       const m = makeMon(s.key, 5, { ot: p.name, cap: 'lux_capsule' });
       m.fr = Math.max(m.fr ?? 0, 120);
       d.party.push(m);
@@ -204,7 +218,7 @@ async function leader(p: Player, e: Entity, siteId: string) {
       saveData(pl);
       psound(pl, 'dbmon.sfx.badge');
       particle(pl.dimension, 'dbmon:badge_glow', add(pl.location, { x: 0, y: 1.2, z: 0 }), colorVars(g.badgeColor, 1));
-      try { pl.onScreenDisplay.setTitle(`§l${g.badge}`, { subtitle: `Badge ${badgeCount(dd)}/8`, fadeInDuration: 10, stayDuration: 50, fadeOutDuration: 15 }); } catch { /* */ }
+      hudBanner(pl, `§6§l${g.badge}\n§fBadge ${badgeCount(dd)}/8`, 70);
       msg(pl, `§6§lYou earned the ${g.badge}!§r §7Also received a ${ITEM_BY_KEY[`${g.type}_crystal`]?.name ?? 'crystal'} and 3 Super Tonics.\n§7${nextGoal(pl)}`);
     },
   });
@@ -247,7 +261,7 @@ async function champion(p: Player, e: Entity, siteId: string) {
       giveItem(pl, 'max_tonic', 5);
       markDirty(pl);
       saveData(pl);
-      try { pl.onScreenDisplay.setTitle('§6§lCHAMPION!', { subtitle: `${pl.name} - Hall of Fame`, fadeInDuration: 10, stayDuration: 80, fadeOutDuration: 20 }); } catch { /* */ }
+      hudBanner(pl, `§6§lCHAMPION!\n§f${pl.name} - Hall of Fame`, 100);
       for (let k = 0; k < 6; k++) { particle(pl.dimension, 'dbmon:evolve_burst', add(pl.location, { x: Math.random() * 4 - 2, y: 2 + Math.random() * 2, z: Math.random() * 4 - 2 })); await sleep(6); }
       const team = dd.party.map((m: MonData) => `${displayName(m)} Lv${m.lv}`).join(', ');
       world.sendMessage(`§6§l${pl.name} became the DBMon League Champion!§r §7Team: ${team}`);

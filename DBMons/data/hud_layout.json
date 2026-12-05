@@ -1,0 +1,202 @@
+{
+ "_note": "Fixed-width ASCII records sent through the HUD title (party column) and subtitle (battle cards). Each field is padded with '~' to its width; JSON UI slices a field with ('%.W s' * (#raw - ('%.O s' * #raw))) - '~'. Anything after the record is free text (banner / battle log). Texture fields hold full paths under textures/dbm/. Shared by scripts/core/uicodec.ts and tools/gen/uiscreens.mjs.",
+ "party": {
+  "prefix": "dbq|",
+  "head": [
+   [
+    "theme",
+    1
+   ],
+   [
+    "show",
+    1
+   ]
+  ],
+  "slots": 6,
+  "slot": [
+   [
+    "pic",
+    28
+   ],
+   [
+    "frame",
+    22
+   ],
+   [
+    "hp",
+    18
+   ],
+   [
+    "st",
+    20
+   ],
+   [
+    "lv",
+    7
+   ],
+   [
+    "shiny",
+    20
+   ]
+  ]
+ },
+ "battle": {
+  "prefix": "dbc|",
+  "head": [
+   [
+    "theme",
+    1
+   ],
+   [
+    "show",
+    1
+   ],
+   [
+    "turn",
+    10
+   ],
+   [
+    "trainer",
+    26
+   ]
+  ],
+  "sides": 2,
+  "side": [
+   [
+    "frame",
+    22
+   ],
+   [
+    "pic",
+    28
+   ],
+   [
+    "name",
+    16
+   ],
+   [
+    "lv",
+    7
+   ],
+   [
+    "hp",
+    18
+   ],
+   [
+    "hptxt",
+    9
+   ],
+   [
+    "st",
+    20
+   ],
+   [
+    "gender",
+    18
+   ],
+   [
+    "shiny",
+    20
+   ],
+   [
+    "mega",
+    20
+   ],
+   [
+    "d0",
+    18
+   ],
+   [
+    "d1",
+    18
+   ],
+   [
+    "d2",
+    18
+   ],
+   [
+    "d3",
+    18
+   ],
+   [
+    "d4",
+    18
+   ],
+   [
+    "d5",
+    18
+   ],
+   [
+    "stages",
+    36
+   ]
+  ]
+ },
+ "forms": {
+  "_note": "Fixed button indices of the custom server forms (title prefix dbm.<screen>). Interactive buttons first, then data buttons whose text/icon feed labels and images.",
+  "battle": {
+   "buttons": 6,
+   "mega": 4,
+   "back": 5,
+   "tips": 20,
+   "side0": 30,
+   "side1": 50,
+   "turn": 70,
+   "trainer": 71,
+   "log_bg": 72,
+   "prompt": 73,
+   "count": 74
+  },
+  "party": {
+   "slots": 6,
+   "back": 6,
+   "hp": 10,
+   "st": 16,
+   "frame": 22,
+   "bg": 28,
+   "header": 29,
+   "count": 30
+  },
+  "summary": {
+   "tabs": 0,
+   "close": 3,
+   "prev": 4,
+   "next": 5,
+   "actions": 6,
+   "nactions": 5,
+   "name": 12,
+   "lvline": 13,
+   "type1": 14,
+   "type2": 15,
+   "hp": 16,
+   "xp": 17,
+   "info": 18,
+   "moves": 20,
+   "moveinfo": 24,
+   "stats": 28,
+   "statfoot": 34,
+   "bg": 35,
+   "pbg": 36,
+   "inner": 37,
+   "count": 38
+  },
+  "starter": {
+   "tiles": 0,
+   "ntiles": 16,
+   "go": 16,
+   "close": 17,
+   "frames": 20,
+   "big": 40,
+   "type1": 41,
+   "type2": 42,
+   "dex": 43,
+   "sig": 44,
+   "name": 45,
+   "bg": 46,
+   "pbg": 47,
+   "title": 48,
+   "inner": 49,
+   "count": 50
+  }
+ }
+}

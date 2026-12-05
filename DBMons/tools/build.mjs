@@ -246,7 +246,7 @@ L('action.interact.dbmon.talk', 'Talk');
 L('tile.dbmon:healing_station.name', 'Healing Station');
 L('tile.dbmon:pc_terminal.name', 'PC Terminal');
 L('tile.dbmon:league_tile.name', 'League Tile');
-const packTexts = ['pack.name=DBMon', 'pack.description=Catch, train and battle 200 original DBMon. Gyms, Elite Council & Champion!'];
+const packTexts = ['pack.name=DBMon', `pack.description=Catch, train and battle ${species.length} original DBMon. Mega Evolution, Gyms, Elite Council & Champion!`];
 writeText(path.join(RP, 'texts/en_US.lang'), [...packTexts, ...lang].join('\n') + '\n');
 writeText(path.join(BP, 'texts/en_US.lang'), packTexts.join('\n') + '\n');
 for (const d of [BP, RP]) writeJSON(path.join(d, 'texts/languages.json'), ['en_US']);

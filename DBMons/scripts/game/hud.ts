@@ -1,22 +1,31 @@
-// Custom HUD: the resource pack's JSON UI (ui/hud_screen.json) renders two panels that are fed
-// through the title channel:  title "dbp:<party panel text>"  and  subtitle "dbb:<battle panel text>".
-// The vanilla title display is hidden whenever the title starts with our prefix.
+// HUD controller. The resource pack's ui/hud_screen.json reads two channels:
+//   title    - party column record "dbq|..." (+ banner text after the record)   [Cobblemon-style]
+//              or "dbp:<text>" for the classic text panel                         [Classic]
+//   subtitle - battle card record "dbc|..." (+ battle log after the record)       [Cobblemon-style]
+//              or "dbb:<text>"                                                    [Classic]
+// Every title we send carries one of these prefixes, so the vanilla title display stays hidden for them.
 import { Player, system, HudElement, HudVisibility } from '@minecraft/server';
 import { SPECIES_BY_KEY } from '../core/data';
 import { maxHp, displayName, xpForLevel } from '../core/mon';
 import { speciesGlyph, hpBar, statusGlyph, icon, xpBar } from '../core/glyphs';
+import { partyRecord, battleRecord, type SideView, type Theme } from '../core/uicodec';
 import { getData, badgeCount } from './store';
 import type { MonData } from '../core/types';
 
-interface HudState { party: string; battle: string; sent: string; at: number; hidden: boolean }
+export interface BattleView { ally: SideView; foe: SideView; turn: number; trainer?: string; log: string[]; formOpen?: boolean; classic: string }
+interface HudState { battle?: BattleView; banner: string; bannerUntil: number; sent: string; at: number; cleared: boolean }
 const state = new Map<string, HudState>();
 
 function st(p: Player): HudState {
   let s = state.get(p.id);
-  if (!s) { s = { party: '', battle: '', sent: '', at: 0, hidden: false }; state.set(p.id, s); }
+  if (!s) { s = { banner: '', bannerUntil: 0, sent: '', at: 0, cleared: true }; state.set(p.id, s); }
   return s;
 }
 
+export const cobbleUI = (p: Player) => getData(p).ui !== 'k';
+export const themeOf = (p: Player): Theme => (getData(p).theme === 'd' ? 'd' : 'l');
+
+// ------------------------------------------------------------------------------------ classic text
 export function monLine(m: MonData, active: boolean): string {
   const sp = SPECIES_BY_KEY[m.sp];
   const mh = maxHp(m);
@@ -26,7 +35,6 @@ export function monLine(m: MonData, active: boolean): string {
   const status = fainted ? icon('faint') : m.st ? statusGlyph(m.st) : '';
   return `${speciesGlyph(sp?.id ?? 1)} ${nm} §7${m.lv}${m.shiny ? ' §e' + icon('shiny') : ''}\n  ${hpBar(m.hp, mh)} ${status}`;
 }
-
 function partyText(p: Player): string {
   const d = getData(p);
   if (!d.hud || !d.party.length) return '';
@@ -34,14 +42,6 @@ function partyText(p: Player): string {
   const header = `§l§6DB MONS§r  §7${icon('coin')}§e${d.coins}  §7${icon('badge_empty')}§f${badgeCount(d)}/8`;
   return [header, ...lines].join('\n');
 }
-
-/** Battle panel text (set by the battle controller). Empty string hides it. */
-export function setBattleHud(p: Player, text: string) {
-  const s = st(p);
-  s.battle = text;
-  push(p, true);
-}
-
 export function battleSideText(m: MonData, foe: boolean, trainerName?: string): string {
   const sp = SPECIES_BY_KEY[m.sp];
   const mh = maxHp(m);
@@ -57,17 +57,58 @@ export function battleSideText(m: MonData, foe: boolean, trainerName?: string): 
   return s;
 }
 
+// ------------------------------------------------------------------------------------ battle + banner
+/** Battle view (set by the battle controller every time something changes). undefined = battle over. */
+export function setBattleView(p: Player, v: BattleView | undefined) {
+  st(p).battle = v;
+  push(p, true);
+}
+/** Big centred text (signature moves, Mega Evolution, badges). Does not disturb the HUD channels. */
+export function hudBanner(p: Player, text: string, ticks = 50) {
+  const s = st(p);
+  if (!cobbleUI(p)) {
+    const [t, sub] = text.split('\n');
+    try { p.onScreenDisplay.setTitle(t, { subtitle: sub ?? '', fadeInDuration: 4, stayDuration: ticks, fadeOutDuration: 10 }); } catch { /* gone */ }
+    s.bannerUntil = system.currentTick + ticks + 14;
+    s.banner = '';
+    return;
+  }
+  s.banner = text;
+  s.bannerUntil = system.currentTick + ticks;
+  push(p, true);
+  system.runTimeout(() => { if (s.banner === text && system.currentTick >= s.bannerUntil) { s.banner = ''; push(p, true); } }, ticks + 1);
+}
+
 function push(p: Player, force = false) {
   const s = st(p);
-  const party = partyText(p);
+  const d = getData(p);
   const now = system.currentTick;
-  const key = party + '|' + s.battle;
+  if (now < s.bannerUntil && !cobbleUI(p)) return; // a classic title banner is showing
+  let title = '', subtitle = '';
+  if (cobbleUI(p)) {
+    const theme = themeOf(p);
+    const show = d.hud && d.party.length > 0 && !s.battle;
+    const banner = now < s.bannerUntil ? s.banner : '';
+    if (show || banner || s.battle) title = partyRecord(d.party, d.out, { theme, show, banner });
+    if (s.battle) {
+      subtitle = battleRecord(s.battle.ally, s.battle.foe, { theme, show: !s.battle.formOpen, turn: s.battle.turn, trainer: s.battle.trainer, log: s.battle.log });
+      if (!title) title = partyRecord(d.party, d.out, { theme, show: false });
+    }
+  } else {
+    const party = partyText(p);
+    if (party || s.battle) { title = 'dbp:' + party; subtitle = 'dbb:' + (s.battle?.classic ?? ''); }
+  }
+  const key = title + '\u0001' + subtitle;
+  if (!title) {
+    if (!s.cleared) { s.cleared = true; s.sent = ''; try { p.runCommand('title @s clear'); } catch { /* gone */ } }
+    return;
+  }
   if (!force && key === s.sent && now - s.at < 100) return;
-  s.party = party;
   s.sent = key;
   s.at = now;
+  s.cleared = false;
   try {
-    p.onScreenDisplay.setTitle('dbp:' + party, { subtitle: 'dbb:' + s.battle, fadeInDuration: 0, stayDuration: 400, fadeOutDuration: 0 });
+    p.onScreenDisplay.setTitle(title, { subtitle, fadeInDuration: 0, stayDuration: 400, fadeOutDuration: 0 });
   } catch { /* player gone */ }
 }
 
@@ -75,10 +116,10 @@ export function hudTick(p: Player) { push(p); }
 export function hudRefresh(p: Player) { push(p, true); }
 export function hudForget(id: string) { state.delete(id); }
 
-/** Hide vanilla hunger/armor/etc. during battles for a clean battle view. */
+/** Hide vanilla hunger/armor/hotbar during battles for a clean battle view. */
 export function battleHudMode(p: Player, on: boolean) {
   try {
-    if (on) p.onScreenDisplay.setHudVisibility(HudVisibility.Hide, [HudElement.Hunger, HudElement.Armor, HudElement.Health, HudElement.ProgressBar, HudElement.AirBubbles, HudElement.StatusEffects, HudElement.ItemText]);
+    if (on) p.onScreenDisplay.setHudVisibility(HudVisibility.Hide, [HudElement.Hunger, HudElement.Armor, HudElement.Health, HudElement.ProgressBar, HudElement.AirBubbles, HudElement.StatusEffects, HudElement.ItemText, HudElement.Hotbar]);
     else p.onScreenDisplay.setHudVisibility(HudVisibility.Reset);
   } catch { /* ignore */ }
 }

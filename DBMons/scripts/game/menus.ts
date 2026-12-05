@@ -9,12 +9,13 @@ import { sendOut, recall, refreshOut } from './mons';
 import { choose, confirm, info, askText, askModal } from './forms';
 import { countItem, consumeItem, bag } from './inventory';
 import { typeLabel, msg, actionbar, titleCase } from './util';
-import { hudRefresh } from './hud';
+import { hudRefresh, cobbleUI, themeOf } from './hud';
+import { partyForm, summaryForm, FORMS, type SummaryTab } from '../core/uicodec';
 import { inBattle, evolveSequence, promptLearn } from './battle';
 import { GYMS } from './trainers';
 import { gymLocation, leagueLocation } from './world';
 
-const ICON = (sp: string) => `textures/ui/dbmon/icons/${sp}`;
+const ICON = (sp: string) => `textures/dbm/p/${sp}`;
 const BACK = { text: '§7Back', icon: 'textures/ui/dbmon/btn_back' };
 
 export async function openPad(p: Player) {
@@ -52,6 +53,13 @@ export async function partyMenu(p: Player) {
   for (;;) {
     const d = getData(p);
     if (!d.party.length) { await info(p, 'Party', 'You have no DBMon yet.'); return; }
+    if (cobbleUI(p)) {
+      const f = partyForm(d.party, { theme: themeOf(p), header: 'Party', activeUid: d.out });
+      const s = await choose(p, f.title, '', f.buttons);
+      if (s < 0 || s >= d.party.length) return;
+      await partySummary(p, s);
+      continue;
+    }
     const btns = d.party.map((m) => monButton(m, m.uid === d.out));
     btns.push(BACK);
     const s = await choose(p, '§lParty', '§7Choose a DBMon.  §e»§7 = currently out', btns);
@@ -60,7 +68,49 @@ export async function partyMenu(p: Player) {
   }
 }
 
+const TABS: SummaryTab[] = ['info', 'moves', 'stats'];
+const FS = FORMS.summary;
+
+/** Cobblemon-style summary of a party member with Info / Moves / Stats tabs and the party actions. */
+export async function partySummary(p: Player, idx: number, tab: SummaryTab = 'info') {
+  for (;;) {
+    const d = getData(p);
+    const m = d.party[idx];
+    if (!m) return;
+    const out = d.out === m.uid;
+    const f = summaryForm(m, { theme: themeOf(p), tab, actions: [out ? 'Recall' : 'Send', 'Item', 'Name', idx === 0 ? '' : 'Lead', 'To PC'], canPrev: idx > 0, canNext: idx < d.party.length - 1 });
+    const c = await choose(p, f.title, '', f.buttons);
+    if (c < 0 || c === FS.close) return;
+    if (c >= FS.tabs && c < FS.tabs + 3) { tab = TABS[c - FS.tabs]; continue; }
+    if (c === FS.prev) { idx = Math.max(0, idx - 1); continue; }
+    if (c === FS.next) { idx = Math.min(d.party.length - 1, idx + 1); continue; }
+    const a = c - FS.actions;
+    if (a === 0) {
+      if (out) recall(p);
+      else if (m.hp <= 0) actionbar(p, '§cIt has fainted and can\'t come out!');
+      else sendOut(p, idx);
+      hudRefresh(p);
+    } else if (a === 1) await useItemOn(p, idx);
+    else if (a === 2) {
+      const n = await askText(p, 'Nickname', 'New nickname (empty = species name)', m.nick ?? '');
+      if (n !== undefined) { const clean = n.replace(/§./g, '').trim().slice(0, 14); m.nick = clean || undefined; markDirty(p); refreshOut(p); hudRefresh(p); }
+    } else if (a === 3 && idx > 0) { d.party.splice(idx, 1); d.party.unshift(m); idx = 0; markDirty(p); hudRefresh(p); }
+    else if (a === 4) {
+      if (d.party.length <= 1) { actionbar(p, '§cYou must keep at least one DBMon in your party.'); continue; }
+      const box = findBoxWithRoom(p);
+      if (box < 0) { actionbar(p, '§cYour PC is full!'); continue; }
+      if (out) recall(p, true);
+      const b = getBox(p, box); b.push(m); setBox(p, box, b);
+      d.party.splice(idx, 1); markDirty(p); saveData(p); hudRefresh(p);
+      msg(p, `§7${displayName(m)} was sent to PC Box ${box + 1}.`);
+      return;
+    }
+    saveData(p);
+  }
+}
+
 export async function monMenu(p: Player, idx: number) {
+  if (cobbleUI(p)) return partySummary(p, idx);
   for (;;) {
     const d = getData(p);
     const m = d.party[idx];
@@ -211,6 +261,22 @@ export async function pcMenu(p: Player) {
     const mi = s - 3;
     const m = mons[mi];
     if (!m) continue;
+    if (cobbleUI(p)) {
+      let tab: SummaryTab = 'info';
+      let act = -1;
+      for (;;) {
+        const f = summaryForm(m, { theme: themeOf(p), tab, actions: [d.party.length < 6 ? 'Take' : '', 'Release', '', '', ''], canPrev: false, canNext: false });
+        const c = await choose(p, f.title, '', f.buttons);
+        if (c >= FS.tabs && c < FS.tabs + 3) { tab = TABS[c - FS.tabs]; continue; }
+        act = c - FS.actions;
+        break;
+      }
+      if (act === 0 && d.party.length < 6) { mons.splice(mi, 1); setBox(p, box, mons); d.party.push(m); markDirty(p); saveData(p); hudRefresh(p); }
+      else if (act === 1 && (await confirm(p, 'Release?', `Release ${displayName(m)} into the wild? This cannot be undone.`, 'Release', 'Keep'))) {
+        mons.splice(mi, 1); setBox(p, box, mons); msg(p, `§7Bye bye, ${displayName(m)}!`);
+      }
+      continue;
+    }
     const c = await choose(p, `${displayName(m)} §7Lv.${m.lv}`, summaryFull(m), [
       { text: d.party.length < 6 ? '§lWithdraw to party' : '§8Party is full', icon: 'textures/ui/dbmon/btn_party' },
       { text: '§cRelease', icon: 'textures/ui/dbmon/btn_run' },
@@ -323,11 +389,17 @@ export async function guide(p: Player) {
 
 async function settings(p: Player) {
   const d = getData(p);
-  const f = new ModalFormData().title('Settings').toggle('Cinematic battle camera', { defaultValue: d.cam }).toggle('Show party HUD', { defaultValue: d.hud });
+  const f = new ModalFormData().title('Settings')
+    .toggle('Cinematic battle camera', { defaultValue: d.cam })
+    .toggle('Show party HUD', { defaultValue: d.hud })
+    .dropdown('Interface style', ['DBMon screens (Cobblemon-style)', 'Classic menus'], { defaultValueIndex: d.ui === 'k' ? 1 : 0 })
+    .dropdown('Theme', ['Light', 'Dark'], { defaultValueIndex: d.theme === 'd' ? 1 : 0 });
   const r = await askModal(p, f);
   if (!r) return;
   d.cam = !!r[0];
   d.hud = !!r[1];
+  d.ui = r[2] === 1 ? 'k' : 'c';
+  d.theme = r[3] === 1 ? 'd' : 'l';
   markDirty(p); saveData(p); hudRefresh(p);
 }
 
