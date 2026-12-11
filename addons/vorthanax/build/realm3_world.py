@@ -396,13 +396,16 @@ def support(Wd, x, y, z, b, max_down=40):
 RIFT_TOP = 80          # arrival plaza blocks (stand at 81)
 
 
-def current_gate(Wd, cx, y, cz, axis, rnd, label=None):
+def current_gate(Wd, cx, y, cz, axis, rnd, label=None, plug=True):
     """an ender-current gate: a round voidstone platform (top at y) under a purpur arch; the ride starts at the
-    crying-obsidian heart. axis = the travel axis ('x' or 'z'); the arch spans across it."""
+    crying-obsidian heart. axis = the travel axis ('x' or 'z'); the arch spans across it. plug=False for a gate
+    set on a floor of its own (the sky dock): no rock hangs under it."""
     for x, z, dx, dz in octagon(cx, cz, 5.5):
         Wd.set(x, y, z, 'polished_voidstone')
         Wd.clear(x, y + 1, z, x, y + 12, z)
-        support(Wd, x, y - 1, z, 'voidstone_bricks', 14)
+        # held up by a tapering plug (deepest under the heart), so a gate at an island's edge hangs like a
+        # crystal root instead of a straight column into the void
+        support(Wd, x, y - 1, z, 'voidstone_bricks', max(2, int(14 - 2.2 * math.hypot(x - cx, z - cz))) if plug else 1)
     ring(Wd, cx, y, cz, 4.4, 5.6, 'chiseled_voidstone')
     ring(Wd, cx, y, cz, 1.5, 2.6, AMETHYST)
     Wd.set(cx, y, cz, CRY)
@@ -967,7 +970,7 @@ def build_spirehold():
     for z in range(cz + 6, cz + 20, 3):
         for x in (cx - 5, cx + 5):
             support(Wd, x, dock_y - 1, z, OBS, 4)
-    current_gate(Wd, cx, dock_y, cz + 14, 'z', rnd)
+    current_gate(Wd, cx, dock_y, cz + 14, 'z', rnd, plug=False)
     # the east landing gate (current to the arrival isles)
     current_gate(Wd, cx + 52, T, cz, 'x', rnd)
     # garden of crystals and void lanterns between the spires
