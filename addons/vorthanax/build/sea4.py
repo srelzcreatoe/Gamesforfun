@@ -10,7 +10,7 @@ everything here; gen_sea.verify() checks it.
   TOWN      brinewatch_east / _west / _north   (64 x 48 x 64 each, around tide_arrival)
   SPIRE     coralspire_{nw,ne,sw,se}            (128 x 116 x 128 split in four tiles)
   ARMADA    galleon_flagship (64 x 64 x 30), galleon_escort (48 x 44 x 26)
-  SCATTER   isle_large, sandbar, reef_atoll, stack_arch"""
+  SCATTER   tide_isle_large, tide_sandbar, tide_reef_atoll, tide_stack_arch"""
 import math, random
 from gen_world import Grid, fbm
 import gen_sea as S
@@ -1304,8 +1304,8 @@ def build_stack_arch():
 
 
 # ===================================================================== ASSEMBLY (called by gen_sea)
-SCATTER4 = [('isle_large', 4, 'surface'), ('sandbar', 3, 'surface'), ('reef_atoll', 3, 'seabed'),
-            ('stack_arch', 2, 'surface')]
+SCATTER4 = [('tide_isle_large', 4, 'surface'), ('tide_sandbar', 3, 'surface'), ('tide_reef_atoll', 3, 'seabed'),
+            ('tide_stack_arch', 2, 'surface')]          # structure names carry the realm (build_<name minus tide_>)
 TILED = ('coralspire_',)
 TALL = set(SPIRE_TILES) | {'galleon_flagship', 'brinewatch_north'}
 
@@ -1321,4 +1321,4 @@ def add_v4(S_, META, add):
     add('galleon_flagship', *build_galleon_flagship())
     add('galleon_escort', *build_galleon_escort())
     for name, *_ in SCATTER4:
-        add(name, *globals()['build_' + name]())
+        add(name, *globals()['build_' + name[len('tide_'):]]())

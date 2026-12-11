@@ -30,9 +30,14 @@ const REALM_SITES = {
   [TIDE]: [SITES.tideArrival, ...expand(SITES.reefArena), SITES.sunkenCitadel],
   [SCAR]: [SITES.scarArrival, ...expand(SITES.groundZero), SITES.reactorVault],
 };
-/** another landmark of a realm (a multi-tile site expands into its tiles), placed like the ones above */
-export function registerRealmSite(site) {
-  (REALM_SITES[site.dim] = REALM_SITES[site.dim] ?? []).push(...expand(site));
+/** another landmark of a realm (a multi-tile site expands into its tiles), placed like the ones above.
+ *  early: queued right after the arrival site (a town that grows round it), not after every other landmark */
+export function registerRealmSite(site, { early = false } = {}) {
+  const list = (REALM_SITES[site.dim] = REALM_SITES[site.dim] ?? []);
+  if (!early) { list.push(...expand(site)); return; }
+  let i = 1;
+  while (i < list.length && list[i].early) i++;
+  list.splice(Math.min(i, list.length), 0, ...expand(site).map((t) => ({ ...t, early: true })));
 }
 /** fn(dim, struct, origin, rot, meta) runs after each realm structure is placed and populated */
 const POPULATE_HOOKS = [];

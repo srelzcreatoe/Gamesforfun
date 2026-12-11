@@ -72,6 +72,8 @@ export function belongs(e, A) {
   const t = safe(() => e.typeId);
   if (!t || NON_MOBS.has(t) || A.boss.includes(t) || (t.startsWith(`${NS}:`) && !hostile(e))) return true;
   const tags = safe(() => e.getTags()) ?? [];
+  // a hostile realm creature never stays (posted guard or not) unless a boss summoned it
+  if (hostile(e)) return tags.some((g) => g === "vtx_summon" || g.startsWith("vtx_summon:"));
   if (tags.some((g) => KEEP_TAGS.includes(g) || g.startsWith("vtx_npc:") || g.startsWith("vtx_summon:"))) return true;
   if (safe(() => e.getComponent("minecraft:tameable")?.isTamed)) return true;
   if (safe(() => e.getComponent("minecraft:tamemount")?.isTamed)) return true;

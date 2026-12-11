@@ -93,7 +93,8 @@ const COST_LURE = [[`${NS}:fission_crystal`, 8, "Fission Crystal"], ["minecraft:
   ["minecraft:iron_ingot", 6, "Iron Ingot"]];
 const costText = (c) => c.map(([, n, name]) => `${n} ${name}`).join(" + ");
 
-const FOLK = {
+/** role -> { title, body(p), options: [[label, icon, fn(p, back)]...] }; realm4_folk.js adds the newer folk */
+export const FOLK = {
   harbor_master: {
     title: "§lHarbor Master Maren",
     body(p) {
@@ -170,6 +171,9 @@ const FOLK = {
     ],
   },
 };
+
+// the helpers the other folk modules build their menus from
+export { ITEM_ICON, directions, count, give, pay, page, costText, isCreative };
 
 async function talk(p, npc, role) {
   const F = FOLK[role];

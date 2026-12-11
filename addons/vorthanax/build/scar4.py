@@ -9,7 +9,7 @@ gen_scar.build_scar_structures() adds everything here; gen_scar.check() checks i
   WARDS     lastlight_east / _west / _north    (64 x 40 x 64 each, round scar_arrival)
   SPIRE     reactor_spire_{nw,ne,sw,se}          (128 x 120 x 128 split in four tiles)
   WRECK     crawler_wreck                        (64 x 44 x 48)
-  SCATTER   mesa, crater, city_block, geyser_field"""
+  SCATTER   scar_mesa, scar_crater, scar_city_block, scar_geyser_field"""
 import math, random
 from gen_world import Grid, fbm
 import gen_scar as Z
@@ -1056,7 +1056,7 @@ def build_geyser_field():
 
 
 # ===================================================================== ASSEMBLY (called by gen_scar)
-SCATTER4 = [('mesa', 2), ('crater', 2), ('city_block', 2), ('geyser_field', 3)]
+SCATTER4 = [('scar_mesa', 2), ('scar_crater', 2), ('scar_city_block', 2), ('scar_geyser_field', 3)]
 TILED = ('reactor_spire_',)
 NPCS = {'outpost_warden', 'medic', 'scrapwright', 'stormwatch'}
 MOBS = {'glowmaw_stalker', 'sludge_bloater', 'scrap_walker', 'fission_mite'}
@@ -1067,8 +1067,8 @@ def sites_v4():
     """name -> Site for every single-tile v4 structure, plus the tiled spire (tiles, meta, site)"""
     sites = {'lastlight_east': build_ward_east(), 'lastlight_west': build_ward_west(),
              'lastlight_north': build_ward_north(), 'crawler_wreck': build_crawler_wreck(),
-             'mesa': build_mesa(), 'crater': build_crater(), 'city_block': build_city_block(),
-             'geyser_field': build_geyser_field()}
+             'scar_mesa': build_mesa(), 'scar_crater': build_crater(), 'scar_city_block': build_city_block(),
+             'scar_geyser_field': build_geyser_field()}
     spire = build_reactor_spire()
     tiles, metas = split_site(spire, SPIRE_TILES)
     return sites, tiles, metas, spire

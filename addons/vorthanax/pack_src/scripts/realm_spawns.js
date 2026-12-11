@@ -65,9 +65,10 @@ function findSpot(dim, m, p, players) {
       const feet = safe(() => dim.getBlock({ x, y, z })), head = safe(() => dim.getBlock({ x, y: y + 1, z }));
       if (!feet?.isAir || !head?.isAir) continue;
     } else {
-      y = Math.floor(l.y + (Math.random() * 12 - 4));
+      y = m.water ? Math.floor(l.y - 2 - Math.random() * 12) : Math.floor(l.y + (Math.random() * 12 - 4));   // swimmers: below the surface
       if (!free(safe(() => dim.getBlock({ x, y, z }))) || !free(safe(() => dim.getBlock({ x, y: y + 1, z })))) continue;
-      if (m.water && !safe(() => dim.getBlock({ x, y, z })?.isLiquid)) continue;   // swimmers: in water only
+      const wet = !!safe(() => dim.getBlock({ x, y, z })?.isLiquid);
+      if (m.water ? !wet : wet) continue;   // swimmers in water only, fliers in open air only
     }
     const at = { x, y, z };
     if (players.some((q) => Math.hypot(q.location.x - x, q.location.y - y, q.location.z - z) < m.minDist)) continue;
@@ -128,7 +129,7 @@ function spawnTick() {
         const spot = i === 0 ? at : { x: at.x + Math.floor(Math.random() * 3) - 1, y: at.y, z: at.z + Math.floor(Math.random() * 3) - 1 };
         if (i > 0) {
           const b = safe(() => dim.getBlock(spot));
-          if (m.surface ? !b?.isAir : m.water ? !b?.isLiquid : !free(b)) continue;
+          if (m.water ? !b?.isLiquid : !b?.isAir) continue;
           if (inArena(dimId, spot) || inSafeZone(dimId, spot)) continue;
         }
         const e = safe(() => dim.spawnEntity(m.typeId, spot));

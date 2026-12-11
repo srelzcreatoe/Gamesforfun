@@ -221,8 +221,10 @@ def build(BP, RP):
       gen_world.client_biome(TIDE_BIOME, TIDE_SKY, f'{NS}:tide_fog', TIDE_WATER))
     W(f'{RP}/biomes/{sb}.client_biome.json',
       gen_world.client_biome(SCAR_BIOME, SCAR_SKY, f'{NS}:scar_fog', SCAR_WATER))
-    W(f'{RP}/fogs/{NS}_tide_fog.json', fixed_fog(f'{NS}:tide_fog', TIDE_FOG, 44, 112, '#1E7FA0', 0.0, 40.0))
-    W(f'{RP}/fogs/{NS}_scar_fog.json', fixed_fog(f'{NS}:scar_fog', SCAR_FOG, 36, 118, '#3E6A1C'))
+    # v4: the sea reads further (bigger islands, the spire city on the horizon) and its water is clearer over the reefs;
+    # the wastes keep their close, sickly haze
+    W(f'{RP}/fogs/{NS}_tide_fog.json', fixed_fog(f'{NS}:tide_fog', TIDE_FOG, 56, 136, '#1E86A8', 2.0, 52.0))
+    W(f'{RP}/fogs/{NS}_scar_fog.json', fixed_fog(f'{NS}:scar_fog', SCAR_FOG, 32, 124, '#3E6A1C'))
 
     S, META, scatter = structures()
     os.makedirs(f'{BP}/structures/{NS}', exist_ok=True)
