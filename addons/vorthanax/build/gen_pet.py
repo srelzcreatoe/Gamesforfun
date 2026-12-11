@@ -5,7 +5,10 @@ build(BP, RP) writes every file of the pet slice into the given pack folders and
 
 The pet uses its own copy of the hydra geometry ("geometry.vorthanax.pet_hydra"): the same
 bones (so every boss animation plays on it) minus the four dorsal spikes where the rider
-sits, plus a saddle bone that only shows once the hydra is fully grown."""
+sits, plus a saddle bone that only shows once the hydra is fully grown.
+
+The boss hatchlings (gen_hatch.py: the Pyrathrax, Gorgauth, Cinderwake and Skarnox pups and their eggs) are
+built from here too and merged into what this slice returns."""
 import json, math, os, shutil, sys
 from contextlib import contextmanager
 import numpy as np
@@ -13,6 +16,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths as P
 import hydra_model, paint, anims
+import gen_hatch
 from geo import bone_matrices, to3
 from molang import pose_from_anims
 
@@ -188,9 +192,9 @@ def bp_entity(seat):
     ai = {
         "minecraft:behavior.follow_owner": {"priority": 4, "speed_multiplier": 1.3, "start_distance": 10,
                                             "stop_distance": 3, "can_teleport": True},
-        "minecraft:behavior.owner_hurt_by_target": {"priority": 1},
-        "minecraft:behavior.owner_hurt_target": {"priority": 2},
-        "minecraft:behavior.hurt_by_target": {"priority": 3},
+        "minecraft:behavior.owner_hurt_by_target": {"priority": 1, "entity_types": gen_hatch.foe_filter()},
+        "minecraft:behavior.owner_hurt_target": {"priority": 2, "entity_types": gen_hatch.foe_filter()},
+        "minecraft:behavior.hurt_by_target": {"priority": 3, "entity_types": gen_hatch.foe_filter()},
         "minecraft:behavior.melee_attack": {"priority": 3, "speed_multiplier": 1.4, "track_target": True},
     }
     ent = {"format_version": "1.21.100", "minecraft:entity": {
@@ -664,8 +668,9 @@ def build(BP, RP):
     for k, v in bp_recipes().items():
         W(f'{BP}/recipes/{NS}_pet_{k}.json', v)
     W(f'{BP}/scripts/pet_data.js', pet_data_js(anc))
-    return {'lang': dict(LANG), 'sounds': {}, 'item_textures': item_tex, 'terrain_textures': {},
-            'model': M, 'textures': tx, 'anchors': anc, 'seat': seat}
+    H = gen_hatch.build(BP, RP)      # the boss hatchlings + their eggs
+    return {'lang': {**LANG, **H['lang']}, 'sounds': H['sounds'], 'item_textures': {**item_tex, **H['item_textures']},
+            'terrain_textures': H['terrain_textures'], 'model': M, 'textures': tx, 'anchors': anc, 'seat': seat}
 
 
 if __name__ == '__main__':

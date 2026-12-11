@@ -35,6 +35,7 @@ import "./waypoints.js";   // boss heads on the locator bar: registerBossWaypoin
 import "./realm_time.js";  // each realm holds its own hour while everyone is inside
 import "./arena_guard.js"; // boss arenas stay clear of other mobs
 import "./realm_spawns.js"; // realm mob spawner: registerRealmMob(), registerSafeZone()
+import "./hatchlings.js";   // boss hatchlings: registerHatchling() for the Pyrathrax / Gorgauth / Cinderwake / Skarnox pups
 import {
   VoidBeam, clearBeams, bolt, arc, impact, groundArcs, skyStrike, shardFx, shatter, portalFx, dirVars, THRONE, THRONE_C, atThrone,
 } from "./vx_fx.js";     // Vorthanax's own effects: forked lightning, the void-beam entity, rift portals
