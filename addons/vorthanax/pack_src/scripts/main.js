@@ -35,6 +35,9 @@ import "./waypoints.js";   // boss heads on the locator bar: registerBossWaypoin
 import "./realm_time.js";  // each realm holds its own hour while everyone is inside
 import "./arena_guard.js"; // boss arenas stay clear of other mobs
 import "./realm_spawns.js"; // realm mob spawner: registerRealmMob(), registerSafeZone()
+import "./soulspire.js";   // the Soulspire Expanse: the fifth realm, its folk, creatures and soul wells
+import "./witherlord.js";  // the Wither Lord, guardian of the Soulspire (final boss)
+import "./wl_gear.js";     // the Wither Lord armor set: its set bonus
 import {
   VoidBeam, clearBeams, bolt, arc, impact, groundArcs, skyStrike, shardFx, shatter, portalFx, dirVars, THRONE, THRONE_C, atThrone,
 } from "./vx_fx.js";     // Vorthanax's own effects: forked lightning, the void-beam entity, rift portals

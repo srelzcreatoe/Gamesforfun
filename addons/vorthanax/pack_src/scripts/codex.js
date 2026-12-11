@@ -92,7 +92,7 @@ export async function openCodex(p) {
   if (!valid(p)) return;
   const list = codexChapters().filter((c) => c.pages.length);
   const f = new ActionFormData().title(`${UI}§lVorthanax Codex`)
-    .body("§7Notes on the four realms, the five kaiju, their gear and the hydra you can raise. Pick a chapter.");
+    .body("§7Notes on the realms, the kaiju, their gear and the hydra you can raise. Pick a chapter.");
   for (const c of list) f.button(`§l${c.title}§r\n§8${c.pages.length} page${c.pages.length > 1 ? "s" : ""}`, c.icon);
   f.button("§lClose", UICON("back"));
   const r = await show(p, f);
@@ -322,7 +322,7 @@ export const ABILITIES = {
   [`${NS}:fission_blaster`]: "Fission Beam: charge, then pour a searing green beam where you look",
   [`${NS}:meltdown_maul`]: "Meltdown: a fission nova that poisons and hurls everything around you",
 };
-const ARMOR_IDS = KIT_GEAR.filter((g) => g.slot.startsWith("armor")).map((g) => g.id);
+const ARMOR_IDS = KIT_GEAR.filter((g) => g.slot.startsWith("armor") && g.id.includes(":hydra_")).map((g) => g.id);
 const WEAPON_IDS = KIT_GEAR.filter((g) => !g.slot.startsWith("armor")).map((g) => g.id);
 registerCodexPage("gear", { id: "gear:armor", title: "Hydra Armor", icon: ITEM("hydra_chestplate"), body: () =>
   "§7Forged from Hydra Scales and Netherite. Wear all four pieces for:\n"

@@ -62,7 +62,7 @@ const NO_SPAWN = ["minecraft:zombie", "minecraft:husk", "minecraft:drowned", "mi
 
 export function realmOf(dim) {
   const id = dim && safe(() => dim.id);
-  return id === RIFT ? "rift" : id === ABYSS ? "abyss" : id === TIDE ? "tide" : id === SCAR ? "scar" : undefined;
+  return id === RIFT ? "rift" : id === ABYSS ? "abyss" : id === TIDE ? "tide" : id === SCAR ? "scar" : EXTRA.get(id)?.key;
 }
 export function arenaCenter(dim) {
   const id = dim && safe(() => dim.id);
@@ -70,7 +70,32 @@ export function arenaCenter(dim) {
   if (id === ABYSS) return SITES.abyssCaldera.altar;
   if (id === TIDE) return SITES.reefArena.emerge;
   if (id === SCAR) return SITES.groundZero.emerge;
-  return undefined;
+  return EXTRA.get(id)?.arena;
+}
+
+// ---------------------------------------------------------------- realms added by later modules
+/** dimension id -> { key, arena, populate } of a realm registered with registerRealm() */
+const EXTRA = new Map();
+/**
+ * Add a sky realm (isles and clouds scattered round explorers, like the Rift) from its own module.
+ * @param {string} dimId
+ * @param {{ key: string, sites: any[], arrival: any, look: any, sizes: Record<string, number[]>, salt: number,
+ *   tag: string, arena?: any, populate?: (dim: any, struct: string, origin: any, rot: any) => void }} def
+ *  key: the short realm name realmOf() returns; sites: its landmarks (a site with tiles expands into one
+ *  placement per tile); arrival: where travellers land; look: the LOOK entry (title, fade, fx, isles, clouds...);
+ *  sizes: its structure sizes; salt / tag: scatter seed and job-id letter; arena: arenaCenter(); populate: called
+ *  after each of its structures is placed (chests, folk, guards).
+ */
+export function registerRealm(dimId, def) {
+  EXTRA.set(dimId, { key: def.key, arena: def.arena, populate: def.populate });
+  REALM_SITES[dimId] = def.sites.flatMap(expand);
+  ARRIVAL[dimId] = def.arrival;
+  LOOK[dimId] = def.look;
+  Object.assign(SIZES, def.sizes);
+  cells[dimId] = new Set();
+  SALT[dimId] = def.salt;
+  CELL_TAG[dimId] = def.tag;
+  REALMS.add(dimId);
 }
 
 // ---------------------------------------------------------------- the ground of the terrain realms
@@ -216,6 +241,7 @@ function pump() {
       if (!groundUnder(dim, box.from, box.to)) throw new Error("ground not ready");
       world.structureManager.place(`${NS}:${job.struct}`, dim, job.origin, { rotation: job.rot ?? StructureRotation.None });
       populate(dim, job.struct, job.origin, job.rot);
+      EXTRA.get(job.dim)?.populate?.(dim, job.struct, job.origin, job.rot);
       job.ok && job.ok();
     } catch (e) {
       job.tries = (job.tries ?? 0) + 1;

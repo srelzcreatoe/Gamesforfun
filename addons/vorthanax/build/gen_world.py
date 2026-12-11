@@ -116,6 +116,11 @@ BLOCK_NAMES = {
     'fission_crystal': 'Fission Crystal', 'rust_plating': 'Rust Plating', 'glow_sludge': 'Glow Sludge',
     'glowscar_portal': 'Glowscar Gateway',
 }
+# the Soulspire Expanse's blocks live in soul_blocks.py
+import soul_blocks as _soul_blocks
+BLOCKS.update(_soul_blocks.BLOCKS)
+FLIPBOOKS.update(_soul_blocks.FLIPBOOKS)
+BLOCK_NAMES.update(_soul_blocks.NAMES)
 
 
 def block_json(name, d):

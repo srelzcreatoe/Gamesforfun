@@ -22,6 +22,10 @@ THEMES = {
     'titan': dict(match='Gorgauth', dark=(20, 14, 12), outline=(10, 6, 6), trim=(70, 58, 56), trim_hi=(150, 132, 120),
                   fill=[(80, 22, 8), (170, 52, 12), (226, 98, 20), (255, 170, 60)], glow=(255, 80, 20),
                   glow2=(255, 150, 40), orn='horn', gem=(255, 120, 30)),
+    # the Wither Lord (gen_witherlord.py): soul fire in a tarnished gold crown
+    'soul': dict(match='Wither Lord', dark=(8, 14, 18), outline=(6, 6, 10), trim=(140, 104, 40), trim_hi=(246, 226, 160),
+                 fill=[(8, 58, 64), (22, 134, 134), (62, 200, 192), (196, 252, 246)], glow=(60, 220, 210),
+                 glow2=(170, 110, 230), orn='crown', gem=(108, 224, 214)),
 }
 
 
@@ -154,6 +158,20 @@ def frame(th):
                     c = th['glow2'] if k < 0.35 else (th['gem'] if k < 0.7 else tr)
                     put(xx, y, c)
                 put(xx, BY + BH + 1, o)
+            elif th['orn'] == 'crown':     # a crown band with four spires, each tipped with a soul gem
+                band = BY + BH - 4
+                for y in range(band, BY + BH + 2):
+                    put(xx, y, o if y in (band, BY + BH + 1) or i == 20 else (hi if (i + y) % 5 == 0 else tr))
+                for s0, h in ((3, 8), (8, 10), (13, 8), (18, 5)):
+                    d = abs(i - s0)
+                    if d > 2:
+                        continue
+                    top = band - h + d * 2
+                    for y in range(top, band):
+                        put(xx, y, o if (y == top or d == 2) else (hi if d == 0 else tr))
+                    if d == 0:
+                        put(xx, top, th['gem'])
+                        put(xx, top - 1, o)
             else:                          # jagged rock horns
                 h = int(3 + 6 * (1 - abs(i - 10) / 10) + (2 if i % 4 == 0 else 0))
                 if i > 17:

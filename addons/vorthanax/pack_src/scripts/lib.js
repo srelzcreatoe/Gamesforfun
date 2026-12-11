@@ -6,8 +6,9 @@ export const RIFT = `${NS}:shattered_rift`;
 export const ABYSS = `${NS}:ember_abyss`;
 export const TIDE = `${NS}:tidewake_sea`;
 export const SCAR = `${NS}:glowscar_wastes`;
+export const SOUL = `${NS}:soulspire_expanse`;     // the Soulspire Expanse (soulspire.js)
 export const PART = `${NS}:hitbox`;
-export const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", RIFT, ABYSS, TIDE, SCAR];
+export const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", RIFT, ABYSS, TIDE, SCAR, SOUL];
 export const ARMOR = [`${NS}:hydra_helmet`, `${NS}:hydra_chestplate`, `${NS}:hydra_leggings`, `${NS}:hydra_boots`];
 export const OURS = ["vorthanax", "vorthanax_part", "vorthanax_crystal", "vorthanax_corpse", "vorthanax_pet", "inanimate"];
 export const SKIP_TYPES = ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "minecraft:snowball", "minecraft:egg",
@@ -46,6 +47,20 @@ export const SITES = {
     tiles: [["ground_zero_nw", { x: -64, y: 30, z: 320 }], ["ground_zero_ne", { x: 0, y: 30, z: 320 }],
       ["ground_zero_sw", { x: -64, y: 30, z: 384 }], ["ground_zero_se", { x: 0, y: 30, z: 384 }]] },
   reactorVault: { dim: SCAR, struct: "reactor_vault", origin: { x: 320, y: 10, z: 128 } },
+  // the Soulspire Expanse (soul_world.py: the walkways at y 80, stand at 81; the Throne Hall floor at y 99, stand at 100)
+  soulArrival: { dim: SOUL, struct: "soul_arrival", origin: { x: -24, y: 52, z: -24 }, spot: { x: 0.5, y: 81, z: 3.5 } },
+  soulCauseway: { dim: SOUL, struct: "soul_causeway_1", origin: { x: -32, y: 52, z: 88 },
+    tiles: [["soul_causeway_0", { x: -16, y: 52, z: 24 }], ["soul_causeway_1", { x: -32, y: 52, z: 88 }],
+      ["soul_causeway_2", { x: -16, y: 52, z: 152 }]] },
+  soulGalleon: { dim: SOUL, struct: "soul_galleon", origin: { x: 32, y: 60, z: 90 } },
+  soulVillage: { dim: SOUL, struct: "soul_village", origin: { x: -96, y: 52, z: 88 }, spot: { x: -64.5, y: 81, z: 120.5 }, radius: 40 },
+  soulTown: { dim: SOUL, struct: "soul_town_w", origin: { x: -64, y: 52, z: 216 },
+    tiles: [["soul_town_w", { x: -64, y: 52, z: 216 }], ["soul_town_e", { x: 0, y: 52, z: 216 }]] },
+  // the Throne Hall: four 64 x 96 x 64 tiles round the arena centre (0, 344); the throne dais on the south side
+  soulThrone: { dim: SOUL, struct: "soul_throne_se", origin: { x: 0, y: 52, z: 344 }, spot: { x: 0.5, y: 100, z: 300.5 },
+    altar: { x: 0, y: 100, z: 364 }, throne: { x: 0.5, y: 102, z: 380.5 }, center: { x: 0, y: 100, z: 344 }, radius: 44,
+    tiles: [["soul_throne_nw", { x: -64, y: 52, z: 280 }], ["soul_throne_ne", { x: 0, y: 52, z: 280 }],
+      ["soul_throne_sw", { x: -64, y: 52, z: 344 }], ["soul_throne_se", { x: 0, y: 52, z: 344 }]] },
 };
 export const KAIJU_WORDS = ["godzilla", "gojira", "ghidorah", "kaiju", "kong", "mothra", "rodan", "titan", "mecha",
   "biollante", "destoroyah", "gigan", "hedorah", "megalon", "anguirus", "orga", "spacegodzilla", "scylla", "skar"];

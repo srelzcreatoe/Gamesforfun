@@ -62,11 +62,15 @@ const NON_MOBS = new Set([...SKIP_TYPES, ...[
   "tripod_camera", "player",
 ].map((n) => `minecraft:${n}`)]);
 const KEEP_TAGS = ["vtx_summon", "vtx_resident", "vtx_guard", "vtxpet"];
+/** the realms' own creatures (registerRealmMob) carry this family: add-on entities, but never welcome in an arena */
+export const REALM_HOSTILE = "vtx_realm_hostile";
+function realmHostile(e) { return !!safe(() => e.matches({ families: [REALM_HOSTILE] })); }
 
 /** may this entity stay in arena A? */
 export function belongs(e, A) {
   const t = safe(() => e.typeId);
-  if (!t || NON_MOBS.has(t) || t.startsWith(`${NS}:`) || A.boss.includes(t)) return true;
+  if (!t || NON_MOBS.has(t) || A.boss.includes(t)) return true;
+  if (t.startsWith(`${NS}:`) && !realmHostile(e)) return true;
   const tags = safe(() => e.getTags()) ?? [];
   if (tags.some((g) => KEEP_TAGS.includes(g) || g.startsWith("vtx_npc:") || g.startsWith("vtx_summon:"))) return true;
   if (safe(() => e.getComponent("minecraft:tameable")?.isTamed)) return true;
@@ -96,7 +100,7 @@ world.afterEvents.entitySpawn.subscribe((ev) => {
   if (!valid(e)) return;
   // quick reject before deferring: our own entities and non-mobs never leave
   const t = safe(() => e.typeId);
-  if (!t || t.startsWith(`${NS}:`) || NON_MOBS.has(t)) return;
+  if (!t || (t.startsWith(`${NS}:`) && !realmHostile(e)) || NON_MOBS.has(t)) return;
   system.run(() => check(e));   // a tick later: the spawner has tagged its summon by then
 });
 
