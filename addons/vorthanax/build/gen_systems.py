@@ -44,12 +44,14 @@ HEADS = {
                  "hkkkkppp", ".kpeekpp", ".kpwekpp", "..kpdddd", "..kddkdd", "...kwdwd", "....kkkk", "........"],
         'pal': {'k': (24, 10, 32), 'd': (62, 24, 96), 'p': (112, 46, 172), 'l': (180, 116, 240), 'e': (255, 92, 226),
                 'w': (255, 236, 255), 'H': (132, 112, 152), 'h': (70, 56, 84)}},
-    # Pyrathrax: charcoal and ember hydra head, a crown of four horns, molten eyes
+    # Pyrathrax, the Caldera Hydra: its boxy red-brown head from the front - two obsidian horns, the brow plate's
+    # ember rim, white-hot eyes and a magma-lit row of teeth (colours from py_paint)
     'pyrathrax': {
-        'half': [".h......", ".hH..h..", "..hH.hH.", "..hHkhHk", "..khHkkk", "..kpplll", ".kpplppp", "hkpppppp",
-                 "hkkkkppp", ".kpeekpp", ".kpwekpp", "..kpdddd", "..kddkdd", "...kwdwd", "....kkkk", "........"],
-        'pal': {'k': (28, 10, 6), 'd': (96, 32, 14), 'p': (206, 72, 22), 'l': (255, 152, 52), 'e': (255, 236, 90),
-                'w': (255, 252, 214), 'H': (120, 100, 92), 'h': (56, 44, 42)}},
+        'half': [".h......", ".Hh.....", "..Hh....", "..kHh...", ".kkkkkkk", ".kgygggg", "kplllllp", "kpdddpdd",
+                 "kpdewdpp", "kppddppp", "kpppplll", "kmmmmmmm", "ktmttmtt", "kdpppppp", ".kdddddd", "..kkkkkk"],
+        'pal': {'k': (20, 10, 8), 'H': (42, 37, 48), 'h': (81, 71, 90), 'd': (52, 30, 22), 'p': (86, 50, 37),
+                'l': (112, 70, 52), 'g': (236, 102, 18), 'y': (255, 194, 82), 'e': (255, 232, 154),
+                'w': (255, 251, 230), 'm': (204, 66, 10), 't': (218, 204, 168)}},
     # Gorgauth: a block of basalt with lava seams, burning eyes and a glowing maw
     'gorgauth': {
         'half': ["........", "..kkkkkk", ".kRrRRRR", ".kRRRrRR", "kRRRRRLR", "kRRRRRRL", "kRkkkRRR", "kRkYYkRR",

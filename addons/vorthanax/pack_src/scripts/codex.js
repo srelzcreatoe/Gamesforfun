@@ -189,7 +189,7 @@ registerCodexPage("realms", { id: "realms:rift", title: "The Shattered Rift", ic
   + `§f§lThrone of Vorthanax§r§7 around ${at(SITES.riftThrone.altar)}.\n\n`
   + "§7Endermen are welcome here; other monsters are kept out.\n\n§d§lRift Key§r\n" + recipeText(`${NS}:rift_key`) });
 registerCodexPage("realms", { id: "realms:abyss", title: "The Ember Abyss", icon: ITEM("cinder_key"), body: () =>
-  "§7Ash and cinder isles over a burning void, the forge of the Cinder Hydra. Ember Crystal clusters break into "
+  "§7Ash and cinder isles over a burning void, the forge of the Caldera Hydra. Ember Crystal clusters break into "
   + "2-4 Ember Crystals.\n\n"
   + `§f§lArrival isle§r§7 around ${at(SITES.abyssArrival.spot)} - its cinder gateway leads back to the Rift portal you came through.\n`
   + `§f§lThe Caldera§r§7 around ${at(SITES.abyssCaldera.altar)}: Pyrathrax.\n`
@@ -244,16 +244,7 @@ registerCodexPage("bosses", { id: "boss:vorthanax", title: "Vorthanax, the Ender
   + "it - break them first. Bring Fire Resistance and a bow.\n"
   + "§f§lDrops:§r§7 28-36 Hydra Scales, 1-2 Void Hearts, 8-14 Rift Shards, the §5Hydra Egg§7 (it hatches a companion) "
   + "and 60,000 XP." });
-registerCodexPage("bosses", { id: "boss:pyrathrax", title: "Pyrathrax, the Cinder Hydra", icon: "textures/ui/vorthanax/wp_pyrathrax", body: () =>
-  `§6§lPyrathrax§r §7- ${hp(`${NS}:ember_hydra`)} health, three stages.\n\n`
-  + `§f§lWhere:§r§7 the §6Caldera§7 in the Ember Abyss (altar around ${at(SITES.abyssCaldera.altar)}).\n`
-  + "§f§lSummon:§r§7 use an §dAbyssal Hydra Egg§7 within 64 blocks of the Caldera altar, under open sky, not on "
-  + "Peaceful. In the Abyss the egg calls Pyrathrax instead of Vorthanax.\n"
-  + "§f§lThe egg:§r§7 see Vorthanax (same egg).\n\n"
-  + "§f§lTips:§r§7 everything it does burns - drink Fire Resistance before the egg hatches. It has no healing crystals "
-  + "but far more health.\n"
-  + "§f§lDrops:§r§7 28-36 Cinder Scales, 1-2 §6Ember Hearts§7, 10-16 Ember Crystals, the §6Cinder Egg§7 (it hatches an "
-  + "ember companion) and 90,000 XP." });
+// boss:pyrathrax (between Vorthanax and Gorgauth) is registered by pyrathrax.js with its moveset
 registerCodexPage("bosses", { id: "boss:gorgauth", title: "Gorgauth, the Cinder Colossus", icon: "textures/ui/vorthanax/wp_gorgauth", body: () =>
   `§6§lGorgauth§r §7- ${hp(`${NS}:titan`)} health, three stages.\n\n`
   + `§f§lWhere:§r§7 the §6Colossus Pit§7 in the Ember Abyss (altar around ${at(SITES.colossusPit.altar)}).\n`

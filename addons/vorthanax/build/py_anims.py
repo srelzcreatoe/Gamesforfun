@@ -125,7 +125,7 @@ def idle():
 # ------------------------------------------------------------------ the walk: an alternating tripod gait
 WALK_LEN = 1.6
 WALK_N = 16
-STRIDE = 15.0        # degrees each thigh swings either side of rest
+STRIDE = 13.0        # degrees each thigh swings either side of rest (py_model.LEG_Z keeps the feet apart)
 DUTY = 0.55          # fraction of the cycle a foot is on the ground
 
 
@@ -347,7 +347,7 @@ def wave():
         neck(B, h, T, lift=[16 * max(r, 0) - 10 * (r < 0) for r in rear], curl=[-16 * max(r, 0) + 20 * (r < 0) for r in rear],
              yaw=[-18 * sd * max(r, 0) for r in rear], hp=[-12 * max(r, 0) + 8 * (r < 0) for r in rear],
              jaw=(0, 10, 24, 30, 30, 34, 46, 40, 12, 0))
-    tail(B, T, [-6 * max(r, 0) for r in rear], 0)
+    tail(B, T, [26 * max(r, 0) for r in rear], 0)          # the tail lifts clear of the floor as it rears
     return {'animation_length': 3.0, 'bones': B, '_plant': 'feet'}
 
 
@@ -389,7 +389,7 @@ def burrow():
             [10 + 6 * d for d in dig], 0, body)
     for h in HEADS:
         sd = SIDE_OF.get(h, 0)
-        neck(B, h, T, lift=(0, -10, -20, -28, -34, -38, -38), curl=(0, 10, 18, 24, 28, 30, 30),
+        neck(B, h, T, lift=(0, -10, -18, -26, -32, -34, -34), curl=(0, 10, 18, 24, 28, 30, 30),
              yaw=[-6 * sd * min(1, t) for t in T], hp=(0, 10, 16, 20, 24, 24, 24), jaw=(0, 20, 30, 16, 26, 10, 0))
     tail(B, T, (0, 4, 6, 8, 8, 8, 8), (0, 8, -8, 8, -8, 0, 0))
     return {'animation_length': BURROW_LEN, 'bones': B, '_plant': 'feet'}
@@ -436,7 +436,7 @@ def emerge():
         lift, curl, hp, jaw, yaw, hy = [], [], [], [], [], []
         for t, r in zip(T, roar_):
             if t < tr:              # coiled low under the lava
-                lift.append(-40); curl.append(34); hp.append(30); jaw.append(0); yaw.append(-10 * sd); hy.append(0)
+                lift.append(-36); curl.append(32); hp.append(30); jaw.append(0); yaw.append(-10 * sd); hy.append(0)
             elif t < tr + 0.31:     # bursts up, jaws wide
                 lift.append(26); curl.append(-18); hp.append(-30); jaw.append(40); yaw.append(-14 * sd); hy.append(0)
             elif r > 0:             # the roar
@@ -474,7 +474,7 @@ def death():
             elif t < tf:
                 lift.append(20); curl.append(-14); yaw.append(-10 * sd); hp.append(-20); jaw.append(44)
             else:
-                lift.append(-44); curl.append(44); yaw.append(-34 * sd); hp.append(26); jaw.append(14)
+                lift.append(-40); curl.append(40); yaw.append(-22 * sd); hp.append(24); jaw.append(14)
         neck(B, h, T, lift=lift, curl=curl, yaw=yaw, hp=hp, jaw=jaw, hz=[18 * sd * (t >= fall[h]) for t in T])
     neck(B, 0, T, lift=(0, 12, 6, 8, 12, 14, 30, 32, -42, -46, -46, -46), curl=(0, -8, -2, -4, -8, -8, -22, -24, 44, 46, 46, 46),
          yaw=(0, 0, -6, -4, 4, 6, 0, 0, 8, 10, 10, 10), hp=(0, -14, -4, -6, -12, -12, -36, -38, 26, 28, 28, 28),

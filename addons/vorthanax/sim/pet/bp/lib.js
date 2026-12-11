@@ -21,8 +21,12 @@ export const SITES = {
   riftThrone: { dim: RIFT, struct: "rift_throne", origin: { x: -32, y: 64, z: 228 }, spot: { x: 0.5, y: 91, z: 268.5 },
     altar: { x: 0, y: 92, z: 260 } },
   abyssArrival: { dim: ABYSS, struct: "abyss_arrival", origin: { x: -22, y: 58, z: -22 }, spot: { x: 0.5, y: 81, z: 3.5 } },
-  abyssCaldera: { dim: ABYSS, struct: "abyss_caldera", origin: { x: -32, y: 61, z: -272 }, spot: { x: 0.5, y: 86, z: -232.5 },
-    altar: { x: 0, y: 86, z: -240 } },
+  // the Caldera (py_world.py): four 64x64 tiles round the magma lake at (0, -240); floor y 85 (stand at 86), radius 44;
+  // the altar dais is on the south side, facing the lake (stand on it at y 87)
+  abyssCaldera: { dim: ABYSS, struct: "abyss_caldera_se", origin: { x: 0, y: 56, z: -240 }, spot: { x: 0.5, y: 87, z: -203.5 },
+    altar: { x: 0, y: 87, z: -206 }, emerge: { x: 0, y: 86, z: -240 },
+    tiles: [["abyss_caldera_nw", { x: -64, y: 56, z: -304 }], ["abyss_caldera_ne", { x: 0, y: 56, z: -304 }],
+      ["abyss_caldera_sw", { x: -64, y: 56, z: -240 }], ["abyss_caldera_se", { x: 0, y: 56, z: -240 }]] },
   colossusPit: { dim: ABYSS, struct: "abyss_colossus_pit", origin: { x: 208, y: 58, z: -32 }, spot: { x: 240.5, y: 81, z: 12.5 },
     altar: { x: 240, y: 81, z: 0 } },
   // the Tidewake Sea (gen_sea.py: structure y 0 = world 40; seabed 40-43, water 44-61)

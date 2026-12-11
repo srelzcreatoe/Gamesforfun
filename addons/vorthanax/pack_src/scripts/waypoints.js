@@ -16,7 +16,7 @@ export function registerBossWaypoint(typeId, { icon, color }) {
 }
 const hex = (h) => ({ red: parseInt(h.slice(1, 3), 16) / 255, green: parseInt(h.slice(3, 5), 16) / 255, blue: parseInt(h.slice(5, 7), 16) / 255 });
 registerBossWaypoint(`${NS}:ender_hydra`, { icon: "textures/ui/vorthanax/wp_vorthanax", color: hex("#A040E0") });
-registerBossWaypoint(`${NS}:ember_hydra`, { icon: "textures/ui/vorthanax/wp_pyrathrax", color: hex("#F07020") });
+registerBossWaypoint(`${NS}:pyrathrax`, { icon: "textures/ui/vorthanax/wp_pyrathrax", color: hex("#F07020") });
 registerBossWaypoint(`${NS}:titan`, { icon: "textures/ui/vorthanax/wp_gorgauth", color: hex("#E04818") });
 registerBossWaypoint(`${NS}:cinderwake`, { icon: "textures/ui/vorthanax/wp_cinderwake", color: hex("#30C8D8") });
 registerBossWaypoint(`${NS}:skarnox`, { icon: "textures/ui/vorthanax/wp_skarnox", color: hex("#7CE83C") });

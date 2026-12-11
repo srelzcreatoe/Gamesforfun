@@ -33,7 +33,7 @@ function siteArena(name, site, boss) {
   return registerArena({ name, dim: site.dim, boss, from: { x: x0, z: z0 }, to: { x: x1, z: z1 } });
 }
 siteArena("Throne of Vorthanax", SITES.riftThrone, `${NS}:ender_hydra`);
-siteArena("Caldera", SITES.abyssCaldera, `${NS}:ember_hydra`);
+siteArena("Caldera", SITES.abyssCaldera, `${NS}:pyrathrax`);
 siteArena("Colossus Pit", SITES.colossusPit, `${NS}:titan`);
 siteArena("Leviathan Reef", SITES.reefArena, `${NS}:cinderwake`);
 siteArena("Ground Zero", SITES.groundZero, `${NS}:skarnox`);

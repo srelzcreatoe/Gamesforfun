@@ -128,10 +128,11 @@ check(P0 && plain(P0.nameTag).includes('Pyrathrax') && plain(P0.nameTag).include
 check(P0 && P0._invuln === false && P0.getProperty('vorthanax:phase') === 1, 'vulnerable and in stage I once the fight starts');
 check(P0 && Math.abs(P0.location.y - floorAt(P0.location.x, P0.location.z)) < 1.6, `it stands in the lake (y ${P0 && P0.location.y.toFixed(1)})`);
 await tickN(45);
+p.teleport({ x: SPOT.x, y: SPOT.y, z: SPOT.z }, { dimension: abyss });   // (its first attacks may have knocked the player off the dais)
 use(p);
 await tickN(3);
 check(/already rages/.test(lastMsg(p)) && p._slots.Mainhand?.amount === 2 && abyss.getEntities({ type: 'vorthanax:pyrathrax' }).length === 1,
-  'a second egg is refused while Pyrathrax lives');
+  `a second egg is refused while Pyrathrax lives ("${plain(lastMsg(p)).slice(0, 60)}")`);
 
 // ------------------------------------------------------------ 3. hitboxes
 await tickN(20);
@@ -210,7 +211,7 @@ async function forced(kind, ahead, side = 0, opts = {}) {
   p._vel = { x: 0, y: 0, z: 0 }; p._hp = p._max = 1e9; p._ground = opts.ground ?? true;
   k.target = p;
   const R = { kind, heads: [], charge: [], hc: [], beamMax: 0, beamTicks: 0, minY: 1e9, maxY: -1e9, invuln: false, surfaced: undefined, dmg: 0, t: 0 };
-  const d0 = STATS.damageToPlayers;
+  const d0 = STATS.damageToPlayers, l0 = STATS.dmg.length;
   const y0 = k.pos.y;
   k.startAttack(kind);
   let after = 0;
@@ -227,10 +228,12 @@ async function forced(kind, ahead, side = 0, opts = {}) {
     R.minY = Math.min(R.minY, e.location.y); R.maxY = Math.max(R.maxY, e.location.y);
     if (e._invuln) R.invuln = true;
     if (kk.attack) { R.t++; return; }
+    kk.nextAttack = 99999;                  // nothing else starts while this one plays out
     if (R.surfaced === undefined) R.surfaced = { ...e.location };
     if (++after > (opts.after ?? 50)) return false;
   });
   R.dmg = STATS.damageToPlayers - d0;
+  R.log = STATS.dmg.slice(l0).filter((x) => x[0] === 'minecraft:player').map((x) => `${x[1]} ${x[2]}`);
   R.y0 = y0;
   KJ().nextAttack = 99999;
   return R;
@@ -292,10 +295,11 @@ const pid = (id) => (STATS.pids || new Set()).has(`vorthanax:${id}`);
   const r = await forced('wave', 16, 0, { after: 50 });
   check(r.dmg > 0 && fxKinds.has(FXK.wave) && r.charge.includes(8), `LAVA WAVE: the shell glows, slams, and a ring of lava rolls out over a grounded player (${r.dmg.toFixed(0)} dmg)`);
   const j = await forced('wave', 16, 0, { after: 50, ground: false });
-  check(j.dmg === 0, 'jumping it dodges the wave');
+  check(j.dmg === 0, `jumping it dodges the wave (${j.dmg.toFixed(0)} dmg${j.log.length ? ': ' + j.log.join(', ') : ''})`);
 }
 p._ground = true;
-check(abyss.getEntities({ type: 'vorthanax:py_fx' }).length === 0, 'every effect model is cleaned up');
+const fxLeft = abyss.getEntities({ type: 'vorthanax:py_fx' });
+check(fxLeft.length === 0, `every effect model is cleaned up (${fxLeft.map((e) => e.getProperty('vorthanax:fx')).join(',') || 'none left'})`);
 
 // ------------------------------------------------------------ 6. the fight: three stages
 KJ().nextAttack = 30;
@@ -357,8 +361,8 @@ check(cc.includes(8) && cc.includes(0) && cc.length >= 4 && cc.at(-1) === 0, `th
 check(abyss.getEntities({ type: 'vorthanax:pyrathrax_corpse' }).length === 0 && parts().length === 0, 'corpse and hitboxes cleaned up');
 check(p._perm[2] === true && p._cam === undefined, 'player released after the death scene');
 check(STATS.titles.map(plain).includes('PYRATHRAX HAS FALLEN'), 'title "PYRATHRAX HAS FALLEN"');
-const loot = STATS.items || [];
-const count = (id) => loot.filter((i) => i.startsWith(id + ' x')).map((i) => +i.split(' x')[1]);
+const loot = () => STATS.items || [];   // (spawnItem replaces the array: read it fresh)
+const count = (id) => loot().filter((i) => i.startsWith(id + ' x')).map((i) => +i.split(' x')[1]);
 check(count('vorthanax:ember_heart').some((n) => n >= 1 && n <= 2), `Ember Heart dropped (${count('vorthanax:ember_heart')})`);
 check(count('vorthanax:ember_scale').some((n) => n >= 28 && n <= 36), `Ember Scales dropped (${count('vorthanax:ember_scale')})`);
 check(count('vorthanax:ember_crystal').some((n) => n >= 10 && n <= 16), `Ember Crystals dropped (${count('vorthanax:ember_crystal')})`);
@@ -406,12 +410,14 @@ check(slainCount('pyrathrax') === 1, 'the Abyss remembers it fell (slain count 1
   const oc = abyss.spawnEntity('vorthanax:corpse', { x: EM.x - 14.5, y: 86, z: EM.z + 0.5 });
   oc.addTag('vtxk:pyrathrax');
   oc.setProperty('vorthanax:variant', 1);
+  if (process.env.PY_DEBUG) { const r0 = oc.remove.bind(oc); oc.remove = () => { console.log('OLD CORPSE REMOVED', new Error().stack); r0(); }; }
   await tickN(90);
   const newItems = (STATS.items || []).slice(items0);
   check(!old.isValid && /crumbles into ash/.test((p._msgs || []).join('|')), 'a Cinder Hydra left in an old world crumbles to ash with a message');
   check(newItems.some((i) => i.startsWith('vorthanax:abyssal_egg')), 'its Abyssal Hydra Egg is handed back');
   check(abyss.getEntities({ type: 'vorthanax:hitbox' }).length === 0, 'the old hydra code never picks it up (no old hitboxes)');
-  check(!oc.isValid && count('vorthanax:ember_heart').length > hearts0 && p._perm[2] === true, 'an old Cinder Hydra corpse pays out its spoils without replaying the old death scene');
+  check(!oc.isValid && count('vorthanax:ember_heart').length > hearts0 && p._perm[2] === true,
+    `an old Cinder Hydra corpse pays out its spoils without replaying the old death scene (${oc.isValid ? 'still there' : 'gone'}, hearts ${hearts0} -> ${count('vorthanax:ember_heart').length}, ${p._perm[2] ? 'free' : 'locked'})`);
 }
 
 // ------------------------------------------------------------ 11. spawn-egg Pyrathrax + rejoin restore
@@ -419,6 +425,8 @@ const egg = abyss.spawnEntity('vorthanax:pyrathrax', { x: EM.x + 12.5, y: 86, z:
 await tickN(260);
 check(egg.isValid && egg.getProperty('vorthanax:phase') >= 1 && egg._invuln === false, 'a spawn-egg Pyrathrax rises and starts its fight');
 check(egg.getDynamicProperty('vtx:home') !== undefined, 'it remembers its home spot');
+check(p.locatorBar.getAllWaypoints().some((w) => w.entity === egg && w.textureSelector.textureBoundsList[0].texture.path === 'textures/ui/vorthanax/wp_pyrathrax'),
+  'its head icon shows on the locator bar of the player nearby');
 p.inputPermissions.setPermissionCategory(2, false); p.inputPermissions.setPermissionCategory(1, false);
 world.afterEvents.playerSpawn.fire({ player: p, initialSpawn: true });
 await tickN(30);
@@ -426,5 +434,25 @@ check(p._perm[2] === true && p._perm[1] === true, 'a player who left mid-cinemat
 egg.remove();
 await tickN(60);
 check(parts().length === 0, 'its hitboxes go with it');
+
+// ------------------------------------------------------------ 12. the shared systems: codex page, locator bar icon, arena
+{
+  const codex = await import(path.join(here, 'bp', 'codex.js'));
+  const wps = await import(path.join(here, 'bp', 'waypoints.js'));
+  const guard = await import(path.join(here, 'bp', 'arena_guard.js'));
+  const bosses = codex.codexChapters().find((c) => c.id === 'bosses').pages;
+  const pg = bosses.find((x) => x.id === 'boss:pyrathrax');
+  const txt = pg ? plain(codex.pageText(pg, p)) : '';
+  check(!!pg && bosses.map((x) => x.id).join(',').startsWith('boss:vorthanax,boss:pyrathrax,boss:gorgauth'), `the codex's Pyrathrax page sits between Vorthanax and Gorgauth (${bosses.map((x) => x.id.slice(5)).join(', ')})`);
+  check(['3,200 health', 'Triple Bite', 'Magma Volley', 'Molten Breath', 'Lava Geysers', 'Crown Eruption', 'Burrow', 'Lava Wave', 'Ember Heart', '90,000 XP',
+    `${ALTAR.x}, ${ALTAR.y}, ${ALTAR.z}`].every((w) => txt.includes(w)) && !/undefined|NaN/.test(txt), 'it describes the new moveset, health, summon spot and drops');
+  const def = wps.bossWaypointDefs().get('vorthanax:pyrathrax');
+  const fs = await import('fs');
+  check(def?.icon === 'textures/ui/vorthanax/wp_pyrathrax' && fs.existsSync(path.join(here, '..', 'out', 'Vorthanax_RP', def.icon + '.png')) && !wps.bossWaypointDefs().has('vorthanax:ember_hydra'),
+    'the locator bar knows Pyrathrax by its own head icon (and no longer the retired hydra)');
+  const ar = guard.arenaAt('vorthanax:ember_abyss', EM);
+  check(ar?.name === 'Caldera' && ar.boss.includes('vorthanax:pyrathrax') && ar.x1 - ar.x0 + 1 === 128 && ar.z1 - ar.z0 + 1 === 128 && guard.inArena('vorthanax:ember_abyss', SPOT),
+    `the arena guard keeps the whole 128 x 128 Caldera clear (${ar && `${ar.x0}..${ar.x1}, ${ar.z0}..${ar.z1}`})`);
+}
 
 report();

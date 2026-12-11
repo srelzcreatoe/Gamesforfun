@@ -22,6 +22,7 @@ import {
 import { PYRATHRAX_DATA as DATA } from "./pyrathrax_pose_data.js";
 import { bossNear } from "./main.js";
 import { titanNear } from "./titan.js";
+import { registerCodexPage } from "./codex.js";
 
 const PYX = `${NS}:pyrathrax`;
 const OLD = `${NS}:ember_hydra`;           // the retired Cinder Hydra (kept loadable for old worlds)
@@ -37,6 +38,7 @@ const FXK = { bomb: 1, meteor: 2, pillar: 3, ring: 4, wave: 5, flare: 6 };
 const BEAM_SEG = 4.125;      // blocks per drawn beam segment (24 px at scale 2.75)
 const BEAM_N = 14;
 const BEAM_MAX = 56;
+const MAX_HP = 3200;
 const LEASH = 34;            // it never strays further than this from the lake it rose from
 const ALTAR_R = 20;          // the egg works this close to the altar
 const RISE_DEPTH = 12;
@@ -1046,7 +1048,7 @@ function globalTick() {
 // ---------------------------------------------------------------- register
 registerKaiju({
   id: PYX, part: `${NS}:pyrathrax_part`, corpse: `${NS}:pyrathrax_corpse`, data: DATA,
-  name: "Pyrathrax", nameColor: "§6", maxHp: 3200, hasCharge: true,
+  name: "Pyrathrax", nameColor: "§6", maxHp: MAX_HP, hasCharge: true,
   stageNames: ["", "§6The Caldera Hydra", "§cStage II", "§4Stage III"],
   stageTitles: { 2: ["§c§lSTAGE II", "§6The Crown Erupts"], 3: ["§4§lSTAGE III", "§cThe Caldera Boils Over"] },
   bodyPart: "belly", headPart: "head0", snoutPart: "snout0",
@@ -1061,3 +1063,26 @@ registerKaiju({
   sounds: { hurt: S.hurt },
   startIntro, tickIntro, deathTick, dropLoot, deathResumeAt: 140, globalTick,
 });
+
+// ---------------------------------------------------------------- the codex page (between Vorthanax and Gorgauth)
+const at3 = (v) => `${Math.floor(v.x)}, ${Math.floor(v.y)}, ${Math.floor(v.z)}`;
+registerCodexPage("bosses", { id: "boss:pyrathrax", order: 0.5, title: "Pyrathrax, the Caldera Hydra",
+  icon: "textures/ui/vorthanax/wp_pyrathrax", body: () =>
+  `§6§lPyrathrax§r §7- ${String(MAX_HP).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} health, three stages. A six-legged hydra of basalt and magma `
+  + "that never flies: it walks the Caldera floor and fights with fire from three necks and its volcanic crown.\n\n"
+  + `§f§lWhere:§r§7 the §6Caldera§7 in the Ember Abyss (altar around ${at3(SITES.abyssCaldera.altar)}).\n`
+  + `§f§lSummon:§r§7 use an §dAbyssal Hydra Egg§7 within ${ALTAR_R} blocks of the Caldera altar, not on Peaceful. `
+  + "It rises out of the magma lake. It will not wake while Gorgauth or another kaiju fights nearby.\n\n"
+  + "§f§lIts attacks:§r§7 watch the glow - before every big attack the magma climbs its necks.\n"
+  + "§6- Triple Bite§7: the three heads lunge down one after another in front of it.\n"
+  + "§6- Magma Volley§7: one neck after another lights up and spits a burning bomb at you.\n"
+  + "§6- Molten Breath§7: the centre neck lights segment by segment, then a beam of magma sweeps the floor.\n"
+  + "§6- Lava Geysers§7: it stamps; cracks race out and lava pillars burst from the glowing circles.\n"
+  + "§6- Roar§7: a heat blast that slows and singes everything close.\n"
+  + "§c- Crown Eruption§7 (stage II): burning rocks fall on the marked spots.\n"
+  + "§c- Burrow§7 (stage II): it sinks into the floor and bursts up under you - it can't be hurt down there.\n"
+  + "§4- Lava Wave§7 (stage III): a ring of lava rolls out across the floor - jump it.\n\n"
+  + "§f§lTips:§r§7 the glowing throats take double damage; the basalt shell takes half. Bring Fire Resistance and "
+  + "keep moving off the glowing circles.\n"
+  + "§f§lDrops:§r§7 1-2 §6Ember Hearts§7 (they wake Gorgauth), 28-36 Cinder Scales, 10-16 Ember Crystals, the "
+  + "§6Cinder Egg§7 (it hatches an ember companion) and 90,000 XP." });

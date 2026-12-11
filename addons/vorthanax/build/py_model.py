@@ -22,7 +22,7 @@ import numpy as np
 from geo import Model, rot_matrix, to3
 
 SIDES = (('l', 1), ('r', -1))
-LEG_Z = (-24, 0, 24)            # front, middle, hind hips (z)
+LEG_Z = (-29, 0, 29)            # front, middle, hind hips (z): far enough apart that the feet never meet mid-stride
 HIP_X, HIP_Y = 25, 31
 THIGH_L, SPRAWL = 19, 42         # px from hip to knee, degrees the thigh leans out
 FOOT_Y = 3                       # ankle joint height
@@ -154,7 +154,7 @@ def build():
     bd.box((-25, 19, -36), (50, 8, 74), 'belly')
     bd.box((-33, 25, -40), (66, 9, 82), 'rim')
     bd.box((-30, 34, -37), (60, 8, 76), 'shell', uvkey='tier1')
-    bd.box((-21, 26, -44), (42, 16, 5), 'hide', uvkey='collar')
+    bd.box((-19, 26, -44), (38, 14, 5), 'hide', uvkey='collar')
     bd.box((-18, 25, 42), (36, 10, 3), 'hide', uvkey='rump')
     # magma cracks splitting the rim and the first tier (1 px proud)
     rnd = random.Random(31)
@@ -175,22 +175,23 @@ def build():
 
     # ------------------------------------------------------------ the shell dome and its volcano crown
     sh = M.bone('shell', 'body', (0, 42, 0))
-    sh.box((-26, 42, -32), (52, 8, 66), 'shell', uvkey='tier2')
-    sh.box((-20, 50, -25), (40, 7, 52), 'shell', uvkey='tier3')
+    # (the second tier stops short of the front: the neck roots rise out from under its lip)
+    sh.box((-26, 42, -25), (52, 8, 59), 'shell', uvkey='tier2')
+    sh.box((-20, 50, -21), (40, 7, 48), 'shell', uvkey='tier3')
     sh.box((-14, 57, -17), (28, 4, 36), 'shell', uvkey='tier4')
     # raised scutes on the tiers
-    for (x, z, w, d) in ((-17, -28, 12, 10), (5, -28, 12, 10), (-24, -10, 8, 14), (16, -10, 8, 14), (-24, 12, 8, 14),
+    for (x, z, w, d) in ((-17, -25, 12, 4), (5, -25, 12, 4), (-24, -10, 8, 14), (16, -10, 8, 14), (-24, 12, 8, 14),
                          (16, 12, 8, 14), (-12, 27, 10, 6), (2, 27, 10, 6)):
         sh.box((x, 50, z), (w, 1, d), 'plate', uvkey=f'scute{w}_{d}')
-    for (x, z, w, d) in ((-16, -23, 9, 6), (7, -23, 9, 6), (-16, 19, 9, 5), (7, 19, 9, 5)):
+    for (x, z, w, d) in ((-16, -21, 9, 4), (7, -21, 9, 4), (-16, 19, 9, 5), (7, 19, 9, 5)):
         sh.box((x, 57, z), (w, 1, d), 'plate', uvkey=f'scute3_{w}_{d}')
     for sx in (1, -1):                                       # cracks down the dome
         for k, zz in enumerate((-20, 2, 22)):
             sh.box((sx * 26 - (0 if sx > 0 else 1), 43, zz - 1), (1, 6, 2), 'crack', rot=((20, -25, 15)[k], 0, 0),
                    pivot=(sx * 26, 46, zz), uvkey='t2cr')
             sh.box((sx * 20 - (0 if sx > 0 else 1), 51, zz + 3 - 1), (1, 5, 2), 'crack', uvkey='t3cr')
-    sh.box((-1, 45, -33), (2, 4, 1), 'crack', uvkey='t2crf')
-    sh.box((6, 52, -26), (2, 4, 1), 'crack', uvkey='t3crf')
+    sh.box((-1, 45, -26), (2, 4, 1), 'crack', uvkey='t2crf')
+    sh.box((6, 52, -22), (2, 4, 1), 'crack', uvkey='t3crf')
     # the crown: a ring of basalt columns around the crater
     cx, cz = 0, 1
     ring = [(0, 12, 6), (40, 9, 5), (80, 14, 6), (120, 8, 5), (160, 11, 5), (200, 15, 6), (240, 9, 5), (280, 13, 6),
@@ -248,10 +249,10 @@ def build():
             sn.box((kx - 5, FOOT_Y, z - 5), (10, round(ky - FOOT_Y) + 2, 10), 'hide', uvkey='shin')
             sn.box((kx - 4, FOOT_Y + 2, z - 6), (8, 7, 1), 'plate', uvkey='shin_plate')
             ft = M.bone(f'foot_{s}{i}', f'shin_{s}{i}', (kx, FOOT_Y, z))
-            ft.box((kx - 7, 0, z - 8), (14, 4, 16), 'hide', uvkey='foot')
-            ft.box((kx - 6, -0.5, z - 7), (12, 1, 14), 'pad', uvkey='pad')
+            ft.box((kx - 7, 0, z - 6), (14, 4, 12), 'hide', uvkey='foot')
+            ft.box((kx - 6, -0.5, z - 5), (12, 1, 10), 'pad', uvkey='pad')
             for k, dx in enumerate((-4.5, 0, 4.5)):
-                ft.box((kx + dx - 1.5, 0, z - 12), (3, 3, 5), 'claw', grad=('z', z - 8, z - 12), uvkey='toe_claw')
+                ft.box((kx + dx - 1.5, 0, z - 9), (3, 3, 4), 'claw', grad=('z', z - 6, z - 9), uvkey='toe_claw')
             ft.locators[f'foot_{s}{i}'] = [kx, 0, z - 2]
 
     # ------------------------------------------------------------ a short spiked tail

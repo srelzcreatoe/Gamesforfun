@@ -317,7 +317,7 @@ walk(p, ow, 200.5, 64, 230.5);
 
 // ------------------------------------------------------------ 4. boss icons on the locator bar
 const defs = wps.bossWaypointDefs();
-check(['ender_hydra', 'ember_hydra', 'titan', 'cinderwake', 'skarnox'].every((b) => defs.has(`vorthanax:${b}`) && rpHas(defs.get(`vorthanax:${b}`).icon)),
+check(['ender_hydra', 'pyrathrax', 'titan', 'cinderwake', 'skarnox'].every((b) => defs.has(`vorthanax:${b}`) && rpHas(defs.get(`vorthanax:${b}`).icon)),
   'all five bosses have a head icon in the resource pack');
 wps.registerBossWaypoint('minecraft:warden', { icon: 'textures/ui/vorthanax/wp_skarnox', color: { red: 0.1, green: 0.4, blue: 0.5 } });
 other.teleport({ x: 700, y: 64, z: 700 }, { dimension: ow });

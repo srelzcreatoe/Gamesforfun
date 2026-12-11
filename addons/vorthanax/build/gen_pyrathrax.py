@@ -85,7 +85,8 @@ ANCHORS = [(f'mouth{h}', f'head{h}', f'mouth{h}') for h in (0, 1, 2)] + \
            ('core', 'body', 'core'), ('chest', 'body', 'chest'), ('under', 'body', 'under'),
            ('tail_tip', 'tail2', 'tail_tip')] + \
           [(f'foot_{s}{i}', f'foot_{s}{i}', f'foot_{s}{i}') for s, i in py_anims.LEGS] + \
-          [(f'c{h}2', f'nk{h}_2', f'c{h}2') for h in (0, 1, 2)]
+          [(f'c{h}2', f'nk{h}_2', f'c{h}2') for h in (0, 1, 2)] + \
+          [('mouth', 'head0', 'mouth0')]      # kaiju_core plays the hurt sound at K.at("mouth"): the centre head's
 
 
 # ===================================================================== GLOW OVERLAY
