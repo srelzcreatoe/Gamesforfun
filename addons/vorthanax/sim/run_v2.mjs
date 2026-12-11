@@ -160,24 +160,38 @@ await tickN(80);
 const kit = ['void_sweep', 'chain_lightning', 'dragons_breath', 'blink', 'wing_gust', 'rift_portals', 'gravity_well', 'void_storm', 'ender_ray',
   'void_barrage', 'roar'];
 const seen = {};
-for (const name of kit) {
-  q.teleport({ x: hv.location.x + 1, y: 64, z: hv.location.z + 14 }, { dimension: ow });
-  M.forceAttack(hv, 'roar');   // (a roar holds it in place, turned to face the tester)
-  await tickN(50);
-  const d0 = STATS.damageToPlayers, k0 = STATS.knock, cr0 = ow.getEntities({ type: 'vorthanax:void_crystal' }).length;
-  STATS.pids = new Set(); q._effects = {};
-  const ok = M.forceAttack(hv, name);
-  let beams = 0, jump = 0, lev = false, prev = { ...hv.location };
-  await tickN(230, () => {
-    beams = Math.max(beams, ow.getEntities({ type: 'vorthanax:void_beam' }).length);
-    jump = Math.max(jump, Math.hypot(hv.location.x - prev.x, hv.location.z - prev.z)); prev = { ...hv.location };
-    lev = lev || !!q._effects.levitation;
-  });
-  seen[name] = { ok, dmg: +(STATS.damageToPlayers - d0).toFixed(0), knock: STATS.knock - k0, beams,
-    moved: +jump.toFixed(0), lev,
-    crystals: ow.getEntities({ type: 'vorthanax:void_crystal' }).length - cr0, pids: [...STATS.pids].filter((x) => x.includes(':vx_')).length };
-  hv._hp = 400;
+/** force an attack; the AI can be between targets or states for a few ticks, so try again shortly */
+async function force(name) {
+  for (let k = 0; k < 12; k++) { if (M.forceAttack(hv, name)) return true; await tickN(5); }
+  return false;
 }
+for (const name of kit) {
+  // blink picks a random open spot on the target's flank (10 tries) and may find none: then it is tried again
+  for (let attempt = 0; attempt < 3; attempt++) {
+    // back over its home first: the kit carries it about, and blink refuses spots over 110 blocks from home
+    hv.teleport({ x: 300.5, y: 78, z: 300.5 }, { dimension: ow });
+    q.teleport({ x: hv.location.x + 1, y: 64, z: hv.location.z + 14 }, { dimension: ow });
+    await force('roar');   // (a roar holds it in place, turned to face the tester)
+    await tickN(50);
+    const d0 = STATS.damageToPlayers, k0 = STATS.knock, cr0 = ow.getEntities({ type: 'vorthanax:void_crystal' }).length;
+    STATS.pids = new Set(); q._effects = {};
+    const ok = await force(name);
+    let beams = 0, jump = 0, lev = false, prev = { ...hv.location };
+    await tickN(230, () => {
+      beams = Math.max(beams, ow.getEntities({ type: 'vorthanax:void_beam' }).length);
+      jump = Math.max(jump, Math.hypot(hv.location.x - prev.x, hv.location.z - prev.z)); prev = { ...hv.location };
+      lev = lev || !!q._effects.levitation;
+    });
+    seen[name] = { ok, dmg: +(STATS.damageToPlayers - d0).toFixed(0), knock: STATS.knock - k0, beams,
+      moved: +jump.toFixed(0), lev, attempts: attempt + 1,
+      crystals: ow.getEntities({ type: 'vorthanax:void_crystal' }).length - cr0, pids: [...STATS.pids].filter((x) => x.includes(':vx_')).length };
+    hv._hp = 400;
+    if (ok && (name !== 'blink' || seen[name].moved >= 8)) break;
+  }
+}
+// the AI starts its own attacks between the forced ones: end whatever it is doing (each attack's end() cleans up)
+await force('roar');
+await tickN(5);
 console.log('   forced kit:', JSON.stringify(seen));
 const pids = (n) => seen[n].pids > 0;
 check(kit.every((n) => seen[n].ok), 'every Vorthanax attack can start in stage III');

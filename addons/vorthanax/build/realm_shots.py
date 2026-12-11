@@ -251,10 +251,12 @@ def throne_scene(sh, scatter=True):
 
 
 def caldera_scene(sh):
-    """the Caldera of the Ember Abyss at its real coordinates, with ash clouds and isles"""
+    """the Caldera of the Ember Abyss (py_world.py: four 64-block tiles) at its real coordinates, with ash clouds and isles"""
+    import py_world
     A = gen_world.build_abyss_structures()
-    place(sh.blocks, A['abyss_caldera'], (-32, 61, -272))
-    for name, o in (('abyss_isle_2', (44, 50, -230)), ('abyss_isle_1', (-104, 58, -250)), ('abyss_isle_3', (-70, 74, -330)),
+    for name, o in py_world.tile_origins().items():
+        place(sh.blocks, A[name], o)
+    for name, o in (('abyss_isle_2', (100, 50, -230)), ('abyss_isle_1', (-104, 58, -250)), ('abyss_isle_3', (-70, 74, -330)),
                     ('abyss_isle_0', (60, 88, -320)), ('abyss_cloud_1', (-40, 110, -300)), ('abyss_cloud_0', (30, 118, -250)),
                     ('abyss_cloud_1', (-80, 104, -200)), ('abyss_isle_2', (-20, 40, -370))):
         place(sh.blocks, A[name], o)
@@ -292,26 +294,9 @@ def rift_vista(out, W=1920, H=1080):
 
 
 def abyss_shot(out, W=1920, H=1080):
-    sh = Shot(W, H, 'ember')
-    floor = caldera_scene(sh)
-    hp = (2.0, float(floor), -252.0)
-    eye = (-22.0, floor + 21.0, -204.0)
-    dyn, mouths = sh.hydra(hp, yaw_to(hp, eye) - 14, [('ground', 0.0, 1.0), ('roar', 0.9, 1.0)], 1.2, 3.6 / 16, 2)
-    Pt = scene.Particles()
-    for s in ('l', 'c', 'r'):
-        fx.breath(Pt, mouths[s], np.array(mouths[s]) + np.array([-6, 4, 20]), kind='hell', n=10, speed=10)
-    for i in range(90):   # embers + ash
-        Pt.emit((random.uniform(-45, 45), floor + random.uniform(0, 34), random.uniform(-290, -200)), (0, 1.2, 0), 5, 0.3, 0.12,
-                (1.8, 0.9, 0.35, 1), (0.8, 0.15, 0.02, 0), kind=1)
-    for _ in range(6):
-        Pt.step(0.06)
-    env = env_abyss()
-    env['plight'] = (0.0, floor + 2.0, -238.0)
-    img = sh.R.render(eye, (2.0, floor + 14.0, -252.0), dyn, env, particles=Pt.array(), fov=64, t=1.0)
-    im = stills.overlay(Image.fromarray(img), 'THE EMBER ABYSS', 'Pyrathrax at the Caldera  ·  sky #5A1208', y=0.84, size=84,
-                        color=(255, 150, 70))
-    Image.fromarray(im).save(out)
-    return out
+    """the Caldera: drawn by py_video.py with Pyrathrax's own model and effects"""
+    import py_video
+    return py_video.realm_still(out, W, H)
 
 
 if __name__ == '__main__':

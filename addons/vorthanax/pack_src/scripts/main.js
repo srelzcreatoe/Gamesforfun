@@ -667,16 +667,6 @@ function roarSound(h, pitch = 1.0) {
 // ---------------------------------------------------------------- attacks
 /** @type {Record<string, any>} */
 const ATTACKS = {
-  hellfire: {
-    air: true, ground: true, phases: [1, 2, 3], w: 10, cd: 220, range: [6, 34], bosses: ["pyrathrax"],
-    start(h, a) { a.data.side = "r"; },
-    tick(h, a) { return breathTick(h, a, "r"); },
-  },
-  ender_acid: {
-    air: true, ground: true, phases: [1, 2, 3], w: 9, cd: 240, range: [6, 34], indirect: false, bosses: ["pyrathrax"],
-    start(h, a) { a.data.side = "l"; a.data.pools = 0; },
-    tick(h, a) { return breathTick(h, a, "l"); },
-  },
   void_barrage: {
     air: true, ground: true, phases: [1, 2, 3], w: 11, cd: 150, range: [8, 60], ranged: true, antiAir: true,
     start(h, a) { a.data.volleys = h.phase >= 2 ? 2 : 1; h.setAction(ACT.SPIT); },
@@ -694,86 +684,6 @@ const ATTACKS = {
       }
       return false;
     },
-  },
-  dive_bomb: {
-    air: true, ground: false, phases: [1, 2, 3], w: 8, cd: 320, range: [14, 80], antiAir: false, bosses: ["pyrathrax"],
-    start(h, a) { a.data.stage = 0; },
-    tick(h, a) { return diveTick(h, a); },
-    end(h) { h.setMode(MODE.FLY); },
-  },
-  meteor_storm: {
-    air: true, ground: true, phases: [2, 3], w: 8, cd: 460, range: [0, 70], indirect: true, bosses: ["pyrathrax"],
-    start(h) { },
-    tick(h, a) {
-      return skyCallTick(h, a, {
-        fire(hh) {
-          const n = hh.phase >= 3 ? 16 : 11;
-          for (let i = 0; i < n; i++) {
-            const tgt = i % 3 === 0 ? hh.lead(30) : add(hh.targetPos(), V(rand(-14, 14), 0, rand(-14, 14)));
-            hazards.push({ kind: "meteor", h: hh, dim: hh.dim, at: tgt, t: -i * 6, hit: false });
-          }
-        },
-      });
-    },
-  },
-  lightning: {
-    air: true, ground: true, phases: [2, 3], w: 7, cd: 330, range: [0, 70], indirect: true, bosses: ["pyrathrax"],
-    start(h) { sound(h.dim, "vorthanax.thunder", h.body, 6, 0.8); },
-    tick(h, a) {
-      return skyCallTick(h, a, {
-        len: 60,
-        fire(hh) {
-          const players = (safe(() => hh.dim.getPlayers({ location: hh.pos, maxDistance: 70 })) ?? []).filter(isTargetablePlayer);
-          const list = players.length ? players : (hh.target ? [hh.target] : []);
-          let k = 0;
-          for (const p of list) {
-            const strikes = hh.phase >= 3 ? 4 : 3;
-            for (let i = 0; i < strikes; i++) {
-              const at = i === 0 ? p.location : add(p.location, V(rand(-6, 6), 0, rand(-6, 6)));
-              hazards.push({ kind: "bolt", h: hh, dim: hh.dim, at, t: -(k++ * 7 + i * 9) });
-            }
-          }
-        },
-      });
-    },
-  },
-  rift_lightning: {
-    air: true, ground: true, phases: [2, 3], w: 12, cd: 300, range: [6, 52], ranged: true, antiAir: true, bosses: ["pyrathrax"],
-    start(h) { },
-    tick(h, a) { return riftLightningTick(h, a); },
-  },
-  rift_fall: {
-    air: true, ground: true, phases: [3], w: 7, cd: 640, range: [0, 80], indirect: true, bosses: ["pyrathrax"],
-    start(h) { },
-    tick(h, a) {
-      return skyCallTick(h, a, {
-        len: 110,
-        fire(hh) {
-          titleAll(hh.dim, hh.pos, 90, " ", hh.def.key === "pyrathrax" ? "§c§lTHE SKY IS FALLING" : "§d§lTHE RIFT IS FALLING", 30);
-          const list = victims(hh.dim, hh.pos, 80);
-          let k = 0;
-          for (const p of list.slice(0, 8)) {
-            for (let i = 0; i < 5; i++) {
-              const at = add(p.location, V(rand(-9, 9), 0, rand(-9, 9)));
-              hazards.push({ kind: i % 2 ? "bolt" : "meteor", h: hh, dim: hh.dim, at, t: -(k++ * 5) });
-            }
-          }
-          for (let i = 0; i < 10; i++) {
-            hazards.push({ kind: "meteor", h: hh, dim: hh.dim, at: add(hh.home, V(rand(-28, 28), 0, rand(-28, 28))), t: -i * 7 });
-          }
-        },
-      });
-    },
-  },
-  eruption: {
-    air: true, ground: true, phases: [1, 2, 3], w: 10, cd: 260, range: [0, 60], indirect: true, bosses: ["pyrathrax"],
-    start(h) { },
-    tick(h, a) { return eruptionTick(h, a); },
-  },
-  tri_beam: {
-    air: true, ground: true, phases: [3], w: 10, cd: 380, range: [10, 44], ranged: true, bosses: ["pyrathrax"],
-    start(h, a) { h.setAction(ACT.BEAM); a.data.side = rand(-1, 1) < 0 ? -1 : 1; sound(h.dim, "vorthanax.charge", h.body, 6, 0.6); },
-    tick(h, a) { return beamTick(h, a); },
   },
   // ------------------------------------------------ Vorthanax: the void kit
   void_sweep: {
@@ -918,57 +828,6 @@ function holdOrHover(h, d, ht) {
   else h.hoverAt(d, ht);
 }
 
-function breathTick(h, a, side) {
-  const act = side === "l" ? ACT.BREATH_L : side === "r" ? ACT.BREATH_R : ACT.BREATH_C;
-  const hellSide = h.def.sideFlame[side] === "hell";
-  const prep = 14, dur = 54;
-  if (!h.grounded) h.hoverAt(17, 11, Math.sin(h.t / 25) * 5);
-  else h.desired = { vel: V(0, 0, 0), face: yawTo(h.pos, h.targetPos()), mode: MODE.GROUND };
-  if (a.t === 0) { a.data.aim = h.lead(12); }
-  if (a.t === prep) {
-    h.setAction(act);
-    sound(h.dim, hellSide ? "vorthanax.breath.fire" : "vorthanax.breath.void", h.mouth(side), 6, 0.8);
-  }
-  if (a.t < prep) {
-    particle(h.dim, hellSide ? `${NS}:hell_ember` : `${NS}:void_spark`, h.mouth(side));
-    return false;
-  }
-  // slowly track the target (it can be dodged)
-  const tp = h.target && valid(h.target) ? centerOf(h.target) : add(h.home, V(0, 1, 0));
-  a.data.aim = lerpV(a.data.aim, tp, 0.06);
-  const m = h.mouth(side);
-  const dir = norm(sub(a.data.aim, m));
-  const range = 30;
-  // visuals: stream of flame puffs along the cone
-  const pid = hellSide ? `${NS}:hell_flame` : `${NS}:void_flame`;
-  for (let i = 0; i < 6; i++) {
-    const d = rand(1, range * Math.min(1, (a.t - prep) / 8));
-    const spread = d * 0.12;
-    particle(h.dim, pid, add(add(m, mul(dir, d)), V(rand(-spread, spread), rand(-spread, spread), rand(-spread, spread))));
-  }
-  // where the stream meets the ground / a wall
-  const reach = rayDist(h.dim, m, dir, range);
-  const impact = add(m, mul(dir, reach));
-  if (a.t % 3 === 0) particle(h.dim, hellSide ? `${NS}:hell_burst` : `${NS}:void_burst_small`, impact);
-  if (a.t % 10 === 0) {
-    for (const v of victims(h.dim, lerpV(m, impact, 0.5), reach / 2 + 3)) {
-      const to = sub(centerOf(v), m);
-      const dl = len(to);
-      if (dl > reach + 2) continue;
-      const cos = (to.x * dir.x + to.y * dir.y + to.z * dir.z) / (dl + 1e-6);
-      if (cos < Math.cos((16 * Math.PI) / 180)) continue;
-      if (hellSide) hurt(h, v, 4.5, EntityDamageCause.fire, 5);
-      else hurt(h, v, 4.0, EntityDamageCause.magic);
-    }
-  }
-  if ((side === "l" || h.def.key !== "vorthanax") && reach < range - 0.5 && a.t % 16 === 0 && (a.data.pools ?? 0) < 4) {
-    a.data.pools = (a.data.pools ?? 0) + 1;
-    const g = groundBelow(h.dim, add(impact, V(0, 2, 0)), 10);
-    hazards.push({ kind: "acid", h, dim: h.dim, at: V(impact.x, g ? g.y + 0.2 : impact.y, impact.z), t: 0, life: 170, magma: hellSide });
-  }
-  return a.t >= prep + dur;
-}
-
 function fireOrb(h, side) {
   const m = h.mouth(side);
   const dist0 = h.target ? dist(m, h.target.location) : 20;
@@ -977,155 +836,6 @@ function fireOrb(h, side) {
   projectiles.push({ h, dim: h.dim, pos: m, vel, life: 90, kind: "orb", homing: h.phase >= 2 ? 0.025 : 0.012 });
   sound(h.dim, "vorthanax.shoot", m, 5, side === "c" ? 0.6 : 0.75);
   particle(h.dim, fxId(h, "burstS"), m);
-}
-
-function diveTick(h, a) {
-  const d = a.data;
-  if (d.stage === 0) {
-    // climb up and away for the run
-    const tp = h.targetPos();
-    const away = norm(V(h.pos.x - tp.x, 0, h.pos.z - tp.z));
-    const g = groundBelow(h.dim, tp, 64);
-    const goal = add(V(tp.x, (g ? g.y : tp.y) + 30, tp.z), mul(away, 34));
-    h.desired = { vel: mul(norm(sub(goal, h.pos)), 0.7 * h.speedMul), face: undefined, mode: MODE.FLY };
-    if (dist(goal, h.pos) < 8 || a.t > 70) {
-      d.stage = 1; d.t0 = a.t;
-      roarSound(h, 1.1);
-      for (const p of safe(() => h.dim.getPlayers({ location: h.pos, maxDistance: 80 })) ?? []) {
-        safe(() => p.onScreenDisplay.setActionBar("§c§l!! THE HYDRA IS DIVING !!"));
-      }
-    }
-    return false;
-  }
-  if (d.stage === 1) {
-    if (!d.aim) d.aim = add(h.lead(22), V(0, -1, 0));
-    h.setMode(MODE.DIVE);
-    const to = sub(d.aim, h.pos);
-    const sp = 1.45 * h.speedMul;
-    h.desired = { vel: mul(norm(to), sp), face: yawTo(h.pos, d.aim), mode: MODE.DIVE };
-    if (a.t % 2 === 0) particle(h.dim, fxId(h, "trail"), h.body);
-    for (const v of [...victims(h.dim, h.body, 9), ...victims(h.dim, h.pos, 6)]) {
-      if (d.hit && d.hit.has(v.id)) continue;
-      (d.hit ??= new Set()).add(v.id);
-      hurt(h, v, 15);
-      knock(v, h.body, 2.6, 1.0);
-    }
-    const g = groundBelow(h.dim, h.pos, 12);
-    if (len(to) < 4 || (g && h.pos.y - g.y < 2.5) || a.t - d.t0 > 70) {
-      d.stage = 2; d.t1 = a.t;
-      if (g && h.pos.y - g.y < 5) {
-        landingImpact(h);
-      }
-    }
-    return false;
-  }
-  // pull up
-  h.desired = { vel: add(mul(dirFromYaw(h.yaw), 0.6), V(0, 0.55, 0)), face: undefined, mode: MODE.HOVER };
-  return a.t - d.t1 > 26;
-}
-
-function beamTick(h, a) {
-  const charge = 30, fire = 70;
-  holdOrHover(h, 24, 14);
-  const mouths = ["l", "c", "r"].map((s) => h.mouth(s));
-  const mid = mul(add(add(mouths[0], mouths[1]), mouths[2]), 1 / 3);
-  const conv = add(mid, mul(dirFromYaw(h.yaw), 5));
-  if (a.t < charge) {
-    for (const m of mouths) particle(h.dim, fxId(h, "charge"), m);
-    if (a.t % 5 === 0) particle(h.dim, fxId(h, "spark"), conv);
-    if (a.t > charge - 10) for (const m of mouths) beam(h.dim, fxId(h, "beamCore"), m, conv, 0.35);
-    return false;
-  }
-  if (a.t === charge) {
-    sound(h.dim, "vorthanax.beam", conv, 8, 0.6);
-    sound(h.dim, "vorthanax.beam_loop", conv, 8, 1.0);
-    const tp = h.targetPos();
-    const side = rotY(norm(V(tp.x - h.pos.x, 0, tp.z - h.pos.z)), 90);
-    a.data.from = add(tp, mul(side, 13 * a.data.side));
-    a.data.to = add(tp, mul(side, -13 * a.data.side));
-  }
-  if ((a.t - charge) % 40 === 39) sound(h.dim, "vorthanax.beam_loop", conv, 8, 1.0);
-  const k = clamp((a.t - charge) / fire, 0, 1);
-  const goal = lerpV(a.data.from, a.data.to, k * k * (3 - 2 * k));
-  const g = groundBelow(h.dim, add(goal, V(0, 12, 0)), 40);
-  const end0 = V(goal.x, g ? g.y : goal.y, goal.z);
-  const dir = norm(sub(end0, conv));
-  const L = rayDist(h.dim, conv, dir, 80);
-  const end = add(conv, mul(dir, L));
-  // three mouth beams braid into one Ender Ray
-  for (const m of mouths) { beam(h.dim, fxId(h, "beam"), m, conv, 0.9); beam(h.dim, fxId(h, "beamCore"), m, conv, 0.4); }
-  beam(h.dim, fxId(h, "beam"), conv, end, 2.4);
-  beam(h.dim, fxId(h, "beamCore"), conv, end, 1.1);
-  particle(h.dim, fxId(h, "burstS"), end);
-  if (a.t % 3 === 0) particle(h.dim, fxId(h, "spark"), end);
-  if (a.t % 5 === 0) {
-    for (const v of victims(h.dim, lerpV(conv, end, 0.5), L / 2 + 3)) {
-      const c = centerOf(v);
-      const ab = sub(end, conv);
-      const tt = clamp(((c.x - conv.x) * ab.x + (c.y - conv.y) * ab.y + (c.z - conv.z) * ab.z) / (len(ab) ** 2 + 1e-6), 0, 1);
-      if (dist(c, add(conv, mul(ab, tt))) < 2.8) hurt(h, v, 6, EntityDamageCause.magic, h.def.key === "pyrathrax" ? 4 : 0);
-    }
-  }
-  if (a.t % 12 === 0) explode(h, h.dim, end, 1.8);
-  if (a.t % 4 === 0) shake(h.dim, end, 24, 0.25, 0.3);
-  return a.t >= charge + fire;
-}
-
-/** Ghidorah-class assault: each head lashes its own crackling rift-lightning beam that sweeps the
- *  ground, rips up sparks, and briefly lifts whatever it touches (gravity tear). */
-function riftLightningTick(h, a) {
-  const warm = 16, fire = h.phase >= 3 ? 96 : 80;
-  holdOrGlide(h, 22, 12);
-  const sides = ["l", "c", "r"];
-  if (a.t === 0) {
-    a.data.aims = {};
-    a.data.tg = {};
-    a.data.phase = { l: rand(0, 6), c: rand(0, 6), r: rand(0, 6) };
-    sound(h.dim, "vorthanax.rift_charge", h.body, 7, 1.0);
-  }
-  if (a.t < warm) {
-    for (const s of sides) particle(h.dim, fxId(h, "charge"), h.mouth(s));
-    return false;
-  }
-  if (a.t === warm) h.setAction(ACT.RIFT_LIGHTNING);
-  // choose a victim per head every second (spread across players)
-  if ((a.t - warm) % 20 === 0) {
-    const pool = victims(h.dim, h.body, 56).sort(() => Math.random() - 0.5);
-    for (let i = 0; i < 3; i++) a.data.tg[sides[i]] = pool.length ? pool[i % pool.length] : h.target;
-  }
-  for (const s of sides) {
-    const m = h.mouth(s);
-    const tgt = a.data.tg[s];
-    const base = tgt && valid(tgt) ? tgt.location : h.targetPos();
-    const ph = a.data.phase[s] + a.t * 0.09;
-    const want = add(base, V(Math.sin(ph) * 5, 0.2, Math.cos(ph * 1.3) * 5));
-    a.data.aims[s] = a.data.aims[s] ? lerpV(a.data.aims[s], want, 0.16) : want;
-    const dir = norm(sub(a.data.aims[s], m));
-    const reach = rayDist(h.dim, m, dir, 64);
-    const hit = add(m, mul(dir, reach));
-    if (a.t % 2 === 0) zigzag(h.dim, fxId(h, "bolt"), m, hit, 1.3, 2.4, 1.0);
-    if (a.t % 4 === (s === "c" ? 0 : s === "l" ? 1 : 2)) {
-      particle(h.dim, fxId(h, "burstS"), hit);
-      particle(h.dim, fxId(h, "spark"), hit);
-    }
-    if (a.t % 8 === 0) {
-      for (const v of victims(h.dim, lerpV(m, hit, 0.5), reach / 2 + 2)) {
-        const c = centerOf(v);
-        const ab = sub(hit, m);
-        const tt = clamp(((c.x - m.x) * ab.x + (c.y - m.y) * ab.y + (c.z - m.z) * ab.z) / (len(ab) ** 2 + 1e-6), 0, 1);
-        if (dist(c, add(m, mul(ab, tt))) > 2.4) continue;
-        hurt(h, v, 3.5, EntityDamageCause.lightning, h.def.key === "pyrathrax" ? 2 : 0);
-        safe(() => v.addEffect("levitation", 12, { amplifier: 3, showParticles: false }));
-      }
-    }
-    if (a.t % 16 === (s === "c" ? 8 : 0)) {
-      sound(h.dim, "vorthanax.rift_zap", hit, 4, rand(0.85, 1.15));
-      if (Math.random() < 0.5) explode(h, h.dim, hit, 1.4);
-    }
-  }
-  if (a.t % 20 === 0) sound(h.dim, "vorthanax.rift_lightning", h.body, 7, 1.0);
-  if (a.t % 6 === 0) shake(h.dim, h.body, 40, 0.2, 0.4);
-  return a.t >= warm + fire;
 }
 
 /** sky call: rears up and screams; the sky splits and rains ruin */
@@ -1147,25 +857,6 @@ function skyCallTick(h, a, opts) {
   }
   if (a.t === 22) opts.fire(h);
   return a.t > (opts.len ?? 70);
-}
-
-function eruptionTick(h, a) {
-  holdOrHover(h, 20, 12);
-  if (a.t === 0) { h.setAction(ACT.STOMP); }
-  if (a.t === 16) {
-    sound(h.dim, "vorthanax.quake", h.body, 8, 0.7);
-    shake(h.dim, h.body, 70, 0.8, 1.4);
-    const players = victims(h.dim, h.body, 60);
-    let k = 0;
-    for (const p of players.slice(0, 6)) {
-      const n = h.phase >= 3 ? 5 : 3;
-      for (let i = 0; i < n; i++) {
-        const at = i === 0 ? p.location : add(p.location, V(rand(-7, 7), 0, rand(-7, 7)));
-        hazards.push({ kind: "geyser", h, dim: h.dim, at, t: -(k++ * 4) });
-      }
-    }
-  }
-  return a.t > 50;
 }
 
 function holdOrGlide(h, d, ht) {
@@ -1631,30 +1322,6 @@ function tickHazards() {
     const h = z.h;
     setActing(h && valid(h.e) ? h.e : undefined);
     switch (z.kind) {
-      case "acid": {
-        if (z.t % 4 === 0) particle(z.dim, z.magma ? `${NS}:magma_pool` : `${NS}:acid_cloud`, add(z.at, V(rand(-2.5, 2.5), 0.3, rand(-2.5, 2.5))));
-        if (z.t % 10 === 0) for (const v of victims(z.dim, z.at, 4)) if (Math.abs(v.location.y - z.at.y) < 3) hurt(h, v, 3, z.magma ? EntityDamageCause.fire : EntityDamageCause.magic, z.magma ? 3 : 0);
-        done = z.t > z.life;
-        break;
-      }
-      case "meteor": {
-        if (z.t < 0) break;
-        if (z.t === 1) {
-          const g = groundBelow(z.dim, add(z.at, V(0, 30, 0)), 80);
-          z.at = V(z.at.x, g ? g.y : z.at.y, z.at.z);
-          z.from = add(z.at, V(rand(-18, 18), 46, rand(-18, 18)));
-        }
-        if (z.t < 30) {
-          if (z.t % 6 === 1) particle(z.dim, fxId(h, "ring"), add(z.at, V(0, 0.15, 0)));
-        } else {
-          const k = (z.t - 30) / 12;
-          const pos = lerpV(z.from, z.at, Math.min(1, k));
-          particle(z.dim, fxId(h, "meteor"), pos);
-          particle(z.dim, fxId(h, "trail"), pos);
-          if (k >= 1) { explode(h, z.dim, z.at, h.phase >= 3 ? 3.0 : 2.6, 4); sound(z.dim, "vorthanax.explode", z.at, 5, 0.6); done = true; }
-        }
-        break;
-      }
       case "bolt": {
         if (z.t < 0) break;
         if (z.t === 1) {
@@ -1685,24 +1352,6 @@ function tickHazards() {
           knock(v, z.at, 1.2, 1.1);
         }
         done = z.r >= z.max;
-        break;
-      }
-      case "geyser": {
-        if (z.t < 0) break;
-        if (z.t === 1) {
-          const g = groundBelow(z.dim, add(z.at, V(0, 20, 0)), 60);
-          z.at = V(z.at.x, g ? g.y : z.at.y, z.at.z);
-        }
-        if (z.t < 26) { if (z.t % 4 === 1) { particle(z.dim, fxId(h, "ring"), add(z.at, V(0, 0.15, 0))); particle(z.dim, `${NS}:hell_ember`, z.at); } break; }
-        if (z.t === 26) {
-          sound(z.dim, "vorthanax.explode", z.at, 4, 0.8);
-          for (const v of victims(z.dim, z.at, 2.8)) { hurt(h, v, 8, EntityDamageCause.fire, 5); knock(v, z.at, 0.4, 1.4); }
-        }
-        if (z.t >= 26 && z.t < 46) {
-          particle(z.dim, `${NS}:geyser`, z.at);
-          if (z.t % 3 === 0) particle(z.dim, `${NS}:hell_burst`, add(z.at, V(0, rand(1, 8), 0)));
-        }
-        done = z.t >= 46;
         break;
       }
       case "vbolt": {

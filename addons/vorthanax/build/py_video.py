@@ -254,11 +254,16 @@ class Stage:
 
     def fx(self, kind, pos, yaw, life):
         """one vorthanax:py_fx entity of `kind`, `life` seconds after it was spawned"""
+        life = max(life, 0.02)        # at 0 the pillar and the wave have zero height: a degenerate matrix, NaN normals
         pose = pose_from_anims([(self.fxA[kind], life)], {'Q': {'life_time': life}})
         mats = bone_matrices(self.fxM, pose)
         hidden = [b for b in self.fxM.order if b not in FX_BONES[kind]]
         m = model_mesh(self.fxM, mats, world_matrix(np.array(pos, float), yaw, 1 / 16), 0, hidden=hidden)
         if len(m):
+            # a bone scaled flat (the ring at the end of its life) has no normals: drop those quads, the game shows nothing
+            q = m.reshape(-1, 6, m.shape[1])
+            nl = np.linalg.norm(q[:, 0, 3:6], axis=1)
+            m = q[np.isfinite(q).all(axis=(1, 2)) & (nl > 0.5)].reshape(-1, m.shape[1])
             m[:, 6] *= self.fw / self.AW
             m[:, 7] = (m[:, 7] * self.fh + self.ph) / self.AH
         return m
@@ -804,7 +809,7 @@ def shot_meteor(st, dur=3.8, seg='py6_meteor'):
                     blast(Pt, g, big=True)
                 if life < 0.7:
                     meshes.append(st.fx('flare', g + np.array([0, 0.5, 0]), 0, life))
-                if life < 0.8:
+                if life < 0.6:
                     meshes.append(st.fx('ring', g + np.array([0, 0.15, 0]), 0, life))
                 if i % 3 == 0:
                     flame(Pt, g + np.array([random.uniform(-2, 2), 0.3, random.uniform(-2, 2)]), n=1, size=1.6)
@@ -869,8 +874,8 @@ def shot_wave(st, dur=3.4, seg='py7_wave'):
         if only is not None and i not in only:
             continue
         k = ss(t / dur)
-        eye = st.cam_clear(pos + f * (16 + 8 * k) + Rr * (28 + 6 * k) + np.array([0, 13 + 9 * k, 0]))
-        tgt = pos + f * 5 + np.array([0, 6 - 2 * k, 0])
+        eye = st.cam_clear(pos + f * (24 + 8 * k) + Rr * (30 + 6 * k) + np.array([0, 12 + 8 * k, 0]))
+        tgt = pos + f * 5 + np.array([0, 10 - 4 * k, 0])
         sh = 0.65 * max(0.0, 1 - (t - slam) / 0.7) if t >= slam else 0.05 + 0.12 * t / slam
         img = st.render(eye, tgt, meshes, fire_light(st.env, at, 0.5 + ch / 8, ('body', 'chest'), 40), Pt, fov=64, t=t,
                         flash=0.25 * max(0.0, 1 - (t - slam) / 0.25) if t >= slam else 0.0, shake=shake(sh))
@@ -904,13 +909,14 @@ def shot_end(st, dur=2.8, seg='py9_end'):
         t = i * DT
         a = title_alpha(t, 0.15, dur + 1, 0.6)
         im = Image.blend(bg, Image.new('RGB', (W, H), (14, 5, 2)), 0.55 + 0.25 * ss(t / 0.8))
-        im = Image.fromarray(np.clip(np.asarray(im, float) + halo * 0.6 * a, 0, 255).astype(np.uint8))
-        d = ImageDraw.Draw(im)
-        for text, font, col, y in lines:
+        im = Image.fromarray(np.clip(np.asarray(im, float) + halo * 0.6 * a, 0, 255).astype(np.uint8)).convert('RGBA')
+        layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for text, font, col, y in lines:      # faded in with the halo
             tw = d.textlength(text, font=font)
-            d.text(((W - tw) / 2 + 2, y + 3), text, font=font, fill=tuple(int(8 * (1 - a)) for _ in range(3)))
-            d.text(((W - tw) / 2, y), text, font=font, fill=tuple(int(c * a + 10 * (1 - a)) for c in col))
-        save(np.asarray(im), seg, i)
+            d.text(((W - tw) / 2 + 2, y + 3), text, font=font, fill=(0, 0, 0, int(170 * a)))
+            d.text(((W - tw) / 2, y), text, font=font, fill=col + (int(255 * a),))
+        save(np.asarray(Image.alpha_composite(im, layer).convert('RGB')), seg, i)
 
 
 # ---------------------------------------------------------------- soundtrack (the add-on's own sounds)
@@ -1021,6 +1027,34 @@ def hero(path=None, w=1920, h=1080):
         d.text((x0 + 6 + dx, y0 + int(185 * w / 1920) + dx), 'THE CALDERA HYDRA  -  KAIJU OF THE EMBER ABYSS', font=f_s, fill=col)
     im.save(path)
     print(path)
+
+
+def realm_still(out, w=1920, h=1080):
+    """the Ember Abyss realm still (realm_shots.py abyss): the whole Caldera from the south-west rim, Pyrathrax on its
+    floor north of the lake, the crown smoking, heads up"""
+    st = Stage(w, h)
+    st.set_phase(1)
+    random.seed(19)
+    Pt = scene.Particles()
+    pos = np.array([-4.0, st.floor(-4.0, -258.0), -258.0])
+    eye = np.array([-46.0, 120.0, -196.0])
+    yaw = yaw_to(pos, eye) + 25
+    lt = 2.2
+    dyn, at = st.boss([('idle', lt)], pos, yaw, lt, charge=3, heads=8)
+    L = lake(st)
+    for k in range(40):
+        if k % 2 == 0:
+            embers(Pt, at('vent0', 'crown'), n=4, up=5)
+            smoke(Pt, at('vent0', 'crown') + (0, 2, 0), n=1, size=3.5, up=3)
+            boil(Pt, st, L, n=2)
+        p = L + np.array([random.uniform(-60, 60), random.uniform(4, 34), random.uniform(-60, 60)])
+        Pt.emit(p, (0, -0.4, 0), 3.0, 0.35, 0.1, EMB, F_OUT, kind=1, drag=0.4, n=3, spread=4)
+        Pt.step(DT)
+    img = st.render(st.cam_clear(eye), np.array([0.0, 84.0, -246.0]), dyn, fire_light(st.env, at, 0.6, ('vent0', 'crown'), 30), Pt,
+                    fov=58, t=lt)
+    img = caption(img, 'THE EMBER ABYSS', 'Pyrathrax at the Caldera  -  sky #5A1208', 1.0, y=0.86, size=84)
+    Image.fromarray(img).save(out)
+    return out
 
 
 if __name__ == '__main__':
