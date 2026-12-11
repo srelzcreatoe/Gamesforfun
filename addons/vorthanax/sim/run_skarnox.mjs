@@ -173,7 +173,12 @@ check(Math.abs(spun) > 300, `the whip spins the whole body round (${spun.toFixed
     await tickN(700, () => {
       const k = sk(); if (!k) return false;
       if (k.getProperty('vorthanax:mode') === DATA.modes.walk) walkTicks++;
-      const fy = floorAt(k.location.x, k.location.z);
+      // ground under the body = the middle of a 3x3 patch 3 blocks apart, so a one-column dip right under its centre
+      // doesn't count as lift (the body is wider than that), while standing on a spike still does
+      const pts = [];
+      for (const dx of [-3, 0, 3]) for (const dz of [-3, 0, 3]) { const v = floorAt(k.location.x + dx, k.location.z + dz); if (v !== undefined) pts.push(v); }
+      pts.sort((a, b) => a - b);
+      const fy = pts.length ? pts[(pts.length - 1) >> 1] : k.location.y;
       walkY.push(k.location.y);
       const lift = k.location.y - fy;
       worst = Math.max(worst, lift);

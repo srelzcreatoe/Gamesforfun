@@ -26,8 +26,9 @@ def _has_expr(pairs):
     return False
 
 
-def K(*pairs, smooth=True):
-    """K((0,[x,y,z]), (0.5,[...]), ...)"""
+def K(*pairs, smooth=False):
+    """K((0,[x,y,z]), (0.5,[...]), ...) - linear keys by default: crisp, vanilla-style snaps between
+    poses (smooth=True asks for catmullrom, only ever applied to constant channels)"""
     smooth = smooth and not _has_expr(pairs)
     out = {}
     for t, v in pairs:
@@ -386,7 +387,7 @@ def sky_call():
     B = {}
     B['root'] = {'rotation': K((0, [0, 0, 0]), (0.6, [-20, 0, 0]), (2.4, [-22, 0, 0]), (dur, [0, 0, 0])),
                  'position': K((0, [0, 0, 0]), (0.6, [0, 7, 6]), (2.4, [0, 7, 6]), (dur, [0, 0, 0]))}
-    for s, t0, yaw, up in (('l', 0.1, -26, -12), ('c', 0.25, 0, -26), ('r', 0.4, 26, -12)):
+    for s, t0, yaw, up in (('l', 0.1, -16, -12), ('c', 0.25, 0, -26), ('r', 0.4, 16, -12)):
         B[f'neck_{s}0'] = {'rotation': K((0, [0, 0, 0]), (t0 + 0.4, [up, yaw, 0]), (2.4, [up - 2, yaw, 0]), (dur, [0, 0, 0]))}
         B[f'neck_{s}3'] = {'rotation': K((0, [0, 0, 0]), (t0 + 0.5, [-10, yaw * 0.3, 0]), (2.4, [-10, yaw * 0.3, 0]), (dur, [0, 0, 0]))}
         B[f'neck_{s}5'] = {'rotation': K((0, [0, 0, 0]), (t0 + 0.5, [-14, 0, 0]), (2.4, [-14, 0, 0]), (dur, [0, 0, 0]))}
@@ -445,16 +446,83 @@ def death():
     return {'loop': 'hold_on_last_frame', 'animation_length': dur, 'bones': B}
 
 
+def void_beam():
+    """held while the centre maw pours a sweeping void beam: the alpha neck braces low and forward,
+    the side heads rear back and scream, wings locked wide as an anchor."""
+    B = {}
+    B['neck_c0'] = {'rotation': [f'16+math.sin({AT}*1400)*0.8', 0, 0]}
+    B['neck_c2'] = {'rotation': [4, 0, 0]}
+    B['neck_c5'] = {'rotation': [-12, 0, 0]}
+    B['head_c'] = {'rotation': [f'-8+math.sin({AT}*1700)*1.2', f'math.sin({AT}*1200)*1.0', 0]}
+    B['jaw_c'] = {'rotation': [f'46+math.sin({AT}*1900)*2', 0, 0]}
+    for s, oy in (('l', -16), ('r', 16)):
+        B[f'neck_{s}0'] = {'rotation': [-14, oy, 0]}
+        B[f'neck_{s}3'] = {'rotation': [-6, oy * 0.3, 0]}
+        B[f'head_{s}'] = {'rotation': [f'-26+math.sin({AT}*900+{oy * 4})*2', 0, 0]}
+        B[f'jaw_{s}'] = {'rotation': [f'40+math.sin({AT}*1300+{oy * 5})*3', 0, 0]}
+    B['wing_l'] = {'rotation': [0, 4, 10]}
+    B['wing_r'] = {'rotation': [0, -4, -10]}
+    B['body'] = {'rotation': [f'-4+math.sin({AT}*1600)*0.5', 0, 0]}
+    return {'loop': True, 'animation_length': 1.0, 'bones': B}
+
+
+def gust():
+    """wing gust: wings haul up and back, then crack forward and down in one hammer stroke."""
+    dur = 1.6
+    B = {}
+    B['wing_l'] = {'rotation': K((0, [0, 0, 0]), (0.45, [0, -8, -18]), (0.6, [0, -9, -20]), (0.78, [0, 15, 24]),
+                                 (1.05, [0, 12, 18]), (dur, [0, 0, 0]))}
+    B['wing_r'] = {'rotation': K((0, [0, 0, 0]), (0.45, [0, 8, 18]), (0.6, [0, 9, 20]), (0.78, [0, -15, -24]),
+                                 (1.05, [0, -12, -18]), (dur, [0, 0, 0]))}
+    B['wing_l_tip'] = {'rotation': K((0, [0, 0, 0]), (0.45, [0, -16, 12]), (0.78, [0, 14, -22]), (1.05, [0, 10, -16]),
+                                     (dur, [0, 0, 0]))}
+    B['wing_r_tip'] = {'rotation': K((0, [0, 0, 0]), (0.45, [0, 16, -12]), (0.78, [0, -14, 22]), (1.05, [0, -10, 16]),
+                                     (dur, [0, 0, 0]))}
+    B['root'] = {'rotation': K((0, [0, 0, 0]), (0.55, [-12, 0, 0]), (0.8, [8, 0, 0]), (1.1, [4, 0, 0]), (dur, [0, 0, 0])),
+                 'position': K((0, [0, 0, 0]), (0.55, [0, 4, 3]), (0.8, [0, -2, -2]), (dur, [0, 0, 0]))}
+    for s in 'lcr':
+        B[f'head_{s}'] = {'rotation': K((0, [0, 0, 0]), (0.55, [-16, 0, 0]), (0.8, [6, 0, 0]), (dur, [0, 0, 0]))}
+        B[f'jaw_{s}'] = {'rotation': K((0, [0, 0, 0]), (0.6, [12, 0, 0]), (0.8, [34, 0, 0]), (1.2, [20, 0, 0]),
+                                       (dur, [0, 0, 0]))}
+    return {'loop': False, 'animation_length': dur, 'bones': B}
+
+
+def blink():
+    """void blink: the hydra folds tight into itself (wings clamp over the back, heads tuck), vanishes
+    through a rift and bursts open on the far side."""
+    dur = 1.2
+    B = {}
+    B['wing_l'] = {'rotation': K((0, [0, 0, 0]), (0.3, [0, -16, -22]), (0.5, [0, -16, -24]), (0.62, [0, 6, 26]),
+                                 (0.85, [0, 3, 14]), (dur, [0, 0, 0]))}
+    B['wing_r'] = {'rotation': K((0, [0, 0, 0]), (0.3, [0, 16, 22]), (0.5, [0, 16, 24]), (0.62, [0, -6, -26]),
+                                 (0.85, [0, -3, -14]), (dur, [0, 0, 0]))}
+    B['wing_l_tip'] = {'rotation': K((0, [0, 0, 0]), (0.3, [0, -24, 30]), (0.5, [0, -24, 32]), (0.62, [0, 10, -24]),
+                                     (dur, [0, 0, 0]))}
+    B['wing_r_tip'] = {'rotation': K((0, [0, 0, 0]), (0.3, [0, 24, -30]), (0.5, [0, 24, -32]), (0.62, [0, -10, 24]),
+                                     (dur, [0, 0, 0]))}
+    B['root'] = {'position': K((0, [0, 0, 0]), (0.3, [0, -3, 0]), (0.5, [0, -3, 0]), (0.62, [0, 2, 0]), (dur, [0, 0, 0]))}
+    for s, oy in (('l', -10), ('c', 0), ('r', 10)):
+        B[f'neck_{s}0'] = {'rotation': K((0, [0, 0, 0]), (0.3, [18, -oy * 0.5, 0]), (0.5, [18, -oy * 0.5, 0]),
+                                         (0.62, [-12, oy, 0]), (0.9, [-6, oy * 0.5, 0]), (dur, [0, 0, 0]))}
+        B[f'head_{s}'] = {'rotation': K((0, [0, 0, 0]), (0.3, [14, 0, 0]), (0.5, [14, 0, 0]), (0.62, [-22, 0, 0]),
+                                        (dur, [0, 0, 0]))}
+        B[f'jaw_{s}'] = {'rotation': K((0, [0, 0, 0]), (0.5, [0, 0, 0]), (0.62, [40, 0, 0]), (0.95, [26, 0, 0]),
+                                       (dur, [0, 0, 0]))}
+    return {'loop': False, 'animation_length': dur, 'bones': B}
+
+
 ALL = {
     'base': base, 'fly': fly, 'hover': hover, 'ground': ground, 'walk': walk, 'dive': dive,
     'breath_l': lambda: breath('l'), 'breath_c': lambda: breath('c'), 'breath_r': lambda: breath('r'),
     'tri_beam': tri_beam, 'roar': roar, 'phase_roar': phase_roar, 'bite': bite, 'spit': spit,
     'tail_sweep': tail_sweep, 'stomp': stomp, 'death': death, 'glide': glide,
     'rift_lightning': rift_lightning, 'sky_call': sky_call,
+    'void_beam': void_beam, 'gust': gust, 'blink': blink,
 }
 MODES = {'fly': 0, 'hover': 1, 'ground': 2, 'walk': 3, 'dive': 4, 'glide': 5}
 ACTIONS = {'roar': 1, 'breath_l': 2, 'breath_c': 3, 'breath_r': 4, 'tri_beam': 5, 'bite': 6, 'tail_sweep': 7,
-           'stomp': 8, 'spit': 9, 'phase_roar': 10, 'rift_lightning': 11, 'sky_call': 12}
+           'stomp': 8, 'spit': 9, 'phase_roar': 10, 'rift_lightning': 11, 'sky_call': 12,
+           'void_beam': 13, 'gust': 14, 'blink': 15}
 
 
 def build_all():

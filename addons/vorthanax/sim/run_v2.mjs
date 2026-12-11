@@ -9,10 +9,11 @@ const { mc, world, system, STATS, check, tickN, addPlayer, report, ow, rift, aby
 const { ItemStack } = mc;
 
 /** fight whatever boss of `type` exists in `dim` until it dies */
-async function fight(dim, type, p, maxTicks = 12000, floorY = 64, partType = 'vorthanax:hitbox') {
+async function fight(dim, type, p, maxTicks = 12000, floorY = 64, spy = undefined, partType = 'vorthanax:hitbox') {
   const names = new Set(); let maxParts = 0; let deadAt = -1; const t0 = system.currentTick; let phaseLog = []; let last = -1;
   await tickN(maxTicks, (t) => {
     const h = dim.getEntities({ type })[0];
+    if (spy) spy(t, h);
     if (h) {
       names.add(h.nameTag);
       const ph = h.getProperty('vorthanax:phase');
@@ -65,7 +66,8 @@ check(p.dimension === rift, `the gateway took the player to the Shattered Rift (
 check(rift._structs.some((s) => s.id === 'vorthanax:rift_arrival'), 'arrival isle built');
 check(Math.abs(p.location.y - 81) < 2, `player stands on the arrival isle (y=${p.location.y.toFixed(1)})`);
 await tickN(400, (t) => { if (t % 20 === 0) p.teleport({ x: p.location.x + 6, y: 81, z: p.location.z + 3 }, { dimension: rift }); });
-check(rift._structs.some((s) => s.id === 'vorthanax:rift_throne'), 'Throne of Vorthanax built');
+const tiles = ['nw', 'ne', 'sw', 'se'].filter((k) => rift._structs.some((s) => s.id === `vorthanax:rift_throne_${k}`));
+check(tiles.length === 4, `Throne of Vorthanax built from its four 64-block tiles (${tiles.join(',')})`);
 const isles = rift._structs.filter((s) => /isle|cloud/.test(s.id)).length;
 check(isles >= 3, `floating isles / clouds scattered around the explorer (${isles})`);
 const ret = p.getDynamicProperty('vtx:return');
@@ -112,7 +114,7 @@ await tickN(80);
 const pyr = abyss.getEntities({ type: 'vorthanax:pyrathrax' })[0];
 check(!!pyr, 'Pyrathrax answered the egg at the Caldera');
 const xp1 = STATS.xp || 0;
-const r2 = await fight(abyss, 'vorthanax:pyrathrax', p, 16000, 90, 'vorthanax:pyrathrax_part');
+const r2 = await fight(abyss, 'vorthanax:pyrathrax', p, 16000, 90, undefined, 'vorthanax:pyrathrax_part');
 console.log('   phases:', r2.phaseLog.join(' | '));
 console.log('   boss bar names:', r2.names);
 check(r2.deadAt > 0, `Pyrathrax was defeated (after ${r2.deadAt} ticks)`);
@@ -122,6 +124,77 @@ check((STATS.blocksSet || []).some((b) => b.startsWith('vorthanax:cinder_egg@vor
   || (STATS.items || []).some((i) => i.startsWith('vorthanax:cinder_egg')), 'Cinder Egg placed (or handed to the fighter when only void is below)');
 check((STATS.items || []).some((i) => i.startsWith('vorthanax:ember_heart')), 'Ember Heart dropped (summons the titan)');
 check(STATS.explosions > 0, 'attacks exploded (no block breaking is checked by the explode() flag)');
+
+// ------------------------------------------------------------ 4. Vorthanax at its Throne (the Rift arena)
+const { THRONE } = await import('./bp/vx_data.js');
+p.teleport({ x: 0.5, y: 91, z: 276.5 }, { dimension: rift });
+p._slots.Mainhand = undefined;
+await tickN(200);   // the Throne tiles build around the fighter
+p._slots.Mainhand = new ItemStack('vorthanax:abyssal_egg', 1);
+world.afterEvents.itemUse.fire({ source: p, itemStack: new ItemStack('vorthanax:abyssal_egg', 1) });
+await tickN(80);
+const vt = rift.getEntities({ type: 'vorthanax:ender_hydra' })[0];
+check(!!vt && Math.hypot(vt.location.x - THRONE.center[0], vt.location.z - THRONE.center[2]) < 30, 'Vorthanax answered the egg at its Throne');
+const crowns = new Set(); let maxBeams = 0; let maxFromCenter = 0;
+const pillarTop = (c) => THRONE.pillars.some((q) => Math.abs(c.location.x - q[0] - 0.5) < 0.6 && Math.abs(c.location.z - q[2] - 0.5) < 0.6 && Math.abs(c.location.y - q[1] - 1) < 0.6);
+const xp2 = STATS.xp || 0;
+const r3 = await fight(rift, 'vorthanax:ender_hydra', p, 12000, 91, (t, h) => {
+  for (const c of rift.getEntities({ type: 'vorthanax:void_crystal' })) if (pillarTop(c)) crowns.add(c.id);
+  maxBeams = Math.max(maxBeams, rift.getEntities({ type: 'vorthanax:void_beam' }).length);
+  if (h) maxFromCenter = Math.max(maxFromCenter, Math.hypot(h.location.x - THRONE.center[0], h.location.z - THRONE.center[2]));
+});
+console.log('   phases:', r3.phaseLog.join(' | '), ' beams at once:', maxBeams, ' max range from centre:', maxFromCenter.toFixed(0));
+check(r3.deadAt > 0, `Vorthanax fell at its Throne (after ${r3.deadAt} ticks)`);
+check(maxFromCenter < 80, `the fight stays over the Throne (boss at most ${maxFromCenter.toFixed(0)} blocks from its centre)`);
+check(crowns.size >= 4, `stage II void crystals rose on the Throne's pillar crowns (${crowns.size})`);
+check((STATS.xp || 0) - xp2 === 60000, `60,000 XP at the Throne (got ${(STATS.xp || 0) - xp2})`);
+check(rift.getEntities({ type: 'vorthanax:void_beam' }).length === 0 && rift.getEntities({ type: 'vorthanax:hitbox' }).length === 0, 'no beam entities or hitboxes left behind');
+
+// ------------------------------------------------------------ 5. every Vorthanax attack, forced one by one (stage III)
+const M = await import('./bp/main.js');
+const q = addPlayer('Tester', { x: 300.5, y: 64, z: 312.5 }, ow);
+q._hp = 1e9; q._max = 1e9;
+const hv = ow.spawnEntity('vorthanax:ender_hydra', { x: 300.5, y: 78, z: 300.5 });
+hv.setDynamicProperty('vtx:init', true); hv.setProperty('vorthanax:phase', 3); hv._hp = 400;
+await tickN(80);
+const kit = ['void_sweep', 'chain_lightning', 'dragons_breath', 'blink', 'wing_gust', 'rift_portals', 'gravity_well', 'void_storm', 'ender_ray',
+  'void_barrage', 'roar'];
+const seen = {};
+for (const name of kit) {
+  q.teleport({ x: hv.location.x + 1, y: 64, z: hv.location.z + 14 }, { dimension: ow });
+  M.forceAttack(hv, 'roar');   // (a roar holds it in place, turned to face the tester)
+  await tickN(50);
+  const d0 = STATS.damageToPlayers, k0 = STATS.knock, cr0 = ow.getEntities({ type: 'vorthanax:void_crystal' }).length;
+  STATS.pids = new Set(); q._effects = {};
+  const ok = M.forceAttack(hv, name);
+  let beams = 0, jump = 0, lev = false, prev = { ...hv.location };
+  await tickN(230, () => {
+    beams = Math.max(beams, ow.getEntities({ type: 'vorthanax:void_beam' }).length);
+    jump = Math.max(jump, Math.hypot(hv.location.x - prev.x, hv.location.z - prev.z)); prev = { ...hv.location };
+    lev = lev || !!q._effects.levitation;
+  });
+  seen[name] = { ok, dmg: +(STATS.damageToPlayers - d0).toFixed(0), knock: STATS.knock - k0, beams,
+    moved: +jump.toFixed(0), lev,
+    crystals: ow.getEntities({ type: 'vorthanax:void_crystal' }).length - cr0, pids: [...STATS.pids].filter((x) => x.includes(':vx_')).length };
+  hv._hp = 400;
+}
+console.log('   forced kit:', JSON.stringify(seen));
+const pids = (n) => seen[n].pids > 0;
+check(kit.every((n) => seen[n].ok), 'every Vorthanax attack can start in stage III');
+check(seen.void_sweep.beams >= 1 && seen.void_sweep.dmg > 0, `void sweep: a beam entity carves through the target (dmg ${seen.void_sweep.dmg})`);
+check(seen.ender_ray.beams === 4, `ender ray: three maw beams + the converged ray (${seen.ender_ray.beams})`);
+check(seen.chain_lightning.dmg > 0 && pids('chain_lightning'), `chain lightning hits (dmg ${seen.chain_lightning.dmg})`);
+check(seen.dragons_breath.dmg > 0, `dragon's breath burns (dmg ${seen.dragons_breath.dmg})`);
+check(seen.blink.moved >= 8, `blink teleports to the flank (one-tick jump ${seen.blink.moved})`);
+check(seen.wing_gust.knock > 0, `wing gust knocks back (${seen.wing_gust.knock})`);
+check(seen.rift_portals.crystals >= 1 && pids('rift_portals'), `rift portals drop a void crystal (${seen.rift_portals.crystals})`);
+check(seen.gravity_well.lev && seen.gravity_well.dmg > 0, `gravity well lifts and slams (levitation ${seen.gravity_well.lev}, dmg ${seen.gravity_well.dmg})`);
+check(seen.void_storm.dmg > 0, `void storm strikes the target (dmg ${seen.void_storm.dmg})`);
+check(kit.every((n) => n === 'roar' || seen[n].pids > 0), 'every void attack draws with the vx_* particles');
+check(ow.getEntities({ type: 'vorthanax:void_beam' }).length === 0, 'no beam entity left once the attacks end');
+hv.kill();
+await tickN(300);
+check(ow.getEntities({ type: 'vorthanax:void_crystal' }).length === 0, 'portal crystals die with the hydra');
 
 // ------------------------------------------------------------ report
 report();

@@ -13,7 +13,7 @@ BP = f'{OUT}/Vorthanax_BP'
 RP = f'{OUT}/Vorthanax_RP'
 NS = 'vorthanax'
 SCALE = 3.0
-VERSION = [3, 1, 0]
+VERSION = [3, 2, 0]
 MIN_ENGINE = [1, 26, 60]
 SERVER_API = "2.11.0"
 UI_API = "2.0.0"
@@ -191,13 +191,13 @@ def controllers():
         anims_ = {'walk': ['ground', 'walk']}.get(nm, [nm])
         st[nm] = {"animations": anims_,
                   "transitions": [{o: f"q.property('{NS}:mode') == {ov}"} for o, ov in mode_states.items() if o != nm],
-                  "blend_transition": 0.45}
+                  "blend_transition": 0.3}
     act_states = dict(anims.ACTIONS)
     ast = {"none": {"transitions": [{nm: f"q.property('{NS}:action') == {v}"} for nm, v in act_states.items()]}}
     for nm, v in act_states.items():
         ast[nm] = {"animations": [nm],
                    "transitions": [{"none": f"q.property('{NS}:action') != {v}"}],
-                   "blend_transition": 0.25}
+                   "blend_transition": 0.15}
     return {"format_version": "1.10.0", "animation_controllers": {
         f"controller.animation.{NS}.locomotion": {"initial_state": "fly", "states": st},
         f"controller.animation.{NS}.action": {"initial_state": "none", "states": ast},
@@ -847,7 +847,7 @@ def rp_entities(A):
         "geometry": {"default": "geometry.vorthanax"},
         "scripts": {"scale": str(SCALE), "animate": ["base", "locomotion", "action"]},
         "animations": hydra_anims,
-        "particle_effects": {f"glow_{s}": f"{NS}:mouth_glow_{s}" for s in 'lcr'},
+        "particle_effects": {f"glow_{s}": f"{NS}:vx_mouth_glow_{s}" for s in 'lcr'},
         "sound_effects": {"flap": "vorthanax.flap"},
         "render_controllers": [f"controller.render.{NS}.hydra"],
         "spawn_egg": {"base_color": "#120d18", "overlay_color": "#c0162a"},
@@ -1040,6 +1040,11 @@ def build(write_icons=True, slices=True):
         if f.endswith('.js'):
             shutil.copy(P.PACK_SRC + '/scripts/' + f, f'{BP}/scripts/{f}')
     W(f'{BP}/scripts/pose_data.js', build_pose_data(M, A))
+    # --- Vorthanax's own VFX: particle atlas, vx_* particles, the void-beam entity, vx_* sounds, vx_data.js
+    import gen_vx
+    vx = gen_vx.build(BP, RP)
+    EXTRA_LANG.update(vx['lang'])
+    sdefs["sound_definitions"].update(vx['sounds'])
     # --- the gear / pet / titan generators write their own files and hand back shared entries
     built = []
     if slices:

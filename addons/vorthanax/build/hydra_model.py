@@ -24,6 +24,15 @@ def spike(b, base, w, h, d, lean=-28, mat='bone', axis_up=True, side_lean=0.0):
           rot=(lean, 0, side_lean), pivot=piv, grad=('y', y - 0.5, y + h))
 
 
+def crystal(b, base, h, lean=-20, side_lean=0.0, w=2):
+    """a void-crystal shard breaking out of the hide: a square prism and a thinner glowing tip"""
+    x, y, z = base
+    piv = (x, y, z)
+    h1 = max(2, round(h * 0.68))
+    b.box((x - w / 2, y - 1, z - w / 2), (w, h1 + 1, w), 'crystal', rot=(lean, 0, side_lean), pivot=piv)
+    b.box((x - 0.5, y + h1 - 0.5, z - 0.5), (1, h - h1 + 0.5, 1), 'crystal', rot=(lean, 0, side_lean), pivot=piv)
+
+
 def build():
     M = Model('geometry.vorthanax')
     M.bone('root', None, (0, 44, 0))
@@ -54,6 +63,11 @@ def build():
             xx = 15.5 * sx if z < 4 else 13.5 * sx
             body.box((xx - 1.5 + 1.5 * sx, 46, z - 2), (3, 3, 4), 'bone',
                      rot=(0, 0, -25 * sx), pivot=(xx, 47.5, z), grad=('x', xx, xx + 3 * sx))
+    # void crystals breaking through the haunches (Vorthanax is half Rift: the shards glow from stage I)
+    for sx in (1, -1):
+        for (cx, cy, cz, ch, lean, roll) in ((9, 56.5, 10, 8, -24, 20), (11.5, 55.5, 15, 6, -14, 34),
+                                              (8, 56.5, 18, 5, -32, 12), (12, 52, 27, 5, -20, 40)):
+            crystal(body, (cx * sx, cy, cz), ch, lean, -roll * sx)
     # chest glow core (phase 3 lights it up via texture)
     body.box((-4, 36, -32.5), (8, 8, 1), 'core')
 
@@ -158,11 +172,12 @@ def build_head(M, s, parent, P, rot, big, style=None):
                    uvkey='fang' if fang else 'tooth')
         zz += 2.5 if i < 4 else 3
         i += 1
-    # ---------------------------------------------------------------- eyes (front slits + side glints)
+    # ---------------------------------------------------------------- eyes: exactly ONE pair per head.
+    # Each eye is a single cube set into the skull's front-outer corner, so its glow wraps from the
+    # front face onto the side face as one shape (the old front slit + side glint read as two eyes).
     for sx in (1, -1):
-        ex = px + sx * (hw - 4)
-        hb.box((ex - 2, y_sn + NH + 1, zf - 0.6), (4, 2, 1), 'eye', uvkey='eye_front')
-        hb.box((px + sx * hw - 0.5, y_sn + NH + 1, zf + 1), (1, 2, 4), 'eye', uvkey='eye_side')
+        ex0 = px + hw - 3.5 if sx > 0 else px - hw - 0.5          # 0.5 px proud of the side face
+        hb.box((ex0, y_sn + NH + 1, zf - 0.5), (4, 2, 3.5), 'eye', uvkey='eye')   # 0.5 px proud of the front
     # ---------------------------------------------------------------- cheek fins / ear spikes
     for sx in (1, -1):
         cx = px + sx * hw
@@ -353,6 +368,9 @@ def build_tail(M):
         sh = max(3, 11 - i)
         spike(b, (x, y + hgt / 2, pz + TAIL_L / 2), 4 if i < 4 else (3 if i < 8 else 2), sh,
               6 if i < 4 else 4, lean=-32)
+        if i in (2, 4, 6):
+            for sx in (1, -1):                                       # crystal shards along the tail
+                crystal(b, (x + sx * (w / 2 - 2), y + hgt / 2 - 0.5, pz + TAIL_L / 2 + 2), 6 - i // 2, -30, -26 * sx)
         if i % 2 == 1 and i < 10:
             for sx in (1, -1):
                 xx = x + sx * w / 2

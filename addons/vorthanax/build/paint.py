@@ -64,18 +64,22 @@ PAL = {
     'belly': hexs('#3e3942', '#4f4954', '#615a66', '#746c79', '#887f8c', '#9d949f', '#b3aab3'),
     'horn': hexs('#141117', '#241f29', '#373039', '#4d4550', '#675e69', '#857b86', '#a69ca5', '#c8bfc6', '#e6dfe3'),
     'claw': hexs('#0d0b10', '#1a171e', '#2a262f', '#3e3943', '#56505b', '#726b75', '#928a93'),
-    'membrane': hexs('#3a050b', '#4f0810', '#640c16', '#7a111c', '#8f1722', '#a51e29', '#bb2832'),
+    # void-black wing membranes with violet depth (the old blood-red read as a fire dragon)
+    'membrane': hexs('#0d0714', '#140a1e', '#1c0e2a', '#251237', '#2f1745', '#3b1c56', '#4a2369'),
+    'membrane_hot': hexs('#b23cf0', '#d86aff', '#f6b8ff'),
+    'membrane_vein': hexs('#3e1a5c', '#552478', '#6c2f96'),
     'frill': hexs('#0a080d', '#130f18', '#1d1824', '#2a2233', '#3a2f47'),
     'teeth': hexs('#8f8783', '#b2aaa3', '#d1cac0', '#ebe6dc', '#faf7f0'),
     'tongue': hexs('#3b0d22', '#53132f', '#6c1a3d', '#86234c'),
     'crack2': hexs('#5b1d8a', '#7d2fb8', '#a24bdf', '#c779f5'),
     'crack3': hexs('#9a3ae0', '#bb5cf5', '#d88aff', '#f0c2ff', '#ffeaff'),
 }
+_VOID_MEMBRANE = PAL['membrane']        # (re-palettes such as the ember pet swap this array out)
 # mouth interiors per head: (dark, mid, glow, hot)
 MOUTH = {
     'l': hexs('#1c0626', '#3b0c52', '#7d22b8', '#c068ff', '#f2c8ff'),     # void head - violet
     'c': hexs('#240617', '#4a0c36', '#9c2c86', '#f07ad8', '#ffe0fa'),     # alpha head - magenta-white
-    'r': hexs('#2a0703', '#561208', '#a8300c', '#ff7a1e', '#ffe2a0'),     # hellfire head - orange
+    'r': hexs('#0a0626', '#1a0c4e', '#3a24a8', '#8c7cff', '#e2dcff'),     # rift head - indigo
 }
 
 
@@ -87,6 +91,7 @@ EMBER_PAL = {
     'horn': hexs('#110b0a', '#1f1410', '#302016', '#442d1c', '#5c3d24', '#784f2e', '#97663b', '#ba834c', '#dda463'),
     'claw': hexs('#0c0807', '#18100d', '#271a15', '#3a2820', '#51392d', '#6c4c3c', '#8b624d'),
     'membrane': hexs('#4a0e02', '#661704', '#842206', '#a32f09', '#c2410d', '#df5712', '#f5731b'),
+    'membrane_hot': hexs('#ff5a2a', '#ff8a3c', '#ffc070'),
     'frill': hexs('#0c0706', '#150c09', '#21130d', '#2e1b12', '#3f2518'),
     'teeth': hexs('#8c8076', '#b0a294', '#cfc1b0', '#e9dccb', '#f9f0e3'),
     'tongue': hexs('#3b0d08', '#55140b', '#6f1c0f', '#8a2614'),
@@ -243,8 +248,10 @@ def paint_face(mat, phase, P, n, s, t, fw, fh, cube, info):
         if mat == 'jaw' and down:
             rgb = bands(fw, fh, PAL['belly'], along_w=False, seed=seed)
         if mat == 'skull' and north:
-            py = cube.bone.pivot[1]
-            throat = P[..., 1] < py - 3
+            # the throat glows only inside the mouth (between the jaws): a glowing patch on the
+            # skull's front corners beside the snout read as a second pair of eyes
+            py, px = cube.bone.pivot[1], cube.bone.pivot[0]
+            throat = (P[..., 1] < py - 3) & (np.abs(P[..., 0] - px) < 4.5)
             pal_m = MOUTH.get(side, MOUTH['c'])
             jj, ii = np.mgrid[0:fh, 0:fw]
             tr = shade(pal_m, np.where((jj + ii) % 4 == 0, 3, 2))
@@ -304,9 +311,12 @@ def paint_face(mat, phase, P, n, s, t, fw, fh, cube, info):
             idx = idx - 1
         rgb = shade(pal, idx)
         rgb[arcs] = shade(pal, idx - 1)[arcs]
-        rgb[vein] = shade(pal, np.zeros(vein.shape))[vein]
+        if 'membrane_vein' in PAL and PAL['membrane'] is _VOID_MEMBRANE:   # Vorthanax: violet veins on black
+            rgb[vein] = shade(PAL['membrane_vein'], 1 + fbm(P, 0.3, 2, 21) * 1.2)[vein]
+        else:
+            rgb[vein] = shade(pal, np.zeros(vein.shape))[vein]
         if phase >= 2:
-            hot = hexs('#ff5a2a', '#ff8a3c', '#ffc070')
+            hot = PAL.get('membrane_hot', hexs('#ff5a2a', '#ff8a3c', '#ffc070'))
             v2 = vein & (fbm(P, 0.25, 2, 13) > (0.55 if phase == 2 else 0.35))
             rgb[v2] = shade(hot, np.full(v2.shape, 1 if phase == 2 else 2))[v2]
             a[v2] = 150 if phase == 2 else 20

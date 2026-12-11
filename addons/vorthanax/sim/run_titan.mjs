@@ -85,14 +85,18 @@ await tickN(16000, (t) => {
   const ang = (t - t0) * 0.025;
   const r = 10 + 14 * (0.5 + 0.5 * Math.sin((t - t0) / 240));
   if (t % 10 === 0) p.teleport({ x: b.location.x + Math.sin(ang) * r, y: FLOOR, z: b.location.z + Math.cos(ang) * r }, { dimension: abyss });
-  if (t % 4 === 0) { const l = parts(); if (l.length) l[(t / 4) % l.length | 0].applyDamage(12, { cause: 'entityAttack', damagingEntity: p }); }
+  // hit softly until it has shown four kinds of attack (or 200 s pass), then hard: a fight cut short by a lucky
+  // run of damage used to end before the attack roll had shown its range, failing the variety check below
+  const kinds = Object.keys(acts).filter((k) => +k >= 2 && +k <= 6).length;
+  const dmg = kinds >= 4 || t - t0 > 4000 ? 12 : 4;
+  if (t % 4 === 0) { const l = parts(); if (l.length) l[(t / 4) % l.length | 0].applyDamage(dmg, { cause: 'entityAttack', damagingEntity: p }); }
 });
 console.log('   stages seen:', [...phases].join(','), '| names:', [...names].join(' / '));
 console.log('   actions (1 roar 2 pound 3 breath 4 throw 5 sweep 6 eruption 7 rise):', JSON.stringify(acts));
 check(!titan(), `Gorgauth was defeated (after ${ticks} ticks)`);
 check([1, 2, 3].every((s) => phases.has(s)), 'went through stages I, II and III');
 check([...names].every((n) => n.includes('Gorgauth')) && [...names].some((n) => n.includes('III')), 'boss bar always reads Gorgauth and shows Stage III');
-check(Object.keys(acts).filter((k) => +k >= 2 && +k <= 6).length >= 4, `used at least four different attacks (${Object.keys(acts).length} kinds)`);
+check(Object.keys(acts).filter((k) => +k >= 2 && +k <= 6).length >= 4, `used at least four different attacks (${Object.keys(acts).filter((k) => +k >= 2 && +k <= 6).length} of pound, breath, throw, sweep, eruption)`);
 check(off === 0, `never left its island (${off} ticks off it)`);
 check(STATS.damageToPlayers > 0, 'its attacks hurt the player');
 

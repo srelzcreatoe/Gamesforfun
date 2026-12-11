@@ -18,8 +18,11 @@ export const SKIP_TYPES = ["minecraft:item", "minecraft:xp_orb", "minecraft:arro
  *  origin = structure corner, spot = where a player stands, altar = summoning point */
 export const SITES = {
   riftArrival: { dim: RIFT, struct: "rift_arrival", origin: { x: -24, y: 56, z: -24 }, spot: { x: 0.5, y: 81, z: 3.5 } },
-  riftThrone: { dim: RIFT, struct: "rift_throne", origin: { x: -32, y: 64, z: 228 }, spot: { x: 0.5, y: 91, z: 268.5 },
-    altar: { x: 0, y: 92, z: 260 } },
+  // the Throne of Vorthanax (gen_world.build_throne: four 64x64x64 tiles, floor blocks at y 90, radius 48)
+  riftThrone: { dim: RIFT, struct: "rift_throne_se", origin: { x: 0, y: 52, z: 260 }, spot: { x: 0.5, y: 91, z: 276.5 },
+    altar: { x: 0, y: 92, z: 260 }, center: { x: 0, y: 91, z: 260 }, radius: 48,
+    tiles: [["rift_throne_nw", { x: -64, y: 52, z: 196 }], ["rift_throne_ne", { x: 0, y: 52, z: 196 }],
+      ["rift_throne_sw", { x: -64, y: 52, z: 260 }], ["rift_throne_se", { x: 0, y: 52, z: 260 }]] },
   abyssArrival: { dim: ABYSS, struct: "abyss_arrival", origin: { x: -22, y: 58, z: -22 }, spot: { x: 0.5, y: 81, z: 3.5 } },
   // the Caldera (py_world.py): four 64x64 tiles round the magma lake at (0, -240); floor y 85 (stand at 86), radius 44;
   // the altar dais is on the south side, facing the lake (stand on it at y 87)

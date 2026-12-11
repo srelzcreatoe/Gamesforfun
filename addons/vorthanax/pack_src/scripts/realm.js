@@ -25,7 +25,7 @@ function expand(site) {
   return site.tiles.map(([struct, origin]) => ({ dim: site.dim, struct, origin, parent: site }));
 }
 const REALM_SITES = {
-  [RIFT]: [SITES.riftArrival, SITES.riftThrone],
+  [RIFT]: [SITES.riftArrival, ...expand(SITES.riftThrone)],
   [ABYSS]: [SITES.abyssArrival, ...expand(SITES.abyssCaldera), SITES.colossusPit],
   [TIDE]: [SITES.tideArrival, ...expand(SITES.reefArena), SITES.sunkenCitadel],
   [SCAR]: [SITES.scarArrival, ...expand(SITES.groundZero), SITES.reactorVault],
