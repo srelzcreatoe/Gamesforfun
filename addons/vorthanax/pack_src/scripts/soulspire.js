@@ -142,25 +142,25 @@ function wellsTick(p, now) {
     if (now >= ready) {
       wellCool.set(p.id, now + WELL_COOL);
       grantWard(p);
-    } else if (now % 40 === 0 && !warded(p)) {
+    } else if (beat % 40 === 0 && !warded(p)) {
       safe(() => p.onScreenDisplay.setActionBar(`§7The well's fire is gathering... §3${Math.ceil((ready - now) / 20)} s`));
     }
   }
   if (warded(p)) {
     safe(() => p.removeEffect("wither"));
     safe(() => p.addEffect("strength", 40, { amplifier: 0, showParticles: false }));
-    if (now % 20 === 0) particle(p.dimension, FX.ward, add(p.location, V(0, 1, 0)));
+    if (beat % 20 === 0) particle(p.dimension, FX.ward, add(p.location, V(0, 1, 0)));
     const left = wardLeft(p);
     if (left > 0 && left <= 10) safe(() => p.onScreenDisplay.setActionBar("§7The Soulflame Ward gutters out."));
   }
 }
 function wellGlow(players, now) {
-  if (now % 20 !== 0) return;
+  if (beat % 20 !== 0) return;
   for (const w of WELLS) {
     if (!players.some((p) => hdist(p.location, w) < 28 && Math.abs(p.location.y - w.y) < 24)) continue;
     const dim = players[0].dimension;
     particle(dim, FX.well, V(w.x, w.y + 0.1, w.z));
-    if (now % 80 === 0) particle(dim, FX.mote, V(w.x + rand(-1, 1), w.y + 1.5, w.z + rand(-1, 1)));
+    if (beat % 80 === 0) particle(dim, FX.mote, V(w.x + rand(-1, 1), w.y + 1.5, w.z + rand(-1, 1)));
   }
 }
 
@@ -206,9 +206,9 @@ function mistTick(now) {
     const m = mists[i];
     m.t -= 5;
     if (m.t <= 0) { mists.splice(i, 1); continue; }
-    if (now % 10 === 0) {
+    if (beat % 10 === 0) {
       for (let k = 0; k < 3; k++) particle(m.dim, FX.mist, add(m.at, V(rand(-m.r, m.r) * 0.8, rand(0.3, 1.8), rand(-m.r, m.r) * 0.8)));
-      if (now % 40 === 0) particle(m.dim, FX.mistSkull, add(m.at, V(rand(-2, 2), rand(1, 2.5), rand(-2, 2))));
+      if (beat % 40 === 0) particle(m.dim, FX.mistSkull, add(m.at, V(rand(-2, 2), rand(1, 2.5), rand(-2, 2))));
       for (const p of safe(() => m.dim.getPlayers({ location: m.at, maxDistance: m.r + 3 })) ?? []) {
         if (!isTargetablePlayer(p) || hdist(p.location, m.at) > m.r || Math.abs(p.location.y - m.at.y) > 3) continue;
         if (warded(p)) { cleanse(m, p); break; }
@@ -259,7 +259,7 @@ function loose(dim, archer, p) {
   return true;
 }
 function archery(players, now) {
-  if (now % 10 !== 0) return;
+  if (beat % 10 !== 0) return;
   const dim = players[0].dimension;
   const seen = new Set();
   for (const p of players) {
@@ -276,8 +276,11 @@ function archery(players, now) {
   if (nextShot.size > 200) for (const [id, t] of nextShot) if (t < now - 400) nextShot.delete(id);
 }
 
+// (soulTick runs every 5 ticks from whenever the world loaded: its own beat keeps the every-N-ticks checks honest)
+let beat = 0;
 function soulTick() {
   const now = system.currentTick;
+  beat += 5;
   const here = [];
   for (const p of world.getAllPlayers()) {
     if (!valid(p) || safe(() => p.dimension.id) !== SOUL) continue;
@@ -430,7 +433,7 @@ const SOUL_FOLK = {
         "§3- §7His §3heart of soul fire§7 burns in the open cage of his chest. Strike it: it takes double damage. His "
         + "plate and pauldrons take less.\n"
         + "§3- §7The three skulls spit §8wither skulls§7 in turn: left, right, then the crown. Keep moving sideways.\n"
-        + "§3- §7When his crown-skull draws the light in, the §bsoul beam§7 follows and sweeps. Get behind a pillar.\n"
+        + "§3- §7When his crown-skull draws the light in, the §bsoul beam§7 follows and sweeps. Run against the sweep, or get in under him.\n"
         + "§3- §7He raises his orb and the dead climb out of sigils on the floor. Break the sigils' wither skeletons fast.\n"
         + "§3- §7When the hall goes dark under the §5eclipse§7, stand on a §3Soul Well§7 - its light is the only shelter.\n"
         + "§3- §7Drink at the hall's four wells: the ward stops his Wither. Bring milk anyway.", back)],

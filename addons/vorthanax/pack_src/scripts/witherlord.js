@@ -727,9 +727,10 @@ function lordNear(dim, at, r) {
   return (safe(() => dim.getEntities({ type: WL, location: at, maxDistance: r })) ?? []).length > 0
     || (safe(() => dim.getEntities({ type: CORPSE, location: at, maxDistance: r })) ?? []).length > 0;
 }
+// (seated at once, while the placement's ticking area still holds the hall's chunks loaded)
 onSoulPlaced((dim, struct) => {
   if (struct !== HALL.struct || slainCount("witherlord") > 0) return;
-  system.runTimeout(() => { if (!lordNear(dim, CENTER, 160)) spawnGuardian(dim); }, 20);
+  if (!lordNear(dim, CENTER, 160)) spawnGuardian(dim);
 });
 
 // ---------------------------------------------------------------- death: the soul fire leaves him, skull by skull

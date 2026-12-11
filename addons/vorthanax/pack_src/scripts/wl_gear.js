@@ -68,15 +68,17 @@ function lastRite(p) {
   safe(() => p.onScreenDisplay.setActionBar("§3§lLast Rite§r§b - the soul fire answers. §7(ready again in 2 minutes)"));
 }
 
+let beat = 0;              // (the tick runs every 5 ticks from world load: count its own beats)
 function tick() {
   const t = system.currentTick;
+  beat += 5;
   for (const p of world.getAllPlayers()) {
     if (!valid(p)) continue;
     const n = wlPieces(p);
     if (n < 2) continue;
     safe(() => p.removeEffect("wither"));
     if (n < 4) continue;
-    if (t % 20 === 0) {
+    if (beat % 20 === 0) {
       safe(() => p.addEffect("resistance", 60, { amplifier: 0, showParticles: false }));
       aura(p);
     }

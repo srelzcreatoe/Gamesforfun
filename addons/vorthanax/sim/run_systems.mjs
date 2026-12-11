@@ -63,7 +63,7 @@ check(kitCmd?.def.permissionLevel === mc.CommandPermissionLevel.GameDirectors &&
   && kitCmd?.def.optionalParameters?.[0]?.type === mc.CustomCommandParamType.PlayerSelector, 'operators only, cheats on, an optional player target');
 const fn = path.join(OUT, 'Vorthanax_BP', 'functions', 'vorthanax', 'kit.mcfunction');
 check(fs.existsSync(fn) && /^scriptevent vorthanax:kit$/m.test(fs.readFileSync(fn, 'utf8')), '/function vorthanax/kit runs scriptevent vorthanax:kit');
-check(spawns.realmMobs().length === 0, 'no realm mobs are registered by the pack itself');
+check(spawns.realmMobs().length === 4 && spawns.realmMobs().every((m) => m.dim === 'vorthanax:soulspire_expanse'), 'the pack registers only the Soulspire Expanse\'s own four creatures');
 await tickN(10);
 
 // ------------------------------------------------------------ 1. the Vorthanax Codex
@@ -234,7 +234,7 @@ check(blk(ow, 199, 66, 203) === 'minecraft:air' && !R((P) => P.id === P1.id).len
 const fresh = await import(bp('portals.js') + '?reload');
 check(fresh.allPortals().length === portals.allPortals().length && fresh.allPortals().some((P) => P.k === 'vorthanax:cinder_key' && P.d === 'vorthanax:shattered_rift'),
   `after a reload the portals are read back (${fresh.allPortals().length})`);
-check(portals.portalDefs().map((d) => d.key.split(':')[1]).sort().join() === 'cinder_key,rift_key,scar_key,tide_key', 'four keys registered through registerRealmPortal()');
+check(portals.portalDefs().map((d) => d.key.split(':')[1]).sort().join() === 'cinder_key,rift_key,scar_key,soul_key,tide_key', 'five keys registered through registerRealmPortal()');
 
 // ------------------------------------------------------------ 3. the creative test kit
 const inv = p.getComponent('minecraft:inventory').container;
@@ -245,10 +245,11 @@ const res = kitCmd.cb({ sourceEntity: p, sourceType: 'Entity' });
 check(res.status === mc.CustomCommandStatus.Success, `the command answers "${res.message}"`);
 await tickN(5);
 const boxes = (STATS.droppedBoxes || []).slice(nb);
-check(boxes.length === 2 && boxes[0].typeId === 'minecraft:purple_shulker_box' && boxes[1].typeId === 'minecraft:magenta_shulker_box', `two shulker boxes dropped (${boxes.map((b) => b.typeId).join(', ')})`);
+const NB = kit.kitLoads().length;   // the Armory, then as many Relics boxes as the add-on's gear needs
+check(NB >= 2 && boxes.length === NB && boxes.every((b, i) => b.typeId === `minecraft:${kit.BOX_COLORS[i]}_shulker_box`), `${NB} shulker boxes dropped (${boxes.map((b) => b.typeId).join(', ')})`);
 check(ow.getEntities({ type: 'minecraft:item', location: p.location, maxDistance: 3 }).length >= 2, 'the boxes lie at the player\'s feet as items');
-check(msgs(p).at(-1).includes('2 shulker boxes'), 'the player is told where they are');
-const A = boxes[0]?._contents ?? [], Rl = boxes[1]?._contents ?? [];
+check(msgs(p).at(-1).includes(`${NB} shulker boxes`), 'the player is told where they are');
+const A = boxes[0]?._contents ?? [], Rl = boxes.slice(1).flatMap((b) => b._contents ?? []);
 const E = (it) => Object.fromEntries((it?.getComponent('minecraft:enchantable')?.getEnchantments() ?? []).map((e) => [e.type.id.slice(10), e.level]));
 const find = (list, id) => list.find((i) => i.typeId === id);
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
@@ -270,17 +271,17 @@ check(Rl.filter((i) => /potion/.test(i.typeId)).length === 9 && Rl.some((i) => i
 const all = [...A, ...Rl];
 let invalid = 0;
 for (const it of all) for (const e of it.getComponent('minecraft:enchantable')?.getEnchantments() ?? []) if (e.level > e.type.maxLevel) invalid++;
-check(invalid === 0 && all.length <= 54, 'nothing over its maximum level, everything fits in two boxes');
+check(invalid === 0 && all.length <= 27 * NB && boxes.every((b) => (b._contents ?? []).length <= 27), `nothing over its maximum level, everything fits in the ${NB} boxes`);
 check(blk(ow, 301, 64, 300) === 'minecraft:air', 'no shulker box is left standing');
 // the scriptevent route (what /function vorthanax/kit runs)
 const nb2 = STATS.droppedBoxes.length;
 system.afterEvents.scriptEventReceive.fire({ id: 'vorthanax:kit', sourceEntity: p, message: '' });
 await tickN(5);
-check(STATS.droppedBoxes.length === nb2 + 2, '/function vorthanax/kit (scriptevent vorthanax:kit) delivers it too');
+check(STATS.droppedBoxes.length === nb2 + NB, '/function vorthanax/kit (scriptevent vorthanax:kit) delivers it too');
 // from a command block: the nearest player gets it
 system.afterEvents.scriptEventReceive.fire({ id: 'vorthanax:kit', sourceBlock: ow.getBlock({ x: 305, y: 64, z: 300 }), message: '' });
 await tickN(5);
-check(STATS.droppedBoxes.length === nb2 + 4, 'run from a command block it goes to the nearest player');
+check(STATS.droppedBoxes.length === nb2 + 2 * NB, 'run from a command block it goes to the nearest player');
 // fallbacks: the break fails, tile drops are off, no free block
 inv._items = {};
 globalThis.__SETBLOCK_FAILS = true;
@@ -308,7 +309,7 @@ const other = addPlayer('Bo', { x: 320.5, y: 64, z: 300.5 }, ow);
 const nb4 = STATS.droppedBoxes.length;
 kitCmd.cb({ sourceType: 'Server' }, [other]);
 await tickN(5);
-check(STATS.droppedBoxes.length === nb4 + 2, '/vorthanax:kit <player> gives it to that player');
+check(STATS.droppedBoxes.length === nb4 + NB, '/vorthanax:kit <player> gives it to that player');
 globalThis.__MISSING_ITEMS = ['minecraft:mace', 'minecraft:netherite_spear'];
 check(!kit.kitLoads()[0].items.some((i) => i.typeId === 'minecraft:mace'), 'the mace (and spear) are left out on a game without them');
 globalThis.__MISSING_ITEMS = [];
@@ -317,8 +318,8 @@ walk(p, ow, 200.5, 64, 230.5);
 
 // ------------------------------------------------------------ 4. boss icons on the locator bar
 const defs = wps.bossWaypointDefs();
-check(['ender_hydra', 'pyrathrax', 'titan', 'cinderwake', 'skarnox'].every((b) => defs.has(`vorthanax:${b}`) && rpHas(defs.get(`vorthanax:${b}`).icon)),
-  'all five bosses have a head icon in the resource pack');
+check(['ender_hydra', 'pyrathrax', 'titan', 'cinderwake', 'skarnox', 'witherlord'].every((b) => defs.has(`vorthanax:${b}`) && rpHas(defs.get(`vorthanax:${b}`).icon)),
+  'all six bosses have a head icon in the resource pack');
 wps.registerBossWaypoint('minecraft:warden', { icon: 'textures/ui/vorthanax/wp_skarnox', color: { red: 0.1, green: 0.4, blue: 0.5 } });
 other.teleport({ x: 700, y: 64, z: 700 }, { dimension: ow });
 const r = addPlayer('Cy', { x: 0.5, y: 81, z: 3.5 }, rift);
@@ -439,7 +440,7 @@ await tickN(5);
 
 // ------------------------------------------------------------ 6. the arena guard
 const throne = guard.arenaAt('vorthanax:shattered_rift', SITES.riftThrone.spot);
-check(guard.arenas().length === 5 && throne?.name === 'Throne of Vorthanax', `five arenas (${guard.arenas().map((a) => a.name).join(', ')})`);
+check(guard.arenas().length === 6 && throne?.name === 'Throne of Vorthanax', `six arenas (${guard.arenas().map((a) => a.name).join(', ')})`);
 walk(r, rift, SITES.riftThrone.spot.x, SITES.riftThrone.spot.y, SITES.riftThrone.spot.z);
 await tickN(10);
 const T = SITES.riftThrone.spot;
