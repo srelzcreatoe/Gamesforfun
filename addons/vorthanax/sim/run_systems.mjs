@@ -87,7 +87,7 @@ const [menu, chap, page] = ui.UI_LOG.slice(n0);
 check(menu?.title === 'vtxui§lVorthanax Codex', `using it opens the styled codex menu ("${menu?.title}")`);
 const titles = codex.codexChapters().map((c) => c.title);
 const CHAPTERS = ['Getting Started', 'Realms & Keys', 'Portals', 'The Kaiju', 'Realm Creatures', 'Realm Hazards', 'Folk & Trades',
-  'Kaiju Rivalry', 'Gear & Weapons', 'Hydra Companions', 'Test Kit'];
+  'Kaiju Rivalry', 'Gear & Weapons', 'Hatchlings', 'Test Kit'];
 let inOrder = 0;   // the chapters in this order (other realms may add chapters of their own in between)
 for (const t of titles) if (t === CHAPTERS[inOrder]) inOrder++;
 check(inOrder === CHAPTERS.length && menu?.buttons.length === titles.length + 1, `the chapters in order, plus Close (${titles.join(' / ')})`);

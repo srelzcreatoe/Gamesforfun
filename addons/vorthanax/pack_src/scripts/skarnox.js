@@ -15,6 +15,7 @@ import {
   summonBlocked, inAnyCinematic,
 } from "./kaiju_core.js";
 import { SKARNOX_DATA as DATA } from "./skarnox_pose_data.js";
+import { dropHatchEgg } from "./pet.js";
 import { bossNear } from "./main.js";
 import { titanNear } from "./titan.js";
 
@@ -650,6 +651,7 @@ function dropLoot(dim, at) {
     new ItemStack("minecraft:totem_of_undying", 1),
   ];
   lootFountain(dim, at, items, 120000);
+  safe(() => dropHatchEgg(dim, at, `${NS}:tyrant_egg`));     // the Skarnox hatchling's egg
   markSlain("skarnox");
   for (const p of safe(() => dim.getPlayers({ location: at, maxDistance: 96 })) ?? []) {
     safe(() => p.sendMessage("§a§oThe Fission Core still hums where the Tyrant fell..."));

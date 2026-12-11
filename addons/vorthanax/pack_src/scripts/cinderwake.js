@@ -14,6 +14,7 @@ import {
   summonBlocked, inAnyCinematic,
 } from "./kaiju_core.js";
 import { CINDERWAKE_DATA as DATA } from "./cinderwake_pose_data.js";
+import { dropHatchEgg } from "./pet.js";
 import { bossNear } from "./main.js";
 import { titanNear } from "./titan.js";
 
@@ -539,6 +540,7 @@ function dropLoot(dim, at) {
     Math.random() < 0.6 ? enchanted("minecraft:trident", 1, [["loyalty", 3], ["impaling", 5], ["channeling", 1], ["unbreaking", 3]], "§bLeviathan's Tine") : undefined,
   ];
   lootFountain(dim, at, items, 110000);
+  safe(() => dropHatchEgg(dim, at, `${NS}:leviathan_egg`));  // the Cinderwake hatchling's egg
   markSlain("cinderwake");
   for (const p of safe(() => dim.getPlayers({ location: at, maxDistance: 96 })) ?? []) {
     safe(() => p.sendMessage("§b§oThe Leviathan Pearl glows where the reef went dark..."));
