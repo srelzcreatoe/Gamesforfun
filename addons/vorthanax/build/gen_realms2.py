@@ -59,7 +59,7 @@ def realm_data_js(S, META, scatter):
     meta = {}
     for name, m in META.items():
         e = {}
-        for k in ('chests', 'villagers', 'npcs', 'guards'):
+        for k in ('chests', 'villagers', 'npcs', 'guards', 'vents', 'hot', 'geysers', 'shelters'):
             if m.get(k):
                 e[k] = [list(p) for p in m[k]]
         for k in ('spot', 'altar', 'beacon'):

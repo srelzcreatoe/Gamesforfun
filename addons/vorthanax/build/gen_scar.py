@@ -1040,8 +1040,8 @@ def build_arrival():
     for x in range(64):
         for z in range(64):
             d = doct(x, z)
-            if d < R + 0.5 or (abs(x + 0.5 - C) < 5 and z > C):
-                continue
+            if d < R + 0.5 or (abs(x + 0.5 - C) < 5 and z > C) or z < 49:
+                continue                       # (north of z 49 lie the v4 wards: no wire inside the town)
             ang = math.atan2(z + 0.5 - C, x + 0.5 - C)
             r = rnd.random()
             if R + 1.5 <= d < R + 2.5 and int((ang + math.pi) * 30) % 7 < 3:
@@ -1049,7 +1049,7 @@ def build_arrival():
             elif r < 0.006:
                 S.set(x, g + 1, z, SFENCE)                 # the odd lone marker post
     # cheval-de-frise barricades and stake bundles, grouped in the open corners
-    for (kx, kz) in ((5, 5), (58, 5), (5, 58), (58, 58), (9, 2), (2, 10), (54, 61), (61, 53)):
+    for (kx, kz) in ((5, 58), (58, 58), (54, 61), (61, 53)):
         cx, cz = kx + rnd.randint(-1, 1), kz + rnd.randint(-1, 1)
         if doct(cx, cz) < R + 3:
             continue
@@ -1311,6 +1311,8 @@ def build_arrival():
     for z in (44, 50):
         lamp(S, 29, z, 2)
         lamp(S, 35, z, 2)
+    import scar4
+    scar4.keep_gates(S, rnd)
     return S
 
 
@@ -2536,15 +2538,23 @@ def build_scar_structures():
         META[name] = site.meta()
     S.update(gz_tiles)
     META.update(gz_meta)
-    return S, META, list(SCATTER_LIST)
+    import scar4
+    v4, tiles, metas, _ = scar4.sites_v4()
+    for name, site in v4.items():
+        S[name] = site.G
+        META[name] = site.meta()
+    S.update(tiles)
+    META.update(metas)
+    return S, META, list(SCATTER_LIST) + list(scar4.SCATTER4)
 
 
 # ===================================================================== CHECKS
 def check(S, META, SCATTER):
-    A = allowed_blocks()
+    import scar4
+    A = allowed_blocks() | scar4.EXTRA_BLOCKS
     for name, G in S.items():
         sx, sy, sz = G.size
-        assert sx <= 64 and sz <= 64 and sy <= 96, (name, G.size)
+        assert sx <= 64 and sz <= 64 and sy <= (128 if name.startswith(scar4.TILED) else 96), (name, G.size)
         bad = sorted({b for b in G.b.values() if b not in A})
         assert not bad, (name, bad[:8])
         m = META.get(name, {})
@@ -2571,16 +2581,16 @@ def check(S, META, SCATTER):
                 (below == 'ground' or base_name(below) not in NOT_FLOOR)
             assert ok, (name, what, p, world(x, y, z), world(x, y + 1, z), below)
         for c in m.get('chests', []):
-            assert inside(*c[:3]) and c[3] in LOOT, (name, c)
+            assert inside(*c[:3]) and c[3] in LOOT | scar4.LOOTS, (name, c)
             assert G.b.get(c[:3], '').startswith('minecraft:chest['), (name, 'chest', c, G.b.get(c[:3]))
         for v in m.get('villagers', []):
             assert v[3] in PROFESSIONS, (name, v)
             stand(v, 'villager')
         for n in m.get('npcs', []):
-            assert n[3] == 'outpost_warden', (name, n)
+            assert n[3] in scar4.NPCS, (name, n)
             stand(n, 'npc')
         for gd in m.get('guards', []):
-            assert gd[3] in GUARD_MOBS, (name, gd)
+            assert gd[3] in GUARD_MOBS | scar4.MOBS, (name, gd)
             stand(gd, 'guard')
         if 'spot' in m:
             stand(m['spot'], 'spot')
@@ -2591,7 +2601,7 @@ def check(S, META, SCATTER):
     names = {n for n, _ in SCATTER}
     assert names <= set(S), names - set(S)
     for n, w in SCATTER:
-        assert w > 0 and S[n].size[0] <= 48 and S[n].size[2] <= 48, (n, S[n].size)
+        assert w > 0 and S[n].size[0] <= 64 and S[n].size[2] <= 64, (n, S[n].size)
     return True
 
 
@@ -2619,6 +2629,8 @@ COLORS = {
     'verdant_froglight': (206, 244, 170), 'ochre_froglight': (250, 228, 150), 'spruce_log': (62, 46, 28),
     'dark_oak_log': (58, 44, 26), 'lantern': (240, 176, 84), 'torch': (250, 204, 90), 'campfire': (230, 120, 40),
     'chest': (200, 140, 40), 'barrel': (132, 98, 58), 'bell': (236, 196, 60),
+    'iron_block': (220, 220, 220), 'yellow_concrete': (240, 175, 21), 'orange_concrete': (224, 97, 1),
+    'white_concrete': (207, 213, 214), 'red_concrete': (142, 33, 33),
 }
 EMIT = {'fission_crystal', 'glow_sludge', 'glowscar_portal', 'glowstone', 'shroomlight', 'verdant_froglight',
         'ochre_froglight', 'lantern', 'torch', 'campfire', 'crying_obsidian'}

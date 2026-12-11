@@ -909,8 +909,11 @@ sand sandstone cut_sandstone smooth_sandstone gravel clay tube_coral_block brain
 fire_coral_block horn_coral_block dead_brain_coral_block dead_tube_coral_block white_wool blue_wool light_blue_wool
 cyan_wool red_wool yellow_wool glass glass_pane bookshelf crafting_table cartography_table smithing_table
 fletching_table oak_fence spruce_fence polished_andesite andesite calcite white_concrete light_blue_concrete
-cyan_concrete copper_block oxidized_copper cut_copper oxidized_cut_copper iron_bars glowstone air'''.split())
-_LOGS = {'oak_log', 'spruce_log', 'dark_oak_log', 'stripped_spruce_log', 'stripped_oak_log'}
+cyan_concrete copper_block oxidized_copper cut_copper oxidized_cut_copper iron_bars glowstone air
+light_blue_stained_glass cyan_stained_glass pink_concrete magenta_concrete purple_concrete light_gray_concrete
+moss_block gold_block polished_blackstone light_gray_wool dark_oak_fence'''.split())
+_LOGS = {'oak_log', 'spruce_log', 'dark_oak_log', 'stripped_spruce_log', 'stripped_oak_log', 'jungle_log',
+         'bone_block', 'hay_block'}
 _STAIRS = {'oak', 'spruce', 'dark_oak', 'stone_brick', 'mossy_stone_brick', 'prismarine_bricks', 'dark_prismarine',
            'sandstone'}
 _SLABS = {'oak', 'spruce', 'stone_brick', 'prismarine_brick'}
@@ -925,9 +928,10 @@ _STATEFUL = [
     re.compile(r'barrel\[facing_direction=1,open_bit=false\]'),
     re.compile(r'bell\[attachment=standing,direction=0,toggle_bit=false\]'),
     re.compile(r'campfire\[minecraft:cardinal_direction=north,extinguished=false\]'),
+    re.compile(r'jungle_leaves\[persistent_bit=true,update_bit=false\]'),
 ]
 LIVING_CORAL = {'tube_coral_block', 'brain_coral_block', 'bubble_coral_block', 'fire_coral_block', 'horn_coral_block'}
-NON_FULL = {'glass_pane', 'oak_fence', 'spruce_fence', 'iron_bars', 'air', 'lantern', 'torch', 'chest', 'bell',
+NON_FULL = {'glass_pane', 'oak_fence', 'spruce_fence', 'dark_oak_fence', 'iron_bars', 'air', 'lantern', 'torch', 'chest', 'bell',
             'campfire', 'tide_portal'}
 
 
@@ -980,13 +984,14 @@ def _cell(G, x, y, z):
 
 
 def verify(S, META, SCATTER):
+    import sea4
     errs, notes = [], []
-    LOOTS = {'sea_common', 'sea_rare', 'sea_vault'}
+    LOOTS = {'sea_common', 'sea_rare', 'sea_vault', 'sea_spire', 'sea_galleon'}
     PROF = set('farmer fisherman shepherd fletcher librarian cartographer cleric armorer weaponsmith toolsmith butcher '
                'leatherworker mason'.split())
     for name, G in S.items():
         sx, sy, sz = G.size
-        if sx > 64 or sz > 64 or sy > 80:
+        if sx > 64 or sz > 64 or sy > (128 if name in sea4.TALL else 80):
             errs.append(f'{name}: size {G.size}')
         bad = sorted({b for b in G.b.values() if not allowed(b)})
         if bad:
@@ -1048,7 +1053,7 @@ def verify(S, META, SCATTER):
                     if _cell(G, x + dx, y + dy, z + dz) == 'water':
                         errs.append(f'{name}: non-full {s} touches sea water at {(x, y, z)}')
                         break
-        if not name.startswith('reef_arena'):
+        if not name.startswith(('reef_arena',) + sea4.TILED):
             walls = 0
             for x in range(sx):
                 for z in range(sz):
@@ -1069,8 +1074,8 @@ def verify(S, META, SCATTER):
             errs.append(f'scatter entry {(n, wgt, kind)}')
         else:
             sx, _, sz = S[n].size
-            if sx > 48 or sz > 48:
-                errs.append(f'scatter piece {n} footprint {sx}x{sz} > 48')
+            if sx > 64 or sz > 64:
+                errs.append(f'scatter piece {n} footprint {sx}x{sz} > 64')
     return errs, notes
 
 
@@ -1099,13 +1104,19 @@ _RGB = {
     'torch': (255, 214, 96), 'chest': (170, 124, 48), 'barrel': (138, 100, 58), 'bell': (246, 206, 60),
     'campfire': (236, 110, 30), 'tide_portal': (50, 222, 206), 'reef_stone': (96, 126, 124),
     'reef_bricks': (84, 118, 116), 'reef_stone_glow': (84, 170, 222),
+    'light_blue_stained_glass': (120, 186, 230), 'cyan_stained_glass': (60, 150, 170), 'pink_concrete': (214, 101, 143),
+    'magenta_concrete': (169, 48, 159), 'purple_concrete': (100, 32, 156), 'light_gray_concrete': (125, 125, 115),
+    'moss_block': (89, 110, 45), 'gold_block': (246, 208, 62), 'polished_blackstone': (53, 49, 57),
+    'light_gray_wool': (142, 142, 135), 'dark_oak_fence': (70, 46, 22), 'jungle_log': (85, 68, 25),
+    'jungle_leaves': (48, 140, 32), 'bone_block': (229, 225, 207), 'hay_block': (166, 136, 38),
 }
 _STAIR_RGB = {'oak': 'oak_planks', 'spruce': 'spruce_planks', 'dark_oak': 'dark_oak_planks',
               'stone_brick': 'stone_bricks', 'mossy_stone_brick': 'mossy_stone_bricks',
               'prismarine_bricks': 'prismarine_bricks', 'dark_prismarine': 'dark_prismarine', 'sandstone': 'sandstone'}
 _SLAB_RGB = {'oak': 'oak_planks', 'spruce': 'spruce_planks', 'stone_brick': 'stone_bricks',
              'prismarine_brick': 'prismarine_bricks'}
-_GLOW = {'sea_lantern', 'glowstone', 'lantern', 'torch', 'campfire', 'tide_portal', 'reef_stone_glow'}
+_GLOW = {'sea_lantern', 'glowstone', 'lantern', 'torch', 'campfire', 'tide_portal', 'reef_stone_glow',
+         'gold_block'}
 
 
 def _rgb(s):
@@ -1568,6 +1579,8 @@ def build_tide_arrival():
     # ---- lighthouse on the harbour rock
     beacon, _ = lighthouse(G, M, 54, 54, LAND + 1, LAND + 18, rnd, door='N')
     M['beacon'] = beacon
+    import sea4
+    sea4.brinewatch_core_bridges(G)
     # ---- people
     stand(G, M, 32, SURF + 1, 60, 'villagers', 'fisherman')
     stand(G, M, 33, LAND + 1, 20, 'villagers', 'cartographer')
@@ -2911,11 +2924,12 @@ SCATTER = [
     ('coral_reef_1', 4, 'seabed'),
     ('shipwreck', 3, 'seabed'),
 ]
-META_KEYS = ('chests', 'villagers', 'npcs', 'guards', 'spot', 'altar', 'beacon')
+META_KEYS = ('chests', 'villagers', 'npcs', 'guards', 'spot', 'altar', 'beacon', 'vents')
 
 
 def build_sea_structures():
     """returns (S, META, SCATTER): S name -> Grid, META name -> spots (local coords), SCATTER entries"""
+    import sea4
     S, META = {}, {}
 
     def add(name, G, M):
@@ -2928,7 +2942,8 @@ def build_sea_structures():
     add('sunken_citadel', *build_sunken_citadel())
     for name, *_ in SCATTER:
         add(name, *globals()['build_' + name]())
-    return S, META, list(SCATTER)
+    sea4.add_v4(S, META, add)
+    return S, META, list(SCATTER) + list(sea4.SCATTER4)
 
 
 def write_previews(S, META, outdir):

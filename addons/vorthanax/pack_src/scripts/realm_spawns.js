@@ -8,22 +8,24 @@
 // or water near the player's height otherwise - that is no closer than minDist to any player and outside every
 // boss arena and safe zone. A player with LIMITS.perPlayer realm mobs near them, or a realm holding LIMITS.perDim,
 // gets none. Spawned mobs are tagged vtx_realm_mob (realm.js and the arena guard know the tag); ones left more than
-// LIMITS.despawn blocks from every player are cleared. Nothing registers mobs yet.
+// LIMITS.despawn blocks from every player are cleared. setRealmSpawnLimits(o, dim) tunes one realm (realm4.js
+// registers the Tidewake Sea's and the Glowscar Wastes' creatures).
 import { world, system } from "@minecraft/server";
 import { safe, valid } from "./lib.js";
 import { inArena } from "./arena_guard.js";
 
 export const TAG = "vtx_realm_mob";
 export const LIMITS = { perPlayer: 8, perDim: 40, interval: 80, despawn: 128, playerRadius: 48 };
+const DIM_LIMITS = {};   // per-realm overrides: perPlayer, perDim and chance (of each attempt going ahead)
 const MOBS = [];     // registered mob entries
 const SAFE = [];     // { dim, center, radius }
 
 /** a creature of a realm. weight: relative chance; group: how many come together; cap: most of this type alive in
  *  the realm at once; minDist / maxDist: how far from the player; surface: on the ground (else in air / water);
  *  night: only while the clock reads night */
-export function registerRealmMob({ dim, typeId, weight = 10, group = [1, 1], cap = 8, minDist = 24, maxDist = 48, surface = true, night = false }) {
+export function registerRealmMob({ dim, typeId, weight = 10, group = [1, 1], cap = 8, minDist = 24, maxDist = 48, surface = true, night = false, water = false }) {
   const m = { dim, typeId, weight: Math.max(0, weight), group: [Math.max(1, group[0]), Math.max(group[0], group[1] ?? group[0])],
-    cap, minDist, maxDist: Math.max(minDist + 1, maxDist), surface, night };
+    cap, minDist, maxDist: Math.max(minDist + 1, maxDist), surface, night, water };
   MOBS.push(m);
   return m;
 }
@@ -33,7 +35,11 @@ export function registerSafeZone(dim, center, radius) {
   SAFE.push(z);
   return z;
 }
-export function setRealmSpawnLimits(o) { Object.assign(LIMITS, o); }
+/** with `dim`, the limits apply to that realm only (and may add `chance`: 0..1 per attempt) */
+export function setRealmSpawnLimits(o, dim) {
+  if (dim) DIM_LIMITS[dim] = { ...(DIM_LIMITS[dim] ?? {}), ...o };
+  else Object.assign(LIMITS, o);
+}
 export function realmMobs() { return MOBS.slice(); }
 export function inSafeZone(dimId, loc) {
   return SAFE.some((z) => z.dim === dimId && Math.hypot(loc.x - z.center.x, loc.z - z.center.z) <= z.radius);
@@ -61,6 +67,7 @@ function findSpot(dim, m, p, players) {
     } else {
       y = Math.floor(l.y + (Math.random() * 12 - 4));
       if (!free(safe(() => dim.getBlock({ x, y, z }))) || !free(safe(() => dim.getBlock({ x, y: y + 1, z })))) continue;
+      if (m.water && !safe(() => dim.getBlock({ x, y, z })?.isLiquid)) continue;   // swimmers: in water only
     }
     const at = { x, y, z };
     if (players.some((q) => Math.hypot(q.location.x - x, q.location.y - y, q.location.z - z) < m.minDist)) continue;
@@ -102,10 +109,12 @@ function spawnTick() {
     }
     const alive = mine.filter((e) => valid(e));
     let count = alive.length;
+    const L = { ...LIMITS, ...(DIM_LIMITS[dimId] ?? {}) };
     for (const p of players.slice().sort(() => Math.random() - 0.5)) {
-      if (count >= LIMITS.perDim) break;
-      const nearP = alive.filter((e) => Math.hypot(p.location.x - e.location.x, p.location.z - e.location.z) <= LIMITS.playerRadius).length;
-      if (nearP >= LIMITS.perPlayer) continue;
+      if (count >= L.perDim) break;
+      if (L.chance !== undefined && Math.random() >= L.chance) continue;
+      const nearP = alive.filter((e) => Math.hypot(p.location.x - e.location.x, p.location.z - e.location.z) <= L.playerRadius).length;
+      if (nearP >= L.perPlayer) continue;
       const open = defs.filter((m) => (!m.night || night) && alive.filter((e) => e.typeId === m.typeId).length < m.cap);
       const m = pick(open);
       if (!m) continue;
@@ -114,12 +123,12 @@ function spawnTick() {
       const n = Math.min(
         m.group[0] + Math.floor(Math.random() * (m.group[1] - m.group[0] + 1)),
         m.cap - alive.filter((e) => e.typeId === m.typeId).length,
-        LIMITS.perDim - count, LIMITS.perPlayer - nearP);
+        L.perDim - count, L.perPlayer - nearP);
       for (let i = 0; i < n; i++) {
         const spot = i === 0 ? at : { x: at.x + Math.floor(Math.random() * 3) - 1, y: at.y, z: at.z + Math.floor(Math.random() * 3) - 1 };
         if (i > 0) {
           const b = safe(() => dim.getBlock(spot));
-          if (m.surface ? !b?.isAir : !free(b)) continue;
+          if (m.surface ? !b?.isAir : m.water ? !b?.isLiquid : !free(b)) continue;
           if (inArena(dimId, spot) || inSafeZone(dimId, spot)) continue;
         }
         const e = safe(() => dim.spawnEntity(m.typeId, spot));

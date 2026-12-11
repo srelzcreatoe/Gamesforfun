@@ -1,7 +1,8 @@
 // Arena guard: a boss arena belongs to its boss. Any other mob that spawns, wanders or is loaded inside one of the
 // five arenas (the Throne, the Caldera, the Colossus Pit, the Leviathan Reef, Ground Zero) is cleared away with a
 // puff of dust: on spawn (world.afterEvents.entitySpawn) and by a sweep every two seconds while a player is near.
-// Never touched: players, every Vorthanax entity (bosses, their hitbox parts, crystals, corpses, pet hydras),
+// Never touched: players, every Vorthanax entity (bosses, their hitbox parts, crystals, corpses, pet hydras) except
+// the hostile realm creatures (family vtx_realm_hostile),
 // item / xp / projectile / vehicle entities, the realm folk (vtx_npc:*, vtx_resident, vtx_guard), tamed or
 // player-ridden animals, and summons a boss tags with tagSummon(). An arena is the whole column over the
 // structure's footprint. registerArena() adds more.
@@ -62,11 +63,14 @@ const NON_MOBS = new Set([...SKIP_TYPES, ...[
   "tripod_camera", "player",
 ].map((n) => `minecraft:${n}`)]);
 const KEEP_TAGS = ["vtx_summon", "vtx_resident", "vtx_guard", "vtxpet"];
+/** hostile realm creatures carry this family: they are ours but never belong in an arena */
+export const HOSTILE_FAMILY = "vtx_realm_hostile";
+const hostile = (e) => !!safe(() => e.matches({ families: [HOSTILE_FAMILY] }));
 
 /** may this entity stay in arena A? */
 export function belongs(e, A) {
   const t = safe(() => e.typeId);
-  if (!t || NON_MOBS.has(t) || t.startsWith(`${NS}:`) || A.boss.includes(t)) return true;
+  if (!t || NON_MOBS.has(t) || A.boss.includes(t) || (t.startsWith(`${NS}:`) && !hostile(e))) return true;
   const tags = safe(() => e.getTags()) ?? [];
   if (tags.some((g) => KEEP_TAGS.includes(g) || g.startsWith("vtx_npc:") || g.startsWith("vtx_summon:"))) return true;
   if (safe(() => e.getComponent("minecraft:tameable")?.isTamed)) return true;
@@ -96,7 +100,7 @@ world.afterEvents.entitySpawn.subscribe((ev) => {
   if (!valid(e)) return;
   // quick reject before deferring: our own entities and non-mobs never leave
   const t = safe(() => e.typeId);
-  if (!t || t.startsWith(`${NS}:`) || NON_MOBS.has(t)) return;
+  if (!t || NON_MOBS.has(t) || (t.startsWith(`${NS}:`) && !hostile(e))) return;
   system.run(() => check(e));   // a tick later: the spawner has tagged its summon by then
 });
 
