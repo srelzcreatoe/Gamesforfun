@@ -63,7 +63,8 @@ check(kitCmd?.def.permissionLevel === mc.CommandPermissionLevel.GameDirectors &&
   && kitCmd?.def.optionalParameters?.[0]?.type === mc.CustomCommandParamType.PlayerSelector, 'operators only, cheats on, an optional player target');
 const fn = path.join(OUT, 'Vorthanax_BP', 'functions', 'vorthanax', 'kit.mcfunction');
 check(fs.existsSync(fn) && /^scriptevent vorthanax:kit$/m.test(fs.readFileSync(fn, 'utf8')), '/function vorthanax/kit runs scriptevent vorthanax:kit');
-check(spawns.realmMobs().length === 0, 'no realm mobs are registered by the pack itself');
+check(spawns.realmMobs().every((m) => m.typeId.startsWith('vorthanax:') && (globalThis.__FAMILIES?.[m.typeId] ?? []).includes('vtx_realm_hostile')),
+  `the pack registers only its own realm creatures, all of the vtx_realm_hostile family (${spawns.realmMobs().length})`);
 await tickN(10);
 
 // ------------------------------------------------------------ 1. the Vorthanax Codex
@@ -85,8 +86,11 @@ await tickN(10);
 const [menu, chap, page] = ui.UI_LOG.slice(n0);
 check(menu?.title === 'vtxui§lVorthanax Codex', `using it opens the styled codex menu ("${menu?.title}")`);
 const titles = codex.codexChapters().map((c) => c.title);
-check(['Getting Started', 'Realms & Keys', 'Portals', 'The Kaiju', 'Folk & Trades', 'Kaiju Rivalry', 'Gear & Weapons', 'Hydra Companions', 'Test Kit']
-  .every((t, i) => titles[i] === t) && menu?.buttons.length === titles.length + 1, `nine chapters in order, plus Close (${titles.join(' / ')})`);
+const CHAPTERS = ['Getting Started', 'Realms & Keys', 'Portals', 'The Kaiju', 'Realm Creatures', 'Realm Hazards', 'Folk & Trades',
+  'Kaiju Rivalry', 'Gear & Weapons', 'Hydra Companions', 'Test Kit'];
+let inOrder = 0;   // the chapters in this order (other realms may add chapters of their own in between)
+for (const t of titles) if (t === CHAPTERS[inOrder]) inOrder++;
+check(inOrder === CHAPTERS.length && menu?.buttons.length === titles.length + 1, `the chapters in order, plus Close (${titles.join(' / ')})`);
 check(chap?.title.startsWith('vtxui') && chap?.buttons.some((b) => b.includes('The Tidewake Sea')), 'a chapter lists its pages');
 const rk = recipesFor('vorthanax:rift_key')[0];
 const rkItems = Object.values(rk?.key ?? {}).map((k) => k.item ?? k);
@@ -475,6 +479,8 @@ check(!blaze.isValid, 'the Caldera keeps blazes out too');
 walk(r, ow, 210.5, 64, 230.5);
 const s = p;
 walk(s, scar, 0.5, 72, 300.5);
+spawns.clearRealmMobs('vorthanax:glowscar_wastes');      // the wastes' own creatures (realm4.js) make way for the test mobs
+spawns.setRealmSpawnLimits({ perPlayer: spawns.LIMITS.perPlayer, perDim: spawns.LIMITS.perDim, chance: 1 }, 'vorthanax:glowscar_wastes');
 spawns.registerRealmMob({ dim: 'vorthanax:glowscar_wastes', typeId: 'minecraft:husk', weight: 10, group: [2, 3], cap: 6, minDist: 16, maxDist: 40 });
 spawns.registerRealmMob({ dim: 'vorthanax:glowscar_wastes', typeId: 'minecraft:stray', weight: 10, group: [1, 2], cap: 3, minDist: 16, maxDist: 40, night: true });
 spawns.registerSafeZone('vorthanax:glowscar_wastes', { x: 0, y: 70, z: 262 }, 24);

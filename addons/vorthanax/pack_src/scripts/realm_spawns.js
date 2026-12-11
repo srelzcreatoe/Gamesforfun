@@ -41,6 +41,10 @@ export function setRealmSpawnLimits(o, dim) {
   else Object.assign(LIMITS, o);
 }
 export function realmMobs() { return MOBS.slice(); }
+/** drop the registrations of one realm (or all): a test can then register its own mobs there */
+export function clearRealmMobs(dim) {
+  for (let i = MOBS.length - 1; i >= 0; i--) if (!dim || MOBS[i].dim === dim) MOBS.splice(i, 1);
+}
 export function inSafeZone(dimId, loc) {
   return SAFE.some((z) => z.dim === dimId && Math.hypot(loc.x - z.center.x, loc.z - z.center.z) <= z.radius);
 }
