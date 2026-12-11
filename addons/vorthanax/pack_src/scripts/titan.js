@@ -18,6 +18,7 @@ import {
   registerBosses, setActing, rivalTargets, rivalHurt, isOurBoss, rivalryOn,
 } from "./lib.js";
 import { TITAN_PARTS, TITAN_ANCHORS, TITAN_POSES, TITAN_DEATH } from "./titan_pose_data.js";
+import { dropHatchEgg } from "./pet.js";
 import { bossNear, inCinematic } from "./main.js";
 
 // ---------------------------------------------------------------- constants
@@ -1119,6 +1120,7 @@ function dropLoot(dim, at) {
   const loc = add(at, V(0, 2, 0));
   const drops = [new ItemStack(CORE_ITEM, 1), new ItemStack("minecraft:netherite_scrap", randInt(2, 4))];
   for (const it of drops) safe(() => dim.spawnItem(it, add(loc, V(rand(-1, 1), 0, rand(-1, 1)))));
+  safe(() => dropHatchEgg(dim, at, `${NS}:titan_egg`));     // the Gorgauth hatchling's egg
   for (let i = 0; i < 6; i++) particle(dim, `${NS}:summon_pillar`, at);
   const orbs = 50;
   const amt = Math.min(12000, Math.round(XP_TOTAL / orbs));
