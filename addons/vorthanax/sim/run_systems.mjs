@@ -85,7 +85,7 @@ await tickN(10);
 const [menu, chap, page] = ui.UI_LOG.slice(n0);
 check(menu?.title === 'vtxui§lVorthanax Codex', `using it opens the styled codex menu ("${menu?.title}")`);
 const titles = codex.codexChapters().map((c) => c.title);
-check(['Getting Started', 'Realms & Keys', 'Portals', 'The Kaiju', 'Folk & Trades', 'Kaiju Rivalry', 'Gear & Weapons', 'Hydra Companions', 'Test Kit']
+check(['Getting Started', 'Realms & Keys', 'Portals', 'The Kaiju', 'Folk & Trades', 'Kaiju Rivalry', 'Gear & Weapons', 'Hatchlings', 'Test Kit']
   .every((t, i) => titles[i] === t) && menu?.buttons.length === titles.length + 1, `nine chapters in order, plus Close (${titles.join(' / ')})`);
 check(chap?.title.startsWith('vtxui') && chap?.buttons.some((b) => b.includes('The Tidewake Sea')), 'a chapter lists its pages');
 const rk = recipesFor('vorthanax:rift_key')[0];
