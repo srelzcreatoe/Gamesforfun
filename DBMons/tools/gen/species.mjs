@@ -23,9 +23,10 @@ export function buildSpeciesAssets(spec) {
   const { mn, mx } = model.bounds();
   const cy = r1((mx[1] + Math.max(0, mn[1])) / 2);
   model.locators.root = { ...(model.locators.root || {}), center: [0, cy, 0], top: [0, r1(mx[1] + 2), 0], base: [0, 0, 0] };
+  if (spec.mega) model.locators.root['armor_offset.default_neck'] = [0, cy, 0];
   const geo = toGeometryJSON(model, `geometry.dbmon.${spec.key}`, W, H);
   const anims = buildAnimations(spec, meta, model);
-  const mega = spec.mega ? buildMegaAssets(spec, anims) : null;
+  const mega = spec.mega ? buildMegaAssets(spec, anims, geo) : null;
   return { model, S, meta, img, shinyImg, W, H, geo, anims, bounds: { mn, mx }, mega };
 }
 
@@ -45,7 +46,27 @@ export function megaSpec(spec) {
 }
 
 /** Mega geometry + textures. Bones only the Mega model has are animated by merging its animations into the base set. */
-function buildMegaAssets(spec, anims) {
+/** Locators by name -> [bone, position] in a geometry JSON. */
+function locatorMap(geo) {
+  const out = {};
+  for (const b of geo['minecraft:geometry'][0].bones) for (const [k, v] of Object.entries(b.locators || {})) out[k] = [b.name, v];
+  return out;
+}
+/**
+ * Bedrock keeps one locator table per client entity, built from all of its geometries, and logs an error
+ * whenever two geometries disagree. The Mega geometry therefore reuses the base form's locators exactly.
+ */
+function shareLocators(baseGeo, megaGeo) {
+  const base = locatorMap(baseGeo);
+  const bones = megaGeo['minecraft:geometry'][0].bones;
+  for (const b of bones) if (b.locators) { for (const k of Object.keys(b.locators)) if (base[k]) delete b.locators[k]; if (!Object.keys(b.locators).length) delete b.locators; }
+  for (const [k, [bone, v]] of Object.entries(base)) {
+    const t = bones.find((x) => x.name === bone) || bones.find((x) => x.name === 'root') || bones[0];
+    t.locators = { ...(t.locators || {}), [k]: v };
+  }
+}
+
+function buildMegaAssets(spec, anims, baseGeo) {
   const ms = megaSpec(spec);
   const { model, S, meta } = buildCreature(ms);
   const { img, W, H } = packAndPaint(model, makePainter({ pal: S.pal, look: S.look, seed: S.seed }));
@@ -55,12 +76,12 @@ function buildMegaAssets(spec, anims) {
   const cy = r1((mx[1] + Math.max(0, mn[1])) / 2);
   model.locators.root = { ...(model.locators.root || {}), center: [0, cy, 0], top: [0, r1(mx[1] + 2), 0], base: [0, 0, 0] };
   const geo = toGeometryJSON(model, `geometry.dbmon.${spec.key}.mega`, W, H);
+  shareLocators(baseGeo, geo);
   const ma = buildAnimations(ms, meta, model);
   for (const [name, an] of Object.entries(ma.animations)) {
     const base = anims.animations[name];
     if (!base) { anims.animations[name] = an; continue; }
-    base.bones = base.bones || {};
-    for (const [b, v] of Object.entries(an.bones || {})) if (!base.bones[b]) base.bones[b] = v;
+    for (const [b, v] of Object.entries(an.bones || {})) if (!base.bones?.[b]) base.bones = { ...(base.bones || {}), [b]: v };
   }
   return { model, img, shinyImg, geo, aura: ms.look.aura };
 }

@@ -28,8 +28,21 @@ for (const d of mb.dependencies.filter((d) => d.module_name)) if (/beta|alpha/.t
 
 // ---------------------------------------------------------------- RP registries
 const geos = new Set(), anims = new Set(), ctrls = new Set(), rcs = new Set(), parts = new Set();
-for (const f of filesIn(path.join(RP, 'models'))) for (const g of json.get(f)['minecraft:geometry'] ?? []) geos.add(g.description.identifier);
-for (const f of filesIn(path.join(RP, 'animations'))) for (const k of Object.keys(json.get(f).animations ?? {})) anims.add(k);
+const geoLocators = new Map();   // geometry id -> { locator: JSON of its value }
+for (const f of filesIn(path.join(RP, 'models'))) for (const g of json.get(f)['minecraft:geometry'] ?? []) {
+  geos.add(g.description.identifier);
+  const L = {};
+  for (const b of g.bones ?? []) for (const [k, v] of Object.entries(b.locators ?? {})) L[k] = JSON.stringify(v);
+  geoLocators.set(g.description.identifier, L);
+}
+// Bedrock rejects a whole animation file if any animation has an empty bones object or a key it does not know
+const ANIM_KEYS = new Set(['loop', 'animation_length', 'bones', 'timeline', 'sound_effects', 'particle_effects', 'blend_weight', 'start_delay', 'loop_delay', 'anim_time_update', 'override_previous_animation']);
+for (const f of filesIn(path.join(RP, 'animations'))) for (const [k, a] of Object.entries(json.get(f).animations ?? {})) {
+  anims.add(k);
+  if (a.bones && !Object.keys(a.bones).length) err(`${rel(f)}: ${k} has an empty bones object`);
+  for (const key of Object.keys(a)) if (!ANIM_KEYS.has(key)) err(`${rel(f)}: ${k} has unknown key '${key}'`);
+  if (a.loop !== undefined && ![true, false, 'hold_on_last_frame'].includes(a.loop)) err(`${rel(f)}: ${k} loop must be true, false or "hold_on_last_frame"`);
+}
 for (const f of filesIn(path.join(RP, 'animation_controllers'))) for (const k of Object.keys(json.get(f).animation_controllers ?? {})) ctrls.add(k);
 for (const f of filesIn(path.join(RP, 'render_controllers'))) for (const k of Object.keys(json.get(f).render_controllers ?? {})) rcs.add(k);
 for (const f of filesIn(path.join(RP, 'particles'))) { const p = json.get(f).particle_effect; parts.add(p.description.identifier); const t = p.description.basic_render_parameters?.texture; if (t && !texExists(t)) err(`particle ${p.description.identifier}: missing texture ${t}`); }
@@ -47,6 +60,13 @@ for (const f of filesIn(path.join(RP, 'entity'))) {
   if (!d) { err(`${rel(f)}: no client_entity`); continue; }
   clientIds.add(d.identifier);
   for (const g of Object.values(d.geometry ?? {})) if (!geos.has(g)) err(`${d.identifier}: geometry ${g} not found`);
+  { // locators shared by several geometries of one client entity must match exactly
+    const seen = {};
+    for (const g of Object.values(d.geometry ?? {})) for (const [k, v] of Object.entries(geoLocators.get(g) ?? {})) {
+      if (seen[k] !== undefined && seen[k] !== v) err(`${d.identifier}: locator ${k} differs between geometries`);
+      seen[k] = v;
+    }
+  }
   for (const t of Object.values(d.textures ?? {})) if (!texExists(t)) err(`${d.identifier}: texture ${t} missing`);
   const short = d.animations ?? {};
   for (const [k, a] of Object.entries(short)) { checkedAnims++; if (!(a.startsWith('controller.') ? ctrls.has(a) : anims.has(a))) err(`${d.identifier}: animation ${k} -> ${a} not found`); }

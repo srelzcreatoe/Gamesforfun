@@ -331,7 +331,7 @@ export function buildAnimations(spec, meta, model) {
     const o = {};
     if (a.loop !== undefined) o.loop = a.loop;
     if (a.animation_length) o.animation_length = a.animation_length;
-    o.bones = a.bones;
+    if (Object.keys(a.bones).length) o.bones = a.bones;   // an empty bones object makes Bedrock reject the whole file
     out[`animation.dbmon.${key}.${name}`] = o;
   }
   return { format_version: '1.8.0', animations: out };

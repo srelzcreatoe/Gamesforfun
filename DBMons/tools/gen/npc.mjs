@@ -225,13 +225,13 @@ export function capsuleAnimations() {
         animation_length: 1.0,
         bones: { root: { rotation: { '0.0': [0, 0, 0], '0.15': [0, 0, -22], '0.35': [0, 0, 18], '0.5': [0, 0, -8], '0.62': [0, 0, 0] } } },
       },
-      [id('open')]: { animation_length: 0.4, hold_on_last_frame: true, bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.25': [-110, 0, 0], '0.4': [-95, 0, 0] } } } },
-      [id('close')]: { animation_length: 0.3, hold_on_last_frame: true, bones: { lid: { rotation: { '0.0': [-95, 0, 0], '0.2': [8, 0, 0], '0.3': [0, 0, 0] } } } },
+      [id('open')]: { animation_length: 0.4, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.25': [-110, 0, 0], '0.4': [-95, 0, 0] } } } },
+      [id('close')]: { animation_length: 0.3, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [-95, 0, 0], '0.2': [8, 0, 0], '0.3': [0, 0, 0] } } } },
       [id('success')]: {
         animation_length: 1.2,
         bones: { body: { scale: { '0.0': [1, 1, 1], '0.12': [1.25, 0.8, 1.25], '0.3': [0.9, 1.15, 0.9], '0.45': [1, 1, 1] } }, button: { scale: { '0.0': [1, 1, 1], '0.2': [1.6, 1.6, 1.6], '0.5': [1, 1, 1] } } },
       },
-      [id('burst')]: { animation_length: 0.3, hold_on_last_frame: true, bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.15': [-140, 0, 0] }, position: { '0.0': [0, 0, 0], '0.2': [0, 4, 3] } } } },
+      [id('burst')]: { animation_length: 0.3, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.15': [-140, 0, 0] }, position: { '0.0': [0, 0, 0], '0.2': [0, 4, 3] } } } },
     },
   };
 }
