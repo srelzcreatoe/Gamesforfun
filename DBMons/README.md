@@ -1,10 +1,11 @@
 # DBMon — a creature-collecting add-on for Minecraft Bedrock
 
 **DBMon** brings a full monster-catching adventure to Minecraft Bedrock, in the spirit of mods like
-Cobblemon and Pixelmon. It ships **241 original creatures** with blocky, Minecraft-style rigged models.
-There are turn-based battles with cinematic moves, **Mega Evolution**, capsules for catching, a party
-and PC, a Dex, trainers on the routes, 8 gyms, an Elite Council and a Champion, plus a small custom
-biome, the **Dreamroot Grove**. Everything uses **stable APIs only**, so no experimental toggles are needed.
+Cobblemon and Pixelmon. It ships **243 original creatures** with blocky, Minecraft-style rigged models.
+There is a long story campaign, **The Dreamroot Saga**, with a rival, a villain team, cutscenes and four
+story legendaries. There are also turn-based battles with cinematic moves, **Mega Evolution**, capsules
+for catching, a party and PC, a Dex, trainers on the routes, 8 gyms, an Elite Council and a Champion,
+plus a custom biome, the **Dreamroot Grove**. Everything uses **stable APIs only**, so no experimental toggles are needed.
 
 > All creatures, names, moves, music and art are original to this add-on.
 
@@ -19,6 +20,36 @@ biome, the **Dreamroot Grove**. Everything uses **stable APIs only**, so no expe
 The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previews/dex_sheet_2.jpg) · [#101–150](docs/previews/dex_sheet_3.jpg) · [#151–200](docs/previews/dex_sheet_4.jpg) · [#201–241](docs/previews/dex_sheet_5.jpg)
 
 ![UI screens](docs/previews/ui_sheet.jpg)
+
+## New: The Dreamroot Saga update
+
+Previews: [story dialogue](docs/preview/update/story_dialogue.png) · [title banners and quest tracker](docs/preview/update/banners_and_quest_hud.png) · [Elder Dreamroot Grove](docs/preview/update/elder_dreamroot_grove.png) ([turntable video](docs/preview/update/elder_grove_turntable.mp4)) · [monkey line and the new legends](docs/preview/update/monkey_line_and_legends.png)
+
+- **Story campaign.** Chapters run from the Professor's lab to the Champion and beyond, paced against the
+  gym levels. Your rival Rook picks the starter with the type edge and battles you at key points. Team
+  Hollow is stealing the region's dreams. There are cutscenes, a Cobblemon-style dialogue box with
+  portraits and choices, a quest tracker on the HUD and a Journal in the DBMon Pad. Story mode can be
+  turned off in Settings. Existing saves skip ahead to match the badges they already have.
+- **Story legendaries.** Fulminyx and Voidmind appear in the story, plus two new ones: **Elderoot**
+  (#242, the guardian of the groves) and **Somnara** (#243, the keeper of dreams). Each has its own
+  cinematic signature move.
+- **Bigger Dreamroot Groves.** The groves are larger and each has a name. The Moonwell Grove holds the
+  **Elder Dreamroot**, a giant tree with a glowing hollow, roots, hanging strands and a moonlit pond.
+  Groves built in older worlds widen around what is already there.
+- **Cinematic battles.** Trainers get title-card intros, and wild and legendary DBMon get hero-shot
+  entrances. Crits and super-effective hits punch the camera in. Big moves show a type banner, and the
+  final KO gets a banner and an orbiting finisher shot.
+- **Partner bond.** These are features fans have asked for for a long time:
+  - Friendship grows as you walk with your partner out, win battles and talk to it.
+  - A partner at 220+ friendship may hang on at 1 HP, shake off a status condition and land more
+    critical hits.
+  - **Partner Talk** (*Pad > Partner*): your partner reacts to the time, the place, its health and its
+    type. Once a day it may hand you an item it found.
+  - **Memories**: every DBMon remembers the day you met, its evolutions, the badges you won together,
+    the legends you faced and its win milestones.
+  - **Photo Mode**: six camera shots (hero, portrait, profile, duo, bird's eye, slow orbit) and five
+    poses, with the HUD hidden for clean screenshots.
+  - **Idle life**: stand still and your partner sits beside you, or dozes off at night.
 
 ## Install
 
@@ -114,16 +145,16 @@ restarts the run. Then face Champion **Aurelia** (Lumen).
 
 | | |
 |---|---|
-| Creatures | 241 species in 137 families: 16 starter lines (48 species), 60 common, 50 uncommon, 40 rare, 26 very rare, 11 legendary, 6 mythic |
+| Creatures | 243 species in 139 families: 16 starter lines (48 species), 60 common, 50 uncommon, 40 rare, 26 very rare, 12 legendary, 7 mythic |
 | Mega Evolution | 18 forms (every final starter, Mega Fulminyx and Shadow Voidmind) with their own models, stats, auras and a transformation cutscene; Mega Ring |
 | Types | 16: Beast, Flame, Aqua, Leaf, Volt, Frost, Terra, Gale, Brawl, Toxic, Metal, Shade, Lumen, Spirit, Swarm, Wyrm |
-| Battle system | 197 moves (18 signature moves with cinematic sequences), 40 abilities, 25 natures, IVs/EVs, stat stages, 6 status conditions, STAB, type chart, crits, priority, trainer AI (4 levels) |
+| Battle system | 199 moves (20 signature moves with cinematic sequences), 40 abilities, 25 natures, IVs/EVs, stat stages, 6 status conditions, STAB, type chart, crits, priority, trainer AI (4 levels) |
 | Items | 9 capsule kinds, medicine, revives, PP restores, berries, candies, 16 evolution crystals, DBMon Pad, Lure Rod, Spawn Charm |
 | Blocks | Healing Station, PC Terminal, League Tile; Dreamroot Moss, Soil, Log and Blossoms, Glowcap, Dreambloom, Dream Crystal |
 | World | Professor's lab, 10 DBMon Centers, 8 themed gyms, 4 Elite halls and the Champion hall, 3 Dreamroot Groves (custom biome with its own fog and spawns), all built by script |
 | Trainers | Professor, medics, clerks, 8 gym leaders, Elite Council, Champion, townsfolk, procedurally generated route trainers (36 NPC skins) |
-| UI | Cobblemon-style JSON UI: party column, battle cards, move cards with tooltips, battle log, party switch screen, Info/Moves/Stats summary, starter grid; light and dark themes; 241 portraits; DBMon Pad menus for party, 12-box PC, Dex, bag, trainer card, guide/map and settings; classic text mode |
-| Audio | 241 unique cries, 59 sound effects, 6 music tracks (town, wild, trainer, gym, champion, victory) |
+| UI | Cobblemon-style JSON UI: party column, battle cards, move cards with tooltips, battle log, party switch screen, Info/Moves/Stats summary, starter grid; light and dark themes; story dialogue box, title banners and quest tracker; 243 portraits; DBMon Pad menus for party, 12-box PC, Dex, bag, trainer card, guide/map and settings; classic text mode |
+| Audio | 243 unique cries, sound effects, 9 music tracks (town, wild, trainer, rival, Team Hollow, gym, legendary, champion, victory) |
 | Visuals | Per-species idle/walk/fly/battle/attack/special/hurt/faint/sleep/happy/capture/send-out/evolve animations, blinking eyes and moving pupils, glowing parts, shiny variants, type auras, Mega auras, 273 particle effects |
 
 ## Commands
@@ -165,7 +196,7 @@ node tools/render-media.mjs      # starter-line and Mega videos + contact sheets
 Model notes: every creature is a rigged bone hierarchy. Limbs, tails, wings, ears and head pieces are
 children of the body or head with pivots at their joints, so they move together and never come apart.
 Left and right parts are mirror images. Rounded "bevelled" boxes give the soft, toy-like Cobblemon look.
-`tools/check-models.mjs` verifies all 241 rigs: no floating or detached parts, symmetric pairs, centred
+`tools/check-models.mjs` verifies all 243 rigs: no floating or detached parts, symmetric pairs, centred
 features.
 
 ## Known limitations

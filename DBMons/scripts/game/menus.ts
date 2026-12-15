@@ -16,6 +16,7 @@ import { GYMS } from './trainers';
 import { gymLocation, leagueLocation } from './world';
 import { nearestGrove, groveName } from './grove';
 import { journal, storyGoalText } from './story';
+import { partnerMenu } from './bond';
 
 const ICON = (sp: string) => `textures/dbm/p/${sp}`;
 const BACK = { text: '§7Back', icon: 'textures/ui/dbmon/btn_back' };
@@ -33,6 +34,7 @@ export async function openPad(p: Player) {
       { text: '§lTrainer Card\n§r§8Badges & records', icon: 'textures/ui/dbmon/btn_card' },
       { text: '§lGuide & Map\n§r§8Where to go next', icon: 'textures/ui/dbmon/btn_map' },
       { text: '§l§6Journal\n§r§8Story & quests', icon: 'textures/dbm/qt_icon' },
+      { text: '§l§dPartner\n§r§8Talk, memories, photos', icon: 'textures/ui/dbmon/btn_party' },
       { text: '§lSettings', icon: 'textures/ui/dbmon/btn_settings' },
     ]);
     if (c < 0) return;
@@ -43,7 +45,8 @@ export async function openPad(p: Player) {
     else if (c === 4) await trainerCard(p);
     else if (c === 5) await guide(p);
     else if (c === 6) await journal(p);
-    else if (c === 7) await settings(p);
+    else if (c === 7) await partnerMenu(p);
+    else if (c === 8) await settings(p);
   }
 }
 

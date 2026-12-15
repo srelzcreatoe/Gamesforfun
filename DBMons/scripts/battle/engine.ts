@@ -88,7 +88,12 @@ export interface BattleOpts {
   canCapture?: boolean;
   night?: boolean;
   underground?: boolean;
+  /** Bond perks for side 0: a partner with friendship >= BOND_FR may endure, shake off status and crit more. */
+  bond?: boolean;
 }
+
+/** Friendship needed for bond perks. */
+export const BOND_FR = 220;
 
 export type Action =
   | { kind: 'move'; slot: number; mega?: boolean }
@@ -925,7 +930,13 @@ export class Battle {
     if (this.ab(t) === 'shell_guard') return false;
     let p = fx(move, 'crit') ? 1 / 8 : 1 / 24;
     if (this.ab(s) === 'lucky_star') p *= 2;
+    if (this.bonded(s)) p *= 1.5;
     return this.rng() < p;
+  }
+
+  /** True when side `s` is the player's side, bond perks are on and its active mon is close to its trainer. */
+  private bonded(s: Side): boolean {
+    return s === 0 && !!this.opts.bond && (this.activeMon(0).fr | 0) >= BOND_FR;
   }
 
   private rollHits(move: Move): number {
@@ -965,6 +976,11 @@ export class Battle {
         d = target.hp - 1;
         endured = true;
       }
+      let bondHold = false;
+      if (!endured && d >= target.hp && target.hp > 1 && this.bonded(t) && this.rng() < 0.18) {
+        d = target.hp - 1;
+        bondHold = true;
+      }
       total += this.hurt(t, d, 'move', eff, crit);
       landed++;
       if (crit) this.msg('A critical hit!');
@@ -972,6 +988,7 @@ export class Battle {
         this.abilityPop(t);
         this.msg(`${this.label(t)} endured the hit!`);
       }
+      if (bondHold) this.msg(`${this.label(t)} toughed it out so you wouldn't be sad!`);
       if (move.contact && user.hp > 0) this.contactAbility(s, t);
     }
     if (hits > 1) this.msg(`Hit ${landed} time${landed === 1 ? '' : 's'}!`);
@@ -1302,6 +1319,12 @@ export class Battle {
       const v = this.vols[s];
       const max = maxHp(m);
       const L = this.label(s);
+      if (m.st && m.st !== 'frz' && m.st !== 'slp' && this.bonded(s) && this.rng() < 0.2) {
+        const what = m.st === 'brn' ? 'burn' : m.st === 'par' ? 'paralysis' : 'poison';
+        m.st = '';
+        this.msg(`${L} shook off its ${what} so you wouldn't worry!`);
+        this.emit({ t: 'cure', side: s });
+      }
       if (m.st === 'brn') {
         this.msg(`${L} is hurt by its burn!`);
         this.hurt(s, Math.max(1, Math.floor(max / 16)), 'brn');

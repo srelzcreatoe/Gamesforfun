@@ -58,6 +58,8 @@ const dr = dialogForm({ name: 'Rook', pic: 'textures/dbm/portrait/rival', factio
 out.push({ name: 'dialog_rival', bg: 'field', form: { title: dr.title, body: "§fYou again? Good. I've been training nonstop since the grove. §eLet's see if you kept up§f!", buttons: dr.buttons } });
 const dc = dialogForm({ name: 'Malvek', pic: 'textures/dbm/portrait/boss_malvek', faction: 'hollow', tag: 'Hollow Outpost', choices: ['I will stop you.', 'Why steal dreams?', 'Step aside.'] });
 out.push({ name: 'dialog_choice', bg: 'battle', form: { title: dc.title, body: '§fEvery dream this region forgets flows into my Siphon. Imagine it: a world that never wakes up §7— and never hurts again.', buttons: dc.buttons } });
+const dp = dialogForm({ name: 'Haloback', pic: 'textures/dbm/p/haloback', faction: 'hero' });
+out.push({ name: 'dialog_partner', bg: 'field', form: { title: dp.title, body: "§oHaloback found a §eHoney Berry§f§o and wants you to have it!", buttons: dp.buttons } });
 const dl = dialogForm({ name: 'Elderoot', pic: 'textures/dbm/p/elderoot', faction: 'legend' });
 out.push({ name: 'dialog_legend', bg: 'lab', form: { title: dl.title, body: '§b...Little dreamer. The roots remember your footsteps. Will you carry the grove\'s song into the dark?', buttons: dl.buttons, hover: 4 } });
 (globalThis as any).__SCENARIOS__ = out;

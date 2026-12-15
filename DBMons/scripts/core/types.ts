@@ -102,4 +102,6 @@ export interface MonData {
   held?: string;              // held item key
   g: 0 | 1 | 2;               // 0 male, 1 female, 2 genderless
   fm?: 0 | 1;                 // battle form: 1 = Mega / Shadow form (reverted after battle)
+  mem?: string[];             // memory codes (game/bond.ts): met, evolved, badges, legends, champion, win milestones
+  wn?: number;                // battles won together
 }

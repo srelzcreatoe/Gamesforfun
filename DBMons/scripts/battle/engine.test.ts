@@ -823,6 +823,27 @@ function testAbilities2(): void {
     bt.turn(mv(0), mv(0));
     check(holder.hp === 0, 'steadfast only from full HP');
   }
+  // bond perks: a close partner sometimes hangs on at 1 HP (side 0 only, opts.bond)
+  {
+    let held = 0, heldOff = 0, heldLow = 0;
+    for (let i = 0; i < 400; i++) {
+      const mine = tmon(plain, 5, W, 'Pal'); mine.fr = 255;
+      const bt = duel(mine, tmon(plain, 100, [ZZ_NUKE]), i + 1, { bond: true });
+      bt.turn(mv(0), mv(0));
+      if (mine.hp === 1) held++;
+      const off = tmon(plain, 5, W, 'Pal'); off.fr = 255;
+      const b2 = duel(off, tmon(plain, 100, [ZZ_NUKE]), i + 1);
+      b2.turn(mv(0), mv(0));
+      if (off.hp === 1) heldOff++;
+      const low = tmon(plain, 5, W, 'Pal'); low.fr = 100;
+      const b3 = duel(low, tmon(plain, 100, [ZZ_NUKE]), i + 1, { bond: true });
+      b3.turn(mv(0), mv(0));
+      if (low.hp === 1) heldLow++;
+    }
+    check(held > 40 && held < 120, 'bond: close partner hangs on ~18%', held);
+    check(heldOff === 0, 'bond: off without opts.bond', heldOff);
+    check(heldLow === 0, 'bond: needs high friendship', heldLow);
+  }
   // contact coats ~30%
   for (const [ab, st] of [['static_coat', 'par'], ['ember_coat', 'brn'], ['venom_coat', 'psn']] as const) {
     let got = 0;

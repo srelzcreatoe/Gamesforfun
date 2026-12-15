@@ -18,6 +18,7 @@ import { starterForm, FORMS } from '../core/uicodec';
 import { floatText } from './fx';
 import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars, npcAnim } from './util';
 import { storyOn, storyPrologue, needsPrologue, gymGate, leagueGate, onStoryNpc, storyGoalText, inScene } from './story';
+import { remember, metCode } from './bond';
 
 /** Every first-stage starter (one line per element), in Dex order. */
 export const STARTERS = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
@@ -88,6 +89,7 @@ async function professor(p: Player) {
       }
       const m = makeMon(s.key, 5, { ot: p.name, cap: 'lux_capsule' });
       m.fr = Math.max(m.fr ?? 0, 120);
+      remember(m, metCode('s'));
       d.party.push(m);
       d.starter = s.key;
       markSeen(p, s.id);
@@ -223,6 +225,7 @@ async function leader(p: Player, e: Entity, siteId: string) {
       const dd = getData(pl);
       if (dd.badges & (1 << i)) return;
       dd.badges |= 1 << i;
+      for (const m of dd.party) remember(m, `b:${i}`);
       giveItem(pl, `${g.type}_crystal`, 1);
       giveItem(pl, 'super_tonic', 3);
       markDirty(pl);
@@ -269,6 +272,7 @@ async function champion(p: Player, e: Entity, siteId: string) {
     onWin: async (pl) => {
       const dd = getData(pl);
       dd.champion++;
+      for (const m of dd.party) remember(m, `h:${world.getDay()}`);
       dd.elite = 0;
       giveItem(pl, 'omni_capsule', 1);
       giveItem(pl, 'max_tonic', 5);

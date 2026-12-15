@@ -19,6 +19,7 @@ import { speciesGlyph } from '../core/glyphs';
 import type { TrainerDef } from './trainers';
 import { CAPSULE_ORDER_KEYS } from './capsules';
 import { safeHome } from './world';
+import { remember, metCode, bondAfterBattle } from './bond';
 
 export interface BattleOptions {
   wild?: Entity;                 // wild battle against this entity
@@ -107,7 +108,7 @@ export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
     ? { name: o.trainer.name, party: foeParty, ai: o.trainer.ai, items: { ...(o.trainer.items ?? {}) }, megaRing: !!o.trainer.megaRing }
     : { name: 'Wild', party: foeParty, isWild: true, ai: 0 };
   const underground = (() => { try { const top = dim.getTopmostBlock({ x: Math.floor(p.location.x), z: Math.floor(p.location.z) }); return !!top && top.location.y > p.location.y + 8; } catch { return false; } })();
-  const b = new Battle(sideA, sideB, { night: isNight(), underground, canRun: !o.trainer, canCapture: !o.trainer });
+  const b = new Battle(sideA, sideB, { night: isNight(), underground, canRun: !o.trainer, canCapture: !o.trainer, bond: true });
   const ctx: Ctx = { p, dim, b, o, ent: [undefined, wildEnt], pos: [myPos, foePos], foeParty, over: false, log: [], pendingEvo: new Map(), firstTurn: true, megaArmed: false };
   active.set(p.id, ctx);
   d.steps++;
@@ -798,6 +799,7 @@ export async function addCaughtMon(p: Player, m: MonData, cap: string) {
   m.ot = p.name;
   if (cap === 'heal_capsule') healFull(m);
   if (cap === 'lux_capsule') m.fr = Math.min(255, m.fr + 50);
+  remember(m, metCode('c'));
   markCaught(p, SPECIES_BY_KEY[m.sp]?.id ?? 0);
   const sp = SPECIES_BY_KEY[m.sp];
   msg(p, `§a§lGotcha!§r §f${sp?.name} was caught!${m.shiny ? ' §e★ Shiny!' : ''}`);
@@ -870,7 +872,7 @@ export async function evolveSequence(p: Player, m: MonData, to: string, askFirst
   const dim = p.dimension;
   let e = sentOut(p);
   if (!e || d.out !== m.uid) { if (idx >= 0) e = sendOut(p, idx, { frozen: true }); await sleep(20); }
-  if (!isValid(e)) { evolve(m, to); markDirty(p); return true; }
+  if (!isValid(e)) { evolve(m, to); remember(m, `e:${world.getDay()}:${fromSp.key}`); markDirty(p); return true; }
   try { e.triggerEvent('dbmon:to_frozen'); } catch { /* */ }
   psound(p, 'dbmon.sfx.evolve_start');
   const sz = sizeOf(e);
@@ -886,6 +888,7 @@ export async function evolveSequence(p: Player, m: MonData, to: string, askFirst
   const nickname = m.nick;
   const res = evolve(m, to);
   m.nick = nickname;
+  remember(m, `e:${world.getDay()}:${fromSp.key}`);
   try { e.remove(); } catch { /* */ }
   const e2 = sendOut(p, idx, { at });
   particle(dim, 'dbmon:evolve_burst', add(at, { x: 0, y: meta(to).cy, z: 0 }), sizeVars(Math.max(0.6, meta(to).w)));
@@ -965,6 +968,16 @@ async function wrapUp(ctx: Ctx) {
   }
 
   if (!p.isValid) return;
+  // bond: everyone who fought gains friendship on a win or catch; legends are remembered either way
+  try {
+    const fought = new Set<number>();
+    for (const s of b.participants) for (const i of s) fought.add(i);
+    const mons = [...fought].map((i) => b.sides[0].party[i]).filter((m): m is MonData => !!m);
+    const foeSp = SPECIES_BY_KEY[b.sides[1].party[0]?.sp ?? ''];
+    const legend = o.wild && foeSp && (foeSp.rarity === 'legendary' || foeSp.rarity === 'mythic') ? foeSp.key : undefined;
+    if (won || b.endReason === 'capture') bondAfterBattle(p, mons, !!o.trainer, legend);
+    else if (legend) for (const m of mons) remember(m, `l:${legend}`);
+  } catch (e) { errorLog('bond', e); }
   if (won && o.trainer) {
     psound(p, 'dbmon.sfx.badge');
     try { p.playMusic('dbmon.music.victory', { loop: false, fade: 0.3, volume: 0.6 }); } catch { /* */ }

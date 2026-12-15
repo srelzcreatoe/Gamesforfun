@@ -28,6 +28,7 @@ export interface PlayerData {
   play: number;             // minutes played
   lastHeal?: { x: number; y: number; z: number };
   story?: StoryData;
+  pt?: number;              // day of the last Partner Talk (daily bond + gift)
 }
 
 /** Story progress (scripts/game/story.ts). */
