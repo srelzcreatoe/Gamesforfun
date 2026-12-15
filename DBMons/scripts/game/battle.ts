@@ -14,7 +14,7 @@ import { choose, confirm, info } from './forms';
 import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
 import { hasCine, playCine } from './cine';
 import { countItem, consumeItem } from './inventory';
-import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, typeLabel, sizeVars, colorVars, errorLog, lerp3 } from './util';
+import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, typeLabel, typeCode, typeName, sizeVars, colorVars, errorLog, lerp3 } from './util';
 import { speciesGlyph } from '../core/glyphs';
 import type { TrainerDef } from './trainers';
 import { CAPSULE_ORDER_KEYS } from './capsules';
@@ -140,15 +140,57 @@ async function intro(ctx: Ctx) {
     setPose(o.wild, POSE.battle);
     cry(o.wild);
   }
-  if (getData(p).cam) battleCamera(ctx, 0);
+  const cam = getData(p).cam;
   const foe = ctx.foeParty[0];
   if (o.trainer) {
+    // title card + a low hero shot on the trainer, then the battle camera
+    hudBanner(p, `§c§l${o.trainer.title} ${o.trainer.name}\n§f"${o.trainer.quote}"`, 56);
+    if (cam) { if (o.npc && isValid(o.npc)) heroShot(ctx, o.npc, true); else battleCamera(ctx, 0); }
     actionbar(p, `§e${o.trainer.title} ${o.trainer.name}§f: "${o.trainer.quote}"`);
     msg(p, `§e${o.trainer.title} §l${o.trainer.name}§r§e wants to battle!`);
     await sleep(40);
   } else {
-    actionbar(p, `§fA wild §l${SPECIES_BY_KEY[foe.sp]?.name}§r§f appeared!${foe.shiny ? ' §e★ It\'s shiny!' : ''}`);
-    await sleep(20);
+    const sp = SPECIES_BY_KEY[foe.sp];
+    const rare = sp?.rarity === 'legendary' || sp?.rarity === 'mythic';
+    hudBanner(p, foe.shiny ? `§e§l${sp?.name}\n§e★ A shiny DBMon appeared! ★` : rare ? `§6§l${sp?.name}\n§eA ${sp?.rarity === 'mythic' ? 'mythical' : 'legendary'} DBMon appeared!` : `§f§l${sp?.name}\n§7A wild DBMon appeared!`, rare || foe.shiny ? 52 : 30);
+    if (cam) { if (o.wild && isValid(o.wild)) heroShot(ctx, o.wild, false); else battleCamera(ctx, 0); }
+    actionbar(p, `§fA wild §l${sp?.name}§r§f appeared!${foe.shiny ? ' §e★ It\'s shiny!' : ''}`);
+    if (rare) try { p.runCommand('camerashake add @s 0.25 0.8 positional'); } catch { /* */ }
+    await sleep(rare || foe.shiny ? 36 : 22);
+  }
+  if (cam) battleCamera(ctx, 0);
+}
+
+/** Low hero shot in front of a trainer (person) or a DBMon, looking slightly up at it. */
+function heroShot(ctx: Ctx, e: Entity, person: boolean) {
+  const sz = person ? 1 : sizeOf(e);
+  const eye = person ? add(e.location, { x: 0, y: 1.6, z: 0 }) : centerOf(e);
+  const toP = norm({ x: ctx.pos[0].x - e.location.x, y: 0, z: ctx.pos[0].z - e.location.z });
+  const side = { x: -toP.z, y: 0, z: toP.x };
+  const loc = add(add(eye, mul(toP, 2.1 + sz * 1.4)), add(mul(side, 0.7 + sz * 0.3), { x: 0, y: person ? -0.3 : -0.15 - sz * 0.15, z: 0 }));
+  try { ctx.p.camera.setCamera('minecraft:free', { location: loc, facingLocation: eye, easeOptions: { easeTime: 0.7, easeType: EasingType.OutCubic } }); } catch { /* */ }
+}
+/** Quick push-in on a DBMon that just took a big hit (critical / super effective). */
+function punchShot(ctx: Ctx, e: Entity, from: Entity | undefined, crit: boolean) {
+  const sz = sizeOf(e), c = centerOf(e);
+  const toward = from && isValid(from) ? norm({ x: from.location.x - e.location.x, y: 0, z: from.location.z - e.location.z }) : { x: 0, y: 0, z: 1 };
+  const side = { x: -toward.z, y: 0, z: toward.x };
+  const loc = add(add(c, mul(toward, 1.6 + sz * 1.2)), add(mul(side, 0.8 + sz * 0.3), { x: 0, y: 0.35, z: 0 }));
+  try {
+    ctx.p.camera.setCamera('minecraft:free', { location: loc, facingLocation: c, easeOptions: { easeTime: 0.15, easeType: EasingType.OutCubic } });
+    ctx.p.runCommand(`camerashake add @s ${crit ? '0.45' : '0.3'} 0.35 positional`);
+    if (crit) ctx.p.camera.fade({ fadeColor: { red: 1, green: 0.95, blue: 0.75 }, fadeTime: { fadeInTime: 0.03, holdTime: 0.03, fadeOutTime: 0.25 } });
+  } catch { /* */ }
+}
+/** The battle-winning knockout: a slow orbit around the falling DBMon. */
+async function finisherOrbit(ctx: Ctx, e: Entity) {
+  const sz = sizeOf(e), c = centerOf(e);
+  const base = Math.atan2(ctx.pos[0].z - e.location.z, ctx.pos[0].x - e.location.x);
+  const r = 2.6 + sz * 1.5;
+  for (let i = 0; i <= 7; i++) {
+    const a = base + 0.5 + i * 0.13;
+    try { ctx.p.camera.setCamera('minecraft:free', { location: { x: c.x + Math.cos(a) * r, y: c.y + 0.5 + sz * 0.3, z: c.z + Math.sin(a) * r }, facingLocation: c, easeOptions: { easeTime: 0.25, easeType: EasingType.Linear } }); } catch { return; }
+    await sleep(5);
   }
 }
 
@@ -481,6 +523,7 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
         if (mv?.cine && hasCine(mv.cine) && isValid(target)) {
           await playCine(mv.cine, dim, user, target, ev.type, ev.name, { player: p, cam, power: mv.power });
         } else {
+          if (mv && ev.cat !== 'status' && mv.power >= 90) hudBanner(p, `${typeCode(ev.type)}§l${ev.name}\n§7${typeName(ev.type)} - Power ${mv.power}`, 26);
           if (!mv?.contact) play(user, ev.cat === 'status' ? 'roar' : 'special');
           if (ev.cat === 'status') cry(user, 1.1);
           if (isValid(target)) await moveFx(dim, user, ev.cat === 'status' && ['buff', 'aura', 'heal', 'shield'].includes(ev.fx) ? user : target, ev.fx, ev.type, ev.cat, { player: p, cam, power: mv?.power });
@@ -508,7 +551,10 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
           particle(dim, ev.src === 'brn' ? 'dbmon:status_brn' : ev.src === 'psn' || ev.src === 'tox' ? 'dbmon:status_psn' : 'dbmon:hit', centerOf(e), sizeVars(sizeOf(e)));
         }
       }
+      const punch = getData(p).cam && ev.src === 'move' && (ev.crit || ev.eff >= 2) && isValid(e);
+      if (punch) punchShot(ctx, e, ctx.ent[ev.side === 0 ? 1 : 0], !!ev.crit);
       await sleep(16);
+      if (punch && !ctx.over) battleCamera(ctx, -1);
       break;
     }
     case 'miss': case 'immune': {
@@ -577,6 +623,7 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
     }
     case 'faint': {
       const e = ctx.ent[ev.side];
+      const final = ev.side === 1 && b.over && b.winner === 0 && b.sides[1].party.every((m) => m.hp <= 0);
       if (isValid(e)) {
         setPose(e, POSE.faint);
         cry(e, 0.7);
@@ -584,7 +631,11 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
         particle(dim, 'dbmon:faint', e.location, sizeVars(sizeOf(e)));
       }
       updateHud(ctx);
-      await sleep(24);
+      if (final && isValid(e) && getData(p).cam) {
+        hudBanner(p, '§6§lK.O.!\n§fA decisive blow!', 40);
+        particle(dim, 'dbmon:shockwave', add(e.location, { x: 0, y: 0.1, z: 0 }), sizeVars(sizeOf(e) + 1.2));
+        await finisherOrbit(ctx, e);
+      } else await sleep(24);
       if (ev.side === 1) await awardXp(ctx, ev.idx);
       break;
     }

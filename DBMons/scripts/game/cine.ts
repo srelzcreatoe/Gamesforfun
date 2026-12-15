@@ -404,6 +404,57 @@ const SEQ: Record<string, (c: C) => Promise<void>> = {
     c.cam.fade('#ff3b5c', 0.03, 0.05, 0.3);
     impact(c.dim, c.cam, c.F.B, 'spirit', 140, c.ts + 0.6);
   },
+  // Elderoot: plants its antlers; roots erupt in a closing spiral, a tree of light grows through the foe and the
+  // stolen strength flows back to it.
+  async rootsong_requiem(c) {
+    await chargeUp(c, 14);
+    c.cam.shot(at(c.F.B, c.F, -3 - c.ts * 1.5, 3.5 + c.ts, 1.6 + c.ts), c.F.B, 0.6);
+    play(c.u, 'special');
+    cry(c.u, 0.7);
+    const R0 = 3 + c.ts;
+    for (let i = 0; i < 16; i++) {
+      const a = i * 0.9, r = R0 * (1 - i / 18);
+      const p = add(c.t.location, { x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r });
+      particle(c.dim, 'dbmon:pillar_leaf', p, vars({ size: 0.45 + i * 0.02 }));
+      particle(c.dim, 'dbmon:dust_ring', up(p, 0.05), vars({ size: 0.5 }));
+      if (i % 4 === 0) c.cam.shake(0.08, 0.2);
+      await sleep(2);
+    }
+    particle(c.dim, 'dbmon:vortex_leaf', c.t.location, vars({ size: c.ts + 0.8 }));
+    c.cam.shot(at(c.F.B, c.F, -1.5 - c.ts, -2.5 - c.ts, -0.3), up(c.F.B, 2.5 + c.ts), 0.4);
+    for (let k = 0; k < 5; k++) {
+      particle(c.dim, 'dbmon:rise_leaf', up(c.t.location, k * 0.8), vars({ size: c.ts + 0.6 }));
+      particle(c.dim, 'dbmon:dream_rise', up(c.t.location, k * 0.6), colorVars('#c8ffd8', c.ts + 1));
+      await sleep(3);
+    }
+    particle(c.dim, 'dbmon:flare', up(c.F.B, 1.5 + c.ts), vars({ size: c.ts * 2 + 1 }, '#d8ffc8'));
+    c.cam.fade('#eaffd8', 0.05, 0.1, 0.4);
+    impact(c.dim, c.cam, c.F.B, 'leaf', 150, c.ts + 0.6);
+    for (let i = 0; i < 3; i++) void beam(c.dim, add(c.F.B, mul(c.F.side, (i - 1) * 0.6)), centerOf(c.u), 'leaf', 6, 0.5);
+    particle(c.dim, 'dbmon:heal', centerOf(c.u), sizeVars(c.us));
+  },
+  // Somnara: rises on moonlit wings, aurora curtains ripple down over the foe and a lullaby pulls it under.
+  async lullaby_aurora(c) {
+    c.cam.shot(at(c.F.A, c.F, 2 + c.us, -1.5 - c.us, 0.4), up(c.F.A, 1.2), 0.5);
+    play(c.u, 'special');
+    cry(c.u, 1.4);
+    await glide(c.u, up(c.u.location, 2.2 + c.us), 8, c.F.B);
+    particle(c.dim, 'dbmon:flare', centerOf(c.u), vars({ size: c.us * 1.8 }, '#ffd0f4'));
+    for (let i = 0; i < 3; i++) { particle(c.dim, 'dbmon:note', up(centerOf(c.u), 0.4), sizeVars(c.us)); await sleep(3); }
+    c.cam.shot(at(c.F.B, c.F, -4 - c.ts * 1.4, 2 + c.ts, 2.8 + c.ts), up(c.F.B, 1.5), 0.7);
+    const cols = ['#7af0ff', '#b48cff', '#ffc8f0', '#a8ffcf'];
+    for (let k = 0; k < 8; k++) {
+      for (let j = -2; j <= 2; j++) {
+        const p = add(c.F.B, add(mul(c.F.side, j * (0.6 + c.ts * 0.3)), { x: 0, y: 4 - k * 0.45, z: 0 }));
+        particle(c.dim, 'dbmon:dream_rise', p, colorVars(cols[(k + j + 4) % 4], 0.8 + c.ts * 0.4));
+      }
+      await sleep(2);
+    }
+    particle(c.dim, 'dbmon:sleep_z', up(c.F.B, 0.6 + c.ts * 0.5), sizeVars(c.ts + 0.5));
+    particle(c.dim, 'dbmon:shockwave', up(c.t.location, 0.1), vars({ size: c.ts + 1.5 }, '#ffc8f0'));
+    c.cam.fade('#2a1850', 0.05, 0.15, 0.5);
+    impact(c.dim, c.cam, c.F.B, 'lumen', 130, c.ts + 0.5);
+  },
 };
 
 /** True when a cinematic exists for this key. */
