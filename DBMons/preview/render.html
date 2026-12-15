@@ -40,13 +40,14 @@ window.DB = {
     shadow.scale.set(s, s * 0.8, 1); shadow.position.set((bbox.min.x + bbox.max.x) / 2, 0.02, (bbox.min.z + bbox.max.z) / 2);
     return Object.keys(anims);
   },
-  frame({ play = [], t = 0, Q = {}, pose = 0, size = 512, view = [0.75, 0.42, -1], zoom = 1, shadowOn = true, bg = null }) {
+  frame({ play = [], t = 0, Q = {}, pose = 0, size = 512, view = [0.75, 0.42, -1], zoom = 1, shadowOn = true, bg = null, focus = 0 }) {
     renderer.setSize(size, size);
     scene.background = bg ? new THREE.Color(bg) : null;
     const list = play.map((p) => ({ anim: anims[p.name], time: p.time ?? t, weight: p.weight ?? 1 }));
     applyAnims(rig, list, { life_time: t, modified_distance_moved: t * 4, modified_move_speed: 1, ground_speed: 1, is_on_ground: 1, ...Q, property: () => pose });
     shadow.visible = shadowOn;
     const c = bbox.getCenter(new THREE.Vector3()); const sz = bbox.getSize(new THREE.Vector3());
+    c.y += sz.y * focus; // focus: shift the target up (+) or down (-) as a fraction of the height
     const r = Math.max(sz.x, sz.y, sz.z) * 0.62 / zoom;
     const dir = new THREE.Vector3(...view).normalize();
     const dist = r / Math.tan((camera.fov * Math.PI) / 360) * 1.05;

@@ -14,7 +14,7 @@ export function buildAnimations(spec, meta, model) {
   const k = meta.k;
   const kk = Math.min(k, 2.2);
   // ape / humanoid bodies animate like bipeds (the ape keeps its forward pitch in the rest pose)
-  const plan = ['ape', 'humanoid'].includes(meta.plan) ? 'biped' : meta.plan;
+  const plan = ['ape', 'humanoid', 'monkey'].includes(meta.plan) ? 'biped' : meta.plan;
   const ape = meta.plan === 'ape';
   const seed = [...key].reduce((a, c) => a + c.charCodeAt(0), 0);
   const A = {};

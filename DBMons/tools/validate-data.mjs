@@ -12,15 +12,15 @@ const which = process.argv[2] || 'all';
 const types = D('types.json').order;
 const abilities = Object.keys(D('abilities.json'));
 const E = {
-  plan: ['quad', 'biped', 'bird', 'serpent', 'fish', 'blob', 'insect', 'dragon', 'floater', 'golem', 'humanoid', 'ape'],
+  plan: ['quad', 'biped', 'bird', 'serpent', 'fish', 'blob', 'insect', 'dragon', 'floater', 'golem', 'humanoid', 'ape', 'monkey'],
   build: ['slim', 'normal', 'chunky'],
   head: ['small', 'normal', 'big'],
   pattern: ['plain', 'belly', 'stripes', 'spots', 'mask', 'socks', 'gradient', 'split', 'bands'],
   eyes: ['round', 'cute', 'fierce', 'sleepy', 'bead', 'visor', 'compound'],
   mouth: ['smile', 'fang', 'neutral', 'open', 'w', 'beak', 'tusks', 'mandibles'],
-  ears: ['none', 'pointed', 'round', 'long', 'floppy', 'fin', 'tuft'],
+  ears: ['none', 'pointed', 'round', 'long', 'floppy', 'fin', 'tuft', 'side'],
   head_extra: ['none', 'horn', 'twin_horns', 'antlers', 'crest', 'leaf_sprout', 'flame_tuft', 'crystal', 'antennae', 'crown', 'mohawk', 'shell_cap', 'flower', 'halo'],
-  tail: ['none', 'short', 'long', 'bushy', 'flame', 'leaf', 'fin', 'club', 'spiky', 'feather', 'curly', 'bolt', 'stinger'],
+  tail: ['none', 'short', 'long', 'bushy', 'flame', 'leaf', 'fin', 'club', 'spiky', 'feather', 'curly', 'bolt', 'stinger', 'wisp'],
   back: ['none', 'spikes', 'shell', 'leaves', 'wings_small', 'wings_big', 'flame_mane', 'crystals', 'fins', 'mane', 'plates', 'cloud'],
   arms: ['normal', 'big', 'claws', 'blades', 'fins', 'leafy'],
   glow: ['none', 'tail', 'head', 'back', 'eyes', 'spots', 'body'],

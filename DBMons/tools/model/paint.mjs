@@ -39,6 +39,9 @@ export function colorOf(pal, key) {
 export function makePainter(ctx) {
   const { pal, look, seed } = ctx;
   const pattern = look.pattern;
+  // dorsal marking (computed per species by the body plan): a type motif painted down the back
+  const mark = look.marking && typeof look.marking === 'object' ? look.marking : null;
+  const markCol = mark ? colorOf(pal, mark.color) : null;
   return function paintRect(img, r) {
     const { cube, fi, face } = r;
     const P = cube.paint;
@@ -74,7 +77,7 @@ export function makePainter(ctx) {
       case 'mouth': col = pal.mouth; break;
       case 'brow': col = shade(colorOf(pal, P.color || 'detail'), 0.9); break;
       case 'glowball': return [mix(colorOf(pal, P.color || 'accent'), WHITE, 0.35 + 0.3 * (1 - t.fv)), 1];
-      default: col = skin(t);
+      default: col = skin(t); if (t.tipHit && P.tipGlow) glow = Math.max(glow, P.tipGlow);
     }
     return [col, glow];
   }
@@ -111,16 +114,57 @@ export function makePainter(ctx) {
       const ai = { x: 0, y: 1, z: 2 }[axis];
       const v = ai === 0 ? absx : p[ai];
       const tt = (v - from) / (to - from || 1);
-      if (tt >= start) c = colorOf(pal, color);
+      if (tt >= start) { c = colorOf(pal, color); t.tipHit = true; }
     }
-    if (P.belly && P.belly(p, t.n, t.face)) c = colorOf(pal, P.bellyColor || 'secondary');
+    const bellyHit = P.belly && P.belly(p, t.n, t.face);
+    if (bellyHit) c = colorOf(pal, P.bellyColor || 'secondary');
     if (P.pattern !== false && c === base) c = applyPattern(t, c);
+    if (mark && !bellyHit && !P.tip && P.pattern !== false && !P.color) { const mc = markingAt(t, c); if (mc) c = mc; }
     if (P.socks && p[1] < P.socks) c = colorOf(pal, P.socksColor || 'secondary');
     // outlined pieces (curls, plates): a 1-texel rim in another colour
     if (P.outline && (t.tx === 0 || t.ty === 0 || t.tx === t.tw - 1 || t.ty === t.th - 1) && t.tw > 1 && t.th > 1) c = colorOf(pal, P.outline);
     // clean, toy-like finish: very light value noise, no speckle
     const out = shade(c, noiseK(p, P.smooth ? 0.018 : 0.04));
     return sideShade(t, out);
+  }
+
+  /** Dorsal motif: u = 0 on the spine .. 1 at the body's side, v = 0 at the neck .. 1 at the hips. */
+  function markingAt(t, c) {
+    const M = mark, { p, face } = t;
+    if ((t.P.zone || 'body') !== 'body') return null;
+    if (M.axis === 'y' ? face !== 'south' : face !== 'up') return null;
+    const u = Math.abs(p[0]) / M.hw;
+    const v = M.axis === 'y' ? (M.a1 - p[1]) / (M.a1 - M.a0) : (p[2] - M.a0) / (M.a1 - M.a0);
+    if (v < 0 || v > 1 || u > 1.2) return null;
+    const px = 1 / M.hw;                 // one texel in u units (keeps thin lines >= 1px)
+    const fr = (x) => x - Math.floor(x);
+    let hit = false;
+    switch (M.kind) {
+      case 'stripe': hit = u < Math.max(px * 1.01, 0.14) && v > 0.04 && v < 0.96; break;
+      case 'saddle': {
+        // a soft shoulder saddle with a scalloped lower edge (silverback / mantle look)
+        const low = 0.5 - 0.1 * u + 0.06 * Math.cos(u * 9);
+        hit = v > 0.06 && v < low && u < 0.92;
+        if (hit) return mix(c, markCol, M.amt * 0.7);
+        break;
+      }
+      case 'chevrons': hit = u < 0.75 && fr(v * 3.2 + u * 0.9) < 0.3 && v > 0.08 && v < 0.94; break;
+      case 'diamonds': { const dv = Math.abs(fr(v * 3) - 0.5) * 2; hit = u / 0.5 + dv < 1 && v > 0.04 && v < 0.96; break; }
+      case 'zigzag': { const tri = Math.abs(fr(v * 2.5) - 0.5) * 2; hit = Math.abs(u - (0.18 + 0.32 * tri)) < Math.max(px * 0.75, 0.11) && v > 0.06 && v < 0.94; break; }
+      case 'flame': {
+        const w = 1 - v;                    // 0 at the hips, rising toward the neck
+        const h = Math.max(0.78 * (1 - (u / 0.26) ** 2), 0.5 * (1 - ((u - 0.55) / 0.2) ** 2), 0.28 * (1 - ((u - 0.88) / 0.14) ** 2));
+        hit = w < h; break;
+      }
+      case 'leaf': hit = (u < Math.max(px * 0.6, 0.06) && v > 0.05 && v < 0.95) || (u < 0.62 && Math.abs(fr(v * 3.4 + u * 1.1) - 0.5) < 0.09 && v > 0.1 && v < 0.9); break;
+      case 'dots': { const cv = fr(v * 3.2) - 0.5; hit = ((u - 0.38) / 0.17) ** 2 + (cv / 0.2) ** 2 < 1 && v > 0.08 && v < 0.94; break; }
+      case 'rune': {
+        const L = M.len, dx = Math.abs(p[0]), dy = (v - 0.36) * L, r = Math.sqrt(dx * dx + dy * dy), R0 = Math.max(2.2, M.hw * 0.42);
+        hit = (Math.abs(r - R0) < 0.62) || r < 0.9 || (dx < 0.6 && v > 0.36 + (R0 + 1) / L && v < 0.9);
+        break;
+      }
+    }
+    return hit ? mix(c, markCol, M.amt) : null;
   }
 
   function applyPattern(t, c) {

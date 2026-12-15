@@ -42,6 +42,10 @@ function headInfo(w, h, d, y0, z0, bevel, domes = 0) {
 export function buildHead(m, S, o) {
   const { look } = S;
   const { w, h, d, y0, z0 } = o;
+  // simian faces: a heart-shaped bare face (eye rings + muzzle) in faceColor, a brow ridge and a
+  // flat muzzle with nostrils, so monkeys and apes read as primates instead of dogs
+  const simian = look.face === 'simian';
+  if (simian) S.muzzleColor = look.faceColor || 'secondary';
   m.bone('head', o.parent, o.pivot);
   const decals = [];
   const headPaint = { mat: S.skinMat, zone: 'head', smooth: S.smooth, maskY: 0, maskH: 1.6 };
@@ -58,25 +62,30 @@ export function buildHead(m, S, o) {
   // Snouts are split into an upper muzzle (nose on top) and a hinged lower jaw bone ('jaw'),
   // so creatures can bare their teeth and roar. kind: short | long | flat
   let snout = null;
+  const E = eyeLayout(S, hb);               // laid out first so snouts never cover the eyes
+  const eyeBottom = E.eyes.length ? E.y - E.eh / 2 : P.y0 + P.h;
   if (o.snout && look.mouth !== 'beak') {
     const kind = o.snoutKind || look.snout || 'short';
     const lf = o.snoutLen ? o.snoutLen / 0.32 : 1;
     const sw = clamp(Math.round(w * (kind === 'long' ? 0.5 : kind === 'flat' ? 0.66 : 0.56)), 2, P.w);
-    const shT = Math.max(2, Math.round(h * (kind === 'long' ? 0.36 : kind === 'flat' ? 0.4 : 0.42)));
+    const sy = P.y0 + Math.max(0, Math.round(h * 0.04));
+    const shT = Math.max(2, Math.min(Math.round(h * (kind === 'long' ? 0.36 : kind === 'flat' ? 0.4 : 0.42)), Math.floor(eyeBottom - sy)));
     const sd = Math.max(1, Math.round(d * (kind === 'long' ? 0.5 : kind === 'flat' ? 0.2 : 0.32) * lf));
     const jh = shT >= 3 ? Math.max(1, Math.floor(shT * 0.4)) : 0;
     const uh = shT - jh;
-    const sy = P.y0 + Math.max(0, Math.round(h * 0.04));
     const snDecals = [];
     // upper muzzle in the head colour with a lighter front/underside; the jaw is light
     const mc = S.muzzleColor || 'secondary';
     const sp = { mat: S.skinMat, zone: 'head', color: mc, pattern: false, smooth: true };
-    const up = { mat: S.skinMat, zone: 'head', smooth: true, pattern: false, belly: (p, n, f) => f === 'down' || p[1] < sy + jh + uh * 0.45 || (f === 'north' && p[1] < sy + jh + uh - 1), bellyColor: mc };
+    const up = { mat: S.skinMat, zone: 'head', smooth: true, pattern: false, belly: simian ? () => true : (p, n, f) => f === 'down' || p[1] < sy + jh + uh * 0.45 || (f === 'north' && p[1] < sy + jh + uh - 1), bellyColor: mc };
     const SB = rbox(m, 'head', [-sw / 2, sy + jh, z0 - sd], [sw, uh, sd + HB.bevel + 0.5], up, { decals: snDecals, bevel: sw >= 6 && uh >= 4 && sd >= 3 ? 1 : 0 });
     snout = { x0: SB.panel.x0, w: SB.panel.w, y0: sy, h: shT, z0: z0 - sd, jh, uh, sd, kind };
-    // nose: a small dark pad on the top front edge
+    // nose: a small dark pad on the top front edge (simian: two nostrils on a flat muzzle)
     const nw = Math.max(1, Math.min(sw - 2, Math.round(sw * 0.3)));
-    m.cube('head', { from: [-nw / 2, SB.panel.y0 + SB.panel.h - 0.8, z0 - sd - 0.3], size: [nw, 0.8, 0.8], paint: { mat: 'skin', color: 'nose', pattern: false }, uvKey: 'nose' });
+    if (simian) {
+      const ny = SB.panel.y0 + SB.panel.h - 1.4;
+      for (const sx of [-1, 1]) m.cube('head', { from: [sx > 0 ? 0.25 : -0.85, ny, z0 - sd - 0.2], size: [0.6, 0.6, 0.4], paint: { mat: 'skin', color: 'nose', pattern: false }, faces: ['north'], uvKey: 'nostril' });
+    } else m.cube('head', { from: [-nw / 2, SB.panel.y0 + SB.panel.h - 0.8, z0 - sd - 0.3], size: [nw, 0.8, 0.8], paint: { mat: 'skin', color: 'nose', pattern: false }, uvKey: 'nose' });
     if (jh > 0) {
       // lower jaw (opens in attack/roar animations); inner mouth faces are painted dark red
       m.bone('jaw', 'head', [0, sy + jh, z0 + HB.bevel]);
@@ -104,10 +113,24 @@ export function buildHead(m, S, o) {
   if (!snout && look.mouth !== 'beak') decals.push({ face: 'north', draw: (g) => mouthDecal(g, S, false) });
 
   // ---------------------------------------------------------------- eyes
-  const E = eyeLayout(S, hb);
   headPaint.maskY = E.y;
   headPaint.maskH = E.eh * 0.5 + 1;
   for (const e of E.eyes) buildEye(m, S, e, z0);
+  S.eyeY = E.y;
+  if (simian && E.eyes.length === 2) {
+    // heart-shaped bare face: a ring around each eye merging into a wide muzzle area below
+    const er = Math.max(E.ew, E.eh) / 2 + Math.max(1, Math.round(P.w * 0.09));
+    const ey = E.y + 0.3;
+    const lowTop = E.y - E.eh / 2;
+    const ryL = Math.max(1.5, lowTop - P.y0 + 0.6), cyL = P.y0 + ryL * 0.25, rxL = Math.max(2, P.w * 0.4);
+    headPaint.belly = (p, n, f) => f === 'north' && (E.eyes.some((e) => (p[0] - e.x) ** 2 + (p[1] - ey) ** 2 < er * er) || (p[0] / rxL) ** 2 + ((p[1] - cyL) / ryL) ** 2 < 1);
+    headPaint.bellyColor = S.muzzleColor;
+    // brow ridge: a heavy bar over both eyes in the fur colour
+    const half = E.eyes[1].x + E.ew / 2 + 0.8;
+    const bh = Math.max(1, Math.round(P.h * 0.1));
+    m.cube('head', { from: [-half, E.y + E.eh / 2 + 0.1, z0 - 0.8], size: [2 * half, bh, 1], paint: { mat: S.skinMat, zone: 'head', color: look.browColor || 'primary', pattern: false, smooth: true }, uvKey: 'brow' });
+    if (S.mature) m.cube('head', { from: [-half + 0.5, E.y + E.eh / 2 + 0.1 + bh, z0 - 0.3], size: [2 * half - 1, 1, 0.5], paint: { mat: S.skinMat, zone: 'head', color: look.browColor || 'primary', pattern: false, smooth: true }, uvKey: 'brow2' });
+  }
   if (look.cheeks && E.eyes.length === 2) decals.push({ face: 'north', draw: (g) => cheekDecal(g, S, E, hb) });
   if (!snout && look.mouth !== 'beak' && ['quad', 'biped', 'blob', 'golem', 'dragon'].includes(S.plan) && !['visor', 'compound'].includes(look.eyes) && S.nose !== false) {
     decals.push({ face: 'north', draw: (g) => noseDecal(g, S, 1) });
@@ -324,6 +347,19 @@ export function buildEars(m, S, hb) {
         if (ew >= 3) m.cube(n, mir(sx, { from: [x - ew / 2 + 0.5, y + 0.6, z - ed / 2 - 0.1], size: [ew - 1, eh - 1, 0.2], paint: inner, faces: ['north'], uvKey: 'ear_in' }));
         break;
       }
+      case 'side': {
+        // primate ears: round cupped discs on the sides of the head at eye level
+        const ew = R(3.8), eh = R(4), ed = 1;
+        const yc = Math.min(hb.top - eh / 2 - 0.5, (S.eyeY ?? hb.y0 + hb.h * 0.55) + 0.3), z = hb.z0 + hb.d * 0.5;
+        const x = hb.sideAt(yc - eh / 2, yc + eh / 2, z - ew / 2, z + ew / 2) - 0.3;
+        m.bone(n, 'head', mirP(sx, [x, yc, z]), mirR(sx, [0, 28, 6]));
+        const xo = x + 0.9;
+        m.cube(n, mir(sx, { from: [x - 0.2, yc - 0.8, z - 0.8], size: [1.4, 1.6, 1.6], paint: outer, uvKey: 'ear_stalk' }));
+        m.cube(n, mir(sx, { from: [xo, yc - eh / 2 + 0.8, z - ew / 2], size: [ed, eh - 1.6, ew], paint: outer, uvKey: 'ear1' }));
+        m.cube(n, mir(sx, { from: [xo, yc - eh / 2, z - ew / 2 + 0.8], size: [ed, eh, ew - 1.6], paint: outer, uvKey: 'ear2' }));
+        m.cube(n, mir(sx, { from: [xo + ed - 0.1, yc - eh / 2 + 0.8, z - ew / 2 + 0.8], size: [0.3, eh - 1.6, ew - 1.6], paint: { ...inner, color: look.faceColor || 'secondary' }, uvKey: 'ear_in' }));
+        break;
+      }
       case 'round': {
         const ew = R(3), eh = R(2.6), ed = R(1);
         const x = Math.min(hb.w / 2 - ew / 2 - 0.3, hb.w * 0.36), z = hb.z0 + hb.d * 0.35;
@@ -535,7 +571,7 @@ export function buildTail(m, S, parent, at, thick, len, lift = 25) {
   const kind = look.tail;
   if (kind === 'none') return;
   const glow = look.glow === 'tail';
-  const segs = { short: 1, long: 3, bushy: 2, flame: 2, leaf: 2, fin: 2, club: 2, spiky: 3, feather: 1, curly: 4, bolt: 3, stinger: 3 }[kind] || 2;
+  const segs = kind === 'curly' && S.plan === 'monkey' ? 5 : kind === 'wisp' ? 3 : { short: 1, long: 3, bushy: 2, flame: 2, leaf: 2, fin: 2, club: 2, spiky: 3, feather: 1, curly: 4, bolt: 3, stinger: 3 }[kind] || 2;
   const totalLen = kind === 'short' ? len * 0.45 : kind === 'feather' ? len * 0.3 : len;
   const segLen = Math.max(1, Math.round(totalLen / segs));
   let th = Math.max(1, Math.round(kind === 'bushy' ? thick * 1.5 : kind === 'short' ? thick * 1.2 : thick));
@@ -548,7 +584,9 @@ export function buildTail(m, S, parent, at, thick, len, lift = 25) {
     const name = i === 0 ? 'tail' : `tail${i + 1}`;
     let rot = [0, 0, 0];
     if (i === 0) rot = [lift + (kind === 'bushy' ? 15 : 0), 0, 0];
+    else if (kind === 'curly' && S.plan === 'monkey') rot = [[0, 10, 42, 64, 76][i] ?? 60, 0, 0]; // question-mark curl
     else if (kind === 'curly') rot = [38, 0, 0];
+    else if (kind === 'wisp') rot = [i === 1 ? 22 : 30, 0, 0];        // sweeps back, then curls up
     else if (kind === 'stinger') rot = [30, 0, 0];
     else if (kind === 'bolt') rot = [(i % 2 ? 1 : -1) * 55, 0, 0]; // zig-zag in the vertical plane (symmetric)
     else rot = [kind === 'long' ? -8 : 6, 0, 0];
@@ -556,15 +594,17 @@ export function buildTail(m, S, parent, at, thick, len, lift = 25) {
     const isLast = i === segs - 1;
     const paint = { mat: S.skinMat, zone: 'tail', axis: 'z', smooth: S.smooth };
     if (kind === 'bolt') Object.assign(paint, { color: i === 0 ? 'primary' : 'accent', glow: glow && i > 0 ? 0.7 : 0, pattern: false });
+    if (kind === 'wisp') Object.assign(paint, { color: i === 0 ? 'primary' : 'accent', pattern: false, smooth: true, glow: i === segs - 1 ? 0.55 : i > 0 ? 0.25 : 0, tip: i === 0 ? { axis: 'z', from: z, to: z + segLen, color: 'accent', start: 0.7 } : undefined });
     if (isLast && tipCol && segs > 1) Object.assign(paint, { tip: { axis: 'z', from: z, to: z + segLen, color: tipCol, start: 0.5 } });
     if (isLast && kind === 'bushy') Object.assign(paint, { tip: { axis: 'z', from: z, to: z + segLen, color: 'secondary', start: 0.45 } });
     if (glow && isLast && !['flame', 'bolt'].includes(kind)) paint.glow = 0.55;
-    if (th >= 4 && segLen >= 3) rbox(m, name, [x - th / 2, y - th / 2, z - 0.5], [th, th, segLen + 0.5], paint, { bevel: 1 });
+    if (kind === 'wisp') { const ww = Math.max(1, Math.round(th * 1.5)), wh = Math.max(1, Math.round(th * 0.55)); m.cube(name, { from: [x - ww / 2, y - wh / 2, z - 0.5], size: [ww, wh, segLen + 0.5], paint }); } // flat spectral ribbon
+    else if (th >= 4 && segLen >= 3) rbox(m, name, [x - th / 2, y - th / 2, z - 0.5], [th, th, segLen + 0.5], paint, { bevel: 1 });
     else m.cube(name, { from: [x - th / 2, y - th / 2, z - 0.5], size: [th, th, segLen + 0.5], paint });
     if (kind === 'spiky') m.cube(name, { from: [x - 0.5, y + th / 2 - 0.5, z + segLen * 0.3], size: [1, R(1.6) + 0.5, 1], rot: [25, 0, 0], pivot: [x, y + th / 2, z + segLen * 0.3 + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false }, uvKey: 'tspike' });
     parentBone = name;
     z += segLen;
-    if (kind !== 'bushy') th = Math.max(1, Math.round(th * 0.8));
+    if (kind !== 'bushy') th = Math.max(1, Math.round(th * (kind === 'wisp' ? 0.6 : 0.8)));
   }
   // tip ornaments (a bone at the end of the chain)
   const tipBone = 'tail_tip';
@@ -594,6 +634,9 @@ export function buildTail(m, S, parent, at, thick, len, lift = 25) {
       break;
     case 'bolt':
       m.cube(tipBone, { from: [x - 1, y - 1, z - 0.8], size: [2, R(3), 2.3], paint: { mat: 'glowball', color: 'accent' } });
+      break;
+    case 'wisp':
+      m.cube(tipBone, { from: [x - 0.5, y - 0.5, z - 0.8], size: [1, R(2) + 0.5, 1], rot: [-30, 0, 0], pivot: [x, y, z], paint: { mat: 'glowball', color: 'accent' } });
       break;
     case 'stinger':
       m.cube(tipBone, { from: [x - 0.5, y - 0.5, z - 0.8], size: [1, 1, R(2.5) + 0.3], rot: [-35, 0, 0], pivot: [x, y, z], paint: { mat: 'skin', color: 'detail', pattern: false, glow: glow ? 0.6 : 0 } });

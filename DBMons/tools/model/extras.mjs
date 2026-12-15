@@ -169,7 +169,7 @@ export function buildExtras(m, S) {
       case 'ruff': {
         if (!B) break;
         const fp = { mat: 'skin', color: S.look.ruffColor || 'secondary', pattern: false };
-        const upright = S.plan === 'biped' || S.plan === 'humanoid' || S.plan === 'golem' || S.plan === 'ape';
+        const upright = S.plan === 'biped' || S.plan === 'humanoid' || S.plan === 'golem' || S.plan === 'ape' || S.plan === 'monkey';
         if (upright) {
           const t = R(2);
           rbox(m, B.bone, [-B.w / 2 - 0.5, B.y0 + B.h - t, B.z0 - 0.5], [B.w + 1, t + 0.5, B.d + 1], fp, { bevel: 1, uvKey: 'ruffring' });
@@ -220,17 +220,39 @@ export function buildExtras(m, S) {
         break;
       }
       case 'cape': {
+        // a tattered cape: strips of uneven length that flare out at the edges, each ending in an
+        // accent-coloured (glowing on spirit/shade creatures) frayed tip. Floaters wear it as a
+        // shroud hanging from high on the back; walkers get a collar across the shoulders.
         if (!B) break;
-        const ch = Math.round(B.h * 1.25), cw = B.w + 1;
-        m.bone('cape', B.bone, [0, B.y0 + B.h - 0.5, B.z0 + B.d], [6, 0, 0]);
-        const cp = { mat: 'skin', color: S.look.capeColor || 'secondary', pattern: false, tip: { axis: 'y', from: B.y0 + B.h, to: B.y0 + B.h - ch, color: 'accent', start: 0.88 } };
-        m.cube('cape', { from: [-cw / 2, B.y0 + B.h - ch, B.z0 + B.d - 0.2], size: [cw, ch, 0.6], paint: cp, uvKey: 'cape' });
-        m.cube(B.bone, { from: [-cw / 2 - 0.3, B.y0 + B.h - 1, B.z0 - 0.2], size: [cw + 0.6, 1.2, B.d + 0.4], paint: { ...cp, tip: undefined }, uvKey: 'capecollar' });
+        const floater = S.plan === 'floater';
+        const cw = floater ? Math.max(4, Math.round(B.w * 0.84)) : B.w + 1;
+        const ch = Math.round(B.h * (floater ? 1.0 : 1.25));
+        const top = floater ? B.y0 + B.h * 0.86 : B.y0 + B.h - 0.5;
+        const zb = B.z0 + B.d - (floater ? (B.bevel || 0) * 0.5 : 0);
+        m.bone('cape', B.bone, [0, top, zb], [floater ? 4 : 6, 0, 0]);
+        const glow = ['spirit', 'shade', 'lumen', 'flame'].includes(S.types[0]) ? 0.6 : 0;
+        const n = Math.max(3, Math.min(5, Math.round(cw / 3)));
+        const sw = cw / n;
+        const lens = [1, 0.8, 0.94, 0.72, 0.88];
+        for (let i = 0; i < n; i++) {
+          const j = Math.min(i, n - 1 - i);                 // mirrored index keeps it symmetric
+          const xc = -cw / 2 + (i + 0.5) * sw, edge = Math.abs(xc) / (cw / 2);
+          const len = Math.max(2, Math.round(ch * lens[(n - 1) / 2 - j < 0 ? 0 : Math.round((n - 1) / 2 - j) % lens.length]));
+          const flare = xc === 0 ? 0 : -Math.sign(xc) * 9 * edge;
+          const cp = { mat: 'skin', color: S.look.capeColor || 'secondary', pattern: false, smooth: true, tip: { axis: 'y', from: top, to: top - len, color: 'accent', start: 0.8 }, tipGlow: glow };
+          m.cube('cape', { from: [xc - sw / 2 - 0.02, top - len, zb - 0.2 + (j % 2) * 0.12], size: [sw + 0.04, len + 0.5, floater ? 1 : 0.6], rot: [0, 0, flare], pivot: [xc, top, zb], paint: cp, uvKey: 'capestrip' + len });
+        }
+        const cc = { mat: 'skin', color: S.look.capeColor || 'secondary', pattern: false, smooth: true };
+        if (floater) {
+          // clasp: a band across the top of the shroud with a glowing gem
+          m.cube('cape', { from: [-cw / 2 - 0.3, top - 0.6, zb - 0.4], size: [cw + 0.6, 1.4, 0.9], paint: cc, uvKey: 'capeclasp' });
+          m.cube('cape', { from: [-0.8, top - 0.8, zb + 0.3], size: [1.6, 1.6, 0.6], paint: { mat: 'glowball', color: 'accent' }, uvKey: 'capegem' });
+        } else m.cube(B.bone, { from: [-cw / 2 - 0.3, B.y0 + B.h - 1, B.z0 - 0.2], size: [cw + 0.6, 1.2, B.d + 0.4], paint: cc, uvKey: 'capecollar' });
         break;
       }
       case 'back_ridge': {
         if (!B) break;
-        const upright = ['biped', 'humanoid', 'golem', 'ape'].includes(S.plan);
+        const upright = ['biped', 'humanoid', 'golem', 'ape', 'monkey'].includes(S.plan);
         const n = upright ? 3 : 4;
         for (let i = 0; i < n; i++) {
           const f = (i + 0.5) / n, len = R(2.2 - Math.abs(f - 0.4) * 1.5);

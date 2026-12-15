@@ -50,7 +50,7 @@ function snoutKind(S) {
   if (S.plan === 'quad') return ['fang', 'tusks'].includes(L.mouth) || S.stage >= 2 ? 'long' : 'short';
   if (S.plan === 'dragon' || S.plan === 'serpent') return 'long';
   if (S.plan === 'biped') return S.mature || ['fang', 'tusks', 'open'].includes(L.mouth) ? 'short' : null;
-  if (S.plan === 'ape') return 'flat';
+  if (S.plan === 'ape' || S.plan === 'monkey') return 'flat';
   if (S.plan === 'humanoid') return L.mouth === 'neutral' ? null : 'short';
   return null;
 }
@@ -88,6 +88,8 @@ export function buildCreature(spec) {
   const m = new Model(spec.key);
   m.bone('root', null, [0, 0, 0]);
   const meta = PLANS[look.plan](m, S) || {};
+  const mk = dorsalMarking(spec, S);
+  if (mk) S.look = { ...S.look, marking: mk };
   buildExtras(m, S);
   meta.plan = look.plan;
   meta.k = S.k;
@@ -97,6 +99,38 @@ export function buildCreature(spec) {
   meta.height = ((mx[1] - Math.min(0, mn[1])) / 16) * meta.renderScale;
   meta.bones = m.bones.map((b) => b.name);
   return { model: m, S, meta, pal };
+}
+
+// Dorsal markings: every creature without a busy pattern or a back feature gets a motif painted
+// down its back, picked from its type (and seed), so models read differently from behind too.
+const MARK_BY_TYPE = {
+  flame: ['flame'], aqua: ['chevrons', 'dots'], leaf: ['leaf'], volt: ['zigzag'], frost: ['diamonds', 'chevrons'],
+  terra: ['diamonds', 'saddle'], gale: ['chevrons'], brawl: ['saddle'], toxic: ['dots'], metal: ['stripe', 'diamonds'],
+  shade: ['rune', 'zigzag'], lumen: ['rune', 'diamonds'], spirit: ['rune'], swarm: ['dots', 'chevrons'], wyrm: ['chevrons', 'diamonds'],
+  beast: ['saddle', 'stripe', 'chevrons'],
+};
+const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+function dorsalMarking(spec, S) {
+  const L = S.look;
+  if (L.marking === 'none') return null;
+  if (!L.marking && (['stripes', 'spots', 'bands'].includes(L.pattern) || ['shell', 'mane', 'cloud', 'flame_mane', 'leaves', 'plates', 'spikes', 'crystals'].includes(L.back) || ['blob', 'insect', 'serpent'].includes(S.plan) || (L.extras || []).includes('cape'))) return null;
+  const B = S.bodyBox;
+  if (!B || B.w < 4) return null;
+  const t0 = spec.types[0];
+  const opts = MARK_BY_TYPE[t0] || ['stripe'];
+  const kind = typeof L.marking === 'string' ? L.marking : opts[S.seed % opts.length];
+  const upright = ['biped', 'humanoid', 'ape', 'monkey', 'golem', 'floater'].includes(S.plan);
+  // colour: energy types glow in their accent; others use the stronger of detail/secondary vs the fur
+  const pal = S.pal, P0 = lum(pal.primary);
+  let color = 'accent', amt = 0.8;
+  if (L.markingColor) color = L.markingColor;
+  else if (!['flame', 'volt', 'lumen', 'spirit', 'shade'].includes(t0)) {
+    const dD = Math.abs(lum(pal.detail) - P0), dS = Math.abs(lum(pal.secondary) - P0);
+    if (Math.max(dD, dS) > 28) { color = dD > dS * 1.15 ? 'detail' : 'secondary'; amt = color === 'detail' ? 0.72 : 0.9; }
+  } else amt = 0.9;
+  const hw = B.w / 2;
+  if (upright) return { kind, axis: 'y', a0: B.y0, a1: B.y0 + B.h, hw, len: B.h, color, amt };
+  return { kind, axis: 'z', a0: B.z0, a1: B.z0 + B.d, hw, len: B.d, color, amt };
 }
 
 const PLANS = {
@@ -191,14 +225,17 @@ const PLANS = {
   biped(m, S) {
     const b = S.build, hf = S.headF, L = S.look;
     const hum = S.plan === 'humanoid';
-    const torsoK = L.torso || (hum ? 'vshape' : b === 'chunky' ? 'barrel' : S.types.includes('brawl') ? 'vshape' : 'normal');
-    const legs = L.legs || (hum ? 'digi' : 'normal');
+    // monkey: a crouched, knees-forward stance, slim chest, long arms that hang to the knees,
+    // a big round head and a long tail that curls up behind like a question mark
+    const mk = S.plan === 'monkey';
+    const torsoK = L.torso || (hum ? 'vshape' : mk ? 'normal' : b === 'chunky' ? 'barrel' : S.types.includes('brawl') ? 'vshape' : 'normal');
+    const legs = L.legs || (hum || mk ? 'digi' : 'normal');
     const D = {
       legH: pick(b, 5, 4.2, 3.6) * (legs === 'long' || legs === 'digi' ? 1.3 : legs === 'stubby' ? 0.7 : 1) * (hum ? 1.25 : 1),
-      legW: pick(b, 2.4, 3, 3.6),
-      bw: pick(b, 6, 7, 9), bh: pick(b, 7, 7, 8) * (hum ? 1.15 : 1), bd: pick(b, 4, 5, 6),
-      armW: pick(b, 2, 2.4, 3), armL: pick(b, 5.5, 6, 6.5) * (hum ? 1.2 : 1),
-      hw: 6.4 * hf, hh: 6.2 * hf, hd: 6 * hf, neck: S.mature ? 1 : 0.4,
+      legW: pick(b, 2.4, 3, 3.6) * (mk ? 0.85 : 1),
+      bw: pick(b, 6, 7, 9) * (mk ? 0.9 : 1), bh: pick(b, 7, 7, 8) * (hum ? 1.15 : 1), bd: pick(b, 4, 5, 6) * (mk ? 0.92 : 1),
+      armW: pick(b, 2, 2.4, 3) * (mk ? 0.85 : 1), armL: pick(b, 5.5, 6, 6.5) * (hum ? 1.2 : mk ? 1.5 : 1),
+      hw: (mk ? 7 : 6.4) * hf, hh: (mk ? 6.5 : 6.2) * hf, hd: (mk ? 6.2 : 6) * hf, neck: S.mature ? 1 : 0.4,
     };
     const designH = D.legH + D.bh + D.neck + D.hh - 0.5;
     const k = (S.k = S.Hpx / designH);
@@ -244,7 +281,8 @@ const PLANS = {
         m.cube(n, mir(sx, { from: [lx - legW / 2 - 0.3, 0, -legW / 2 - R(1)], size: [legW + 0.6, Math.max(1, R(0.9)), legW + R(1)], paint: { mat: 'skin', color: L.feet || 'detail', pattern: false }, uvKey: 'foot' }));
       }
     });
-    buildArms(m, S, 'body', body, { armW: R(D.armW), armL: R(D.armL), splay: 8, elbow: S.mature || hum, fist: L.arms === 'big' ? R(D.armW * 1.5) : 0 });
+    if (mk) buildArms(m, S, 'body', body, { armW: R(D.armW), armL: R(D.armL), splay: 9, restX: -6, elbow: true, elbowBend: -16, fist: R(D.armW * (L.arms === 'big' ? 1.6 : 1.3)), fistColor: L.fists || L.faceColor || 'secondary', knuckleColor: L.knuckles || 'detail' });
+    else buildArms(m, S, 'body', body, { armW: R(D.armW), armL: R(D.armL), splay: 8, elbow: S.mature || hum, fist: L.arms === 'big' ? R(D.armW * 1.5) : 0 });
     // short neck (inside the chest top) + head
     const y0 = legH + bh - 0.5 + Math.max(0, neck - 1);
     const z0 = -hd / 2 - 0.4 - (S.snoutKind ? 0.5 : 0);
@@ -253,12 +291,17 @@ const PLANS = {
       m.cube('body', { from: [-nw / 2, legH + bh - 1.5, -nw / 2], size: [nw, neck + 1.5, nw], paint: { mat: S.skinMat, zone: 'body', smooth: S.smooth }, uvKey: 'neck' });
     }
     buildHead(m, S, { parent: 'body', pivot: [0, y0, z0 + hd / 2], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
-    buildTail(m, S, 'body', [0, legH + bh * 0.22, bd / 2 - 0.5 - bev], R(1.8), R(hum ? 9 : 6), hum ? 12 : 5);
+    if (mk) buildTail(m, S, 'body', [0, legH + bh * 0.16, bd / 2 - 0.5 - bev], R(1.5), R(11), -24);
+    else buildTail(m, S, 'body', [0, legH + bh * 0.22, bd / 2 - 0.5 - bev], R(1.8), R(hum ? 9 : 6), hum ? 12 : 5);
     buildBack(m, S, 'body', body);
     return { seatY: legH + bh, legH, stride: legH, kind: 'biped' };
   },
 
   humanoid(m, S) {
+    return PLANS.biped(m, S);
+  },
+
+  monkey(m, S) {
     return PLANS.biped(m, S);
   },
 
@@ -285,9 +328,20 @@ const PLANS = {
     const bev = torso(m, 'body', [-ww / 2, legH, -bd / 2 + 0.5], [ww, wh + 1, bd - 1], tp);
     torso(m, 'body', [-bw / 2, legH + wh, -bd / 2], [bw, bh - wh, bd], tp);
     // shoulder humps
-    const sh = Math.max(2, Math.round(bw * 0.22));
+    const sh = Math.max(2, Math.round(bw * 0.17));
     m.pair((s, sx) => rbox(m, 'body', mir(sx, { from: [bw / 2 - sh - 0.5, legH + bh - 1, -sh / 2 + 0.5], size: [sh, Math.max(1, Math.round(sh * 0.4)) + 1, sh] }).from, [sh, Math.max(1, Math.round(sh * 0.4)) + 1, sh], tp, { bevel: sh >= 5 ? 1 : 0, uvKey: 'hump' }));
     const body = { x0: -bw / 2, w: bw, y0: legH, h: bh, z0: -bd / 2, d: bd, bevel: bev };
+    // chest plates (pecs) in the belly colour, and a crest of fur tufts sweeping back off the
+    // shoulders and down the spine, so the ape has a real silhouette from the side and behind
+    const pw = Math.max(2, Math.round(bw * 0.3)), ph = Math.max(2, Math.round(bh * 0.24));
+    const pecP = { mat: S.skinMat, zone: 'body', color: L.pattern === 'plain' ? 'primary' : 'secondary', pattern: false, smooth: S.smooth };
+    m.pair((s, sx) => rbox(m, 'body', mir(sx, { from: [0.4, legH + bh - ph - Math.max(1, bev) - 0.5, -bd / 2 - 0.7], size: [pw, ph, 1.2] }).from, [pw, ph, 1.2], pecP, { bevel: 0, uvKey: 'pec' }));
+    const ft = Math.max(1, Math.round(k * 1.2)), fl = Math.max(2, Math.round(k * 2.4));
+    const furP = { mat: S.skinMat, zone: 'tail', color: L.furColor || 'primary', pattern: false, smooth: S.smooth, tip: { axis: 'z', from: bd / 2, to: bd / 2 + fl + 1, color: L.furTip || 'secondary', start: 0.6 } };
+    for (const [fy, fx, ang] of [[0.96, 0, -34], [0.9, 0.26, -40], [0.74, 0.13, -46], [0.54, 0, -52]]) {
+      const y = legH + bh * fy, xs = fx ? [fx * bw, -fx * bw] : [0];
+      for (const x of xs) m.cube('body', { from: [x - ft, y - ft * 0.35, bd / 2 - 0.8], size: [2 * ft, Math.max(1, ft * 0.7), fl + 0.8], rot: [ang, 0, 0], pivot: [x, y, bd / 2 - 0.4], paint: furP, uvKey: 'apefur' });
+    }
     // legs: short and thick, counter-rotated so they stand straight
     const lx = Math.min(ww / 2 - legW / 2, ww / 2 - bev - legW / 2 + 0.5);
     m.pair((s, sx) => {
@@ -304,9 +358,15 @@ const PLANS = {
     const fist = Math.round(aw * 1.45);
     // shoulder height after the pitch, minus the fist: the knuckles rest on the ground
     const reach = Math.max(4, Math.round((legH + (shoulderY - legH) * Math.cos((P * Math.PI) / 180)) / Math.cos((8 * Math.PI) / 180) - fist * 0.75 + 0.5));
-    buildArms(m, S, 'body', body, { armW: aw, armL: reach, splay: 6, restX: -P - 8, elbow: true, elbowBend: 0, inset: -0.4, fist, fistColor: L.fists || 'primary', knuckleColor: L.knuckles || 'detail' });
-    // head low and forward, counter-rotated to look ahead
-    const y0 = legH + bh - hh * 0.42, z0 = -bd / 2 - hd * 0.72;
+    buildArms(m, S, 'body', body, { armW: aw, armL: reach, splay: 6, restX: -P - 8, elbow: true, elbowBend: 0, inset: -0.4, fist, fistColor: L.fists || 'primary', knuckleColor: L.knuckles || 'detail', forearmW: aw + (aw >= 3 ? 1 : 0) });
+    // elbow fur: shaggy tufts hanging off the back of each forearm
+    const A = S.arm;
+    if (A && A.elbow) m.pair((s, sx) => {
+      const fb = `forearm_${s}`, ey = A.py - A.ua, x = A.px, z = A.pz + A.aw / 2;
+      m.cube(fb, mir(sx, { from: [x - ft / 2 - 0.3, ey - fl - 0.5, z - 0.6], size: [ft + 0.6, fl + 0.5, ft], rot: [-28, 0, 0], pivot: [x, ey, z], paint: furP, uvKey: 'elbowfur' }));
+    });
+    // head forward of the shoulders (not sunk between them), counter-rotated to look ahead
+    const y0 = legH + bh - hh * 0.1, z0 = -bd / 2 - hd * 0.62;
     buildHead(m, S, { parent: 'body', pivot: [0, y0 + hh * 0.3, z0 + hd * 0.7], w: hw, h: hh, d: hd, y0, z0, snout: !!S.snoutKind, snoutKind: S.snoutKind });
     m.byName.get('head').rotation = [-P, 0, 0];
     buildTail(m, S, 'body', [0, legH + bh * 0.25, bd / 2 - 0.5 - bev], R(1.8), R(6), -10);
@@ -584,8 +644,12 @@ const PLANS = {
       m.bone(nm, 'head', mirP(sx, [px - aw / 2, py, -1]), [0, 0, sx * 15]);
       m.cube(nm, mir(sx, { from: [px - aw / 2, py - aw, -1 - aw / 2], size: [aw, aw * 1.4, aw], paint: { mat: S.skinMat, zone: 'limb', smooth: true, glow: S.look.glow === 'body' ? 0.3 : 0 }, uvKey: 'hand' }));
     });
-    if (S.look.tail !== 'none') buildTail(m, S, 'head', [0, hover + h * 0.3, d / 2 - 0.5 - hbv], R(1.5), R(4), 30);
+    // spirits and shades trail a glowing wisp instead of having no tail at all
+    if (S.look.tail === 'none' && S.types.some((t) => ['spirit', 'shade'].includes(t))) S.look = { ...S.look, tail: 'wisp' };
+    if (S.look.tail === 'wisp') buildTail(m, S, 'head', [0, hover + h * 0.22, d / 2 - 0.5 - hbv], R(2.2), R(7.5), -8);
+    else if (S.look.tail !== 'none') buildTail(m, S, 'head', [0, hover + h * 0.3, d / 2 - 0.5 - hbv], R(1.5), R(4), 30);
     const body = { x0: -w / 2, w, y0: hover, h, z0: -d / 2, d, bevel: hbv };
+    S.bodyBox = { ...body, bone: 'head' };
     if (S.look.back !== 'none') buildBack(m, S, 'head', body);
     return { seatY: hover + h, legH: hover, stride: 3, kind: 'floater', hover: hover };
   },
