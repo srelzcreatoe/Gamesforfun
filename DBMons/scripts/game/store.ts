@@ -27,6 +27,19 @@ export interface PlayerData {
   caughtCount: number;
   play: number;             // minutes played
   lastHeal?: { x: number; y: number; z: number };
+  story?: StoryData;
+}
+
+/** Story progress (scripts/game/story.ts). */
+export interface StoryData {
+  q: number;                // index of the current quest
+  on: boolean;              // story mode (quests, gating, scenes); can be turned off in Settings
+  f: string[];              // flags (choices, encounters, catches)
+  rs: string;               // rival's starter key
+  rw: number;               // battles won against the rival
+  rl: number;               // battles lost against the rival
+  day?: number;             // day of the last postgame rival rematch
+  seen?: string[];          // journal entries unlocked
 }
 
 const KEY = 'dbm:data';

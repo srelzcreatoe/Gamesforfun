@@ -1,6 +1,6 @@
 // DBMon - entry point. Wires world events, ticks and custom commands to the gameplay modules.
 import {
-  world, system, Player, Entity, CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType, CustomCommandOrigin,
+  world, system, Player, Entity, CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType, CustomCommandOrigin, InputPermissionCategory,
 } from '@minecraft/server';
 import { SPECIES_BY_KEY, ITEM_BY_KEY } from './core/data';
 import { makeMon } from './core/mon';
@@ -14,6 +14,7 @@ import { spawnTick } from './game/spawn';
 import { initSites, worldTick, setStructures, rebuildSite, allSites, labLocation } from './game/world';
 import { initGroves, groveTick, groveForget, regrowGrove, nearestGrove, allGroves } from './game/grove';
 import { onNpcInteract, routeTick, routeCleanup, healParty } from './game/npc';
+import { storyTick, storyCleanup, storyOf, storyOn, setQuest, QUEST_IDS, inScene, storyGoalText } from './game/story';
 import { castLure, rideTick } from './game/field';
 import { choose } from './game/forms';
 import { giveItem, countItem } from './game/inventory';
@@ -86,6 +87,13 @@ system.beforeEvents.startup.subscribe((ev) => {
       system.run(() => { if (!rebuildSite(id)) world.sendMessage(`§cUnknown site '${id}'. Sites: ${allSites().map((s) => s.id).join(', ')}`); });
       return ok();
     });
+    r.registerCommand({ name: 'dbmon:story', description: 'Jump to a story quest (id or number) for testing. Without an argument, lists the quests.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, optionalParameters: [{ name: 'quest', type: CustomCommandParamType.String }] }, (o, q?: string) => {
+      const p = asPlayer(o);
+      if (!p) return fail('Players only.');
+      if (!q) return ok(`Quests: ${QUEST_IDS.map((id, i) => `${i}:${id}`).join(' ')}`);
+      system.run(() => { if (!setQuest(p, q)) msg(p, `§cUnknown quest '${q}'.`); else msg(p, `§6Story set to ${q}.`); });
+      return ok();
+    });
     r.registerCommand({ name: 'dbmon:grove', description: 'Teleport to the nearest Dreamroot Grove (or regrow one: grove_0..2 / all).', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, optionalParameters: [{ name: 'regrow', type: CustomCommandParamType.String }] }, (o, id?: string) => {
       const p = asPlayer(o);
       system.run(() => {
@@ -114,9 +122,16 @@ system.runTimeout(() => start(), 40);
 
 function welcome(p: Player, first: boolean) {
   const d = getData(p);
+  // a battle or cutscene can't survive a rejoin: never leave the player frozen or with a locked camera
+  if (first) { try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true); p.camera.clear(); } catch { /* */ } }
   if (countItem(p, 'db_pad') === 0) giveItem(p, 'db_pad', 1);
   refreshOut(p);
   hudRefresh(p);
+  if (d.starter) {
+    storyOf(p);
+    const g = storyGoalText(p);
+    if (g && storyOn(p)) system.runTimeout(() => { if (isValid(p)) msg(p, `§6§l[Story]§r ${g.replace(/\n/g, ' - ')}`); }, 60);
+  }
   if (!d.starter) {
     const lab = labLocation();
     msg(p, `§b§lWelcome to DBMon!§r §7Visit §eProfessor Ada Quill§7 at the lab (${Math.round(lab.x)}, ${Math.round(lab.y)}, ${Math.round(lab.z)}) to choose your first partner. Open your §bDBMon Pad§7 any time for the guide and map.`);
@@ -181,7 +196,7 @@ world.afterEvents.projectileHitBlock.subscribe((ev) => {
 
 // ------------------------------------------------------------------------------------- battles from the field
 async function tryWildBattle(p: Player, e: Entity) {
-  if (inBattle(p) || entityInBattle(e) || !isWild(e)) return;
+  if (inBattle(p) || inScene(p) || entityInBattle(e) || !isWild(e)) return;
   const d = getData(p);
   if (!d.party.length) { actionbar(p, '§eYou need a DBMon to battle! Visit the Professor\'s lab.'); return; }
   if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cAll your DBMon have fainted! Heal them first.'); return; }
@@ -239,10 +254,11 @@ system.runInterval(() => {
   const players = onlinePlayers();
   if (tick % 10 === 0) for (const p of players) { try { hudTick(p); } catch (e) { errorLog('hud', e); } }
   if (tick % 10 === 5) for (const p of players) routeTick(p);
+  if (tick % 10 === 3) for (const p of players) { try { storyTick(p); } catch (e) { errorLog('storyTick', e); } }
   if (tick % 20 === 0) { try { worldTick(); } catch (e) { errorLog('worldTick', e); } }
   if (tick % 15 === 3) { try { groveTick(); } catch (e) { errorLog('groveTick', e); } }
   if (tick % 30 === 7) for (const p of players) if (!inBattle(p)) spawnTick(p);
-  if (tick % 100 === 50) { routeCleanup(); try { cleanupOwned(world.getDimension('overworld'), new Set(players.map((p) => p.id))); } catch { /* */ } }
+  if (tick % 100 === 50) { routeCleanup(); try { storyCleanup(); } catch (e) { errorLog('storyCleanup', e); } try { cleanupOwned(world.getDimension('overworld'), new Set(players.map((p) => p.id))); } catch { /* */ } }
   if (tick % 300 === 0) { try { flushAll(); } catch (e) { errorLog('flush', e); } }
   if (tick % 600 === 0) for (const p of players) { const d = getData(p); d.play++; markDirty(p); }
 }, 2);

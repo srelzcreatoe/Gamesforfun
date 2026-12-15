@@ -16,7 +16,7 @@ type Field = [string, number];
 export function ascii(s: string): string { return s.replace(/§./g, '').replace(/[^\x20-\x7d]/g, '').replace(/[~|]/g, ''); }
 /** fields whose value had to be cut (texture paths must never be cut; checked by the tests) */
 export const overflow: string[] = [];
-const CUTTABLE = new Set(['name', 'trainer', 'stages', 'turn']);
+const CUTTABLE = new Set(['name', 'trainer', 'stages', 'turn', 'qt', 'qg']);
 function fields(defs: Field[], vals: Record<string, string>): string {
   let s = '';
   for (const [k, w] of defs) {
@@ -38,9 +38,9 @@ const subFor = (t: Theme) => (t === 'd' ? '§7' : '§8');
 export const typeName = (t: string) => (TYPES as Record<string, { name: string }>)[t]?.name ?? t;
 
 // ------------------------------------------------------------------------------------ HUD: party column
-export interface PartyHudOpts { theme: Theme; show: boolean; banner?: string }
+export interface PartyHudOpts { theme: Theme; show: boolean; banner?: string; quest?: { title: string; goal: string } }
 export function partyRecord(party: MonData[], outUid: string, o: PartyHudOpts): string {
-  let s = L.party.prefix + fields(L.party.head as Field[], { theme: o.theme, show: o.show ? 'v' : 'h' });
+  let s = L.party.prefix + fields(L.party.head as Field[], { theme: o.theme, show: o.show ? 'v' : 'h', qt: o.show ? o.quest?.title ?? '' : '', qg: o.show ? o.quest?.goal ?? '' : '' });
   for (let i = 0; i < L.party.slots; i++) {
     const m = party[i];
     if (!m) { s += fields(L.party.slot as Field[], {}); continue; }
@@ -88,6 +88,7 @@ export function battleRecord(ally: SideView, foe: SideView, o: BattleHudOpts): s
 
 // ------------------------------------------------------------------------------------ forms
 const FB = L.forms.battle, FP = L.forms.party, FS = L.forms.summary, FT = L.forms.starter;
+const FD = L.forms.dialog;
 export const FORMS = L.forms;
 function blank(n: number): Btn[] { return Array.from({ length: n }, () => ({ text: '' })); }
 const IMAGE_FIELDS = new Set(['frame', 'pic', 'hp', 'st', 'gender', 'shiny', 'mega', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5']);
@@ -274,3 +275,20 @@ function finalForm(k: string): string {
   return cur?.key ?? k;
 }
 export function statusOf(m: MonData): Status { return m.st; }
+
+// ------------------------------------------------------------------------------------ story dialogue
+export type Faction = 'hero' | 'rival' | 'hollow' | 'legend' | 'elder' | 'league' | 'ally' | 'folk';
+export interface DialogView { name: string; pic: string; faction: Faction; tag?: string; choices?: string[] }
+/** Story dialogue box: portrait, faction name plate, text in the form body, up to 4 choices (or a next arrow). */
+export function dialogForm(v: DialogView): { title: string; buttons: Btn[] } {
+  const b = blank(FD.count);
+  const ch = (v.choices ?? []).slice(0, FD.nchoices);
+  ch.forEach((c, i) => (b[FD.choices + i] = { text: `§f${c}`, icon: `${TX}dlg_ch` }));
+  if (!ch.length) b[FD.next] = { text: '', icon: `${TX}dlg_next` };
+  b[FD.name] = { text: `§f§l${v.name}`, icon: `${TX}np_${v.faction}` };
+  b[FD.pic] = { text: '', icon: v.pic };
+  b[FD.box] = { text: '', icon: `${TX}dlg_box` };
+  b[FD.frame] = { text: '', icon: `${TX}dlg_pf` };
+  b[FD.tag] = { text: v.tag ? `§7${v.tag}` : '' };
+  return { title: 'dbm.dialog', buttons: b };
+}

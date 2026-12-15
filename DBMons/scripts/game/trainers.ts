@@ -10,7 +10,7 @@ export interface TrainerDef {
   name: string;
   title: string;
   npc: string;                // skin id
-  kind: 'route' | 'gym' | 'elite' | 'champion';
+  kind: 'route' | 'gym' | 'elite' | 'champion' | 'story';
   ai: 0 | 1 | 2 | 3;
   team: MonData[];
   reward: number;
@@ -46,7 +46,7 @@ export function evolveForLevel(key: string, lv: number): string {
   return s.key;
 }
 
-function teamOf(type: string, size: number, levels: [number, number], seed: string, ace = true): MonData[] {
+export function teamOf(type: string, size: number, levels: [number, number], seed: string, ace = true): MonData[] {
   const r = rngFrom(seed);
   const late = levels[0] >= 40;
   let cands = pool(type, 1, 3).map((s) => ({ s, k: evolveForLevel(s.key, levels[1]) }));

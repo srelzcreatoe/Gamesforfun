@@ -1,6 +1,6 @@
 // Sample UI states for tools/ui-preview.mjs, built with the real encoders (scripts/core/uicodec.ts).
 import { makeMon } from '../scripts/core/mon';
-import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, type Theme, type SideView } from '../scripts/core/uicodec';
+import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, dialogForm, type Theme, type SideView } from '../scripts/core/uicodec';
 import { SPECIES } from '../scripts/core/data';
 import type { MonData } from '../scripts/core/types';
 
@@ -49,4 +49,12 @@ for (const theme of ['l', 'd'] as Theme[]) {
   const st = starterForm(starters, 4, theme);
   out.push({ name: `starter_${T}`, bg: 'lab', form: { title: st.title, body: '', buttons: st.buttons, hover: 9 } });
 }
+// story: quest tracker + dialogue boxes
+out.push({ name: 'hud_quest', bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.5 Moonwell Shadows', goal: 'Stop Team Hollow at the Moonwell  212m NE' } }), subtitle: '' } });
+const dr = dialogForm({ name: 'Rook', pic: 'textures/dbm/portrait/rival', faction: 'rival', tag: 'Chapter 3' });
+out.push({ name: 'dialog_rival', bg: 'field', form: { title: dr.title, body: "§fYou again? Good. I've been training nonstop since the grove. §eLet's see if you kept up§f!", buttons: dr.buttons } });
+const dc = dialogForm({ name: 'Malvek', pic: 'textures/dbm/portrait/boss_malvek', faction: 'hollow', tag: 'Hollow Outpost', choices: ['I will stop you.', 'Why steal dreams?', 'Step aside.'] });
+out.push({ name: 'dialog_choice', bg: 'battle', form: { title: dc.title, body: '§fEvery dream this region forgets flows into my Siphon. Imagine it: a world that never wakes up §7— and never hurts again.', buttons: dc.buttons } });
+const dl = dialogForm({ name: 'Elderoot', pic: 'textures/dbm/p/elderoot', faction: 'legend' });
+out.push({ name: 'dialog_legend', bg: 'lab', form: { title: dl.title, body: '§b...Little dreamer. The roots remember your footsteps. Will you carry the grove\'s song into the dark?', buttons: dl.buttons, hover: 4 } });
 (globalThis as any).__SCENARIOS__ = out;

@@ -129,8 +129,10 @@ function renderControl(name, def, ctx, parent) {
   const scale = d.font_scale_factor ?? 1;
   let text = '';
   if (type === 'label') { text = d.text === '#form_text' ? ctx.globals['#form_text'] ?? '' : typeof d.text === 'string' && d.text.startsWith('#') ? scope[d.text] ?? '' : d.text ?? ''; }
-  const lines = String(text).split('\n').length;
-  const w = dim(d.size?.[0], parent.w, parent.w), h = dim(d.size?.[1], parent.h, lines * 10 * scale);
+  const w = dim(d.size?.[0], parent.w, parent.w);
+  // labels with a 'default' height wrap to their width in Bedrock: estimate ~5.6 px per glyph at scale 1
+  const lines = String(text).replace(/§./g, '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * 5.6 * scale) / Math.max(1, w))), 0);
+  const h = dim(d.size?.[1], parent.h, lines * 10 * scale);
   const [ax, ay] = anchorPt(d.anchor_from ?? 'center', parent.w, parent.h), [bx, by] = anchorPt(d.anchor_to ?? 'center', w, h);
   const x = parent.x + ax + (d.offset?.[0] ?? 0) - bx, y = parent.y + ay + (d.offset?.[1] ?? 0) - by;
   const layer = parent.layer + (d.layer ?? 0);

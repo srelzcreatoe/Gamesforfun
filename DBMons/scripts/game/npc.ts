@@ -17,6 +17,7 @@ import { hudRefresh, hudBanner, cobbleUI, themeOf } from './hud';
 import { starterForm, FORMS } from '../core/uicodec';
 import { floatText } from './fx';
 import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars, npcAnim } from './util';
+import { storyOn, storyPrologue, gymGate, leagueGate, onStoryNpc, storyGoalText, inScene } from './story';
 
 /** Every first-stage starter (one line per element), in Dex order. */
 export const STARTERS = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
@@ -47,6 +48,8 @@ function dirText(from: Vector3, to: Vector3): string {
 }
 
 function nextGoal(p: Player): string {
+  const sg = storyGoalText(p);
+  if (sg) return sg;
   const d = getData(p);
   for (let i = 0; i < GYMS.length; i++) if (!(d.badges & (1 << i))) {
     const g = GYMS[i];
@@ -101,6 +104,11 @@ async function professor(p: Player) {
       psound(p, 'dbmon.sfx.badge');
       particle(p.dimension, 'dbmon:evolve_burst', add(p.location, { x: 0, y: 1.2, z: 0 }));
       msg(p, `§a§l${s.name} joined your team!§r §7Received 10 Capsules, 5 Tonics, 3 Rosy Berries and your §bDBMon Pad§7.`);
+      if (storyOn(p)) {
+        await info(p, '§lProfessor Ada Quill', `${s.name} already looks happy with you!\n\n§eTips:§r\n• Your §bDBMon Pad§r holds your party, PC, Dex, bag and story §6Journal§r.\n• Hit a wild DBMon to battle it, or throw a Capsule at it.\n• Sneak + use on your own DBMon to open its menu. Ride big ones!\n• Heal at §dDBMon Centers§r. Route trainers challenge you on sight.`, 'Thanks, Professor!');
+        await storyPrologue(p);
+        return;
+      }
       await info(p, '§lProfessor Ada Quill', `${s.name} already looks happy with you!\n\n§eTips:§r\n• Use your §bDBMon Pad§r to see your party, PC, Dex and bag.\n• Hit a wild DBMon to start a battle, or throw a Capsule at it.\n• Sneak + use on your own DBMon to open its menu. Ride big ones!\n• Heal at §dDBMon Centers§r. Trainers on the routes will challenge you on sight.\n\n${nextGoal(p)}`, 'Thanks, Professor!');
       return;
     }
@@ -197,6 +205,8 @@ async function leader(p: Player, e: Entity, siteId: string) {
   const g = GYMS[i];
   const d = getData(p);
   const has = (d.badges & (1 << i)) !== 0;
+  const gate = gymGate(p, i);
+  if (gate) { await info(p, `§l${g.leader}§r - ${g.title}`, `"Hold on, challenger."\n\n${gate}`); return; }
   const body = has
     ? `"${g.lose}"\n\nYou already earned the §l${g.badge}§r. Want a rematch for practice?`
     : `"${g.quote}"\n\n§7${g.gym} - ${typeLabel(g.type)} specialist.\nWin to earn the §l${g.badge}§r§7.`;
@@ -230,6 +240,8 @@ async function elite(p: Player, e: Entity, siteId: string) {
   const E = LEAGUE.elite[i];
   const d = getData(p);
   if (badgeCount(d) < 8) { await info(p, `§l${E.name}§r`, `"Only trainers with all 8 gym badges may challenge the Elite Council."\n\n§7Badges: ${badgeCount(d)}/8`); return; }
+  const lg = leagueGate(p);
+  if (lg) { await info(p, `§l${E.name}§r`, lg); return; }
   if (d.elite < i) { await info(p, `§l${E.name}§r`, `"Challenge the Council in order. First, defeat ${LEAGUE.elite[d.elite].name}."`); return; }
   if (d.elite > i) { await info(p, `§l${E.name}§r`, `"You have already bested me. Move on - the next hall awaits."`); return; }
   const ok = await confirm(p, `§l${E.name}§r - ${E.title}`, `"${E.quote}"\n\n§7Lose once and your League run starts over.`, 'Battle!', 'Not yet');
@@ -284,7 +296,7 @@ const TIPS = [
 ];
 
 export async function onNpcInteract(p: Player, e: Entity) {
-  if (inBattle(p)) return;
+  if (inBattle(p) || inScene(p)) return;
   const n = npcInfo(e);
   if (!n) return;
   try { e.teleport(e.location, { facingLocation: p.location }); } catch { /* */ }
@@ -305,6 +317,7 @@ export async function onNpcInteract(p: Player, e: Entity) {
       case 'elite': await elite(p, e, n.site); break;
       case 'champion': await champion(p, e, n.site); break;
       case 'trainer': await routeTalk(p, e, n.id); break;
+      case 'story': await onStoryNpc(p, e); break;
       default: await info(p, n.name, `"${TIPS[Math.floor(Math.random() * TIPS.length)]}"`);
     }
   } catch (err) { errorLog('npc', err); }
@@ -376,7 +389,7 @@ export function routeTick(p: Player) {
       if (e) { try { e.setProperty('dbmon:skin', NPC_SKIN(def.npc)); e.addTag(tag); e.addTag('dbm_route'); } catch { /* */ } }
     }
     // sight check
-    if (inBattle(p) || engaging.has(p.id) || !usable(p)) return;
+    if (inBattle(p) || inScene(p) || engaging.has(p.id) || !usable(p)) return;
     for (const e of dim.getEntities({ type: 'dbmon:npc', tags: ['dbm_route'], location: p.location, maxDistance: 9 })) {
       const n = npcInfo(e);
       if (!n || isBeaten(p, n.id)) continue;

@@ -120,6 +120,16 @@ function hudScreen() {
   const partyCol = { type: 'panel', size: [64, 150], offset: [2, -2], anchor_from: 'left_middle', anchor_to: 'left_middle', layer: 20, visible: false,
     bindings: [glob('#hud_title_text_string'), view(pShow, '#visible')], controls: slots };
   void party;
+  // story quest tracker (top right): chapter title + current goal
+  const qt = hudSource('#hud_title_text_string', PARTY, '');
+  const qVis = `((not ((#raw - '${L.party.prefix}') = #raw)) and (not (${sliceExpr(PARTY.o.qt)} = '')))`;
+  const quest = { type: 'panel', size: [196, 30], offset: [-4, 4], anchor_from: 'top_right', anchor_to: 'top_right', layer: 20, visible: false,
+    bindings: [glob('#hud_title_text_string'), view(qVis, '#visible')], controls: [
+      { bg: { type: 'image', texture: 'textures/dbm/qt_bg', size: [196, 30], layer: 1 } },
+      { ic: { type: 'image', texture: 'textures/dbm/qt_icon', size: [9, 9], offset: [8, 4], anchor_from: 'top_left', anchor_to: 'top_left', layer: 2 } },
+      ...qt.label('qt', [20, 5, 172, 9], { scale: 0.78, color: [1, 0.84, 0.42] }),
+      ...qt.label('qg', [9, 17, 184, 9], { scale: 0.7, color: [0.96, 0.96, 1] }),
+    ] };
   // banner (free text after the party record)
   const banner = { type: 'label', size: [400, 'default'], offset: [0, 58], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 40, text: '#text', color: [1, 1, 1], shadow: true,
     font_scale_factor: 1.6, text_alignment: 'center', localize: false,
@@ -162,10 +172,11 @@ function hudScreen() {
   return {
     namespace: 'hud',
     root_panel: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: [
-      { 'dbm_party@hud.dbm_party_column': {} }, { 'dbm_banner@hud.dbm_banner': {} }, { 'dbm_battle@hud.dbm_battle_overlay': {} },
+      { 'dbm_party@hud.dbm_party_column': {} }, { 'dbm_quest@hud.dbm_quest': {} }, { 'dbm_banner@hud.dbm_banner': {} }, { 'dbm_battle@hud.dbm_battle_overlay': {} },
       { 'dbm_classic_party@hud.dbm_party_panel': {} }, { 'dbm_classic_battle@hud.dbm_battle_panel': {} },
     ] }] },
     dbm_party_column: partyCol,
+    dbm_quest: quest,
     dbm_banner: banner,
     dbm_battle_overlay: battle,
     dbm_party_panel: { ...panel('dbp:', '#hud_title_text_string'), anchor_from: 'left_middle', anchor_to: 'left_middle', offset: [3, -10] },
@@ -326,6 +337,31 @@ function starterForm() {
   return screen('dbm.starter', [centered(300, 180, c)]);
 }
 
+// ------------------------------------------------------------------------------------ story dialogue
+function dialogForm() {
+  const D = L.forms.dialog;
+  const W = 364, H = 98;
+  const c = [
+    formImg(D.box, [0, 16, W, 82], { layer: 1 }),
+    formImg(D.frame, [10, 0, 62, 62], { layer: 3 }),
+    formImg(D.pic, [17, 7, 48, 48], { layer: 4 }),
+    formImg(D.name, [80, 6, 128, 17], { layer: 3 }),
+    formLabel(D.name, [86, 10, 118, 10], { scale: 0.92, shadow: true, layer: 5 }),
+    formLabel(D.tag, [212, 21, 144, 8], { scale: 0.58, align: 'right', shadow: true, layer: 5 }),
+    { text: { type: 'panel', size: [272, 66], offset: [82, 28], anchor_from: 'top_left', anchor_to: 'top_left', layer: 5, clips_children: true, controls: [
+      { lbl: { type: 'label', size: [272, 'default'], anchor_from: 'top_left', anchor_to: 'top_left', layer: 5, text: '#form_text', color: [1, 1, 1], shadow: true, font_scale_factor: 0.86, localize: false,
+        bindings: [{ binding_name: '#form_text' }] } }] } },
+    // the whole box advances; the arrow sits in the corner
+    formButton(D.next, [0, 16, W, 82], { bg: [W - 24, 60, 16, 16], ovRect: [W - 26, 58, 20, 20], label: false }),
+  ];
+  for (let i = 0; i < D.nchoices; i++) c.push(formButton(D.choices + i, [W - 150, -88 + i * 21, 148, 19], { label: [10, 5, 134, 10], scale: 0.8 }));
+  const bar = (anchor, h) => ({ [`bar_${anchor}`]: { type: 'image', texture: 'textures/dbm/bar_black', size: ['100%', h], anchor_from: anchor, anchor_to: anchor, alpha: 0.92, layer: 1 } });
+  return screen('dbm.dialog', [
+    bar('top_middle', 26), bar('bottom_middle', 18),
+    { [key('dl')]: { type: 'collection_panel', collection_name: 'form_buttons', size: [W, H], offset: [0, -12], anchor_from: 'bottom_middle', anchor_to: 'bottom_middle', layer: 4, controls: c } },
+  ]);
+}
+
 // ------------------------------------------------------------------------------------ write
 export function buildUIScreens({ RP }) {
   uid = 0;
@@ -337,11 +373,12 @@ export function buildUIScreens({ RP }) {
     long_form: { modifications: [{ array_name: 'bindings', operation: 'insert_back', value: [{ binding_name: '#title_text' }, view("(#title_text = (#title_text - 'dbm.'))", '#visible')] }] },
     dbm_router: { type: 'panel', size: ['100%', '100%'], bindings: [{ binding_name: '#title_text' }], controls: [
       { 'vanilla@server_form.long_form': {} }, { 'battle@server_form.dbm_battle': {} }, { 'party@server_form.dbm_party': {} },
-      { 'summary@server_form.dbm_summary': {} }, { 'starter@server_form.dbm_starter': {} }] },
+      { 'summary@server_form.dbm_summary': {} }, { 'starter@server_form.dbm_starter': {} }, { 'dialog@server_form.dbm_dialog': {} }] },
     dbm_battle: battleForm(),
     dbm_party: partyForm(),
     dbm_summary: summaryForm(),
     dbm_starter: starterForm(),
+    dbm_dialog: dialogForm(),
   };
   writeJSON(path.join(RP, 'ui/server_form.json'), sf, false);
   const kb = (f) => (fs.statSync(path.join(RP, 'ui', f)).size / 1024).toFixed(0);

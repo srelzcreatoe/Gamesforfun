@@ -23,6 +23,12 @@ function st(p: Player): HudState {
 }
 
 export const cobbleUI = (p: Player) => getData(p).ui !== 'k';
+
+/** Story quest tracker line (set by story.ts; kept as a hook so the HUD has no story dependency). */
+export interface QuestLine { title: string; goal: string }
+let questOf: (p: Player) => QuestLine | undefined = () => undefined;
+export function setQuestProvider(f: (p: Player) => QuestLine | undefined) { questOf = f; }
+function questSafe(p: Player): QuestLine | undefined { try { return questOf(p); } catch { return undefined; } }
 export const themeOf = (p: Player): Theme => (getData(p).theme === 'd' ? 'd' : 'l');
 
 // ------------------------------------------------------------------------------------ classic text
@@ -40,7 +46,9 @@ function partyText(p: Player): string {
   if (!d.hud || !d.party.length) return '';
   const lines = d.party.map((m) => monLine(m, m.uid === d.out));
   const header = `§l§6DB MONS§r  §7${icon('coin')}§e${d.coins}  §7${icon('badge_empty')}§f${badgeCount(d)}/8`;
-  return [header, ...lines].join('\n');
+  const q = questSafe(p);
+  const quest = q ? [`§6${q.title}`, `§7${q.goal}`] : [];
+  return [header, ...lines, ...quest].join('\n');
 }
 export function battleSideText(m: MonData, foe: boolean, trainerName?: string): string {
   const sp = SPECIES_BY_KEY[m.sp];
@@ -89,7 +97,7 @@ function push(p: Player, force = false) {
     const theme = themeOf(p);
     const show = d.hud && d.party.length > 0 && !s.battle;
     const banner = now < s.bannerUntil ? s.banner : '';
-    if (show || banner || s.battle) title = partyRecord(d.party, d.out, { theme, show, banner });
+    if (show || banner || s.battle) title = partyRecord(d.party, d.out, { theme, show, banner, quest: show ? questSafe(p) : undefined });
     if (s.battle) {
       subtitle = battleRecord(s.battle.ally, s.battle.foe, { theme, show: !s.battle.formOpen, turn: s.battle.turn, trainer: s.battle.trainer, log: s.battle.log });
       if (!title) title = partyRecord(d.party, d.out, { theme, show: false });

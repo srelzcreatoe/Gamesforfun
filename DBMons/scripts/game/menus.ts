@@ -15,6 +15,7 @@ import { inBattle, evolveSequence, promptLearn } from './battle';
 import { GYMS } from './trainers';
 import { gymLocation, leagueLocation } from './world';
 import { nearestGrove } from './grove';
+import { journal, storyGoalText } from './story';
 
 const ICON = (sp: string) => `textures/dbm/p/${sp}`;
 const BACK = { text: '§7Back', icon: 'textures/ui/dbmon/btn_back' };
@@ -31,6 +32,7 @@ export async function openPad(p: Player) {
       { text: '§lBag\n§r§8Items & medicine', icon: 'textures/ui/dbmon/btn_bag' },
       { text: '§lTrainer Card\n§r§8Badges & records', icon: 'textures/ui/dbmon/btn_card' },
       { text: '§lGuide & Map\n§r§8Where to go next', icon: 'textures/ui/dbmon/btn_map' },
+      { text: '§l§6Journal\n§r§8Story & quests', icon: 'textures/dbm/qt_icon' },
       { text: '§lSettings', icon: 'textures/ui/dbmon/btn_settings' },
     ]);
     if (c < 0) return;
@@ -40,7 +42,8 @@ export async function openPad(p: Player) {
     else if (c === 3) await bagMenu(p);
     else if (c === 4) await trainerCard(p);
     else if (c === 5) await guide(p);
-    else if (c === 6) await settings(p);
+    else if (c === 6) await journal(p);
+    else if (c === 7) await settings(p);
   }
 }
 
@@ -371,6 +374,8 @@ export async function guide(p: Player) {
   const sp = world.getDefaultSpawnLocation();
   const next = GYMS.findIndex((_, i) => !(d.badges & (1 << i)));
   const lines: string[] = [];
+  const sg = storyGoalText(p);
+  if (sg) lines.push(`§e► Story: §r${sg}`, '');
   if (!d.starter) lines.push(`§e► Visit Professor Ada Quill's lab: ${dirText(p, sp.x + 8, sp.z + 8)}`);
   else if (next >= 0) {
     const g = GYMS[next];

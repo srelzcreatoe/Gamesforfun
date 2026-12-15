@@ -50,6 +50,15 @@ export const NPCS = [
     ['#f0d0b8', '#d8d8d8', 'bun', '#8a6aa8', '#5a4a6a'],
     ['#c89070', '#4a2a1a', 'short', '#5a9a6a', '#4a4030'],
   ].map(([skin, hair, hs, shirt, pants], i) => ({ id: `town_${i}`, role: 'townsfolk', name: 'Villager', outfit: { skin, hair, hairStyle: hs, shirt, pants, shoes: '#3a2a20' } })),
+  // ---- story cast (appended: keeps the skin indices above stable)
+  { id: 'rival', role: 'story', name: 'Rook', outfit: { skin: '#e8c098', hair: '#2ab8b0', hairStyle: 'spiky', shirt: '#1e1e2a', shirt2: '#2ab8b0', pants: '#2a2a3a', shoes: '#f0f0f0', coat: '#c8372a', scarf: '#f0c030', eye: '#b02a2a', gloves: '#1e1e2a' } },
+  { id: 'hollow_m', role: 'story', name: 'Hollow Grunt', outfit: { skin: '#d8a880', hair: '#2a2a2a', hairStyle: 'short', shirt: '#24182e', shirt2: '#8a5ad8', pants: '#16121e', shoes: '#0a0a10', gloves: '#8a5ad8', belt: '#8a5ad8', emblem: '#c49aff', mask: '#6a3ab0', hat: { style: 'beanie', color: '#16121e' } } },
+  { id: 'hollow_f', role: 'story', name: 'Hollow Grunt', outfit: { skin: '#f0c8a8', hair: '#6a3a9a', hairStyle: 'ponytail', shirt: '#24182e', shirt2: '#8a5ad8', pants: '#16121e', shoes: '#0a0a10', gloves: '#8a5ad8', belt: '#8a5ad8', emblem: '#c49aff', mask: '#6a3ab0' } },
+  { id: 'admin_vex', role: 'story', name: 'Admin Vex', outfit: { skin: '#e8d0c8', hair: '#d8d4ec', hairStyle: 'long', shirt: '#16121e', shirt2: '#b07aff', pants: '#16121e', shoes: '#2a1a3a', coat: '#3a2458', emblem: '#d8b8ff', eye: '#b07aff', gloves: '#16121e' } },
+  { id: 'admin_kestrel', role: 'story', name: 'Admin Kestrel', outfit: { skin: '#b88060', hair: '#f0a020', hairStyle: 'mohawk', shirt: '#3a3a48', shirt2: '#ffd040', pants: '#24242e', shoes: '#ffd040', coat: '#2a2a34', goggles: '#ffd040', emblem: '#ffd040', gloves: '#ffd040' } },
+  { id: 'boss_malvek', role: 'story', name: 'Director Malvek', outfit: { skin: '#d8b8a0', hair: '#3a2a4a', hairStyle: 'swept', shirt: '#2a1a3a', shirt2: '#e0c060', pants: '#14101c', shoes: '#0a0a10', coat: '#14101c', glasses: true, emblem: '#e0c060', eye: '#b07aff', gloves: '#e0c060' } },
+  { id: 'warden_elm', role: 'story', name: 'Warden Elm', outfit: { skin: '#c89878', hair: '#e8e8e0', hairStyle: 'beard', shirt: '#5a7a3a', shirt2: '#c8b070', pants: '#4a3a2a', shoes: '#3a2a1a', coat: '#3e5a2e', hat: { style: 'wide', color: '#6a5a3a' }, scarf: '#c8a0e8' } },
+  { id: 'sister_lyra', role: 'story', name: 'Lyra', outfit: { skin: '#e8c098', hair: '#2ab8b0', hairStyle: 'long', shirt: '#f0f0f8', shirt2: '#2ab8b0', pants: '#3a3a50', shoes: '#f0f0f0', scarf: '#f0c030' } },
 ];
 
 // ------------------------------------------------------------------------------------------ skins
@@ -169,7 +178,41 @@ export function paintSkin(npc) {
     return tex(pants, x, y);
   });
   if (o.skirt) for (const leg of ['rpants', 'lpants']) for (const f of ['front', 'back', 'left', 'right']) paint(leg, f, (x, y) => (y < 4 ? tex(pants, x, y) : null));
+  // Team Hollow crescent-and-eye emblem (chest, and the coat's back when there is a coat)
+  if (o.emblem) {
+    const E = C(o.emblem);
+    const CRES = ['.XX..', 'X..X.', 'X.O..', 'X..X.', '.XX..'];
+    const mark = (x0, y0) => (x, y) => { const r = CRES[y - y0]; const ch = r && r[x - x0]; return ch === 'X' ? E : ch === 'O' ? mix(E, [255, 255, 255], 0.55) : null; };
+    paint(coat ? 'jacket' : 'body', 'back', mark(2, 3));
+    if (!coat) paint('body', 'front', mark(2, 2));
+    else paint('body', 'front', (x, y) => (y >= 2 && y <= 4 && (x === 3 || x === 4) ? (y === 3 ? mix(E, [255, 255, 255], 0.5) : E) : null));
+  }
+  // eye visor (hat layer, rows 3-4) with glowing lenses
+  if (o.mask) paint('hat', 'front', (x, y) => (y === 3 || y === 4 ? ((x === 1 || x === 2 || x === 5 || x === 6) && y === 4 ? [235, 220, 255] : shade(C(o.mask), y === 3 ? 1.1 : 0.85)) : null));
   return img;
+}
+
+/** 32x32 bust for the dialogue box: the head (with its hat layer) at 3x, shoulders below. */
+export function paintPortrait(npc) {
+  const skin = paintSkin(npc);
+  const out = new Img(32, 32);
+  const blit = (part, face, dx, dy, k, rows = 99) => {
+    const [u, v, w, h] = PARTS[part][face];
+    for (let y = 0; y < Math.min(h, rows); y++) for (let x = 0; x < w; x++) {
+      const c = skin.get(u + x, v + y);
+      if (!c[3]) continue;
+      for (let yy = 0; yy < k; yy++) for (let xx = 0; xx < k; xx++) {
+        const X = dx + x * k + xx, Y = dy + y * k + yy;
+        if (X >= 0 && Y >= 0 && X < 32 && Y < 32) out.set(X, Y, c, c[3]);
+      }
+    }
+  };
+  // shoulders: torso + arms (top rows), jacket and sleeves over them
+  blit('body', 'front', 4, 25, 3, 3); blit('jacket', 'front', 4, 25, 3, 3);
+  blit('rarm', 'front', -8, 25, 3, 3); blit('rsleeve', 'front', -8, 25, 3, 3);
+  blit('larm', 'front', 28, 25, 3, 3); blit('lsleeve', 'front', 28, 25, 3, 3);
+  blit('head', 'front', 4, 1, 3); blit('hat', 'front', 4, 1, 3);
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------ capsule models

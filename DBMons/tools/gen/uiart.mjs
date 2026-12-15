@@ -257,6 +257,59 @@ function dot(kind) {
 }
 function small(symKey, col) { const g = new Img(7, 7); sym(g, symKey, 0, 0, 1, col); return g; }
 
+// ------------------------------------------------------------------------------------ story dialogue + quest tracker
+export const FACTIONS = {
+  hero: [70, 140, 240], rival: [222, 62, 52], hollow: [134, 72, 214], legend: [240, 186, 52], elder: [92, 172, 88],
+  league: [226, 196, 86], ally: [64, 182, 196], folk: [136, 140, 160],
+};
+function dialogBox() {
+  const g = new Img(32, 32);
+  rr(g, 0, 0, 32, 32, 7, (x, y, v) => mix([30, 30, 48], [12, 12, 22], v), [6, 6, 12], 232);
+  rr(g, 2, 2, 28, 28, 5, null, [86, 78, 128]);
+  for (let x = 7; x < 25; x++) g.set(x, 3, [130, 120, 180], 200);
+  return g;
+}
+function portraitFrame() {
+  const g = new Img(56, 56);
+  rr(g, 0, 0, 56, 56, 10, (x, y, v) => mix([64, 66, 98], [26, 26, 42], v), [8, 8, 14]);
+  rr(g, 2, 2, 52, 52, 8, null, [214, 184, 108]);
+  rr(g, 4, 4, 48, 48, 7, null, [96, 86, 60]);
+  return g;
+}
+function namePlate(col) {
+  const g = new Img(24, 16);
+  rr(g, 0, 0, 24, 16, 5, (x, y, v) => mix(mix(col, [255, 255, 255], 0.18), shade(col, 0.7), v), shade(col, 0.4));
+  for (let x = 4; x < 20; x++) g.set(x, 1, mix(col, [255, 255, 255], 0.5));
+  return g;
+}
+function choiceButton() {
+  const g = new Img(24, 16);
+  rr(g, 0, 0, 24, 16, 4, (x, y, v) => mix([46, 46, 70], [24, 24, 38], v), [8, 8, 14], 236);
+  for (let y = 3; y < 13; y++) { g.set(2, y, [240, 196, 80]); g.set(3, y, [200, 150, 50]); }
+  return g;
+}
+function nextArrow() {
+  const g = new Img(16, 16);
+  circle(g, 8, 8, 7.5, (x, y, d) => mix([250, 214, 110], [200, 140, 40], d), [70, 46, 10]);
+  for (let y = 4; y <= 11; y++) for (let x = 6; x <= 6 + Math.min(y - 4, 11 - y); x++) g.set(x, y, [40, 26, 8]);
+  return g;
+}
+function questBack() {
+  const g = new Img(24, 24);
+  rr(g, 0, 0, 24, 24, 6, (x, y, v) => mix([24, 24, 40], [12, 12, 22], v), [6, 6, 12], 210);
+  for (let y = 4; y < 20; y++) { g.set(2, y, [240, 196, 80]); g.set(3, y, [196, 146, 44]); }
+  return g;
+}
+function questIcon() {
+  const g = new Img(11, 11);
+  const pts = [];
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 2.3 : 5.2; pts.push([5.5 + Math.cos(a) * r, 5.5 + Math.sin(a) * r]); }
+  const inside = (x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  for (let y = 0; y < 11; y++) for (let x = 0; x < 11; x++) if (inside(x + 0.5, y + 0.5)) g.set(x, y, y < 5 ? [255, 230, 130] : [240, 180, 50]);
+  return outline(g, [80, 50, 10]);
+}
+function bar1(col) { const g = new Img(4, 4); g.fill(0, 0, 4, 4, col); return g; }
+
 // ------------------------------------------------------------------------------------ build
 export function buildUIArt({ RP, types }) {
   const D = path.join(RP, 'textures/dbm');
@@ -304,5 +357,15 @@ export function buildUIArt({ RP, types }) {
   save('mn_run', menuButton([70, 136, 232], 'run'));
   save('mn_forfeit', menuButton([126, 130, 148], 'run'));
   save('mn_back', menuButton([110, 116, 136], 'back'));
+  // story dialogue + quest tracker
+  nine(D, 'dlg_box', dialogBox(), 9);
+  save('dlg_pf', portraitFrame());
+  for (const [f, c] of Object.entries(FACTIONS)) nine(D, `np_${f}`, namePlate(c), 6);
+  nine(D, 'dlg_ch', choiceButton(), 6);
+  save('dlg_next', nextArrow());
+  nine(D, 'qt_bg', questBack(), 7);
+  save('qt_icon', questIcon());
+  save('bar_black', bar1([0, 0, 0]));
+  n += 7 + Object.keys(FACTIONS).length;
   console.log(`[uiart] ${n + 14} UI textures in textures/dbm`);
 }

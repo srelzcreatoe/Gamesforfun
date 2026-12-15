@@ -10,6 +10,14 @@
    [
     "show",
     1
+   ],
+   [
+    "qt",
+    34
+   ],
+   [
+    "qg",
+    46
    ]
   ],
   "slots": 6,
@@ -197,6 +205,17 @@
    "title": 48,
    "inner": 49,
    "count": 50
+  },
+  "dialog": {
+   "choices": 0,
+   "nchoices": 4,
+   "next": 4,
+   "name": 5,
+   "pic": 6,
+   "box": 7,
+   "frame": 8,
+   "tag": 9,
+   "count": 10
   }
  }
 }

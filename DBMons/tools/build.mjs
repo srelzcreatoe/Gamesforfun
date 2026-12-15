@@ -10,7 +10,7 @@ import { buildSpeciesAssets, behaviorEntity, clientEntity, SIZE_CLASS } from './
 import { renderControllers, animationControllers } from './gen/shared.mjs';
 import { buildParticles, buildAtlas } from './gen/particles.mjs';
 import { itemIcon, blockTextures, badgeIcon } from './gen/icons.mjs';
-import { NPCS, paintSkin, capsuleGeometry, capsuleTexture, capsuleAnimations, CAPSULE_ORDER } from './gen/npc.mjs';
+import { NPCS, paintSkin, paintPortrait, capsuleGeometry, capsuleTexture, capsuleAnimations, CAPSULE_ORDER } from './gen/npc.mjs';
 import * as NA from './gen/npc_assets.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -117,6 +117,8 @@ writeJSON(path.join(RP, 'animations/dbmon_npc.animation.json'), NA.npcAnimations
 writeJSON(path.join(RP, 'entity/dbmon_npc.entity.json'), NA.npcClientEntity());
 writeJSON(path.join(BP, 'entities/dbmon_npc.json'), NA.npcBehavior());
 NPCS.forEach((n) => paintSkin(n).save(path.join(RP, `textures/entity/dbmon_npc/${n.id}.png`)));
+fs.mkdirSync(path.join(RP, 'textures/dbm/portrait'), { recursive: true });
+NPCS.forEach((n) => paintPortrait(n).save(path.join(RP, `textures/dbm/portrait/${n.id}.png`)));
 L('entity.dbmon:npc.name', 'Trainer');
 writeJSON(path.join(RP, 'models/entity/dbmon_capsule.geo.json'), capsuleGeometry('geometry.dbmon.capsule'));
 writeJSON(path.join(RP, 'models/entity/dbmon_empty.geo.json'), NA.emptyGeometry());

@@ -7,7 +7,7 @@ import NPC_IDS from '../../build/gen/npcs.json';
 import { worldGet, worldSet } from './store';
 import { overworld, onlinePlayers, dist2, errorLog, isValid } from './util';
 
-export type SiteKind = 'lab' | 'center' | 'gym' | 'elite' | 'champion';
+export type SiteKind = 'lab' | 'center' | 'gym' | 'elite' | 'champion' | 'outpost';
 export interface Site {
   id: string; kind: SiteKind; cx: number; cz: number;
   fx: number; fz: number;               // unit cardinal vector pointing out of the front door
@@ -65,9 +65,14 @@ function centerSite(id: string, c: { x: number; z: number }, face: { x: number; 
 export function initSites() {
   const saved = worldGet<Site[] | null>(SITES_KEY, null);
   enabled = worldGet<boolean>('dbm:structures', true);
-  if (saved && saved.length) { sites = saved; return; }
   const sp = world.getDefaultSpawnLocation();
   const S = { x: Math.round(sp.x), z: Math.round(sp.z) };
+  if (saved && saved.length) {
+    sites = saved;
+    // worlds from before the story update get the Team Hollow Outpost added
+    if (!sites.some((s) => s.id === 'outpost')) { sites.push(outpostSite(S)); worldSet(SITES_KEY, sites); }
+    return;
+  }
   const list: Site[] = [];
   const labC = { x: S.x + 14, z: S.z + 4 };
   list.push({ id: 'lab', kind: 'lab', cx: labC.x, cz: labC.z, ...cardinalToward(labC, S), W: 13, D: 11, H: 6, theme: 'lab', npcs: [
@@ -97,9 +102,17 @@ export function initSites() {
     list.push(gymSite(`elite_${i}`, 'elite', pos, at(-30, 0), e.type, e.npc, 'elite', e.name, i));
   });
   list.push(gymSite('champion', 'champion', at(46, 0), at(-30, 0), 'lumen', 'champion', 'champion', LEAGUE.champion.name, 0, true));
+  list.push(outpostSite(S));
   sites = list;
   worldSet(SITES_KEY, sites);
 }
+
+/** Team Hollow's camp (story chapter 8): far out between the frost and shade gyms. */
+function outpostSite(S: { x: number; z: number }): Site {
+  const c = polar(S, 1000, 222);
+  return { id: 'outpost', kind: 'outpost', cx: c.x, cz: c.z, ...cardinalToward(c, S), W: 31, D: 31, H: 10, theme: 'shade', npcs: [] };
+}
+export function outpostLocal(lx: number, lz: number): Vector3 | undefined { const s = siteById('outpost'); return s ? spot(s, lx, 1, lz) : undefined; }
 
 export const allSites = () => sites;
 export const siteById = (id: string) => sites.find((s) => s.id === id);
@@ -267,6 +280,60 @@ function labOps(s: Site): Op[] {
   return ops;
 }
 
+function outpostOps(s: Site): Op[] {
+  const { W, D } = s;
+  const mid = (W - 1) / 2;
+  const ops: Op[] = [];
+  box(ops, -2, 1, -5, W + 1, 12, D + 1, 'minecraft:air');
+  box(ops, -2, -4, -5, W + 1, -1, D + 1, 'minecraft:dirt');
+  box(ops, -2, 0, -5, W + 1, 0, D + 1, 'minecraft:coarse_dirt');
+  box(ops, 2, 0, 2, W - 3, 0, D - 3, 'minecraft:podzol');
+  // perimeter fence with a gate gap, soul lanterns on posts
+  walls(ops, W, D, 1, 1, 'minecraft:dark_oak_fence');
+  box(ops, mid - 2, 1, 0, mid + 2, 1, 0, 'minecraft:air');
+  for (let x = 0; x < W; x += 6) { box(ops, x, 2, 0, x, 2, 0, 'minecraft:soul_lantern'); box(ops, x, 2, D - 1, x, 2, D - 1, 'minecraft:soul_lantern'); }
+  for (let z = 6; z < D; z += 6) { box(ops, 0, 2, z, 0, 2, z, 'minecraft:soul_lantern'); box(ops, W - 1, 2, z, W - 1, 2, z, 'minecraft:soul_lantern'); }
+  // gate posts with purple banners of wool
+  for (const x of [mid - 3, mid + 3]) { box(ops, x, 1, -1, x, 5, -1, 'minecraft:dark_oak_log'); box(ops, x, 3, -2, x, 5, -2, 'minecraft:purple_wool'); box(ops, x, 6, -1, x, 6, -1, 'minecraft:soul_lantern'); }
+  box(ops, mid - 3, 6, -1, mid + 3, 6, -1, 'minecraft:dark_oak_planks');
+  box(ops, mid - 1, 5, -1, mid + 1, 5, -1, 'minecraft:crying_obsidian');
+  // paths
+  box(ops, mid - 1, 0, -4, mid + 1, 0, D - 4, 'minecraft:polished_blackstone_bricks');
+  box(ops, 3, 0, mid + 3, W - 4, 0, mid + 3, 'minecraft:polished_blackstone_bricks');
+  // corner watchtowers
+  for (const [x, z] of [[2, 2], [W - 3, 2], [2, D - 3], [W - 3, D - 3]]) {
+    box(ops, x, 1, z, x, 5, z, 'minecraft:dark_oak_log');
+    box(ops, x - 1, 6, z - 1, x + 1, 6, z + 1, 'minecraft:dark_oak_planks');
+    box(ops, x, 7, z, x, 7, z, 'minecraft:soul_lantern');
+  }
+  // A-frame tents (purple/black canvas)
+  const tent = (x0: number, z0: number) => {
+    box(ops, x0, 1, z0, x0, 1, z0 + 5, 'minecraft:purple_wool'); box(ops, x0 + 4, 1, z0, x0 + 4, 1, z0 + 5, 'minecraft:purple_wool');
+    box(ops, x0 + 1, 2, z0, x0 + 1, 2, z0 + 5, 'minecraft:purple_wool'); box(ops, x0 + 3, 2, z0, x0 + 3, 2, z0 + 5, 'minecraft:purple_wool');
+    box(ops, x0 + 2, 3, z0, x0 + 2, 3, z0 + 5, 'minecraft:black_wool');
+    box(ops, x0 + 1, 1, z0 + 5, x0 + 3, 1, z0 + 5, 'minecraft:black_wool');
+    box(ops, x0 + 2, 2, z0 + 5, x0 + 2, 2, z0 + 5, 'minecraft:black_wool');
+    box(ops, x0 + 1, 0, z0 + 1, x0 + 3, 0, z0 + 4, 'minecraft:purple_carpet');
+  };
+  tent(4, 5); tent(W - 9, 5); tent(4, D - 11); tent(W - 9, D - 11);
+  // supply crates
+  for (const [x, z] of [[10, 4], [11, 4], [10, 5], [W - 12, 4], [W - 11, D - 5], [9, D - 5]]) box(ops, x, 1, z, x, 1, z, 'minecraft:barrel');
+  box(ops, 11, 2, 4, 11, 2, 4, 'minecraft:barrel');
+  // the Dream Siphon: a dark tower with a crying-obsidian core and harvested crystals
+  const tz = mid + 6;
+  box(ops, mid - 3, 1, tz - 3, mid + 3, 1, tz + 3, 'minecraft:polished_blackstone_bricks');
+  box(ops, mid - 2, 2, tz - 2, mid + 2, 2, tz + 2, 'minecraft:polished_blackstone');
+  box(ops, mid - 1, 3, tz - 1, mid + 1, 7, tz + 1, 'minecraft:polished_blackstone');
+  box(ops, mid, 3, tz, mid, 9, tz, 'minecraft:crying_obsidian');
+  box(ops, mid - 1, 5, tz - 1, mid + 1, 5, tz + 1, 'minecraft:purple_stained_glass');
+  box(ops, mid, 5, tz, mid, 5, tz, 'minecraft:crying_obsidian');
+  box(ops, mid - 1, 8, tz - 1, mid + 1, 8, tz + 1, 'minecraft:amethyst_block');
+  box(ops, mid, 10, tz, mid, 10, tz, 'minecraft:end_rod');
+  for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { box(ops, mid + dx, 2, tz + dz, mid + dx, 2, tz + dz, 'minecraft:amethyst_block'); box(ops, mid + dx, 3, tz + dz, mid + dx, 3, tz + dz, 'dbmon:dream_crystal'); }
+  box(ops, mid - 2, 1, tz - 4, mid + 2, 1, tz - 4, 'minecraft:polished_blackstone_stairs');
+  return ops;
+}
+
 const building = new Set<string>();
 
 function buildSite(dim: Dimension, s: Site) {
@@ -275,7 +342,7 @@ function buildSite(dim: Dimension, s: Site) {
   if (gy === undefined) return;
   s.gy = gy;
   building.add(s.id);
-  const ops = s.kind === 'center' ? centerOps(s) : s.kind === 'lab' ? labOps(s) : gymOps(s);
+  const ops = s.kind === 'center' ? centerOps(s) : s.kind === 'lab' ? labOps(s) : s.kind === 'outpost' ? outpostOps(s) : gymOps(s);
   // the lab has a bigger plaza: clear above it too
   if (s.kind === 'lab') ops.unshift([-2, 1, -12, s.W + 1, 6, -5, 'minecraft:air'], [-2, -3, -12, s.W + 1, -1, -5, 'minecraft:stone_bricks']);
   let failed = 0;
@@ -298,6 +365,7 @@ export function siteTitle(s: Site): string {
   if (s.kind === 'center') return 'DBMon Center';
   if (s.kind === 'gym') return LEAGUE.gyms[s.index ?? 0].gym;
   if (s.kind === 'elite') return `Elite Hall of ${LEAGUE.elite[s.index ?? 0].name}`;
+  if (s.kind === 'outpost') return 'Team Hollow Outpost';
   return 'Champion Hall';
 }
 

@@ -28,6 +28,8 @@ export interface BattleOptions {
   music?: string;
   onWin?: (p: Player) => void | Promise<void>;
   onLose?: (p: Player) => void | Promise<void>;
+  /** Called last with how the battle ended (story scenes branch on it). */
+  onEnd?: (p: Player, result: 'win' | 'lose' | 'capture' | 'run') => void | Promise<void>;
   noLoseTeleport?: boolean;
 }
 
@@ -938,6 +940,9 @@ async function finish(ctx: Ctx) {
   for (const [uidv, to] of ctx.pendingEvo) {
     const m = d.party.find((x) => x.uid === uidv);
     if (m && SPECIES_BY_KEY[m.sp]?.evolves.some((e) => e.to === to)) await evolveSequence(p, m, to);
+  }
+  if (o.onEnd) {
+    try { await o.onEnd(p, b.endReason === 'capture' ? 'capture' : won ? 'win' : lost ? 'lose' : 'run'); } catch (e) { errorLog('battle.onEnd', e); }
   }
 }
 
