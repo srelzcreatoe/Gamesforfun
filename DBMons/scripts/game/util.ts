@@ -22,6 +22,12 @@ export function isValid(e: Entity | undefined): e is Entity {
   try { return !!e && e.isValid; } catch { return false; }
 }
 
+/** Play one of the NPC gesture animations (talk, wave, bow, think, shrug, victory, surprised, ...). */
+export function npcAnim(e: Entity | undefined, name: string) {
+  if (!isValid(e)) return;
+  try { e.playAnimation(`animation.dbmon.npc.${name}`, { blendOutTime: 0.25 }); } catch { /* */ }
+}
+
 export function overworld(): Dimension { return world.getDimension('overworld'); }
 
 /** Minecraft colour code for a type */

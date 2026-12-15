@@ -98,6 +98,35 @@ export function buildAnimations(spec, meta, model) {
   ch('idle', 'sprout', 'rotation', [0, 0, `math.sin(${LT} * 140) * 6`]);
   for (const [s] of sides) ch('idle', `forearm_${s}`, 'rotation', [`math.sin(${LT} * 60 + 30) * 3`, 0, 0]);
 
+  // idle fidgets: every few seconds (offset per individual by v.seed) the creature does something —
+  // looks around, shakes itself off, scratches, sniffs the ground, preens, spins — so a resting
+  // creature never looks frozen. win() is a smooth 0..1..0 bump that lasts `dur` seconds every `per`.
+  const clock = (per, off) => `math.mod(${LT} + v.seed * ${f(1.7 + off)}, ${per})`;
+  const win = (per, dur, off = 0) => `(${clock(per, off)} < ${dur} ? math.sin(${clock(per, off)} * ${f(180 / dur)}) : 0)`;
+  const sweep = (per, dur, off = 0) => `math.sin(${clock(per, off)} * ${f(360 / dur)})`;
+  const upright = ['biped', 'golem'].includes(plan);
+  ch('idle', 'head', 'rotation', [`${win(9.3, 2.4)} * -6`, `${win(9.3, 2.4)} * ${sweep(9.3, 2.4)} * 34`, 0]);
+  if (tails.length) ch('idle', tails[0], 'rotation', [0, `${win(7.3, 0.8, 1)} * math.sin(${LT} * 1500) * 22`, 0]);
+  if (quadLegs.length || upright) ch('idle', 'body', 'rotation', [0, 0, `${win(13.9, 0.9, 6)} * math.sin(${LT} * 2000) * ${upright ? 4 : 6}`]);
+  if (quadLegs.length) {
+    ch('idle', 'head', 'rotation', [`${win(11.1, 1.8, 2)} * 24`, 0, 0]);                 // sniff the ground
+    if (has('neck')) ch('idle', 'neck', 'rotation', [`${win(11.1, 1.8, 2)} * 14`, 0, 0]);
+  }
+  if (upright && has('arm_r')) {
+    if (ape) for (const [s, sx] of sides) ch('idle', `arm_${s}`, 'rotation', [`${win(17.3, 1.8, 5)} * (-75 + math.sin(${LT} * 1500 + ${sx > 0 ? 180 : 0}) * 28)`, 0, 0]); // chest beat
+    else {
+      ch('idle', 'arm_r', 'rotation', [`${win(15.7, 1.8, 3)} * (-145 + math.sin(${LT} * 1400) * 8)`, 0, `${win(15.7, 1.8, 3)} * 18`]); // scratch head
+      ch('idle', 'forearm_r', 'rotation', [`${win(15.7, 1.8, 3)} * -55`, 0, 0]);
+      ch('idle', 'head', 'rotation', [0, 0, `${win(15.7, 1.8, 3)} * -8`]);
+    }
+  }
+  if (plan === 'bird') ch('idle', 'head', 'rotation', [`${win(12.7, 1.4, 2)} * 18`, `${win(12.7, 1.4, 2)} * 110`, 0]); // preen
+  if (plan === 'floater') ch('idle', 'body', 'rotation', [0, `(${clock(14.3, 4)} < 1.2 ? ${clock(14.3, 4)} * 300 : 0)`, 0]);  // twirl
+  if (plan === 'blob') ch('idle', 'root', 'position', [0, `${win(8.9, 0.55, 2)} * ${f(2.6 * kk)}`, 0]);                   // hop
+  if (plan === 'serpent' && has('neck')) ch('idle', 'neck', 'rotation', [`${win(10.3, 1.6, 2)} * -22`, 0, 0]);          // rear up
+  if (plan === 'fish') ch('idle', 'body', 'rotation', [0, `${win(6.7, 0.5, 2)} * math.sin(${LT} * 2200) * 9`, 0]);       // dart
+  if (plan === 'insect') ch('idle', 'head', 'rotation', [`${win(9.9, 0.8, 3)} * math.sin(${LT} * 2600) * 8`, 0, 0]);    // twitch
+
   // ----------------------------------------------------------------------------------- walk
   anim('walk', { loop: true });
   const sw = (amp, phase = 0) => `math.sin(${D} * ${freq} + ${phase}) * ${amp}`;
@@ -192,44 +221,51 @@ export function buildAnimations(spec, meta, model) {
     ch('battle', `ear_${s}`, 'rotation', ['10', 0, 0]);
   }
 
-  // ----------------------------------------------------------------------------------- sleep
-  anim('sleep', { loop: true });
+  // ----------------------------------------------------------------------------------- sleep / rest
+  // rest (sit / stay, pose 4+) is the same lowered body as sleep, but awake with the head up
   const slowBreath = (a) => `math.sin(${LT} * 60) * ${f(a)}`;
-  if (quadLegs.length) {
-    const drop = -legH * 0.78;
-    ch('sleep', 'body', 'position', [0, `${f(drop)} + ${slowBreath(0.2 * kk)}`, 0]);
-    // legs are children of the body, so they come down with it and fold flat
-    for (const l of quadLegs) ch('sleep', l, 'rotation', [l.includes('f') ? '-82' : '82', 0, 0]);
-    ch('sleep', 'head', 'rotation', ['14', '-14', '6']);
-    if (has('neck')) ch('sleep', 'neck', 'rotation', ['30', 0, 0]);
-  } else if (plan === 'biped' || plan === 'golem') {
-    const drop = -legH * 0.85;
-    ch('sleep', 'body', 'position', [0, `${f(drop)} + ${slowBreath(0.15 * kk)}`, 0]);
-    for (const [s] of sides) {
-      ch('sleep', `leg_${s}`, 'rotation', ['-82', 0, 0]);
-      ch('sleep', `arm_${s}`, 'rotation', ['-20', 0, 0]);
+  const lowPose = (name, asleep) => {
+    anim(name, { loop: true });
+    const hd = (rot) => ch(name, 'head', 'rotation', asleep ? rot : ['-4', 0, 0]);
+    if (quadLegs.length) {
+      const drop = -legH * 0.78;
+      ch(name, 'body', 'position', [0, `${f(drop)} + ${slowBreath(0.2 * kk)}`, 0]);
+      // legs are children of the body, so they come down with it and fold flat
+      for (const l of quadLegs) ch(name, l, 'rotation', [l.includes('f') ? '-82' : '82', 0, 0]);
+      hd(['14', '-14', '6']);
+      if (has('neck')) ch(name, 'neck', 'rotation', [asleep ? '30' : '-6', 0, 0]);
+    } else if (plan === 'biped' || plan === 'golem') {
+      const drop = -legH * 0.85;
+      ch(name, 'body', 'position', [0, `${f(drop)} + ${slowBreath(0.15 * kk)}`, 0]);
+      for (const [s] of sides) {
+        ch(name, `leg_${s}`, 'rotation', ['-82', 0, 0]);
+        ch(name, `arm_${s}`, 'rotation', [asleep ? '-20' : '-38', 0, 0]);
+      }
+      hd(['18', 0, '8']);
+    } else if (plan === 'bird') {
+      ch(name, 'body', 'position', [0, `${f(-legH * 0.9)} + ${slowBreath(0.15 * kk)}`, 0]);
+      for (const [s] of sides) ch(name, `leg_${s}`, 'scale', [1, 0.15, 1]);
+      hd(['22', '-25', 0]);
+    } else if (plan === 'insect') {
+      ch(name, 'body', 'position', [0, f(-legH * 0.7), 0]);
+      for (let i = 1; i <= 3; i++) for (const [s, sx] of sides) ch(name, `leg_${i}${s}`, 'rotation', [0, 0, `${-sx} * 40`]);
+    } else if (plan === 'floater') {
+      ch(name, 'body', 'position', [0, `${f(-(meta.hover || 3) * (asleep ? 0.7 : 0.45))} + ${slowBreath(0.3 * kk)}`, 0]);
+      if (asleep) ch(name, 'body', 'rotation', [0, 0, '8']);
+    } else if (plan === 'blob') {
+      ch(name, 'body', 'scale', ['1.06', `0.9 + math.sin(${LT} * 60) * 0.02`, '1.06']);
+    } else if (plan === 'serpent') {
+      if (has('neck')) ch(name, 'neck', 'rotation', asleep ? ['34', '20', 0] : ['-10', 0, 0]);
+      segs.forEach((sg, i) => ch(name, sg, 'rotation', [0, `${i % 2 ? -1 : 1} * 22`, 0]));
+    } else if (plan === 'fish') {
+      ch(name, 'tail', 'rotation', [0, `math.sin(${LT} * ${asleep ? 60 : 120}) * 6`, 0]);
     }
-    ch('sleep', 'head', 'rotation', ['18', 0, '8']);
-  } else if (plan === 'bird') {
-    ch('sleep', 'body', 'position', [0, `${f(-legH * 0.9)} + ${slowBreath(0.15 * kk)}`, 0]);
-    for (const [s] of sides) ch('sleep', `leg_${s}`, 'scale', [1, 0.15, 1]);
-    ch('sleep', 'head', 'rotation', ['22', '-25', 0]);
-  } else if (plan === 'insect') {
-    ch('sleep', 'body', 'position', [0, f(-legH * 0.7), 0]);
-    for (let i = 1; i <= 3; i++) for (const [s, sx] of sides) ch('sleep', `leg_${i}${s}`, 'rotation', [0, 0, `${-sx} * 40`]);
-  } else if (plan === 'floater') {
-    ch('sleep', 'body', 'position', [0, `${f(-(meta.hover || 3) * 0.7)} + ${slowBreath(0.3 * kk)}`, 0]);
-    ch('sleep', 'body', 'rotation', [0, 0, '8']);
-  } else if (plan === 'blob') {
-    ch('sleep', 'body', 'scale', ['1.06', `0.9 + math.sin(${LT} * 60) * 0.02`, '1.06']);
-  } else if (plan === 'serpent') {
-    if (has('neck')) ch('sleep', 'neck', 'rotation', ['34', '20', 0]);
-    segs.forEach((sg, i) => ch('sleep', sg, 'rotation', [0, `${i % 2 ? -1 : 1} * 22`, 0]));
-  } else if (plan === 'fish') {
-    ch('sleep', 'tail', 'rotation', [0, `math.sin(${LT} * 60) * 6`, 0]);
-  }
-  tails.forEach((t, i) => ch('sleep', t, 'rotation', [i === 0 ? '-20' : '0', i === 0 ? '45' : '30', 0]));
-  for (const [s] of sides) if (!birdWings) ch('sleep', `wing_${s}`, 'rotation', [0, 0, 0]);
+    tails.forEach((t, i) => ch(name, t, 'rotation', [i === 0 ? '-20' : '0', i === 0 ? '45' : '30', 0]));
+    for (const [s] of sides) if (!birdWings) ch(name, `wing_${s}`, 'rotation', [0, 0, 0]);
+    ch(name, 'root', 'position', [0, 0, 0]);       // every creature has a root: the file is never empty
+  };
+  lowPose('sleep', true);
+  lowPose('rest', false);
 
   // ----------------------------------------------------------------------------------- faint (holds)
   anim('faint', { loop: 'hold_on_last_frame', animation_length: 0.8 });
@@ -337,4 +373,4 @@ export function buildAnimations(spec, meta, model) {
   return { format_version: '1.8.0', animations: out };
 }
 
-export const ANIM_NAMES = ['idle', 'walk', 'fly', 'blink', 'pupils', 'look_at', 'battle', 'sleep', 'faint', 'attack', 'special', 'hurt', 'happy', 'roar', 'capture', 'sendout', 'evolve'];
+export const ANIM_NAMES = ['idle', 'walk', 'fly', 'blink', 'pupils', 'look_at', 'battle', 'sleep', 'rest', 'faint', 'attack', 'special', 'hurt', 'happy', 'roar', 'capture', 'sendout', 'evolve'];

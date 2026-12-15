@@ -82,7 +82,7 @@ function poseController(flier) {
       battle: { animations: ['battle'], transitions: go('battle'), blend_transition: 0.25 },
       sleep: { animations: ['sleep'], particle_effects: [{ effect: 'sleep', locator: 'top' }], transitions: go('sleep'), blend_transition: 0.4 },
       faint: { animations: ['faint'], transitions: go('faint'), blend_transition: 0.15 },
-      rest: { animations: ['idle', 'look_at'], transitions: go('rest'), blend_transition: 0.25 },
+      rest: { animations: ['rest', 'idle', 'look_at'], transitions: go('rest'), blend_transition: 0.3 },
     },
   };
 }

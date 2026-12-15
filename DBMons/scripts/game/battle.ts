@@ -126,7 +126,7 @@ async function intro(ctx: Ctx) {
   psound(p, 'dbmon.sfx.encounter');
   try { p.playMusic(o.music ?? (o.trainer ? 'dbmon.music.battle_trainer' : 'dbmon.music.battle_wild'), { loop: true, fade: 0.5, volume: 0.6 }); } catch { /* */ }
   if (o.npc && isValid(o.npc)) {
-    try { o.npc.teleport(o.npc.location, { facingLocation: p.location }); o.npc.playAnimation('animation.dbmon.npc.point'); } catch { /* */ }
+    try { o.npc.teleport(o.npc.location, { facingLocation: p.location }); o.npc.playAnimation('animation.dbmon.npc.battle_ready', { blendOutTime: 0.3 }); } catch { /* */ }
     particle(dim, 'dbmon:exclaim', add(o.npc.location, { x: 0, y: 2.4, z: 0 }));
   }
   if (o.wild && isValid(o.wild)) {
@@ -918,6 +918,7 @@ async function finish(ctx: Ctx) {
     const lose = Math.floor(d.coins * 0.1);
     d.coins -= lose;
     msg(p, `§c§lYou are out of usable DBMon!§r §7You dropped ${lose} coins in a panic and rushed back to safety...`);
+    if (o.npc && isValid(o.npc)) try { o.npc.playAnimation(Math.random() < 0.5 ? 'animation.dbmon.npc.victory' : 'animation.dbmon.npc.laugh'); } catch { /* */ }
     if (o.onLose) await o.onLose(p);
     if (!o.noLoseTeleport) {
       try { p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0.5, holdTime: 1, fadeOutTime: 0.8 } }); } catch { /* */ }

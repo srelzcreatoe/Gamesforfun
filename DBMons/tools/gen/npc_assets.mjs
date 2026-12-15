@@ -23,18 +23,61 @@ export function npcGeometry() {
 
 export function npcAnimations() {
   const id = (n) => `animation.dbmon.npc.${n}`;
-  const sw = 'math.cos(q.modified_distance_moved * 38.17) * 38 * math.min(1, q.modified_move_speed * 6)';
+  const LT = 'q.life_time';
+  const sp = 'math.min(1, q.modified_move_speed * 6)';
+  const sw = `math.cos(q.modified_distance_moved * 38.17) * 38 * ${sp}`;
+  // fidget windows (offset per NPC by v.seed): a smooth 0..1..0 bump `dur` seconds long every `per`
+  const clock = (per, off) => `math.mod(${LT} + v.seed * ${1.7 + off}, ${per})`;
+  const win = (per, dur, off = 0) => `(${clock(per, off)} < ${dur} ? math.sin(${clock(per, off)} * ${+(180 / dur).toFixed(2)}) : 0)`;
+  const sweep = (per, dur, off = 0) => `math.sin(${clock(per, off)} * ${+(360 / dur).toFixed(2)})`;
   return {
     format_version: '1.8.0',
     animations: {
-      [id('idle')]: { loop: true, bones: { rightArm: { rotation: ['math.sin(q.life_time * 60) * 2', 0, '2 + math.sin(q.life_time * 70) * 2'] }, leftArm: { rotation: ['-math.sin(q.life_time * 60) * 2', 0, '-2 - math.sin(q.life_time * 70) * 2'] }, body: { position: [0, 'math.sin(q.life_time * 100) * 0.12', 0] } } },
-      [id('walk')]: { loop: true, bones: { rightLeg: { rotation: [sw, 0, 0] }, leftLeg: { rotation: [`-${sw}`, 0, 0] }, rightArm: { rotation: [`-${sw} * 0.8`, 0, 0] }, leftArm: { rotation: [`${sw} * 0.8`, 0, 0] } } },
+      // breathing, a slow weight shift, idle arm sway; every few seconds the NPC looks around,
+      // puts a hand on the hip or rubs the back of the neck
+      [id('idle')]: {
+        loop: true,
+        bones: {
+          body: { position: [0, `math.sin(${LT} * 100) * 0.12`, 0], rotation: [0, 0, `math.sin(${LT} * 25) * 1.2`] },
+          waist: { rotation: [0, `math.sin(${LT} * 18) * 2`, `math.sin(${LT} * 25) * -1.2`] },
+          head: { rotation: [`${win(8.7, 2.6)} * -4`, `${win(8.7, 2.6)} * ${sweep(8.7, 2.6)} * 38`, 0] },
+          rightArm: { rotation: [`math.sin(${LT} * 60) * 2 + ${win(13.3, 2.2, 3)} * -150`, `${win(13.3, 2.2, 3)} * 20`, `2 + math.sin(${LT} * 70) * 2 + ${win(13.3, 2.2, 3)} * 25`] },
+          leftArm: { rotation: [`-math.sin(${LT} * 60) * 2 + ${win(17.9, 2.6, 6)} * -18`, `${win(17.9, 2.6, 6)} * 30`, `-2 - math.sin(${LT} * 70) * 2 + ${win(17.9, 2.6, 6)} * -38`] },
+        },
+      },
+      [id('walk')]: {
+        loop: true,
+        bones: {
+          rightLeg: { rotation: [sw, 0, 0] }, leftLeg: { rotation: [`-${sw}`, 0, 0] },
+          rightArm: { rotation: [`-${sw} * 0.8`, 0, 0] }, leftArm: { rotation: [`${sw} * 0.8`, 0, 0] },
+          body: { position: [0, `math.abs(math.cos(q.modified_distance_moved * 38.17)) * 0.6 * ${sp}`, 0] },
+          waist: { rotation: [0, `math.cos(q.modified_distance_moved * 38.17) * 5 * ${sp}`, 0] },
+          head: { rotation: [`math.sin(q.modified_distance_moved * 76.34) * 1.5 * ${sp}`, `math.cos(q.modified_distance_moved * 38.17) * -4 * ${sp}`, 0] },
+        },
+      },
       [id('look_at')]: { loop: true, bones: { head: { rotation: ['math.clamp(q.target_x_rotation, -40, 40)', 'math.clamp(q.target_y_rotation, -60, 60)', 0] } } },
-      [id('throw')]: { animation_length: 0.7, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.2': [-170, 10, 0], '0.38': [-40, 0, 0], '0.7': [0, 0, 0] } }, body: { rotation: { '0.0': [0, 0, 0], '0.2': [0, 18, 0], '0.38': [0, -20, 0], '0.7': [0, 0, 0] } } } },
-      [id('wave')]: { animation_length: 1.6, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.25': [-150, 0, 20], '0.5': [-150, 0, -10], '0.75': [-150, 0, 20], '1.0': [-150, 0, -10], '1.25': [-150, 0, 20], '1.6': [0, 0, 0] } } } },
+      [id('throw')]: { animation_length: 0.8, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.22': [-175, 15, 0], '0.4': [-30, -10, 0], '0.8': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.22': [-50, 0, -10], '0.4': [10, 0, 0], '0.8': [0, 0, 0] } }, body: { rotation: { '0.0': [0, 0, 0], '0.22': [-6, 24, 0], '0.4': [8, -26, 0], '0.8': [0, 0, 0] } }, rightLeg: { rotation: { '0.0': [0, 0, 0], '0.22': [12, 0, 0], '0.4': [-18, 0, 0], '0.8': [0, 0, 0] } } } },
+      [id('wave')]: { animation_length: 1.6, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.25': [-150, 0, 20], '0.5': [-150, 0, -10], '0.75': [-150, 0, 20], '1.0': [-150, 0, -10], '1.25': [-150, 0, 20], '1.6': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.3': [0, 0, -6], '1.3': [0, 0, -6], '1.6': [0, 0, 0] } } } },
       [id('cheer')]: { animation_length: 1.4, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-165, 0, 15], '1.1': [-165, 0, 15], '1.4': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-165, 0, -15], '1.1': [-165, 0, -15], '1.4': [0, 0, 0] } }, root: { position: { '0.0': [0, 0, 0], '0.35': [0, 3, 0], '0.55': [0, 0, 0], '0.75': [0, 3, 0], '0.95': [0, 0, 0] } } } },
-      [id('point')]: { animation_length: 1.2, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.2': [-90, 0, 0], '1.0': [-90, 0, 0], '1.2': [0, 0, 0] } } } },
-      [id('defeat')]: { animation_length: 1.5, bones: { head: { rotation: { '0.0': [0, 0, 0], '0.4': [30, 0, 0], '1.2': [30, 0, 0], '1.5': [0, 0, 0] } }, rightArm: { rotation: { '0.0': [0, 0, 0], '0.4': [-20, 0, -10], '1.5': [0, 0, 0] } } } },
+      [id('point')]: { animation_length: 1.2, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.2': [-90, 0, 0], '1.0': [-90, 0, 0], '1.2': [0, 0, 0] } }, body: { rotation: { '0.0': [0, 0, 0], '0.2': [0, -8, 0], '1.0': [0, -8, 0], '1.2': [0, 0, 0] } } } },
+      [id('defeat')]: { animation_length: 2.0, bones: { head: { rotation: { '0.0': [0, 0, 0], '0.4': [32, 0, 0], '1.5': [30, 8, 0], '2.0': [0, 0, 0] } }, body: { rotation: { '0.0': [0, 0, 0], '0.4': [10, 0, 0], '1.5': [10, 0, 0], '2.0': [0, 0, 0] } }, rightArm: { rotation: { '0.0': [0, 0, 0], '0.5': [-120, -30, 0], '1.5': [-120, -30, 0], '2.0': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.4': [0, 0, -6], '2.0': [0, 0, 0] } } } },
+      // dialogue: open-hand gestures that alternate between the arms, with nods
+      [id('talk')]: {
+        animation_length: 2.4,
+        bones: {
+          head: { rotation: { '0.0': [0, 0, 0], '0.3': [6, 0, 0], '0.6': [-2, 4, 0], '1.0': [5, -3, 0], '1.5': [-3, 0, 2], '2.0': [4, 2, 0], '2.4': [0, 0, 0] } },
+          rightArm: { rotation: { '0.0': [0, 0, 0], '0.35': [-55, -20, 10], '0.8': [-40, 10, 5], '1.2': [-10, 0, 0], '2.4': [0, 0, 0] } },
+          leftArm: { rotation: { '0.0': [0, 0, 0], '1.0': [0, 0, 0], '1.4': [-50, 20, -10], '1.9': [-35, -10, -5], '2.4': [0, 0, 0] } },
+          body: { rotation: { '0.0': [0, 0, 0], '0.5': [0, 6, 0], '1.5': [0, -6, 0], '2.4': [0, 0, 0] } },
+        },
+      },
+      [id('bow')]: { animation_length: 1.4, bones: { body: { rotation: { '0.0': [0, 0, 0], '0.35': [35, 0, 0], '0.9': [35, 0, 0], '1.4': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.35': [15, 0, 0], '0.9': [15, 0, 0], '1.4': [0, 0, 0] } }, rightArm: { rotation: { '0.0': [0, 0, 0], '0.35': [-40, 0, 30], '0.9': [-40, 0, 30], '1.4': [0, 0, 0] } } } },
+      [id('think')]: { animation_length: 2.2, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.35': [-120, -35, 0], '1.8': [-120, -35, 0], '2.2': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.35': [-35, 40, 0], '1.8': [-35, 40, 0], '2.2': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.4': [-10, 0, 10], '1.0': [-10, 10, 10], '1.8': [-10, -5, 10], '2.2': [0, 0, 0] } } } },
+      [id('shrug')]: { animation_length: 1.2, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-35, 0, 35], '0.8': [-35, 0, 35], '1.2': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-35, 0, -35], '0.8': [-35, 0, -35], '1.2': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.3': [0, 0, 10], '0.8': [0, 0, 10], '1.2': [0, 0, 0] } }, body: { position: { '0.0': [0, 0, 0], '0.3': [0, 0.6, 0], '0.8': [0, 0.6, 0], '1.2': [0, 0, 0] } } } },
+      [id('victory')]: { animation_length: 1.8, bones: { rightArm: { rotation: { '0.0': [0, 0, 0], '0.25': [-60, 0, 0], '0.5': [-175, 0, 10], '0.65': [-160, 0, 10], '0.8': [-175, 0, 10], '1.5': [-175, 0, 10], '1.8': [0, 0, 0] } }, body: { rotation: { '0.0': [0, 0, 0], '0.5': [-8, 0, 0], '1.5': [-8, 0, 0], '1.8': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.5': [-15, 0, 0], '1.5': [-15, 0, 0], '1.8': [0, 0, 0] } }, root: { position: { '0.0': [0, 0, 0], '0.5': [0, 2.5, 0], '0.7': [0, 0, 0] } } } },
+      [id('surprised')]: { animation_length: 1.0, bones: { root: { position: { '0.0': [0, 0, 0], '0.12': [0, 2.2, 0], '0.3': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.12': [-14, 0, 0], '0.7': [-8, 0, 0], '1.0': [0, 0, 0] } }, rightArm: { rotation: { '0.0': [0, 0, 0], '0.12': [-40, 0, 40], '0.7': [-30, 0, 30], '1.0': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.12': [-40, 0, -40], '0.7': [-30, 0, -30], '1.0': [0, 0, 0] } } } },
+      [id('battle_ready')]: { animation_length: 2.0, bones: { body: { rotation: { '0.0': [0, 0, 0], '0.3': [6, -18, 0], '1.7': [6, -18, 0], '2.0': [0, 0, 0] } }, rightArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-75, 30, 0], '1.7': [-75, 30, 0], '2.0': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.3': [-30, 0, -20], '1.7': [-30, 0, -20], '2.0': [0, 0, 0] } }, rightLeg: { rotation: { '0.0': [0, 0, 0], '0.3': [14, 0, 6], '1.7': [14, 0, 6], '2.0': [0, 0, 0] } }, leftLeg: { rotation: { '0.0': [0, 0, 0], '0.3': [-14, 0, -6], '1.7': [-14, 0, -6], '2.0': [0, 0, 0] } } } },
+      [id('laugh')]: { animation_length: 1.4, bones: { body: { rotation: { '0.0': [0, 0, 0], '0.2': [-10, 0, 0], '0.4': [4, 0, 0], '0.6': [-8, 0, 0], '0.8': [3, 0, 0], '1.0': [-6, 0, 0], '1.4': [0, 0, 0] } }, head: { rotation: { '0.0': [0, 0, 0], '0.2': [-20, 0, 0], '1.0': [-15, 0, 0], '1.4': [0, 0, 0] } }, leftArm: { rotation: { '0.0': [0, 0, 0], '0.2': [-45, 30, -10], '1.1': [-45, 30, -10], '1.4': [0, 0, 0] } } } },
     },
   };
 }
@@ -67,7 +110,7 @@ export function npcClientEntity() {
         geometry: { default: 'geometry.dbmon.npc' },
         animations: { idle: 'animation.dbmon.npc.idle', walk: 'animation.dbmon.npc.walk', look_at: 'animation.dbmon.npc.look_at', ctrl: 'controller.animation.dbmon.npc_move' },
         particle_effects: { station: 'dbmon:station' },
-        scripts: { animate: ['ctrl'] },
+        scripts: { initialize: ['v.seed = math.random(0, 10);'], animate: ['ctrl'] },
         render_controllers: ['controller.render.dbmon_npc'],
         spawn_egg: { base_color: '#e84a3a', overlay_color: '#ffffff' },
       },

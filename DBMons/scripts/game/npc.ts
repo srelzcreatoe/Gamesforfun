@@ -16,7 +16,7 @@ import { recall } from './mons';
 import { hudRefresh, hudBanner, cobbleUI, themeOf } from './hud';
 import { starterForm, FORMS } from '../core/uicodec';
 import { floatText } from './fx';
-import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars } from './util';
+import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars, npcAnim } from './util';
 
 /** Every first-stage starter (one line per element), in Dex order. */
 export const STARTERS = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
@@ -287,6 +287,8 @@ export async function onNpcInteract(p: Player, e: Entity) {
   if (inBattle(p)) return;
   const n = npcInfo(e);
   if (!n) return;
+  try { e.teleport(e.location, { facingLocation: p.location }); } catch { /* */ }
+  npcAnim(e, n.role === 'medic' || n.role === 'clerk' ? 'bow' : n.role === 'professor' ? 'wave' : 'talk');
   try {
     switch (n.role) {
       case 'professor': await professor(p); break;
@@ -390,6 +392,7 @@ export function routeTick(p: Player) {
           sound(dim, 'dbmon.sfx.exclaim', e.location);
           floatText(dim, add(e.location, { x: 0, y: 2.6, z: 0 }), '§c§l!', 24);
           try { e.teleport(e.location, { facingLocation: p.location }); } catch { /* */ }
+          npcAnim(e, 'surprised');
           actionbar(p, `§e${n.name} wants to battle!`);
           msg(p, `§e${n.name}:§f "${routeTrainer(Number(n.id.split(':')[1]), Number(n.id.split(':')[2]), 0, 0).quote}"`);
           await sleep(26);
