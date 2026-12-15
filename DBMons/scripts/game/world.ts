@@ -132,7 +132,20 @@ export const frontOf = (s: Site) => spot(s, (s.W - 1) / 2, 1, -3);
 
 export function gymLocation(i: number): Vector3 { const s = siteById(`gym_${i}`); return s ? frontOf(s) : { x: 0, y: 64, z: 0 }; }
 export function leagueLocation(): Vector3 { const s = siteById('center_league'); return s ? frontOf(s) : { x: 0, y: 64, z: 0 }; }
-export function labLocation(): Vector3 { const s = siteById('lab'); return s ? frontOf(s) : world.getDefaultSpawnLocation(); }
+/** World spawn with a usable height (the default spawn's Y is 32767 until a spawn point is set). */
+function spawnPoint(): Vector3 { const sp = world.getDefaultSpawnLocation(); return { x: sp.x, y: sp.y > 320 ? 64 : sp.y, z: sp.z }; }
+export function labLocation(): Vector3 { const s = siteById('lab'); return s ? frontOf(s) : spawnPoint(); }
+/** A safe place to send a trainer home to: the ground in front of the lab (or at spawn). `high` = ground unknown,
+ *  so it is a point up in the air and the caller should add slow falling. */
+export function safeHome(): Vector3 & { high?: boolean } {
+  const l = labLocation();
+  const x = Math.floor(l.x), z = Math.floor(l.z);
+  try {
+    const t = overworld().getTopmostBlock({ x, z });
+    if (t) return { x, y: t.location.y, z };
+  } catch { /* chunk not loaded */ }
+  return { x, y: 160, z, high: true };
+}
 
 /** Arena positions for a battle inside a gym-type site. */
 export function arenaOf(s: Site) {

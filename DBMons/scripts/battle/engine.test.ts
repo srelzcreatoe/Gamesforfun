@@ -15,7 +15,7 @@ import {
 } from './engine';
 import type { Action, BattleEvent, Side, SideInit, BattleOpts } from './engine';
 import HUDL from '../../data/hud_layout.json';
-import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, overflow, FORMS, moveTooltip } from '../core/uicodec';
+import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, overflow, FORMS, moveTooltip, bannerField } from '../core/uicodec';
 
 // ================================================================================================
 // Mini test harness
@@ -306,7 +306,9 @@ function testUI(): void {
     for (const theme of ['l', 'd'] as const) {
       const pr = partyRecord(team, team[0].uid, { theme, show: true, banner: '§lBanner ✦' });
       check(pr.startsWith(HUDL.party.prefix) && pr.slice(0, partyLen).length === partyLen && /^[\x20-\x7e]*$/.test(pr.slice(0, partyLen)), 'party record fixed ASCII', pr.slice(0, 80));
-      check(pr.slice(partyLen) === '§lBanner ✦', 'party banner after record');
+      check(pr.slice(partyLen) === bannerField('§lBanner ✦') && pr.slice(partyLen).startsWith('Banner~') && pr.charAt(partyLen + HUDL.banner.title) === 'f', 'party banner after record', pr.slice(partyLen));
+      const bf = bannerField('§d§lMega Dracolossus\n§eMega Evolution!');
+      check(bf.length === HUDL.banner.title + 1 + '§eMega Evolution!'.length && bf.charAt(HUDL.banner.title) === 'd' && bf.endsWith('§eMega Evolution!'), 'banner fields', bf);
       const a = { mon: team[0], team, stages: { atk: 6, def: -6, sat: 2, sdf: -1, spd: 3, acc: -2, eva: 1 }, foe: false, wild: false };
       const f = { mon: team[team.length - 1], team, foe: true, wild: i % 12 === 0 };
       const br = battleRecord(a, f, { theme, show: true, turn: 123, trainer: 'Elite Council Member With A Long Name', log: ['§fLine 1', 'Line 2 ✦'] });

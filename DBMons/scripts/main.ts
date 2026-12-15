@@ -14,7 +14,7 @@ import { spawnTick } from './game/spawn';
 import { initSites, worldTick, setStructures, rebuildSite, allSites, labLocation } from './game/world';
 import { initGroves, groveTick, groveForget, regrowGrove, nearestGrove, allGroves } from './game/grove';
 import { onNpcInteract, routeTick, routeCleanup, healParty } from './game/npc';
-import { storyTick, storyCleanup, storyOf, storyOn, setQuest, QUEST_IDS, inScene, storyGoalText } from './game/story';
+import { storyTick, storyCleanup, storyOf, storyOn, setQuest, QUEST_IDS, inScene, storyGoalText, SCENE_TAG } from './game/story';
 import { castLure, rideTick } from './game/field';
 import { choose } from './game/forms';
 import { giveItem, countItem } from './game/inventory';
@@ -123,7 +123,7 @@ system.runTimeout(() => start(), 40);
 function welcome(p: Player, first: boolean) {
   const d = getData(p);
   // a battle or cutscene can't survive a rejoin: never leave the player frozen or with a locked camera
-  if (first) { try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true); p.camera.clear(); } catch { /* */ } }
+  if (first) { try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true); p.camera.clear(); p.removeTag(SCENE_TAG); } catch { /* */ } }
   if (countItem(p, 'db_pad') === 0) giveItem(p, 'db_pad', 1);
   refreshOut(p);
   hudRefresh(p);
@@ -158,6 +158,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
   if (!id.startsWith('dbmon:')) return;
   const key = id.slice(6);
   if (inBattle(p)) return; // battle menus handle items
+  if (p.hasTag(SCENE_TAG)) return; // no items while a story scene plays
   try {
     if (key === 'db_pad') { void openPad(p); return; }
     if (CAPS.has(id)) { throwCapsule(p, key); return; }
@@ -196,7 +197,7 @@ world.afterEvents.projectileHitBlock.subscribe((ev) => {
 
 // ------------------------------------------------------------------------------------- battles from the field
 async function tryWildBattle(p: Player, e: Entity) {
-  if (inBattle(p) || inScene(p) || entityInBattle(e) || !isWild(e)) return;
+  if (inBattle(p) || inScene(p) || entityInBattle(e) || !isWild(e) || e.hasTag('dbm_story_temp')) return;
   const d = getData(p);
   if (!d.party.length) { actionbar(p, '§eYou need a DBMon to battle! Visit the Professor\'s lab.'); return; }
   if (!d.party.some((m) => m.hp > 0)) { actionbar(p, '§cAll your DBMon have fainted! Heal them first.'); return; }

@@ -130,11 +130,29 @@ function hudScreen() {
       ...qt.label('qt', [20, 5, 172, 9], { scale: 0.78, color: [1, 0.84, 0.42] }),
       ...qt.label('qg', [9, 17, 184, 9], { scale: 0.7, color: [0.96, 0.96, 1] }),
     ] };
-  // banner (free text after the party record)
-  const banner = { type: 'label', size: [400, 'default'], offset: [0, 58], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 40, text: '#text', color: [1, 1, 1], shadow: true,
-    font_scale_factor: 1.6, text_alignment: 'center', localize: false,
-    bindings: [glob('#hud_title_text_string'), view(`(#raw - ('%.${PARTY.end}s' * #raw))`, '#text'),
-      view(`((not ((#raw - '${L.party.prefix}') = #raw)) and (not ((#raw - ('%.${PARTY.end}s' * #raw)) = '')))`, '#visible')] };
+  // banner (after the party record): title in the big title font on a gold-trimmed plate, subtitle below, and a
+  // light streak sweeping across. Fields: ASCII title padded to L.banner.title, a colour letter, the subtitle.
+  const BT = L.banner.title;
+  const rem = `(#raw - ('%.${PARTY.end}s' * #raw))`;
+  const bTitle = `(('%.${BT}s' * ${rem}) - '~')`;
+  const bCol = `('%.1s' * (${rem} - ('%.${BT}s' * ${rem})))`;
+  const bSub = `(${rem} - ('%.${BT + 1}s' * ${rem}))`;
+  const bLabel = (text, extra) => ({ type: 'label', anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 4, text: '#t', color: [1, 1, 1], shadow: true,
+    text_alignment: 'center', localize: false, ...extra, bindings: [glob('#hud_title_text_string'), view(text, '#t')] });
+  const banner = { type: 'panel', size: [300, 50], offset: [0, 64], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 40, visible: false,
+    bindings: [glob('#hud_title_text_string'), view(`((not ((#raw - '${L.party.prefix}') = #raw)) and (not (${rem} = '')))`, '#visible')], controls: [
+      { plate: { type: 'image', texture: 'textures/dbm/ban_plate', size: [300, 46], offset: [0, 2], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 1 } },
+      { shine: { type: 'panel', size: [236, 32], offset: [0, 9], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 2, clips_children: true, controls: [
+        { s: { type: 'image', texture: 'textures/dbm/ban_shine', size: [48, 32], layer: 2, anims: ['@hud.dbm_ban_shine'] } }] } },
+      { wl: { type: 'image', texture: 'textures/dbm/ban_wing_l', size: [20, 16], offset: [14, 12], anchor_from: 'top_left', anchor_to: 'top_left', layer: 3 } },
+      { wr: { type: 'image', texture: 'textures/dbm/ban_wing_r', size: [20, 16], offset: [-14, 12], anchor_from: 'top_right', anchor_to: 'top_right', layer: 3 } },
+      { title: bLabel(`('§' + ${bCol} + ${bTitle})`, { size: [232, 'default'], offset: [0, 11], font_type: 'MinecraftTen', font_scale_factor: 1.3 }) },
+      { sub: bLabel(bSub, { size: [260, 'default'], offset: [0, 31], font_scale_factor: 0.78, color: [0.93, 0.93, 1] }) },
+    ] };
+  const bannerAnims = {
+    dbm_ban_shine: { anim_type: 'offset', easing: 'in_out_sine', from: [-150, 0], to: [150, 0], duration: 1.6, next: '@hud.dbm_ban_shine_wait' },
+    dbm_ban_shine_wait: { anim_type: 'wait', duration: 1.4, next: '@hud.dbm_ban_shine' },
+  };
 
   // battle overlay
   const bShow = `((not ((#raw - '${L.battle.prefix}') = #raw)) and (${sliceExpr(BATTLE.o.show)} = 'v'))`;
@@ -178,6 +196,7 @@ function hudScreen() {
     dbm_party_column: partyCol,
     dbm_quest: quest,
     dbm_banner: banner,
+    ...bannerAnims,
     dbm_battle_overlay: battle,
     dbm_party_panel: { ...panel('dbp:', '#hud_title_text_string'), anchor_from: 'left_middle', anchor_to: 'left_middle', offset: [3, -10] },
     dbm_battle_panel: { ...panel('dbb:', '#hud_subtitle_text_string'), anchor_from: 'top_middle', anchor_to: 'top_middle', offset: [0, 3] },

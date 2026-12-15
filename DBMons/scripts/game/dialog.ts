@@ -40,9 +40,9 @@ export const SPEAKERS: Record<string, Speaker> = {
 };
 const COLOR: Record<Faction, string> = { hero: '§9', rival: '§c', hollow: '§5', legend: '§6', elder: '§2', league: '§e', ally: '§b', folk: '§7' };
 
-/** Chapter tag shown in the corner of the box while a scene runs. */
-let tag = '';
-export function setDialogTag(t: string) { tag = t; }
+/** Chapter tag shown in the corner of the box while a scene runs (per player). */
+const tags = new Map<string, string>();
+export function setDialogTag(p: Player, t: string) { if (t) tags.set(p.id, t); else tags.delete(p.id); }
 
 /** Fills {p} player, {s} starter, {rs} rival's starter, {lead} lead DBMon. */
 export function fmt(p: Player, text: string): string {
@@ -65,7 +65,7 @@ export async function say(p: Player, who: string | Speaker, text: string, choice
   if (isValid(ent)) npcAnim(ent, 'talk');
   psound(p, 'random.click', 0.35, sp.voice ?? 1);
   if (cobbleUI(p)) {
-    const f = dialogForm({ name: sp.name, pic: sp.pic, faction: sp.faction, tag, choices: ch });
+    const f = dialogForm({ name: sp.name, pic: sp.pic, faction: sp.faction, tag: tags.get(p.id) ?? '', choices: ch });
     const r = await choose(p, f.title, body, f.buttons);
     if (r < 0) return -1;
     return ch && ch.length ? Math.min(r, ch.length - 1) : 0;

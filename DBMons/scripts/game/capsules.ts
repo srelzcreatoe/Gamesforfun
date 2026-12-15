@@ -46,7 +46,8 @@ export async function onCapsuleHitEntity(projId: string, target: Entity, startBa
   flying.delete(projId);
   const p = world.getAllPlayers().find((x) => x.id === info.owner);
   if (!p || !isValid(target)) return;
-  if (!isWild(target) || target.hasTag('dbmon_inbattle')) {
+  // story legends can only be met in their scene; nobody catches anything while their own scene plays
+  if (!isWild(target) || target.hasTag('dbmon_inbattle') || target.hasTag('dbm_story_temp') || p.hasTag('dbm_scene')) {
     try { target.dimension.spawnItem(new ItemStack(`dbmon:${info.cap}`, 1), target.location); } catch { /* */ }
     if (target.hasTag('dbmon_owned')) actionbar(p, '§cYou can\'t capture someone else\'s DBMon!');
     return;

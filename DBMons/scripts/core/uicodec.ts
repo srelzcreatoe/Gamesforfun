@@ -50,7 +50,17 @@ export function partyRecord(party: MonData[], outUid: string, o: PartyHudOpts): 
       lv: `Lv.${m.lv}`, shiny: m.shiny ? `${TX}shiny` : '',
     });
   }
-  return s + (o.banner ?? '');
+  return s + bannerField(o.banner);
+}
+/** Banner text after the party record: the ASCII title padded to a fixed width, its colour letter, then the subtitle.
+ *  (The HUD shows the title in the big title font on a trimmed plate, the subtitle below it.) */
+export function bannerField(text?: string): string {
+  if (!text) return '';
+  const [t, ...rest] = text.split('\n');
+  const W = L.banner.title;
+  const col = /§([0-9a-g])/.exec(t)?.[1] ?? 'f';
+  const title = ascii(t).trim().slice(0, W);
+  return title + '~'.repeat(W - title.length) + col + rest.join(' ');
 }
 
 // ------------------------------------------------------------------------------------ battle cards

@@ -309,6 +309,46 @@ function questIcon() {
   return outline(g, [80, 50, 10]);
 }
 function bar1(col) { const g = new Img(4, 4); g.fill(0, 0, 4, 4, col); return g; }
+// big title banner: a dark plate that fades out at both ends, gold trims with diamond studs
+const BGOLD = [244, 202, 96], GOLD_D = [168, 116, 40];
+function bannerPlate() {
+  const W = 256, H = 46, g = new Img(W, H);
+  const fade = (x) => { const t = Math.abs(x - (W - 1) / 2) / ((W - 1) / 2); return Math.max(0, 1 - t ** 3); };
+  for (let y = 7; y < H - 7; y++) for (let x = 0; x < W; x++) {
+    const v = (y - 7) / (H - 15);
+    g.set(x, y, mix([34, 30, 58], [10, 10, 20], v), Math.round(228 * fade(x)));
+  }
+  for (let x = 0; x < W; x++) {
+    const f = Math.max(0, 1 - (Math.abs(x - (W - 1) / 2) / ((W - 1) / 2)) ** 2);
+    if (f <= 0.02) continue;
+    for (const [y, c] of [[5, BGOLD], [6, GOLD_D], [H - 7, GOLD_D], [H - 6, BGOLD]]) g.set(x, y, c, Math.round(255 * f));
+    if (x % 2 === 0) g.set(x, 9, [120, 110, 170], Math.round(110 * f));
+  }
+  const stud = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.abs(x) + Math.abs(y) <= r) g.set(cx + x, cy + y, Math.abs(x) + Math.abs(y) === r ? GOLD_D : y < 0 ? [255, 236, 160] : BGOLD); };
+  stud(W / 2, 5, 4); stud(W / 2, H - 6, 4);
+  for (const x of [W / 2 - 46, W / 2 + 46]) { stud(x, 5, 2); stud(x, H - 6, 2); }
+  return g;
+}
+function bannerShine() {
+  const W = 48, H = 36, g = new Img(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = x - W / 2 + (y - H / 2) * 0.55;
+    const a = Math.exp(-((d / 5) ** 2)) * 70 + Math.exp(-(((d - 9) / 2) ** 2)) * 34;
+    if (a > 2) g.set(x, y, [255, 255, 255], Math.round(a));
+  }
+  return g;
+}
+function bannerWing(left) {
+  const g = new Img(20, 16);
+  for (let k = 0; k < 3; k++) {
+    const x0 = 3 + k * 6;
+    for (let y = 0; y < 16; y++) {
+      const dx = Math.round(Math.abs(y - 7.5) * 0.7);
+      for (let w = 0; w < 2; w++) { const x = x0 + dx + w; if (x < 20) g.set(left ? x : 19 - x, y, w ? GOLD_D : BGOLD, 255 - k * 70); }
+    }
+  }
+  return g;
+}
 
 // ------------------------------------------------------------------------------------ build
 export function buildUIArt({ RP, types }) {
@@ -366,6 +406,10 @@ export function buildUIArt({ RP, types }) {
   nine(D, 'qt_bg', questBack(), 7);
   save('qt_icon', questIcon());
   save('bar_black', bar1([0, 0, 0]));
-  n += 7 + Object.keys(FACTIONS).length;
+  save('ban_plate', bannerPlate());
+  save('ban_shine', bannerShine());
+  save('ban_wing_l', bannerWing(true));
+  save('ban_wing_r', bannerWing(false));
+  n += 11 + Object.keys(FACTIONS).length;
   console.log(`[uiart] ${n + 14} UI textures in textures/dbm`);
 }

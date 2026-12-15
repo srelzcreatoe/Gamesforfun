@@ -18,6 +18,7 @@ import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, act
 import { speciesGlyph } from '../core/glyphs';
 import type { TrainerDef } from './trainers';
 import { CAPSULE_ORDER_KEYS } from './capsules';
+import { safeHome } from './world';
 
 export interface BattleOptions {
   wild?: Entity;                 // wild battle against this entity
@@ -52,6 +53,9 @@ interface Ctx {
 
 const active = new Map<string, Ctx>();
 export const inBattle = (p: Player) => active.has(p.id);
+const finishing = new Set<string>();
+/** In a battle, or still wrapping one up (rewards, evolutions, onEnd). */
+export const battleBusy = (p: Player) => active.has(p.id) || finishing.has(p.id);
 export const battleOf = (p: Player) => active.get(p.id);
 export function entityInBattle(e: Entity) { return e.hasTag('dbmon_inbattle'); }
 
@@ -850,6 +854,10 @@ export async function evolveSequence(p: Player, m: MonData, to: string, askFirst
 
 // ------------------------------------------------------------------------------------- end
 async function finish(ctx: Ctx) {
+  finishing.add(ctx.p.id);
+  try { await wrapUp(ctx); } finally { finishing.delete(ctx.p.id); }
+}
+async function wrapUp(ctx: Ctx) {
   const { p, b, o, dim } = ctx;
   active.delete(p.id);
   const won = b.winner === 0;
@@ -925,8 +933,11 @@ async function finish(ctx: Ctx) {
     if (!o.noLoseTeleport) {
       try { p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0.5, holdTime: 1, fadeOutTime: 0.8 } }); } catch { /* */ }
       await sleep(12);
-      const to = d.lastHeal ?? world.getDefaultSpawnLocation();
+      // back to the last DBMon Center; a trainer who never healed goes to the ground in front of the lab
+      const home = d.lastHeal ? undefined : safeHome();
+      const to = d.lastHeal ?? home!;
       try { p.teleport({ x: to.x + 0.5, y: to.y + 1, z: to.z + 0.5 }, { dimension: world.getDimension('overworld') }); } catch { /* */ }
+      if (home?.high) try { p.addEffect('slow_falling', 20 * 30, { showParticles: false }); p.addEffect('resistance', 20 * 30, { amplifier: 4, showParticles: false }); } catch { /* */ }
       for (const m of d.party) healFull(m);
       msg(p, '§dYour DBMon were fully healed.');
     }

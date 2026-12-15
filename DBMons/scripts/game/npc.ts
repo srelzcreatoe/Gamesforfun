@@ -17,7 +17,7 @@ import { hudRefresh, hudBanner, cobbleUI, themeOf } from './hud';
 import { starterForm, FORMS } from '../core/uicodec';
 import { floatText } from './fx';
 import { msg, actionbar, particle, sound, psound, typeLabel, isValid, dist2, groundAt, errorLog, sleep, onlinePlayers, add, colorVars, npcAnim } from './util';
-import { storyOn, storyPrologue, gymGate, leagueGate, onStoryNpc, storyGoalText, inScene } from './story';
+import { storyOn, storyPrologue, needsPrologue, gymGate, leagueGate, onStoryNpc, storyGoalText, inScene } from './story';
 
 /** Every first-stage starter (one line per element), in Dex order. */
 export const STARTERS = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
@@ -113,6 +113,7 @@ async function professor(p: Player) {
       return;
     }
   }
+  if (needsPrologue(p)) { await storyPrologue(p); return; }
   if (badgeCount(d) >= 3 && !d.megaRing) {
     await info(p, '§lProfessor Ada Quill', `Three badges already! Then you are ready for this.\n\nThis is a §dMega Ring§r. The §dKeystone§r in it resonates with DBMon that share a deep bond with their trainer. Some fully evolved partners - and a few legends - can §dMega Evolve§r with it, once per battle.\n\n§7In battle, open FIGHT and arm the ring before choosing a move.`, 'Thank you!');
     giveItem(p, 'mega_ring', 1);

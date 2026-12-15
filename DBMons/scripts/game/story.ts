@@ -2,17 +2,17 @@
 // event scenes (go to a place: NPCs wait there, a cutscene with camera shots, dialogue, battles and
 // legendary encounters plays) or goals (earn a badge, become Champion) that complete on their own.
 // Story mode can be switched off in Settings; then nothing here runs and gyms are not gated.
-import { Player, Entity, Vector3, Dimension, system, world, InputPermissionCategory, EasingType, WeatherType } from '@minecraft/server';
+import { Player, Entity, Vector3, Dimension, system, world, InputPermissionCategory, EasingType, WeatherType, type EntityRidingComponent, type EntityRideableComponent } from '@minecraft/server';
 import { SPECIES, SPECIES_BY_KEY } from '../core/data';
 import { makeMon, typeEffect, healFull } from '../core/mon';
 import type { MonData } from '../core/types';
 import { getData, markDirty, saveData, badgeCount, type StoryData, type PlayerData } from './store';
 import { say, talk, setDialogTag } from './dialog';
 import { confirm, choose } from './forms';
-import { startBattle, inBattle, type BattleOptions } from './battle';
+import { startBattle, inBattle, battleBusy, type BattleOptions } from './battle';
 import { evolveForLevel, type TrainerDef } from './trainers';
 import { spawnNpc, npcInfo, siteById, spot, gymLocation, leagueLocation, labLocation, outpostLocal, frontOf, NPC_SKIN } from './world';
-import { allGroves, nearestGrove } from './grove';
+import { allGroves, nearestGrove, elderHollow } from './grove';
 import { spawnWild, setPose, setTint, play, cry, POSE, TINT } from './mons';
 import { hudBanner, hudRefresh, battleHudMode, setQuestProvider } from './hud';
 import { Cam, centerOf } from './fx';
@@ -25,14 +25,24 @@ export function storyOf(p: Player): StoryData {
   const d = getData(p);
   if (!d.story) {
     d.story = { q: d.starter ? 1 : 0, on: true, f: [], rs: d.starter ? pickRival(d.starter, p.name) : '', rw: 0, rl: 0 };
+    // a save from before the story: pick it up where the trainer already is (Champions go straight to the postgame)
+    const b = badgeCount(d);
+    if (d.champion >= 1) d.story.q = QI('post_elderoot');
+    else if (b > 0) d.story.q = QI(`badge${Math.min(8, b)}`) + 1;
     markDirty(p);
   }
   return d.story;
 }
 export const storyOn = (p: Player) => !!getData(p).starter && storyOf(p).on;
+/** The prologue was cut short (quit or crash mid-scene): the Professor starts it again. */
+export const needsPrologue = (p: Player) => storyOn(p) && storyOf(p).q === 0;
 const flag = (p: Player, f: string) => storyOf(p).f.includes(f);
 function setFlag(p: Player, f: string) { const s = storyOf(p); if (!s.f.includes(f)) { s.f.push(f); markDirty(p); saveData(p); } }
 const topLevel = (d: PlayerData) => d.party.reduce((m, x) => Math.max(m, x.lv), 1);
+/** Story NPCs and legends that only live for a running scene (swept if a scene was cut short). */
+const TEMP_TAG = 'dbm_story_temp';
+const liveTemps = new Set<string>();
+export const SCENE_TAG = 'dbm_scene';
 
 /** The rival takes the starter whose element beats yours (a different one each world/player name). */
 export function pickRival(starter: string, seed: string): string {
@@ -111,39 +121,48 @@ class Scene {
   readonly dim: Dimension;
   temps: Entity[] = [];
   constructor(readonly p: Player, readonly q: Quest) { this.cam = new Cam(p, true); this.dim = p.dimension; }
+  private ownRes = false;
   lock() {
     const p = this.p;
+    if (!p.isValid) return;
     try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, false); } catch { /* */ }
     battleHudMode(p, true);
-    try { p.addEffect('resistance', 20 * 90, { amplifier: 4, showParticles: false }); } catch { /* */ }
+    try { p.addTag(SCENE_TAG); } catch { /* */ }
+    // keep a potion's resistance; otherwise protect the frozen player for the whole scene
+    try { if (!p.getEffect('resistance') || this.ownRes) { p.addEffect('resistance', 20 * 600, { amplifier: 4, showParticles: false }); this.ownRes = true; } } catch { /* */ }
+    try { const mount = (p.getComponent('minecraft:riding') as EntityRidingComponent | undefined)?.entityRidingOn; (mount?.getComponent('minecraft:rideable') as EntityRideableComponent | undefined)?.ejectRider(p); } catch { /* */ }
   }
   unlock() {
     const p = this.p;
+    if (!p.isValid) return;
     try { p.camera.clear(); } catch { /* */ }
     try { p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true); } catch { /* */ }
     battleHudMode(p, false);
-    try { p.removeEffect('resistance'); } catch { /* */ }
+    try { p.removeTag(SCENE_TAG); } catch { /* */ }
+    if (this.ownRes) try { p.removeEffect('resistance'); this.ownRes = false; } catch { /* */ }
   }
-  begin() { setDialogTag(`Chapter ${this.q.ch} - ${CHAPTERS[this.q.ch]}`); this.lock(); }
+  begin() { setDialogTag(this.p, `Chapter ${this.q.ch} - ${CHAPTERS[this.q.ch]}`); this.lock(); }
   end() {
     this.unlock();
-    setDialogTag('');
-    for (const e of this.temps) if (isValid(e)) try { e.remove(); } catch { /* */ }
+    if (this.p.isValid) setDialogTag(this.p, '');
+    for (const e of this.temps) { try { liveTemps.delete(e.id); } catch { /* */ } if (isValid(e)) try { e.remove(); } catch { /* */ } }
     this.temps = [];
   }
+  private keep(e: Entity) { this.temps.push(e); try { e.addTag(TEMP_TAG); liveTemps.add(e.id); } catch { /* */ } }
   /** Runs a battle; the battle owns the camera meanwhile. */
-  async battle(o: BattleOptions): Promise<'win' | 'lose' | 'capture' | 'run'> {
-    let res: 'win' | 'lose' | 'capture' | 'run' = 'lose';
+  async battle(o: BattleOptions): Promise<'win' | 'lose' | 'capture' | 'run' | 'abort'> {
+    let res: 'win' | 'lose' | 'capture' | 'run' | 'abort' = 'abort';      // stays 'abort' if the battle never started
+    if (!getData(this.p).party.some((m) => m.hp > 0)) this.heal('A warm dream restored your');
     this.unlock();
     await startBattle(this.p, { ...o, onEnd: (_pl, r) => { res = r; } });
-    if (!this.p.isValid) return 'lose';
+    if (!this.p.isValid) return 'abort';
     this.lock();
     return res;
   }
   /** Story NPC that lives only for this scene. */
   npc(id: string, name: string, at: Vector3, face?: Vector3): Entity | undefined {
     const e = spawnNpc(this.dim, ground(this.dim, at, this.p.location.y), { id, role: 'story', site: `story:${this.q.id}`, name }, face ?? this.p.location);
-    if (e) { try { e.addTag('dbm_story'); } catch { /* */ } this.temps.push(e); }
+    if (e) { try { e.addTag('dbm_story'); } catch { /* */ } this.keep(e); }
     return e;
   }
   cast(key: string): Entity | undefined {
@@ -159,7 +178,7 @@ class Scene {
   close(e: Entity | undefined, toward?: Entity | Vector3, dist = 2.3, side = 0.55, ease = 0.6) {
     if (!isValid(e)) return;
     const a = this.eye(e);
-    const b = toward ? this.eye(toward) : this.eye(this.p);
+    const b = toward && (!('typeId' in toward) || isValid(toward)) ? this.eye(toward) : this.eye(this.p);
     const f = norm({ x: b.x - a.x, y: 0, z: b.z - a.z });
     const r = { x: -f.z, y: 0, z: f.x };
     this.cam.shot(add(add(a, mul(f, dist)), add(mul(r, side), { x: 0, y: 0.15, z: 0 })), a, ease);
@@ -223,14 +242,15 @@ class Scene {
     if (!e) return undefined;
     try { e.addTag('dbmon_inbattle'); e.triggerEvent('dbmon:to_frozen'); e.nameTag = ''; } catch { /* */ }
     this.face(e, this.p.location);
-    this.temps.push(e);
+    this.keep(e);
     return e;
   }
   /** A wild legendary to battle (left in the world only if it is still valid afterwards and caught/beaten handled). */
   legend(key: string, lv: number, at: Vector3): Entity | undefined {
     const m = makeMon(key, lv, { ot: '' });
     const e = spawnWild(this.dim, ground(this.dim, at, this.p.location.y), m);
-    if (e) { this.face(e, this.p.location); this.temps.push(e); }
+    // held still for the camera until the battle starts (the battle freezes and releases it itself)
+    if (e) { try { e.triggerEvent('dbmon:to_frozen'); } catch { /* */ } this.face(e, this.p.location); this.keep(e); }
     return e;
   }
   fade(hex = '#000000', inT = 0.4, hold = 0.4, out = 0.6) { this.cam.fade(hex, inT, hold, out); }
@@ -301,7 +321,7 @@ function rivalMood(p: Player): 'ahead' | 'behind' | 'even' {
 export const QUESTS: Quest[] = [
   // ============================================================================ PROLOGUE
   {
-    id: 'pro_rival', ch: 0, goal: 'Talk to Professor Quill', rec: 5,
+    id: 'pro_rival', ch: 0, goal: 'Talk to Professor Quill', rec: 5, where: () => labLocation(), r: 6,
     run: async (p, sc) => {
       const s = storyOf(p);
       const d = getData(p);
@@ -626,7 +646,7 @@ export const QUESTS: Quest[] = [
       sc.over(fx);
       await talk(p, [['narrator', 'Fulminyx stares at you. Plasma crackles through its mane - it wants to test your strength!']]);
       const res = await sc.battle({ wild: fx, music: LEGEND_MUSIC, noLoseTeleport: false });
-      if (res === 'lose') return false;
+      if (res === 'lose' || res === 'abort') return false;
       setFlag(p, res === 'capture' ? 'fulminyx_caught' : 'fulminyx_met');
       if (isValid(fx) && res !== 'capture') { particle(sc.dim, 'dbmon:skybolt', fx.location); try { fx.remove(); } catch { /* */ } }
       try { sc.dim.setWeather(WeatherType.Clear, 20 * 600); } catch { /* */ }
@@ -814,6 +834,7 @@ export const QUESTS: Quest[] = [
         if (!(await villain(p, sc, 'nf_mal', trainer('mal2', 'Malvek', 'Team Hollow Director', 'boss_malvek', team('Malvek', [['gemwyrm', 54], ['scorpiax', 55], ['shrinelamp', 55], ['veilwraith', 56], ['noctyrant', 57], ['noctisune', 58]]), 14000, 'For her!', 'No... the Core -', { ai: 3, megaRing: true, items: { full_restore: 2 } }), mal))) return false;
       }
       // the Core shatters: Voidmind
+      let rook: Entity | undefined;
       if (!flag(p, 'nf_void')) {
         sc.close(mal, p);
         await talk(p, [['malvek', 'No... the Core - it\'s cracking - !']], { malvek: mal });
@@ -821,7 +842,8 @@ export const QUESTS: Quest[] = [
         sc.shake(1.4, 1.5);
         for (let i = 0; i < 4; i++) { particle(sc.dim, 'dbmon:shadow_burst', add(at, { x: 0, y: 2, z: 0 })); particle(sc.dim, 'dbmon:skybolt', at); await sleep(5); }
         const vm = sc.legend('voidmind', 60, add(at, { x: 0, y: 0, z: 0 }));
-        if (!vm) return true;
+        if (!vm) setFlag(p, 'nf_void');                                // could not spawn: go straight to the finale
+        else {
         setTint(vm, TINT.shadow);
         setPose(vm, POSE.battle);
         sc.cam.shot(add(vm.location, { x: 0, y: 0.3, z: -3.4 }), add(vm.location, { x: 0, y: 1.8, z: 0 }), 0.05);
@@ -834,16 +856,17 @@ export const QUESTS: Quest[] = [
           ['voidmind', 'SLEEP. SLEEP FOREVER.'],
           ['malvek', 'What... what is that? That was never part of - '],
         ], { malvek: mal });
-        const rook = sc.npc('rival', 'Rook', add(p.location, { x: -5, y: 0, z: -2 }), p.location);
+        rook = sc.npc('rival', 'Rook', add(p.location, { x: -5, y: 0, z: -2 }), p.location);
         await sc.walk(rook, add(p.location, { x: -2, y: 0, z: -1 }), 14);
         sc.close(rook, p);
         await talk(p, [['rook', '{p}! It\'s pulling everyone into the dream - I can feel it! You have to stop it, NOW!']], { rook });
         sc.over(vm);
         const res = await sc.battle({ wild: vm, music: LEGEND_MUSIC });
-        if (res === 'lose' || res === 'run') { if (isValid(vm)) try { vm.remove(); } catch { /* */ } return false; }
+        if (res === 'lose' || res === 'run' || res === 'abort') { if (isValid(vm)) try { vm.remove(); } catch { /* */ } return false; }
         setFlag(p, res === 'capture' ? 'voidmind_caught' : 'voidmind_beaten');
         setFlag(p, 'nf_void');
         if (isValid(vm)) { particle(sc.dim, 'dbmon:dream_rise', vm.location, colorVars('#ffffff', 2)); try { vm.remove(); } catch { /* */ } }
+        }
       }
       // the Elderoot awakens
       sc.fade('#ffffff', 0.5, 0.6, 1.4);
@@ -865,7 +888,7 @@ export const QUESTS: Quest[] = [
       sc.fade('#ffffff', 0.6, 0.8, 1.2);
       await sleep(18);
       const lyra = sc.npc('sister_lyra', 'Lyra', add(p.location, { x: -3, y: 0, z: 1.5 }), p.location);
-      const rook2 = sc.cast('rook') ?? sc.npc('rival', 'Rook', add(p.location, { x: -1.5, y: 0, z: -1.5 }), p.location);
+      const rook2 = (isValid(rook) ? rook : undefined) ?? sc.npc('rival', 'Rook', add(p.location, { x: -1.5, y: 0, z: -1.5 }), p.location);
       sc.face(rook2, lyra?.location ?? p.location);
       sc.close(lyra, rook2);
       await talk(p, [
@@ -918,9 +941,9 @@ export const QUESTS: Quest[] = [
   },
   // ============================================================================ POSTGAME
   {
-    id: 'post_elderoot', ch: 12, goal: 'The Elderoot awaits you at Moonwell Grove', rec: 70, where: groveQ(1), r: 10,
+    id: 'post_elderoot', ch: 12, goal: 'The Elderoot awaits at the Elder Dreamroot', rec: 70, where: () => elderHollow() ?? groveSpot(1), r: 10,
     run: async (p, sc) => {
-      const at = groveSpot(1)!;
+      const at = elderHollow() ?? groveSpot(1)!;
       sc.fade('#ffffff', 0.5, 0.5, 1);
       await sleep(10);
       const er = sc.legend('elderoot', 70, add(at, { x: 0, y: 0, z: 3 }));
@@ -934,7 +957,7 @@ export const QUESTS: Quest[] = [
         ['elderoot', 'Now show me the bond that carried you here. If it is true... I will walk beside you.'],
       ]);
       const res = await sc.battle({ wild: er, music: LEGEND_MUSIC });
-      if (res === 'lose') return false;
+      if (res === 'lose' || res === 'abort') return false;
       setFlag(p, res === 'capture' ? 'elderoot_caught' : 'elderoot_met');
       if (isValid(er)) { particle(sc.dim, 'dbmon:dream_rise', er.location, colorVars('#ffffff', 3)); try { er.remove(); } catch { /* */ } }
       await talk(p, [['narrator', res === 'capture' ? 'The Elderoot has joined you. Somewhere, every grove in the region blooms at once.' : 'The Elderoot bows its antlers and sinks back into the roots. It will return when you are ready.']]);
@@ -951,12 +974,13 @@ export const QUESTS: Quest[] = [
       const sm = sc.legend('somnara', 65, add(at, { x: 0, y: 0, z: 2 }));
       if (!sm) return true;
       sc.wide(sm.location, 180, 5, 2, 1.2);
-      for (let i = 0; i < 4; i++) { particle(sc.dim, 'dbmon:grove_shrine', sm.location); particle(sc.dim, 'dbmon:dream_rise', sm.location, colorVars('#ffd0f4', 2)); await sleep(6); }
+      for (let i = 0; i < 4; i++) { if (!isValid(sm)) return false; particle(sc.dim, 'dbmon:grove_shrine', sm.location); particle(sc.dim, 'dbmon:dream_rise', sm.location, colorVars('#ffd0f4', 2)); await sleep(6); }
+      if (!isValid(sm)) return false;
       cry(sm, 1.3);
       hudBanner(p, '§d§lSOMNARA\n§fThe Dream Moth', 60);
       await sleep(20);
       const res = await sc.battle({ wild: sm, music: LEGEND_MUSIC });
-      if (res === 'lose') return false;
+      if (res === 'lose' || res === 'abort') return false;
       setFlag(p, res === 'capture' ? 'somnara_caught' : 'somnara_met');
       if (isValid(sm)) try { sm.remove(); } catch { /* */ }
       return res === 'capture' || res === 'win';
@@ -1083,8 +1107,11 @@ async function trigger(p: Player, q: Quest, force = false): Promise<void> {
     try {
       sc.begin();
       ok = await q.run(p, sc);
-    } finally { sc.end(); }
+    } catch (e) { errorLog(`story ${q.id}`, e); }
+    finally { sc.end(); }
+    if (!p.isValid) return;
     if (ok && current(p)?.id === q.id) advance(p);
+    else if (!ok) declined.set(p.id, q.id);       // lost, fled or cut short: replays once the player leaves and returns
   } catch (e) { errorLog(`story ${q.id}`, e); }
   finally { running.delete(p.id); }
 }
@@ -1093,7 +1120,7 @@ let tickN = 0;
 /** Per player, once a second. */
 export function storyTick(p: Player) {
   tickN++;
-  if (!p.isValid || !storyOn(p) || running.has(p.id) || inBattle(p)) return;
+  if (!p.isValid || !storyOn(p) || running.has(p.id) || battleBusy(p)) return;
   if (p.dimension.id !== 'minecraft:overworld') return;
   const q = current(p);
   if (!q) return;
@@ -1102,7 +1129,12 @@ export function storyTick(p: Player) {
     if (q.done(d)) {
       running.add(p.id);
       void (async () => {
-        try { await sleep(30); if (q.after && p.isValid) { setDialogTag(q.ch >= 12 ? 'Postgame' : `Chapter ${q.ch} - ${CHAPTERS[q.ch]}`); await q.after(p); setDialogTag(''); } }
+        try {
+          await sleep(30);
+          for (let i = 0; i < 120 && p.isValid && battleBusy(p); i++) await sleep(10);   // rewards, evolutions, ending...
+          await sleep(20);
+          if (q.after && p.isValid) { setDialogTag(p, q.ch >= 12 ? 'Postgame' : `Chapter ${q.ch} - ${CHAPTERS[q.ch]}`); await q.after(p); if (p.isValid) setDialogTag(p, ''); }
+        }
         catch (e) { errorLog(`story after ${q.id}`, e); }
         finally { running.delete(p.id); if (p.isValid && current(p)?.id === q.id) advance(p); }
       })();
@@ -1121,7 +1153,7 @@ export function storyTick(p: Player) {
   }
   const r = q.r ?? 10;
   if (declined.get(p.id) === q.id) { if (dd > r + 14) declined.delete(p.id); return; }
-  if (dd <= r && p.isOnGround) void trigger(p, q);
+  if (dd <= r && (p.isOnGround || !!p.getComponent('minecraft:riding'))) void trigger(p, q);
 }
 
 function ensureCast(p: Player, q: Quest, at: Vector3) {
@@ -1132,6 +1164,7 @@ function ensureCast(p: Player, q: Quest, at: Vector3) {
     try { have = dim.getEntities({ type: 'dbmon:npc', tags: [tag], location: at, maxDistance: 64 }); } catch { continue; }
     if (have.length) { for (const extra of have.slice(1)) try { extra.remove(); } catch { /* */ } continue; }
     const loc = ground(dim, add(at, { x: c.off[0], y: 0, z: c.off[1] }), at.y);
+    try { if (!dim.isChunkLoaded(loc)) continue; } catch { continue; }
     const e = spawnNpc(dim, loc, { id: c.npc, role: 'story', site: `story:${q.id}`, name: c.name }, p.location);
     if (e) try { e.addTag('dbm_story'); e.addTag(tag); e.setProperty('dbmon:skin', NPC_SKIN(c.npc)); } catch { /* */ }
   }
@@ -1149,6 +1182,7 @@ export function storyCleanup() {
       const wanted = ps.some((p) => dist2(p.location, e.location) < 90 && (running.has(p.id) || current(p)?.id === qid));
       if (!wanted) try { e.remove(); } catch { /* */ }
     }
+    for (const e of dim.getEntities({ tags: [TEMP_TAG] })) if (!liveTemps.has(e.id)) try { e.remove(); } catch { /* */ }
   } catch (e) { errorLog('storyCleanup', e); }
 }
 
@@ -1158,7 +1192,7 @@ export async function onStoryNpc(p: Player, e: Entity) {
   if (!n) return;
   const qid = n.site.startsWith('story:') ? n.site.slice(6) : '';
   const q = current(p);
-  if (storyOn(p) && q && q.id === qid && (!q.ready || q.ready(getData(p), p))) { void trigger(p, q); return; }
+  if (storyOn(p) && q && q.run && q.id === qid && (!q.ready || q.ready(getData(p), p))) { void trigger(p, q); return; }
   if (n.id === 'rival' && q?.id === 'complete') { await rematch(p, e); return; }
   const idle: Record<string, string> = { rival: 'rook', hollow_m: 'grunt', hollow_f: 'gruntf', admin_vex: 'vex', admin_kestrel: 'kestrel', boss_malvek: 'malvek', warden_elm: 'elm', sister_lyra: 'lyra' };
   const lines: Record<string, string> = { rival: 'Don\'t you have somewhere to be, {p}?', hollow_m: 'Move along. Nothing to see here.', hollow_f: 'Team Hollow business. Scram!', admin_vex: '...', admin_kestrel: 'Busy. Go away.', boss_malvek: 'Not now.', warden_elm: 'The groves are listening, {p}.', sister_lyra: 'My brother talks about you all the time, you know.' };

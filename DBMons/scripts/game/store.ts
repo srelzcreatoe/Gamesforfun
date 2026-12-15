@@ -53,6 +53,8 @@ function fresh(): PlayerData {
 export function getData(p: Player): PlayerData {
   let d = cache.get(p.id);
   if (d) return d;
+  // a player that already left: never cache a blank record under their id (it would overwrite the save on rejoin)
+  if (!p.isValid) return fresh();
   d = fresh();
   try {
     const raw = p.getDynamicProperty(KEY);

@@ -32,6 +32,8 @@ const V = {
   log: paint((g) => { noise([104, 82, 50], 0.3)(g); }), log_top: paint(noise([176, 144, 92], 0.15)),
   leaves: paint((g) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { if (rnd() < 0.18) continue; const k = 0.75 + rnd() * 0.4; g.fillStyle = `rgb(${72 * k},${136 * k},${48 * k})`; g.fillRect(x, y, 1, 1); } }),
   amethyst: paint(noise([150, 104, 210], 0.25)), calcite: paint(noise([224, 226, 222], 0.08)),
+  lantern: paint(noise([196, 232, 226], 0.12)), froglight: paint(noise([240, 204, 236], 0.1)),
+  lily: paint((g) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { if (Math.hypot(x - 7.5, y - 7.5) > 7.5 || (x > 7 && Math.abs(y - 7.5) < 1)) continue; const k = 0.8 + rnd() * 0.3; g.fillStyle = `rgb(${50 * k},${120 * k},${40 * k})`; g.fillRect(x, y, 1, 1); } }),
   short_grass: paint((g) => { for (let x = 1; x < 15; x += 2) { const h = 5 + Math.floor(rnd() * 8); g.fillStyle = '#5c9a3c'; g.fillRect(x, 16 - h, 1, h); } }),
   poppy: paint((g) => { g.fillStyle = '#3c7a2c'; g.fillRect(7, 8, 1, 8); g.fillStyle = '#d02020'; g.fillRect(6, 5, 3, 3); }),
 };
@@ -52,6 +54,7 @@ const CUBE = {
   'minecraft:dirt': { all: V.dirt }, 'minecraft:stone': { all: V.stone }, 'minecraft:sand': { all: V.sand },
   'minecraft:oak_log': { side: V.log, top: V.log_top, bottom: V.log_top }, 'minecraft:oak_leaves': { all: V.leaves, cut: true },
   'minecraft:amethyst_block': { all: V.amethyst }, 'minecraft:calcite': { all: V.calcite },
+  'minecraft:sea_lantern': { all: V.lantern, glow: 1 }, 'minecraft:pearlescent_froglight': { all: V.froglight, glow: 1 },
   'dbmon:grove_grass': { top: D.grove_grass_top, side: D.grove_grass_side, bottom: D.grove_dirt },
   'dbmon:grove_soil': { all: D.grove_dirt },
   'dbmon:grove_log': { side: D.grove_log, top: D.grove_log_top, bottom: D.grove_log_top },
@@ -90,7 +93,8 @@ for (const [x, y, z, t] of data.blocks) {
     for (const [dx, dz] of [[r, r], [r, -r]]) quad(ct, true, glow, [[cx - dx, y, cz - dz], [cx + dx, y, cz + dz], [cx + dx, y + 1, cz + dz], [cx - dx, y + 1, cz - dz]], UV, k);
     continue;
   }
-  if (t === 'minecraft:water' && !all.has(`${x},${y + 1},${z}`)) {
+  if (t === 'minecraft:waterlily') { quad(V.lily, true, 0, [[x, y + 0.02, z + 1], [x + 1, y + 0.02, z + 1], [x + 1, y + 0.02, z], [x, y + 0.02, z]], UV, 1); continue; }
+  if (t === 'minecraft:water' && !/water/.test(all.get(`${x},${y + 1},${z}`) ?? '')) {
     let gq = groups.get('water');
     if (!gq) { gq = { pos: [], uv: [], col: [], water: true }; groups.set('water', gq); }
     const yy = y + 0.88;
@@ -132,10 +136,10 @@ scene.add(world);
 const haloTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const halos = new THREE.Group();
 for (const [x, y, z, t] of data.blocks) {
-  const col = t === 'dbmon:glowcap' ? 0x60e8f0 : t === 'dbmon:dream_crystal' ? 0xb890ff : 0;
+  const col = t === 'dbmon:glowcap' ? 0x60e8f0 : t === 'dbmon:dream_crystal' ? 0xb890ff : t === 'minecraft:pearlescent_froglight' ? 0xffb0ec : t === 'minecraft:sea_lantern' ? 0x9af8ff : 0;
   if (!col) continue;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
-  sp.position.set(x + 0.5, y + 0.5, z + 0.5); sp.scale.setScalar(t === 'dbmon:dream_crystal' ? 2.6 : 1.6);
+  sp.position.set(x + 0.5, y + 0.5, z + 0.5); sp.scale.setScalar(t === 'dbmon:dream_crystal' ? 2.6 : /froglight|lantern/.test(t) ? 3.4 : 1.6);
   halos.add(sp);
 }
 scene.add(halos);
@@ -143,15 +147,15 @@ scene.add(halos);
 // ambient particles: rising motes and falling petals around the grove
 const motes = [], petals = [];
 const dot = (col, size, add) => new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: col, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, transparent: true }));
-for (let i = 0; i < 140; i++) {
-  const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 20;
+for (let i = 0; i < 420; i++) {
+  const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (data.r ?? 20);
   const m = dot([0xd8fff8, 0x9af0ff, 0xc8a0ff][i % 3], 0.2, true);
   m.userData = { x: Math.cos(a) * r, z: Math.sin(a) * r, y0: data.gy + 1 + rnd() * 6, ph: rnd() * 10 };
   m.scale.setScalar(0.22); motes.push(m); scene.add(m);
 }
 const petalMat = new THREE.MeshBasicMaterial({ color: 0xffa8d4, side: THREE.DoubleSide });
-for (let i = 0; i < 90; i++) {
-  const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 22;
+for (let i = 0; i < 260; i++) {
+  const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * ((data.r ?? 20) + 2);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.12), petalMat);
   m.userData = { x: Math.cos(a) * r, z: Math.sin(a) * r, y0: data.gy + 2 + rnd() * 10, ph: rnd() * 10 };
   petals.push(m); scene.add(m);
@@ -183,8 +187,9 @@ window.GROVE = {
     for (const m of motes) { const u = m.userData; m.position.set(u.x + Math.sin(t * 0.7 + u.ph) * 0.6, u.y0 + ((t * 0.35 + u.ph) % 6), u.z + Math.cos(t * 0.5 + u.ph) * 0.6); m.material.opacity = night ? 1 : 0.7; }
     for (const p of petals) { const u = p.userData; const f = (t * 0.6 + u.ph) % 10; p.position.set(u.x + f * 0.5 + Math.sin(t + u.ph), u.y0 - f, u.z + Math.cos(t * 0.8 + u.ph) * 0.5); p.rotation.set(t * 2 + u.ph, t * 1.3 + u.ph, 0); }
     const ty = data.gy + (o.ty ?? 2);
-    camera.position.set(Math.sin(o.yaw) * Math.cos(o.pitch) * o.dist, ty + Math.sin(o.pitch) * o.dist, Math.cos(o.yaw) * Math.cos(o.pitch) * o.dist);
-    camera.lookAt(0, ty, 0);
+    const cx = o.cx ?? 0, cz = o.cz ?? 0;
+    camera.position.set(cx + Math.sin(o.yaw) * Math.cos(o.pitch) * o.dist, ty + Math.sin(o.pitch) * o.dist, cz + Math.cos(o.yaw) * Math.cos(o.pitch) * o.dist);
+    camera.lookAt(cx, ty, cz);
     renderer.render(scene, camera);
     return renderer.domElement.toDataURL('image/png');
   },

@@ -49,6 +49,9 @@ for (const theme of ['l', 'd'] as Theme[]) {
   const st = starterForm(starters, 4, theme);
   out.push({ name: `starter_${T}`, bg: 'lab', form: { title: st.title, body: '', buttons: st.buttons, hover: 9 } });
 }
+// title banners
+out.push({ name: 'hud_banner_chapter', bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: true, banner: '§6§lCHAPTER 3\n§fMoonwell Shadows', quest: { title: 'Ch.3 Moonwell Shadows', goal: 'Find Team Hollow at Moonwell Grove  212m NE' } }), subtitle: '' } });
+out.push({ name: 'hud_banner_legend', bg: 'battle', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: false, banner: '§5§lVOIDMIND\n§fBorn of Stolen Dreams' }), subtitle: '' } });
 // story: quest tracker + dialogue boxes
 out.push({ name: 'hud_quest', bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.5 Moonwell Shadows', goal: 'Stop Team Hollow at the Moonwell  212m NE' } }), subtitle: '' } });
 const dr = dialogForm({ name: 'Rook', pic: 'textures/dbm/portrait/rival', faction: 'rival', tag: 'Chapter 3' });
