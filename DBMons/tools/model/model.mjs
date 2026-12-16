@@ -44,6 +44,7 @@ export class Model {
       decals: opts.decals || [],
       bone: boneName,
     };
+    if (opts.res > 1) c.res = opts.res;
     b.cubes.push(c);
     return c;
   }
@@ -76,7 +77,9 @@ export function faceInfo(c, face) {
   const [x0, y0, z0] = c.from;
   const [w, h, d] = c.size;
   const x1 = x0 + w, y1 = y0 + h, z1 = z0 + d;
-  const T = (v) => Math.max(1, Math.round(v));
+  // c.res > 1 paints this cube at a finer texel grid (used for the eyes: detailed irises and shines)
+  const R = c.res || 1;
+  const T = (v) => Math.max(1, Math.round(v * R));
   switch (face) {
     case 'north': return { tw: T(w), th: T(h), n: [0, 0, -1], at: (fu, fv) => [x0 + fu * w, y1 - fv * h, z0], area: w * h };
     case 'south': return { tw: T(w), th: T(h), n: [0, 0, 1], at: (fu, fv) => [x1 - fu * w, y1 - fv * h, z1], area: w * h };
@@ -100,7 +103,7 @@ export function packAndPaint(model, painter) {
         const fi = faceInfo(c, f);
         // skip faces of zero area along a zero-size axis
         if (fi.area <= 0.0001) continue;
-        const key = c.uvKey ? `${c.uvKey}|${c.size.join(',')}|${f}` : null;
+        const key = c.uvKey ? `${c.uvKey}|${c.size.join(',')}|${c.res || 1}|${f}` : null;
         if (key && shared.has(key)) {
           c.uv[f] = shared.get(key);
           continue;

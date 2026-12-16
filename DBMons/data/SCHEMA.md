@@ -103,6 +103,11 @@ that read well together. Models are blocky (Minecraft style) but cute/cool, with
   "legs": "long",        // long | stubby | normal | digi
   "neck": 1,             // neck length multiplier (quads)
   "headScale": 0.9,      // overrides the head-size rule
+  "dome": 1,             // 0-2 stepped caps on top of the head for a rounder skull
+  "prop": { "leg": 1.1, "snout": 1.2 },  // proportion factors (0.6-1.6) over the species' seeded profile:
+                         //   leg limbW bw bh bl hw hh hd arm neck snout ear tail
+                         //   (every species already gets its own seeded proportions; final forms are taller
+                         //   and leaner, first stages compact - see proportions() in tools/model/plans.mjs)
   "extras": ["mane", "halo_big"],  // signature add-ons, see tools/model/extras.mjs EXTRAS:
   //   mane ruff cheek_tufts shoulder_spikes chest_gem gauntlets hair_curls tusks_big sprout halo_big
   //   knuckle_rocks scarf belt plasma_mane crown_spikes cape orbs whiskers horn_nose back_ridge

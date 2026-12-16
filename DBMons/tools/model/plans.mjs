@@ -58,6 +58,47 @@ export function headScale(spec) {
   return Math.round(base * f * 100) / 100;
 }
 
+/**
+ * Per-species proportions. Body plans share their base dimensions per build (slim/normal/chunky),
+ * which made many creatures the same shape in different colours. Every species now gets its own
+ * seeded profile (leg length, body depth/length, head shape, snout, ears, tail, neck), and
+ * evolution stages change it on purpose: first stages are compact and round, final forms stand
+ * taller and leaner with longer muzzles and necks. look.prop overrides any factor.
+ */
+export function proportions(spec) {
+  const key = spec.key;
+  const r = (i) => ((hashStr(key + ':' + i) % 2001) / 1000) - 1;           // -1 .. 1, stable per species
+  const P = {
+    leg: 1 + 0.16 * r(1), limbW: 1 + 0.12 * r(2), bw: 1 + 0.12 * r(3), bh: 1 + 0.1 * r(4), bl: 1 + 0.12 * r(5),
+    hw: 1 + 0.08 * r(6), hh: 1 + 0.08 * r(7), hd: 1 + 0.12 * r(8), arm: 1 + 0.12 * r(9), neck: 1 + 0.25 * r(10),
+    snout: 1 + 0.22 * r(11), ear: 1 + 0.22 * r(12), tail: 1 + 0.25 * r(13),
+  };
+  const st = spec.stage || 1;
+  const evolves = (spec.evolves || []).length > 0;
+  const mul = (o) => { for (const [k, v] of Object.entries(o)) P[k] *= v; };
+  if (st === 1 && evolves) mul({ leg: 0.9, bl: 0.93, bh: 1.04, limbW: 1.04, snout: 0.85, tail: 0.9 });  // compact first stages
+  else if (st >= 2 && !evolves) mul({ leg: 1.1, bl: 1.07, bw: 1.04, limbW: 1.06, neck: 1.2, hd: 1.06, snout: 1.15, ear: 1.1, tail: 1.12 }); // final forms
+  if (['legendary', 'mythic'].includes(spec.rarity)) mul({ leg: 1.06, neck: 1.1 });
+  for (const [k, v] of Object.entries(spec.look.prop || {})) P[k] = v;
+  for (const k of Object.keys(P)) P[k] = Math.round(P[k] * 1000) / 1000;
+  return P;
+}
+// which proportion factor scales each plan dimension
+const PROP_OF = {
+  legH: 'leg', legW: 'limbW', armW: 'limbW', armL: 'arm', foot: 'leg', lift: 'leg',
+  bw: 'bw', w: 'bw', tw: 'bw', aw: 'bw', t: 'bw',
+  bh: 'bh', h: 'bh', th: 'bh', ah: 'bh',
+  bl: 'bl', bd: 'bl', l: 'bl', d: 'bl', td: 'bl', ad: 'bl',
+  hw: 'hw', hh: 'hh', hd: 'hd', hs: 'hw', nl: 'neck', neck: 'neck',
+};
+/** Apply the species' proportion profile to a plan's design dimensions (in place). */
+function vary(S, D) {
+  const P = S.prop;
+  if (!P) return D;
+  for (const k of Object.keys(D)) if (PROP_OF[k] && typeof D[k] === 'number') D[k] *= P[PROP_OF[k]];
+  return D;
+}
+
 /** Default snout per plan / mouth unless the look names one. */
 function snoutKind(S) {
   const L = S.look;
@@ -100,6 +141,8 @@ export function buildCreature(spec) {
     muzzleColor: 'secondary',
   };
   S.snoutKind = snoutKind(S);
+  // hand-built hero models keep their exact proportions
+  S.prop = HERO[spec.key] ? null : proportions(spec);
   const t0 = spec.types[0];
   if (look.plan === 'golem' && (t0 === 'terra' || spec.types.includes('terra'))) S.skinMat = 'rock';
   if (look.plan === 'golem' && (t0 === 'metal' || spec.types.includes('metal'))) S.skinMat = 'metal';
@@ -168,7 +211,7 @@ const PLANS = {
       legH: pick(b, 5.5, 4.7, 3.9) * legF, legW: pick(b, 2.1, 2.6, 3.3),
       bw: pick(b, 5, 6, 8), bh: pick(b, 5, 6, 7), bl: pick(b, 10.5, 10.5, 11.5),
       hw: 6.6 * hf, hh: 5.6 * hf, hd: 6 * hf, nl: 2.4 * (L.neck ?? (S.mature ? 1 : 0)),
-    };
+    }; vary(S, D);
     const NA = 40, sinA = Math.sin((NA * Math.PI) / 180), cosA = Math.cos((NA * Math.PI) / 180);
     const designH = D.legH + D.bh * 0.62 + D.nl * sinA + D.hh * 0.75;
     const k = (S.k = S.Hpx / designH);
@@ -259,7 +302,7 @@ const PLANS = {
       bw: pick(b, 6, 7, 9) * (mk ? 0.9 : 1), bh: pick(b, 7, 7, 8) * (hum ? 1.15 : 1), bd: pick(b, 4, 5, 6) * (mk ? 0.92 : 1),
       armW: pick(b, 2, 2.4, 3) * (mk ? 0.85 : 1), armL: pick(b, 5.5, 6, 6.5) * (hum ? 1.2 : mk ? 1.5 : 1),
       hw: (mk ? 7 : 6.4) * hf, hh: (mk ? 6.5 : 6.2) * hf, hd: (mk ? 6.2 : 6) * hf, neck: S.mature ? 1 : 0.4,
-    };
+    }; vary(S, D);
     const designH = D.legH + D.bh + D.neck + D.hh - 0.5;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -338,7 +381,7 @@ const PLANS = {
       legH: pick(b, 4, 3.5, 3.2), legW: pick(b, 3, 3.4, 4),
       bw: pick(b, 9, 10, 12), bh: pick(b, 8, 8.5, 9), bd: pick(b, 6, 6.5, 7.5),
       armW: pick(b, 3, 3.4, 4.2), hw: 6.8 * hf, hh: 6.4 * hf, hd: 6.2 * hf,
-    };
+    }; vary(S, D);
     const designH = D.legH + D.bh * 0.96 + D.hh * 0.55;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -404,7 +447,7 @@ const PLANS = {
     // vultures, penguins and bat-winged night fliers - instead of one shared template.
     const b = S.build, hf = S.headF;
     const K = BIRD_FORMS[S.look.form] || BIRD_FORMS.songbird;
-    const D = { legH: pick(b, 3.6, 3, 2.4) * K.legH, bw: pick(b, 5, 6, 7) * K.bw, bh: pick(b, 5, 6, 6.5) * K.bh, bl: pick(b, 8, 8, 8.5) * K.bl, hs: 5.4 * hf * K.head, neck: 5.4 * (K.neck || 0) };
+    const D = { legH: pick(b, 3.6, 3, 2.4) * K.legH, bw: pick(b, 5, 6, 7) * K.bw, bh: pick(b, 5, 6, 6.5) * K.bh, bl: pick(b, 8, 8, 8.5) * K.bl, hs: 5.4 * hf * K.head, neck: 5.4 * (K.neck || 0) }; vary(S, D);
     const designH = D.legH + D.bh * (K.upright ? 1.2 : 0.6) + D.hs * (K.upright ? 0.75 : 1) + D.neck * 0.8;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -514,7 +557,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   serpent(m, S) {
     const b = S.build, hf = S.headF;
-    const D = { t: pick(b, 3.5, 4.5, 5.5), seg: 5, n: 5, hw: 6.5 * hf, hh: 5.5 * hf, hd: 6.5 * hf };
+    const D = { t: pick(b, 3.5, 4.5, 5.5), seg: 5, n: 5, hw: 6.5 * hf, hh: 5.5 * hf, hd: 6.5 * hf }; vary(S, D);
     const designH = D.t * 1.1 + D.hh + 1;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -553,7 +596,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   fish(m, S) {
     const b = S.build, hf = S.headF;
-    const D = { w: pick(b, 3.5, 4.5, 6), h: pick(b, 5, 6, 7), l: pick(b, 10, 9, 9) };
+    const D = { w: pick(b, 3.5, 4.5, 6), h: pick(b, 5, 6, 7), l: pick(b, 10, 9, 9) }; vary(S, D);
     const designH = D.h + 2;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -593,7 +636,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   blob(m, S) {
     const b = S.build, hf = S.bodyF;
-    const D = { w: pick(b, 7, 8, 10) * hf, h: pick(b, 7, 6.5, 6.2) * hf, d: pick(b, 7, 7.5, 9) * hf, foot: 1.8 };
+    const D = { w: pick(b, 7, 8, 10) * hf, h: pick(b, 7, 6.5, 6.2) * hf, d: pick(b, 7, 7.5, 9) * hf, foot: 1.8 }; vary(S, D);
     const designH = D.h + D.foot;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -631,7 +674,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   insect(m, S) {
     const b = S.build, hf = S.headF;
-    const D = { lift: pick(b, 4, 3.5, 3), tw: pick(b, 4, 5, 6), th: 4, td: 4, aw: pick(b, 5, 6, 7.5), ah: pick(b, 4.5, 5, 6), ad: pick(b, 7, 7, 8), hs: 5 * hf };
+    const D = { lift: pick(b, 4, 3.5, 3), tw: pick(b, 4, 5, 6), th: 4, td: 4, aw: pick(b, 5, 6, 7.5), ah: pick(b, 4.5, 5, 6), ad: pick(b, 7, 7, 8), hs: 5 * hf }; vary(S, D);
     const designH = D.lift + Math.max(D.th, D.ah) * 0.7 + D.hs * 0.9;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -673,7 +716,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   dragon(m, S) {
     const b = S.build, hf = S.headF;
-    const D = { legH: pick(b, 5.5, 5, 4.2), legW: pick(b, 2.6, 3, 3.6), bw: pick(b, 6.5, 8, 9.5), bh: pick(b, 6, 7, 8), bl: pick(b, 13, 13, 13), nl: 5, hw: 6 * hf, hh: 5 * hf, hd: 7 * hf };
+    const D = { legH: pick(b, 5.5, 5, 4.2), legW: pick(b, 2.6, 3, 3.6), bw: pick(b, 6.5, 8, 9.5), bh: pick(b, 6, 7, 8), bl: pick(b, 13, 13, 13), nl: 5, hw: 6 * hf, hh: 5 * hf, hd: 7 * hf }; vary(S, D);
     const sin35 = Math.sin((38 * Math.PI) / 180), cos35 = Math.cos((38 * Math.PI) / 180);
     const designH = D.legH + D.bh + D.nl * sin35 + D.hh * 0.6;
     const k = (S.k = S.Hpx / designH);
@@ -705,7 +748,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   floater(m, S) {
     const b = S.build, hf = S.bodyF;
-    const D = { hover: 3, w: pick(b, 7, 8, 10) * Math.max(1, hf * 0.9), h: pick(b, 9, 8, 8) * Math.max(1, hf * 0.9), d: pick(b, 6, 7, 8.5) * Math.max(1, hf * 0.9) };
+    const D = { hover: 3, w: pick(b, 7, 8, 10) * Math.max(1, hf * 0.9), h: pick(b, 9, 8, 8) * Math.max(1, hf * 0.9), d: pick(b, 6, 7, 8.5) * Math.max(1, hf * 0.9) }; vary(S, D);
     const designH = D.hover + D.h;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
@@ -752,7 +795,7 @@ const PLANS = {
   // ------------------------------------------------------------------------------------------
   golem(m, S) {
     const b = S.build, hf = S.headF;
-    const D = { legH: pick(b, 4.5, 4, 3.5), legW: pick(b, 3.2, 3.8, 4.4), bw: pick(b, 9, 11, 12.5), bh: pick(b, 9, 9, 9.5), bd: pick(b, 6, 6.5, 7.5), armW: pick(b, 3.2, 3.8, 4.4), armL: pick(b, 8.5, 9, 9), hs: 5.5 * hf };
+    const D = { legH: pick(b, 4.5, 4, 3.5), legW: pick(b, 3.2, 3.8, 4.4), bw: pick(b, 9, 11, 12.5), bh: pick(b, 9, 9, 9.5), bd: pick(b, 6, 6.5, 7.5), armW: pick(b, 3.2, 3.8, 4.4), armL: pick(b, 8.5, 9, 9), hs: 5.5 * hf }; vary(S, D);
     const designH = D.legH + D.bh + D.hs * 0.55;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));

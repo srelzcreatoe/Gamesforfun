@@ -77,6 +77,9 @@ export function validateSpecies(list) {
       if (s.mega.look?.extras && s.mega.look.extras.some((x) => !EXTRAS.includes(x))) err(w, 'bad mega.look.extras');
     }
     if (typeof L.cheeks !== 'boolean') err(w, 'look.cheeks must be boolean');
+    const PROPS = ['leg', 'limbW', 'bw', 'bh', 'bl', 'hw', 'hh', 'hd', 'arm', 'neck', 'snout', 'ear', 'tail'];
+    if (L.prop !== undefined && (typeof L.prop !== 'object' || Object.entries(L.prop).some(([k, v]) => !PROPS.includes(k) || typeof v !== 'number' || v < 0.6 || v > 1.6))) err(w, `bad look.prop ${JSON.stringify(L.prop)}`);
+    if (L.dome !== undefined && ![0, 1, 2].includes(L.dome)) err(w, 'look.dome must be 0, 1 or 2');
     for (const c of ['primary', 'secondary', 'accent', 'detail', 'eye']) if (!HEX.test(L.colors?.[c] || '')) err(w, `bad color ${c}`);
     if (L.shiny) for (const c of ['primary', 'secondary', 'accent']) if (!HEX.test(L.shiny[c] || '')) err(w, `bad shiny color ${c}`);
   });

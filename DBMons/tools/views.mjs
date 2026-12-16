@@ -9,10 +9,11 @@ import { makePainter } from './model/paint.mjs';
 import { writeJSON, previewMaps } from './lib/util.mjs';
 import { buildAnimations } from './anim/animations.mjs';
 import { withRenderer } from './preview/shoot.mjs';
+import { previewSpecies } from './lib/species-io.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = path.join(ROOT, 'build/dev');
+const OUT = process.env.DBM_OUT ? path.resolve(process.env.DBM_OUT) : path.join(ROOT, 'build/dev');
 fs.mkdirSync(OUT, { recursive: true });
-const all = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/species.json'), 'utf8'));
+const all = previewSpecies();
 const keys = (process.argv[2] || 'monklet').split(',');
 const VIEWS = [[0, 0.15, -1], [0.75, 0.35, -1], [1, 0.2, 0], [0.4, 0.3, 1]];
 const items = keys.map((k) => {

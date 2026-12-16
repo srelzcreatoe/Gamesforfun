@@ -52,9 +52,13 @@ export function buildAnimations(spec, meta, model) {
   for (const [s] of sides) ch('blink', `lid_${s}`, 'scale', [1, lidExpr, 1]);
 
   anim('pupils', { loop: true });
-  const pamp = spec.look.eyes === 'cute' ? 0.4 : 0.5;
+  // the iris may wander only as far as the white around it allows
+  const eyeW = model.byName?.get('eye_l')?.cubes?.[0]?.size?.[0] ?? 3, irisW = model.byName?.get('pupil_l')?.cubes?.[0]?.size?.[0] ?? 2;
+  const eyeH = model.byName?.get('eye_l')?.cubes?.[0]?.size?.[1] ?? 3, irisH = model.byName?.get('pupil_l')?.cubes?.[0]?.size?.[1] ?? 2;
+  const pamp = f(Math.max(0.1, Math.min(0.5, (eyeW - irisW) / 2 - 0.1)));
+  const pampY = f(Math.max(0, Math.min(0.2, (eyeH - irisH) / 2 - 0.25)));
   const pupilX = `math.clamp(math.sin(${LT} * 41 + v.seed * 97) * 3, -1, 1) * ${pamp}`;
-  const pupilY = `math.clamp(math.sin(${LT} * 23 + v.seed * 31) * 2, -1, 1) * 0.2`;
+  const pupilY = `math.clamp(math.sin(${LT} * 23 + v.seed * 31) * 2, -1, 1) * ${pampY}`;
   for (const [s] of sides) ch('pupils', `pupil_${s}`, 'position', [pupilX, pupilY, 0]);
   ch('pupils', 'pupil_c', 'position', [`math.sin(${LT} * 120) * ${f(Math.max(1, (W * 0.3) / 2))}`, 0, 0]);
 
@@ -362,6 +366,73 @@ export function buildAnimations(spec, meta, model) {
   ch('evolve', 'root', 'rotation', [0, `${LT} * 360`, 0]);
   ch('evolve', 'root', 'scale', [`1 + math.sin(${LT} * 720) * 0.08`, `1 + math.sin(${LT} * 720) * 0.08`, `1 + math.sin(${LT} * 720) * 0.08`]);
   ch('evolve', 'root', 'position', [0, `${kz(2)} + math.sin(${LT} * 360) * ${kz(0.8)}`, 0]);
+
+  // ----------------------------------------------------------------------------------- secondary motion
+  // Every jointed part gets its own gentle motion so nothing hangs stiff: brows, antennae, mandibles,
+  // folded wings, tail tips, feet, crystals, sprouts, necks. Amplitudes stay small (a few degrees),
+  // each part runs on its own phase, and nothing here moves the root, so the creature stays planted.
+  const names = model.bones.map((b) => b.name);
+  const ph = (n) => [...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+  const sideOf = (n) => (/_l$/.test(n) ? 1 : /_r$/.test(n) ? -1 : 0);
+  const walkStep = (amp, phase = 0, mul = 2) => `math.sin(${D} * ${f(freq * mul)} + ${phase}) * ${amp}`;
+  for (const n of names) {
+    const sx = sideOf(n), p0 = ph(n);
+    if (/^brow_[lr]$/.test(n)) {
+      // a brow raise now and then (curious), a hard frown in battle
+      ch('idle', n, 'position', [0, `${win(8.3, 0.9, 4)} * 0.35`, 0]);
+      ch('battle', n, 'rotation', [0, 0, `${-sx} * 7`]);
+      ch('battle', n, 'position', [0, '-0.2', 0]);
+    } else if (/^antenna_[lr]$/.test(n)) {
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 140 + ${p0}) * 7`, 0, `math.sin(${LT} * 95 + ${p0}) * 5 * ${sx || 1}`]);
+      ch('walk', n, 'rotation', [walkStep(9, 60), 0, 0]);
+      ch('battle', n, 'rotation', ['-14', 0, 0]);
+    } else if (/^mandible_[lr]$/.test(n)) {
+      ch('idle', n, 'rotation', [0, `${sx} * (math.sin(${LT} * 160) * 4 + ${win(5.9, 0.5, 2)} * 16)`, 0]);
+      ch('battle', n, 'rotation', [0, `${sx} * math.abs(math.sin(${LT} * 300)) * 14`, 0]);
+    } else if (/^crystal_[lr]$/.test(n) || /^crystal\d*$/.test(n)) {
+      ch('idle', n, 'position', [0, `math.sin(${LT} * 90 + ${p0}) * 0.25`, 0]);
+      ch('idle', n, 'rotation', [0, `math.sin(${LT} * 40 + ${p0}) * 6`, 0]);
+    } else if (/^sprout(_[lr])?$/.test(n) && n !== 'sprout') {
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 110 + ${p0}) * 5`, 0, `math.sin(${LT} * 140 + ${p0}) * 7`]);
+      ch('walk', n, 'rotation', [walkStep(8, 30), 0, 0]);
+    } else if (n === 'tail_tip') {
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 70 - 70) * 5`, `math.sin(${LT} * 90 - 80) * 14`, 0]);
+      ch('walk', n, 'rotation', [0, `math.sin(${D} * ${freq} - 90) * 16`, 0]);
+      ch('battle', n, 'rotation', [0, `math.sin(${LT} * 200 - 90) * 18`, 0]);
+    } else if (/^foot_[lr]$/.test(n)) {
+      ch('walk', n, 'rotation', [`math.max(0, math.sin(${D} * ${freq} + ${sx > 0 ? 180 : 0})) * -28`, 0, 0]);
+    } else if (/^ear_[lr]$/.test(n)) {
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 50 + ${p0}) * 3`, 0, 0]);
+      ch('walk', n, 'rotation', [walkStep(6, 40), 0, 0]);
+    } else if (n === 'neck' && !['quad', 'serpent', 'dragon'].includes(plan)) {
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 55) * 3`, `math.sin(${LT} * 35) * 3`, 0]);
+      ch('walk', n, 'rotation', [walkStep(4), 0, 0]);
+    } else if (/^neck\d+$/.test(n)) {
+      const i = +n.slice(4);
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 55 - ${i * 40}) * 3`, `math.sin(${LT} * 35 - ${i * 40}) * 4`, 0]);
+      ch('walk', n, 'rotation', [walkStep(3, i * 40), 0, 0]);
+    } else if (n === 'aura_cloud') {
+      ch('idle', n, 'position', [0, `math.sin(${LT} * 80) * 0.5`, 0]);
+      ch('idle', n, 'rotation', [0, `math.sin(${LT} * 30) * 4`, 0]);
+    } else if (n === 'staff') {
+      ch('idle', n, 'rotation', [0, 0, `math.sin(${LT} * 60) * 1.5`]);
+      ch('walk', n, 'rotation', [0, 0, walkStep(3)]);
+    } else if (n === 'head_extra') {
+      ch('walk', n, 'rotation', [walkStep(4, 90), 0, 0]);
+    } else if (/^leg_\d[lr]$/.test(n)) {
+      // insect legs shift their weight a little while standing
+      const i = +n[4];
+      ch('idle', n, 'rotation', [`math.sin(${LT} * 70 + ${i * 70 + (sx > 0 ? 35 : 0)}) * 3`, 0, 0]);
+    } else if (/^wing2?_[lr]$/.test(n) && birdWings) {
+      // folded bird wings breathe, and now and then stretch out and settle back
+      const outer = n.startsWith('wing2');
+      ch('idle', n, 'rotation', [0, 0, `${-sx} * (math.sin(${LT} * 110) * ${outer ? 1.5 : 2} + ${win(16.9, 1.4, 7)} * ${outer ? 30 : 38})`]);
+      if (!outer) ch('walk', n, 'rotation', [0, 0, `${-sx} * (math.abs(math.sin(${D} * ${freq})) * 6)`]);
+      if (!outer) ch('battle', n, 'rotation', [0, 0, `${-sx} * (18 + math.sin(${LT} * 160) * 4)`]);
+    } else if (/^wing2?_[lr]$/.test(n) && !isFlier) {
+      ch('walk', n, 'rotation', [0, 0, `${-sx} * math.abs(math.sin(${D} * ${freq})) * 5`]);
+    }
+  }
 
   // ----------------------------------------------------------------------------------- output
   const out = {};

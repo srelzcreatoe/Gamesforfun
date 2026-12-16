@@ -50,7 +50,7 @@ export function buildHead(m, S, o) {
   const decals = [];
   const headPaint = { mat: S.skinMat, zone: 'head', smooth: S.smooth, maskY: 0, maskH: 1.6 };
   const wantBevel = o.bevel ?? (S.plan === 'golem' || look.eyes === 'visor' ? Math.min(1, Math.min(w, h, d) >= 7 ? 1 : 0) : undefined);
-  const HB = rbox(m, 'head', [-w / 2, y0, z0], [w, h, d], headPaint, { decals, bevel: wantBevel, dome: o.dome });
+  const HB = rbox(m, 'head', [-w / 2, y0, z0], [w, h, d], headPaint, { decals, bevel: wantBevel, dome: o.dome ?? look.dome });
   const hb = headInfo(w, h, d, y0, z0, HB.bevel, HB.domes);
   const P = HB.panel;                       // the flat front panel that carries the face
   hb.panel = P;
@@ -66,7 +66,7 @@ export function buildHead(m, S, o) {
   const eyeBottom = E.eyes.length ? E.y - E.eh / 2 : P.y0 + P.h;
   if (o.snout && look.mouth !== 'beak') {
     const kind = o.snoutKind || look.snout || 'short';
-    const lf = o.snoutLen ? o.snoutLen / 0.32 : 1;
+    const lf = (o.snoutLen ? o.snoutLen / 0.32 : 1) * (S.prop?.snout ?? 1);
     const sw = clamp(Math.round(w * (kind === 'long' ? 0.5 : kind === 'flat' ? 0.66 : 0.56)), 2, P.w);
     const sy = P.y0 + Math.max(0, Math.round(h * 0.04));
     const shT = Math.max(2, Math.min(Math.round(h * (kind === 'long' ? 0.36 : kind === 'flat' ? 0.4 : 0.42)), Math.floor(eyeBottom - sy)));
@@ -174,21 +174,27 @@ function eyeLayout(S, hb) {
   const style = look.eyes;
   let ew, eh;
   const big = S.headF >= 1.2;
+  // big, expressive eyes (painted at double resolution: white, iris, pupil and shine). Detailed eyes
+  // are sized in half pixels, so narrow faces still get proper eyes instead of 2x2 dots.
+  const detailed = ['cute', 'round', 'fierce', 'sleepy'].includes(style);
+  const h2 = (v) => Math.round(v * 2) / 2;
   switch (style) {
-    case 'cute': ew = clamp(Math.round(w * 0.22), 2, 4); eh = clamp(ew + 1, 3, 5); break;
-    case 'round': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew, 2, 4); break;
-    case 'fierce': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew - 1, 2, 3); break;
-    case 'sleepy': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew - 1, 2, 3); break;
-    case 'bead': ew = w >= 6 ? 2 : 1; eh = w >= 6 ? 3 : 2; break;
+    case 'cute': ew = clamp(h2(w * 0.32), 2, 5); break;
+    case 'round': ew = clamp(h2(w * 0.3), 2, 5); break;
+    case 'fierce': ew = clamp(h2(w * 0.31), 2, 5); break;
+    case 'sleepy': ew = clamp(h2(w * 0.29), 2, 5); break;
+    case 'bead': ew = w >= 6 ? 2 : 1; eh = 2; break;
     case 'visor': ew = Math.max(3, w - Math.max(2, Math.round(w * 0.25))); eh = clamp(Math.round(P.h * 0.2), 1, 3); break;
     case 'compound': ew = clamp(Math.round(w * 0.3), 2, 5); eh = clamp(Math.round(P.h * 0.4), 2, 5); break;
     default: ew = 3; eh = 3;
   }
-  // round-bodied plans (the body is the head): keep eyes small so they don't read as babies
-  if (['blob', 'floater'].includes(S.plan) && !['visor', 'compound'].includes(style)) { ew = Math.min(ew, clamp(Math.round(w * 0.17), 2, 4)); eh = Math.min(eh, ew + (style === 'cute' ? 1 : 0)); }
+  // round-bodied plans (the body is the head): a little smaller so they read as faces, not visors
+  if (['blob', 'floater'].includes(S.plan) && detailed) ew = Math.min(ew, clamp(h2(w * 0.24), 2, 4));
+  const eyeH = (ew) => style === 'cute' ? Math.ceil(ew + 1) : style === 'round' ? Math.round(ew + 0.6) : style === 'fierce' ? Math.max(2, Math.round(ew * 0.8)) : Math.max(2, Math.round(ew * 0.9));
+  if (detailed) eh = clamp(eyeH(ew), 2, 6);
   // rows of the face panel: eyes start a little below the top, keep >= 2 rows for the mouth
   const Hf = Math.round(P.h);
-  let et = Math.max(1, Math.round(Hf * (big ? 0.22 : 0.2)));
+  let et = Math.max(1, Math.round(Hf * (big ? 0.2 : 0.18)));
   if (style === 'visor') et = Math.max(1, Math.round(Hf * 0.3));
   while (et + eh > Hf - 2 && eh > 2) eh -= 1;
   while (et + eh > Hf - 2 && et > 1) et -= 1;
@@ -197,6 +203,15 @@ function eyeLayout(S, hb) {
   const eyes = [];
   if (style === 'visor') {
     eyes.push({ side: 'c', sx: 0, x: 0, y, ew, eh, style });
+  } else if (detailed) {
+    // half-pixel layout: a gap between the eyes and a little margin to the panel edge
+    let gap = clamp(h2(w * 0.17), 1, 3), margin = 0.5;
+    while (2 * ew + gap > w - 2 * margin && ew > 2) ew -= 0.5;
+    while (2 * ew + gap > w - 2 * margin && gap > 1) gap -= 0.5;
+    if (2 * ew + gap > w) margin = 0;
+    const cx = gap / 2 + ew / 2;
+    eyes.push({ side: 'r', sx: -1, x: -cx, y, ew, eh, style, gap });
+    eyes.push({ side: 'l', sx: 1, x: cx, y, ew, eh, style, gap });
   } else {
     // keep a 1px margin to the panel edge and an inner gap; everything on the pixel grid
     let gap = Math.max(w >= 7 ? 2 : 1, Math.round(w * (style === 'compound' ? 0.12 : big ? 0.18 : 0.22)));
@@ -211,31 +226,40 @@ function eyeLayout(S, hb) {
   return { eyes, y, ew, eh };
 }
 
+// iris plate size for an eye: big for cute eyes (mostly iris), smaller for fierce ones (more white)
+export function irisSize(e) {
+  const h2 = (v) => Math.max(1, Math.round(v * 2) / 2);
+  if (e.style === 'cute') return [h2(e.ew - 0.5), h2(e.eh - 0.5)];
+  if (e.style === 'fierce') return [h2(Math.max(1, e.ew * 0.55)), h2(Math.max(1, e.eh - 0.5))];
+  return [h2(Math.max(1, e.ew * 0.62)), h2(Math.max(1, e.eh * 0.78))];
+}
+
 function buildEye(m, S, e, z0) {
-  const { look } = S;
   const name = `eye_${e.side}`;
   m.bone(name, 'head', [e.x, e.y, z0]);
   const ex0 = e.x - e.ew / 2, ey0 = e.y - e.eh / 2;
   const corner = S.lidColor || 'primary';
-  m.cube(name, { from: [ex0, ey0, z0 - T], size: [e.ew, e.eh, 0.6], paint: { mat: 'eye', style: e.style, sx: e.sx, corner }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `eyebase_${e.side}` });
-  // pupil (moves to look around)
+  const detailed = ['cute', 'round', 'fierce', 'sleepy', 'bead'].includes(e.style);
+  const res = detailed ? 2 : 1;
+  m.cube(name, { from: [ex0, ey0, z0 - T], size: [e.ew, e.eh, 0.6], res, paint: { mat: 'eye', style: e.style, sx: e.sx, corner }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `eyebase_${e.side}` });
+  // iris + pupil plate (moves to look around)
   let pw = 0, ph = 0;
-  if (['round', 'sleepy'].includes(e.style)) { pw = e.ew >= 5 ? 3 : 2; ph = Math.min(e.eh, e.eh >= 4 ? 3 : 2); }
+  if (detailed && e.style !== 'bead') [pw, ph] = irisSize(e);
   else if (e.style === 'visor') { pw = 1; ph = e.eh; }
   if (pw > 0) {
     const pn = `pupil_${e.side}`;
     m.bone(pn, name, [e.x, e.y, z0]);
-    // keep the pupil on the pixel grid of the eye; odd leftover space biases it toward the nose
-    const off = Math.floor((e.ew - pw) / 2);
-    const px0 = e.sx === 0 ? e.x - pw / 2 : e.sx > 0 ? ex0 + off : ex0 + e.ew - off - pw;
-    const py0 = ey0 + Math.floor((e.eh - ph) / 2);
-    m.cube(pn, { from: [px0, py0, z0 - 2 * T], size: [pw, ph, 0.1], paint: { mat: e.style === 'visor' ? 'glowball' : 'pupil', style: e.style, color: 'eye', sx: e.sx }, faces: ['north'], uvKey: `pupil_${e.side}` });
+    // centred across, tucked up under the lash line like a hand-drawn eye
+    const px0 = e.sx === 0 ? e.x - pw / 2 : e.x - pw / 2;
+    const top = ey0 + e.eh - (e.style === 'cute' ? 0.25 : 0.5);
+    const py0 = Math.max(ey0 + 0.25, top - ph);
+    m.cube(pn, { from: [px0, py0, z0 - 2 * T], size: [pw, ph, 0.1], res, paint: { mat: e.style === 'visor' ? 'glowball' : 'pupil', style: e.style, color: 'eye', sx: e.sx }, faces: ['north'], uvKey: `pupil_${e.side}` });
   }
   // eyelid (scaled 0..1 by the blink animation; pivot at the top edge)
   if (e.style !== 'compound' && e.style !== 'visor') {
     const ln = `lid_${e.side}`;
     m.bone(ln, name, [e.x, ey0 + e.eh, z0 - 3 * T]);
-    m.cube(ln, { from: [ex0 - 0.05, ey0 - 0.05, z0 - 3.2 * T], size: [e.ew + 0.1, e.eh + 0.1, 0.15], paint: { mat: 'lid', color: S.lidColor || 'primary' }, faces: ['north', 'down'], uvKey: 'lid' });
+    m.cube(ln, { from: [ex0 - 0.05, ey0 - 0.05, z0 - 3.2 * T], size: [e.ew + 0.1, e.eh + 0.1, 0.15], res, paint: { mat: 'lid', color: S.lidColor || 'primary' }, faces: ['north', 'down'], uvKey: 'lid' });
   }
   if (e.style === 'fierce' || (S.mature && ['round', 'sleepy'].includes(e.style))) {
     // angled brow ridge: the inner end dips over the eye for a determined, serious look
@@ -243,7 +267,7 @@ function buildEye(m, S, e, z0) {
     const fierce = e.style === 'fierce';
     const ang = fierce ? 16 : 7;
     const bw = e.ew + (fierce ? 1 : 0.6);
-    const cy = ey0 + e.eh - (fierce ? 0.35 : 0.1);
+    const cy = ey0 + e.eh - (fierce ? 0.2 : 0) + 0.25;
     m.bone(bn, 'head', [e.x, cy, z0]);
     m.cube(bn, { from: [e.x - bw / 2, cy - 0.5, z0 - 0.7], size: [bw, 1, 0.95], rot: [0, 0, -e.sx * ang], pivot: [e.x, cy, z0], paint: { mat: 'brow', color: fierce ? 'detail' : S.lidColor || 'primary' }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `brow_${e.side}` });
   }
@@ -332,7 +356,7 @@ export function buildEars(m, S, hb) {
   const kind = look.ears;
   if (kind === 'none') return;
   const k = S.k;
-  const R = (v) => Math.max(1, Math.round(v * Math.min(k, 1.6)));
+  const R = (v) => Math.max(1, Math.round(v * Math.min(k, 1.6) * (S.prop?.ear ?? 1)));
   m.pair((s, sx) => {
     const n = `ear_${s}`;
     const inner = { mat: S.skinMat, color: 'secondary', pattern: false, smooth: true };
@@ -569,6 +593,7 @@ export function buildHeadExtra(m, S, hb) {
 /** at: [x,y,z] base of tail on the creature's rear. thick: base thickness. len: total length */
 export function buildTail(m, S, parent, at, thick, len, lift = 25) {
   const { look } = S;
+  len *= S.prop?.tail ?? 1;
   const kind = look.tail;
   if (kind === 'none') return;
   const glow = look.glow === 'tail';
