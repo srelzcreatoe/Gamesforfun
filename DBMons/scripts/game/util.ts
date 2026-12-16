@@ -56,8 +56,18 @@ export function sizeVars(size: number): MolangVariableMap {
   return m;
 }
 
+/** Default variables for DBMon particles spawned without any (their effects read variable.size / variable.color). */
+let defaultVars: MolangVariableMap | undefined;
+function baseVars(): MolangVariableMap {
+  if (!defaultVars) {
+    defaultVars = new MolangVariableMap();
+    defaultVars.setFloat('variable.size', 1);
+    defaultVars.setColorRGBA('variable.color', { red: 1, green: 1, blue: 1, alpha: 1 });
+  }
+  return defaultVars;
+}
 export function particle(dim: Dimension, id: string, loc: Vector3, vars?: MolangVariableMap) {
-  try { dim.spawnParticle(id, loc, vars); } catch { /* chunk unloaded */ }
+  try { dim.spawnParticle(id, loc, vars ?? (id.startsWith('dbmon:') ? baseVars() : undefined)); } catch { /* chunk unloaded */ }
 }
 export function sound(dim: Dimension, id: string, loc: Vector3, volume = 1, pitch = 1) {
   try { dim.playSound(id, loc, { volume, pitch }); } catch { /* ignore */ }
@@ -91,15 +101,25 @@ export const isFree = (b: { isAir: boolean; isLiquid: boolean; typeId: string } 
 export const isSolidish = (b: { isAir: boolean; isLiquid: boolean; typeId: string } | undefined) => !!b && !b.isAir && !b.isLiquid && !PASSABLE.has(b.typeId);
 
 /** Find solid ground near a location (top-down scan around y). */
+/**
+ * The standing spot (feet position) nearest to the given height at x/z: a solid block with two free
+ * blocks above it. `y` is a point just above where the ground is expected (feet + 1). The search goes
+ * outward from there, trying lower spots first, so it picks the floor you are on instead of a roof,
+ * tree top or ledge above it.
+ */
 export function groundAt(dim: Dimension, x: number, y: number, z: number, range = 6): Vector3 | undefined {
-  for (let dy = range; dy >= -range; dy--) {
-    try {
-      const b = dim.getBlock({ x: Math.floor(x), y: Math.floor(y) + dy, z: Math.floor(z) });
-      const above = dim.getBlock({ x: Math.floor(x), y: Math.floor(y) + dy + 1, z: Math.floor(z) });
-      const above2 = dim.getBlock({ x: Math.floor(x), y: Math.floor(y) + dy + 2, z: Math.floor(z) });
-      if (isSolidish(b) && isFree(above) && isFree(above2)) return { x: Math.floor(x) + 0.5, y: Math.floor(y) + dy + 1, z: Math.floor(z) + 0.5 };
-    } catch { return undefined; }
-  }
+  const bx = Math.floor(x), bz = Math.floor(z), ref = Math.floor(y) - 1;
+  const standable = (gy: number) => {
+    const b = dim.getBlock({ x: bx, y: gy, z: bz });
+    if (!isSolidish(b)) return false;
+    return isFree(dim.getBlock({ x: bx, y: gy + 1, z: bz })) && isFree(dim.getBlock({ x: bx, y: gy + 2, z: bz }));
+  };
+  try {
+    for (let k = 0; k <= range; k++) {
+      if (standable(ref - k)) return { x: bx + 0.5, y: ref - k + 1, z: bz + 0.5 };
+      if (k > 0 && standable(ref + k)) return { x: bx + 0.5, y: ref + k + 1, z: bz + 0.5 };
+    }
+  } catch { /* unloaded or out of the world */ }
   return undefined;
 }
 

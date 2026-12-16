@@ -110,11 +110,18 @@ export function animationControllers() {
           },
         },
       },
+      'controller.animation.dbmon.capture': {
+        initial_state: 'out',
+        states: {
+          out: { transitions: [{ absorbed: "q.property('dbmon:tint') == 9" }] },
+          absorbed: { animations: ['capture'], transitions: [{ out: "q.property('dbmon:tint') != 9" }], blend_transition: 0.05 },
+        },
+      },
       'controller.animation.dbmon.shiny': {
         initial_state: 'off',
         states: {
-          off: { transitions: [{ on: "q.property('dbmon:shiny') && " + `${P} != 3` }] },
-          on: { particle_effects: [{ effect: 'shiny', locator: 'center' }], transitions: [{ off: "!q.property('dbmon:shiny') || " + `${P} == 3` }] },
+          off: { transitions: [{ on: "q.property('dbmon:shiny') && !q.is_invisible && " + `${P} != 3` }] },
+          on: { particle_effects: [{ effect: 'shiny', locator: 'center' }], transitions: [{ off: "!q.property('dbmon:shiny') || q.is_invisible || " + `${P} == 3` }] },
         },
       },
     },

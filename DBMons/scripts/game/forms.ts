@@ -2,6 +2,7 @@
 import { Player } from '@minecraft/server';
 import { ActionFormData, MessageFormData, ModalFormData, FormCancelationReason, ActionFormResponse, ModalFormResponse } from '@minecraft/server-ui';
 import { sleep } from './util';
+import { menuLayout, menuPage } from '../core/uicodec';
 
 export interface Btn { text: string; icon?: string }
 
@@ -15,8 +16,13 @@ async function showRetry<T extends { canceled: boolean; cancelationReason?: Form
   return undefined;
 }
 
+/** The custom DBMon Pad look (off when the player picked the Classic UI setting). */
+let fancy: (p: Player) => boolean = () => true;
+export function setMenuStyle(fn: (p: Player) => boolean) { fancy = fn; }
+
 /** Returns the chosen button index, or -1 if closed. */
 export async function choose(p: Player, title: string, body: string, buttons: Btn[]): Promise<number> {
+  if (fancy(p)) return choosePad(p, title, body, buttons);
   const f = new ActionFormData().title(title).body(body);
   for (const b of buttons) (b.icon ? f.button(b.text, b.icon) : f.button(b.text));
   const r = await showRetry<ActionFormResponse>(p, () => f.show(p));
@@ -24,7 +30,27 @@ export async function choose(p: Player, title: string, body: string, buttons: Bt
   return r.selection;
 }
 
+/** The same menu on the DBMon Pad screen: tiles, pages of up to 10, close button. */
+async function choosePad(p: Player, title: string, body: string, buttons: Btn[]): Promise<number> {
+  const layout = menuLayout(body, buttons.length);
+  let page = 0;
+  for (let guard = 0; guard < 200; guard++) {
+    // dark tiles: lift dark-grey (§8) captions to light grey so they stay readable
+    const pg = menuPage(layout, title.replace(/\|/g, '/'), buttons.map((b) => ({ ...b, text: b.text.replace(/§8/g, '§7') })), page);
+    const f = new ActionFormData().title(pg.title).body(body);
+    for (const b of pg.buttons) (b.icon ? f.button(b.text, b.icon) : f.button(b.text));
+    const r = await showRetry<ActionFormResponse>(p, () => f.show(p));
+    if (!r || r.canceled || r.selection === undefined) return -1;
+    const m = pg.map[r.selection] ?? -1;
+    if (m === -2) { page--; continue; }
+    if (m === -3) { page++; continue; }
+    return m;
+  }
+  return -1;
+}
+
 export async function confirm(p: Player, title: string, body: string, yes = 'Yes', no = 'No'): Promise<boolean> {
+  if (fancy(p)) return (await choosePad(p, title, body, [{ text: `§a${yes}`, icon: 'textures/ui/dbmon/btn_next' }, { text: `§c${no}`, icon: 'textures/ui/dbmon/btn_back' }])) === 0;
   const f = new MessageFormData().title(title).body(body).button1(yes).button2(no);
   const r = await showRetry(p, () => f.show(p));
   return !!r && !r.canceled && r.selection === 0;

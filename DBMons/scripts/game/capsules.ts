@@ -4,7 +4,7 @@ import { ITEM_BY_KEY, SPECIES_BY_KEY } from '../core/data';
 import { captureValue } from '../battle/engine';
 import { getData } from './store';
 import { monOf, isWild, setTint, setPose, play, cry, TINT, POSE, meta } from './mons';
-import { add, sleep, isValid, particle, sound, sizeVars, actionbar, groundAt, lerp3, errorLog } from './util';
+import { add, sleep, isValid, particle, sound, sizeVars, colorVars, actionbar, groundAt, lerp3, errorLog } from './util';
 import { consumeItem } from './inventory';
 import { centerOf, sizeOf } from './fx';
 
@@ -75,15 +75,8 @@ export async function onCapsuleHitEntity(projId: string, target: Entity, startBa
   const hit = add(centerOf(target), { x: 0, y: 0.2, z: 0 });
   let capE: Entity | undefined;
   try { capE = dim.spawnEntity('dbmon:capsule_display', hit); capE.setProperty('dbmon:cap', Math.max(0, CAPSULE_ORDER_KEYS.indexOf(info.cap))); } catch { /* */ }
-  sound(dim, 'dbmon.sfx.capsule_hit', hit);
-  setTint(target, TINT.capture);
-  particle(dim, 'dbmon:capture_flash', centerOf(target), sizeVars(sizeOf(target)));
-  try { target.playAnimation(`animation.dbmon.${target.typeId.slice(6)}.capture`, { stopExpression: "q.property('dbmon:tint') != 9" }); } catch { /* */ }
-  if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.open'); } catch { /* */ }
-  await sleep(14);
-  if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.close'); } catch { /* */ }
-  const ground = groundAt(dim, target.location.x, target.location.y + 1, target.location.z, 4) ?? target.location;
-  for (let i = 1; i <= 6; i++) { try { if (isValid(capE)) capE.teleport(lerp3(hit, ground, i / 6)); } catch { /* */ } await sleep(1); }
+  const pop = await absorbIntoCapsule(target, capE, hit);
+  const ground = await dropCapsule(target, capE, pop);
   await sleep(8);
   for (let i = 0; i < shakes; i++) {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.shake'); } catch { /* */ }
@@ -100,18 +93,68 @@ export async function onCapsuleHitEntity(projId: string, target: Entity, startBa
     await addCaught(p, m, info.cap);
   } else {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.burst'); } catch { /* */ }
-    particle(dim, 'dbmon:capture_break', add(ground, { x: 0, y: 0.3, z: 0 }));
     sound(dim, 'dbmon.sfx.capture_fail', ground);
-    await sleep(6);
+    await sleep(4);
     try { if (isValid(capE)) capE.remove(); } catch { /* */ }
     if (!isValid(target)) return;
-    setTint(target, TINT.none);
-    play(target, 'sendout');
-    cry(target);
+    breakOut(target, ground, TINT.none);
     target.removeTag('dbmon_inbattle');
     actionbar(p, `§c${sp.name} broke free and wants to fight!`);
     if (getData(p).party.some((x) => x.hp > 0)) { await sleep(10); void startBattle(p, target); }
     else { setPose(target, POSE.normal); try { target.triggerEvent('dbmon:to_wild'); } catch { /* */ } }
   }
+}
+
+// ------------------------------------------------------------------------------------- capture visuals
+/**
+ * The capsule pops open in the air and the DBMon turns to red light and is pulled inside: it shrinks
+ * into a point (client animation on the capture tint) along a stream of light, then vanishes entirely.
+ */
+export async function absorbIntoCapsule(target: Entity, capE: Entity | undefined, hit: Vector3) {
+  const dim = target.dimension;
+  const pop = add(hit, { x: 0, y: 0.55, z: 0 });
+  for (let i = 1; i <= 3; i++) { try { if (isValid(capE)) capE.teleport(lerp3(hit, pop, i / 3)); } catch { /* */ } await sleep(1); }
+  if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.open'); } catch { /* */ }
+  sound(dim, 'dbmon.sfx.capsule_hit', pop);
+  setTint(target, TINT.capture);                      // red energy + the shrink animation
+  particle(dim, 'dbmon:capture_flash', centerOf(target), sizeVars(sizeOf(target)));
+  const from = centerOf(target);
+  for (let t = 0; t < 12; t++) {
+    // a ribbon of red and white light flowing into the capsule
+    for (let k = 0; k < 5; k++) {
+      const u = ((t * 5 + k) % 12) / 12;
+      particle(dim, 'dbmon:orb', add(lerp3(from, pop, u), { x: 0, y: Math.sin(u * Math.PI) * 0.35, z: 0 }), colorVars(k % 2 ? '#ffffff' : '#ff3a3a', 0.22 * (1 - u * 0.5)));
+    }
+    await sleep(1);
+  }
+  try { if (isValid(target)) target.addEffect('invisibility', 20 * 30, { showParticles: false }); } catch { /* */ }
+  particle(dim, 'dbmon:capture_flash', pop, sizeVars(0.5));
+  await sleep(2);
+  if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.close'); } catch { /* */ }
+  return pop;
+}
+
+/** The closed capsule drops to the ground with a little bounce. Returns the resting spot. */
+export async function dropCapsule(target: Entity, capE: Entity | undefined, from: Vector3): Promise<Vector3> {
+  const dim = target.dimension;
+  const l = target.location;
+  const ground = groundAt(dim, l.x, l.y + 1, l.z, 4) ?? l;
+  const rest = add(ground, { x: 0, y: 0.02, z: 0 });
+  for (let i = 1; i <= 6; i++) { try { if (isValid(capE)) capE.teleport(lerp3(from, rest, (i / 6) ** 2)); } catch { /* */ } await sleep(1); }
+  sound(dim, 'dbmon.sfx.capsule_shake', rest, 0.6, 1.4);
+  const bounce = [0.28, 0.16, 0.05, 0];
+  for (const h of bounce) { try { if (isValid(capE)) capE.teleport(add(rest, { x: 0, y: h, z: 0 })); } catch { /* */ } await sleep(2); }
+  return ground;
+}
+
+/** The DBMon bursts back out of the capsule at full size. */
+export function breakOut(target: Entity, ground: Vector3, tint: number) {
+  const dim = target.dimension;
+  try { target.removeEffect('invisibility'); } catch { /* */ }
+  setTint(target, tint);
+  particle(dim, 'dbmon:capture_break', add(ground, { x: 0, y: 0.3, z: 0 }));
+  particle(dim, 'dbmon:capture_flash', centerOf(target), sizeVars(sizeOf(target)));
+  play(target, 'sendout');
+  cry(target);
 }
 export { meta };

@@ -23,6 +23,10 @@
   "slots": 6,
   "slot": [
    [
+    "name",
+    12
+   ],
+   [
     "pic",
     28
    ],
@@ -218,5 +222,11 @@
    "count": 10
   }
  },
- "banner": {"title": 40}
+ "banner": {
+  "title": 40
+ },
+ "title": {
+  "prefix": "dbt|",
+  "_note": "Title channel: prefix then the banner field. The party record and the battle record both travel in the subtitle (distinct prefixes)."
+ }
 }

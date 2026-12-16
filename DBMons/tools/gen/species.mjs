@@ -23,11 +23,31 @@ export function buildSpeciesAssets(spec) {
   const { mn, mx } = model.bounds();
   const cy = r1((mx[1] + Math.max(0, mn[1])) / 2);
   model.locators.root = { ...(model.locators.root || {}), center: [0, cy, 0], top: [0, r1(mx[1] + 2), 0], base: [0, 0, 0] };
-  if (spec.mega) model.locators.root['armor_offset.default_neck'] = [0, cy, 0];
   const geo = toGeometryJSON(model, `geometry.dbmon.${spec.key}`, W, H);
   const anims = buildAnimations(spec, meta, model);
+  anims.animations[`animation.dbmon.${spec.key}.capture`] = captureAnimation(cy);
   const mega = spec.mega ? buildMegaAssets(spec, anims, geo) : null;
   return { model, S, meta, img, shinyImg, W, H, geo, anims, bounds: { mn, mx }, mega };
+}
+
+/**
+ * Being pulled into a capsule: a quick squash, then the whole body shrinks into a point at its middle
+ * (lifted a little toward the capsule) with a spin, and stays gone while the capsule shakes. Played by
+ * controller.animation.dbmon.capture while the capture tint is on; a break-out ends it instantly.
+ */
+function captureAnimation(cy) {
+  const up = (k) => [0, r1(cy * (1 - k) + 3 * (1 - k)), 0];
+  return {
+    loop: 'hold_on_last_frame',
+    animation_length: 0.6,
+    bones: {
+      root: {
+        scale: { '0.0': [1, 1, 1], '0.1': [1.18, 0.86, 1.18], '0.22': [0.82, 1.12, 0.82], '0.42': [0.25, 0.25, 0.25], '0.55': [0.02, 0.02, 0.02], '0.6': [0, 0, 0] },
+        position: { '0.0': [0, 0, 0], '0.1': [0, 0, 0], '0.22': up(0.82), '0.42': up(0.25), '0.55': up(0.02), '0.6': up(0) },
+        rotation: { '0.0': [0, 0, 0], '0.22': [0, 40, 0], '0.6': [0, 260, 0] },
+      },
+    },
+  };
 }
 
 /** The species spec of a Mega / Shadow form: the Mega look merged over the base look. */
@@ -293,6 +313,7 @@ export function clientEntity(spec, A) {
   const hasAura = spec.look.aura && spec.look.aura !== 'none';
   if (hasAura) animations['ctrl.aura'] = 'controller.animation.dbmon.aura';
   animations['ctrl.shiny'] = 'controller.animation.dbmon.shiny';
+  animations['ctrl.capture'] = 'controller.animation.dbmon.capture';
   const particle_effects = { sleep: 'dbmon:sleep_z', shiny: 'dbmon:shiny_sparkle' };
   if (hasAura) particle_effects.aura = `dbmon:aura_${spec.look.aura}_${sizeClass(meta)}`;
   const mega = spec.mega && A.mega;
@@ -323,7 +344,7 @@ export function clientEntity(spec, A) {
             'v.idlew = 1.0 - v.walkw;',
             'v.air = (!q.is_on_ground && !q.is_in_water) ? 1.0 : 0.0;',
           ],
-          animate: ['blink', 'pupils', 'ctrl.pose', 'ctrl.aura', 'ctrl.shiny', 'ctrl.mega'].filter((n) => animations[n]),
+          animate: ['blink', 'pupils', 'ctrl.pose', 'ctrl.aura', 'ctrl.shiny', 'ctrl.mega', 'ctrl.capture'].filter((n) => animations[n]),
           ...(meta.renderScale < 0.999 ? { scale: String(Math.round(meta.renderScale * 1000) / 1000) } : {}),
         },
         render_controllers: [mega ? 'controller.render.dbmon_mega' : 'controller.render.dbmon'],

@@ -8,7 +8,7 @@ import { Player, system, HudElement, HudVisibility } from '@minecraft/server';
 import { SPECIES_BY_KEY } from '../core/data';
 import { maxHp, displayName, xpForLevel } from '../core/mon';
 import { speciesGlyph, hpBar, statusGlyph, icon, xpBar } from '../core/glyphs';
-import { partyRecord, battleRecord, type SideView, type Theme } from '../core/uicodec';
+import { partyRecord, battleRecord, titleRecord, type SideView, type Theme } from '../core/uicodec';
 import { getData, badgeCount } from './store';
 import type { MonData } from '../core/types';
 
@@ -97,11 +97,11 @@ function push(p: Player, force = false) {
     const theme = themeOf(p);
     const show = d.hud && d.party.length > 0 && !s.battle;
     const banner = now < s.bannerUntil ? s.banner : '';
-    if (show || banner || s.battle) title = partyRecord(d.party, d.out, { theme, show, banner, quest: show ? questSafe(p) : undefined });
-    if (s.battle) {
-      subtitle = battleRecord(s.battle.ally, s.battle.foe, { theme, show: !s.battle.formOpen, turn: s.battle.turn, trainer: s.battle.trainer, log: s.battle.log });
-      if (!title) title = partyRecord(d.party, d.out, { theme, show: false });
-    }
+    // the title carries only the banner; party column + quest (or the battle cards) ride in the subtitle,
+    // the channel whose texture fields are known to resolve reliably in game
+    if (show || banner || s.battle) title = titleRecord(banner);
+    if (s.battle) subtitle = battleRecord(s.battle.ally, s.battle.foe, { theme, show: !s.battle.formOpen, turn: s.battle.turn, trainer: s.battle.trainer, log: s.battle.log });
+    else if (show) subtitle = partyRecord(d.party, d.out, { theme, show, quest: questSafe(p) });
   } else {
     const party = partyText(p);
     if (party || s.battle) { title = 'dbp:' + party; subtitle = 'dbb:' + (s.battle?.classic ?? ''); }

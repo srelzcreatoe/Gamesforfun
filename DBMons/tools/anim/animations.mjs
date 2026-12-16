@@ -193,8 +193,10 @@ export function buildAnimations(spec, meta, model) {
   anim('fly', { loop: true });
   if (birdWings) {
     for (const [s, sx] of sides) {
-      ch('fly', `wing_${s}`, 'rotation', [0, 0, `${-sx} * (78 + math.sin(${LT} * 700) * 38)`]);
-      ch('fly', `wing2_${s}`, 'rotation', [0, 0, `${sx} * (172 + math.sin(${LT} * 700 - 40) * 14)`]);
+      // birds whose wings rest half-open (thunderbirds, vultures, bats) already carry that rest angle
+      const rest1 = model?.byName?.get(`wing_${s}`)?.rotation?.[2] ?? 0, rest2 = model?.byName?.get(`wing2_${s}`)?.rotation?.[2] ?? 0;
+      ch('fly', `wing_${s}`, 'rotation', [0, 0, `${-sx} * (78 + math.sin(${LT} * 700) * 38) - (${f(rest1)})`]);
+      ch('fly', `wing2_${s}`, 'rotation', [0, 0, `${sx} * (172 + math.sin(${LT} * 700 - 40) * 14) - (${f(rest2)})`]);
       ch('fly', `leg_${s}`, 'rotation', ['55', 0, 0]);
     }
     ch('fly', 'body', 'rotation', ['6', 0, 0]);

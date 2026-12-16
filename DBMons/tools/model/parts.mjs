@@ -96,12 +96,13 @@ export function buildHead(m, S, o) {
         m.pair((s, sx) => m.cube('head', mir(sx, { from: [sw / 2 - 1.5, sy + jh - 0.8, z0 - sd + 0.5], size: [0.7, 0.9, 0.6], paint: { mat: 'ivory' }, uvKey: 'fang' })));
     } else snDecals.push({ face: 'north', draw: (g) => mouthDecal(g, S, true) });
   } else if (look.mouth === 'beak') {
-    const bw = Math.max(2, Math.round(w * 0.36)), bh = Math.max(1, Math.round(h * 0.26)), bd = Math.max(2, Math.round(d * (S.mature ? 0.5 : 0.42)));
+    const B = S.beak || { len: 1, wid: 1, hook: false };
+    const bw = Math.max(2, Math.round(w * 0.36 * B.wid)), bh = Math.max(1, Math.round(h * 0.26 * (B.len < 0.6 ? 1.2 : 1))), bd = Math.max(2, Math.round(d * (S.mature ? 0.5 : 0.42) * B.len));
     const by = P.y0 + Math.round(h * 0.16);
     m.bone('beak', 'head', [0, by, z0]);
     m.cube('beak', { from: [-bw / 2, by, z0 - bd], size: [bw, bh, bd + HB.bevel + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false, smooth: true, tip: { axis: 'z', from: z0, to: z0 - bd, color: 'accentDark', start: 0.75 } } });
     if (bd >= 2) m.cube('beak', { from: [-bw / 2 + 0.5, by - 1, z0 - bd + 1], size: [Math.max(1, bw - 1), 1, bd - 1 + HB.bevel + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false, smooth: true } });
-    if (S.mature && bd >= 3) m.cube('beak', { from: [-0.5, by - 1, z0 - bd - 0.6], size: [1, bh + 1, 1], paint: { mat: 'skin', color: 'accentDark', pattern: false }, uvKey: 'hook' });
+    if ((S.mature || B.hook) && bd >= 2 && B.len >= 0.4) m.cube('beak', { from: [-0.5, by - 1, z0 - bd - 0.6], size: [1, bh + 1, 1], paint: { mat: 'skin', color: 'accentDark', pattern: false }, uvKey: 'hook' });
   }
 
   // muzzle patch (rounded) on flat faces

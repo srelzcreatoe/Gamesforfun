@@ -34,6 +34,9 @@ function canvas() {
   return g;
 }
 
+// shell/gem colours per capsule kind (kept in step with CAP_STYLE in npc.mjs)
+const CAP_LOWER = { apex_capsule: '#2a2a32', dusk_capsule: '#2c2a3a', lux_capsule: '#d8b040', heal_capsule: '#ffffff' };
+const CAP_GEM = { capsule: '#9ff0ff', prime_capsule: '#bfe0ff', apex_capsule: '#fff2a0', swift_capsule: '#c8ffff', dusk_capsule: '#ffd870', tide_capsule: '#8ff0e0', heal_capsule: '#ffd0e8', lux_capsule: '#ffe080', omni_capsule: '#ffb0ff' };
 // isometric cube capsule (the DBMon "capsule" is a cube, not a ball)
 export function capsuleIcon(hex, opts = {}) {
   const g = canvas();
@@ -41,18 +44,20 @@ export function capsuleIcon(hex, opts = {}) {
   const white = opts.lower ? hex2rgb(opts.lower) : [236, 236, 240];
   const top = shade(c, 1.22), left = c, right = shade(c, 0.74);
   const wl = white, wr = shade(white, 0.78);
-  const band = [34, 30, 40];
+  const band = [58, 60, 72];
   // vertices
   const T = [8, 1], L = [1.5, 4.6], R = [14.5, 4.6], C = [8, 8.2], BL = [1.5, 11.6], BR = [14.5, 11.6], B = [8, 15.2];
   g.poly([T, R, C, L], (x, y) => (x + y < 9 ? shade(top, 1.08) : top));
   const midY = (x) => { const t = Math.abs(x + 0.5 - 8) / 6.5; return 8.2 + 0 * t + (-3.6 * t) + 3.4; };
   g.poly([L, C, B, BL], (x, y) => { const m = 4.6 + ((x + 0.5 - 1.5) / 6.5) * 3.6 + 3.4; return y + 0.5 < m - 0.6 ? left : y + 0.5 < m + 0.6 ? band : wl; });
   g.poly([C, R, BR, B], (x, y) => { const m = 8.2 - ((x + 0.5 - 8) / 6.5) * 3.6 + 3.4; return y + 0.5 < m - 0.6 ? right : y + 0.5 < m + 0.6 ? band : wr; });
-  // front edge button
-  g.rect(7, 10, 2, 2, [250, 250, 250]);
-  g.set(7, 10, [255, 255, 255]);
-  g.set(8, 11, [190, 190, 200]);
-  if (opts.mark) g.set(5, 4, opts.mark), g.set(6, 4, opts.mark), g.set(10, 4, opts.mark), g.set(9, 4, opts.mark);
+  // glowing core gem in a graphite frame on the front-left face
+  const gem = opts.gem ? hex2rgb(opts.gem) : [150, 240, 255];
+  g.rect(3, 8, 3, 3, [62, 64, 76]);
+  g.rect(4, 9, 2, 2, gem);
+  g.set(4, 9, [255, 255, 255]);
+  // emblem on top
+  g.set(8, 4, opts.mark || [255, 255, 255]); g.set(7, 4, shade(top, 1.3)); g.set(9, 4, shade(top, 1.3)); g.set(8, 3, shade(top, 1.3)); g.set(8, 5, shade(top, 0.9));
   // edge highlight
   for (let i = 0; i < 6; i++) g.set(2 + i, 4 - Math.round(i * 0.5) + 0, shade(top, 1.25));
   g.outline();
@@ -200,7 +205,7 @@ function badge(hex, i) {
 
 export function itemIcon(item) {
   switch (item.cat) {
-    case 'capsule': return capsuleIcon(item.color, { lower: item.key === 'lux_capsule' ? '#d8b040' : undefined, mark: item.key === 'omni_capsule' ? [255, 90, 200] : undefined });
+    case 'capsule': return capsuleIcon(item.color, { lower: CAP_LOWER[item.key], gem: CAP_GEM[item.key], mark: item.key === 'omni_capsule' ? [255, 150, 240] : item.key === 'apex_capsule' ? [40, 40, 48] : undefined });
     case 'medicine':
       if (item.key === 'cure_spray') return spray(item.color);
       if (item.revive) return shard(item.color);

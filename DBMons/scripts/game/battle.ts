@@ -1,6 +1,6 @@
 // Battle controller: connects the pure turn engine to the world (entities, camera, menus, effects,
 // capture sequence, XP, level-ups, move learning, evolution, rewards).
-import { Player, Entity, Vector3, Dimension, system, world, InputPermissionCategory, EasingType } from '@minecraft/server';
+import { Player, Entity, Vector3, Dimension, system, world, InputPermissionCategory, EasingType, type Block } from '@minecraft/server';
 import { Battle, BattleEvent, Action, SideInit } from '../battle/engine';
 import type { MonData } from '../core/types';
 import { SPECIES_BY_KEY, MOVE_BY_KEY, ITEM_BY_KEY, ITEMS } from '../core/data';
@@ -14,10 +14,10 @@ import { choose, confirm, info } from './forms';
 import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
 import { hasCine, playCine } from './cine';
 import { countItem, consumeItem } from './inventory';
-import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, typeLabel, typeCode, typeName, sizeVars, colorVars, errorLog, lerp3 } from './util';
+import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, isFree, typeLabel, typeCode, typeName, sizeVars, colorVars, errorLog, lerp3 } from './util';
 import { speciesGlyph } from '../core/glyphs';
 import type { TrainerDef } from './trainers';
-import { CAPSULE_ORDER_KEYS } from './capsules';
+import { CAPSULE_ORDER_KEYS, absorbIntoCapsule, dropCapsule, breakOut } from './capsules';
 import { safeHome } from './world';
 import { remember, metCode, bondAfterBattle } from './bond';
 
@@ -50,6 +50,10 @@ interface Ctx {
   usedCapsule?: string;
   megaArmed: boolean;
   skipToFight?: boolean;
+  /** > 0 while an animation is moving the battlers (the anchor waits) */
+  moving: number;
+  wildHome?: Vector3;
+  npcHome?: Vector3;
 }
 
 const active = new Map<string, Ctx>();
@@ -61,6 +65,64 @@ export const battleOf = (p: Player) => active.get(p.id);
 export function entityInBattle(e: Entity) { return e.hasTag('dbmon_inbattle'); }
 
 function isNight() { const t = world.getTimeOfDay(); return t >= 13000 && t < 23000; }
+
+/** "Gym Leader Ivy", but "Mystic Wren" (not "Mystic Mystic Wren") when the name already carries the class. */
+export function trainerLabel(t: { title: string; name: string }): string {
+  return !t.title || t.name.toLowerCase().startsWith(t.title.toLowerCase()) ? t.name : `${t.title} ${t.name}`;
+}
+
+/** If the player ends up inside blocks (e.g. after a long teleport), move them to the nearest open floor. */
+export function unstick(p: Player, delay = 10, tries = 6) {
+  system.runTimeout(() => {
+    if (!p.isValid) return;
+    const dim = p.dimension, l = p.location;
+    let head: Block | undefined, feet: Block | undefined;
+    try {
+      feet = dim.getBlock({ x: Math.floor(l.x), y: Math.floor(l.y), z: Math.floor(l.z) });
+      head = dim.getBlock({ x: Math.floor(l.x), y: Math.floor(l.y) + 1, z: Math.floor(l.z) });
+    } catch { /* */ }
+    if (!feet || !head) { if (tries > 0) unstick(p, 20, tries - 1); return; }   // area still loading
+    if (isFree(feet) && isFree(head)) return;
+    const g = groundAt(dim, l.x, l.y + 1, l.z, 12);
+    if (g) { try { p.teleport(g); } catch { /* */ } return; }
+    try { const t = dim.getTopmostBlock({ x: Math.floor(l.x), z: Math.floor(l.z) }); if (t) p.teleport({ x: Math.floor(l.x) + 0.5, y: t.location.y + 1, z: Math.floor(l.z) + 0.5 }); } catch { /* */ }
+  }, delay);
+}
+
+// ------------------------------------------------------------------------------------- arena
+/** Puts the player a couple of blocks behind their DBMon, facing the foe (only onto a safe, open spot). */
+function placeTrainer(p: Player, myPos: Vector3, foePos: Vector3, wA: number) {
+  const back = norm({ x: myPos.x - foePos.x, y: 0, z: myPos.z - foePos.z });
+  for (const k of [wA / 2 + 1.9, wA / 2 + 1.4, wA / 2 + 2.6]) {
+    const want = add(myPos, mul(back, k));
+    const g = groundAt(p.dimension, want.x, myPos.y + 1, want.z, 3);
+    if (!g || Math.abs(g.y - myPos.y) > 2.5) continue;
+    try { p.teleport({ x: want.x, y: g.y, z: want.z }, { facingLocation: { x: foePos.x, y: foePos.y + 1, z: foePos.z } }); } catch { /* */ }
+    return;
+  }
+}
+
+/** Keeps both battlers on their marks between animations (no drifting, pushing or wandering). */
+function anchor(ctx: Ctx) {
+  if (ctx.moving > 0 || ctx.over) return;
+  for (const s of [0, 1] as const) {
+    const e = ctx.ent[s];
+    if (!isValid(e)) continue;
+    const home = s === 1 && ctx.o.wild && e.id === ctx.o.wild.id ? ctx.wildHome ?? ctx.pos[1] : ctx.pos[s];
+    const l = e.location;
+    if (Math.hypot(l.x - home.x, l.z - home.z) > 0.3 || l.y - home.y > 1.2 || home.y - l.y > 2.5) {
+      try { e.teleport(home, { facingLocation: ctx.pos[s === 0 ? 1 : 0] }); } catch { /* */ }
+    }
+  }
+  // the opposing trainer holds their spot behind their DBMon too
+  const n = ctx.o.npc;
+  if (n && ctx.npcHome && isValid(n)) {
+    const l = n.location, h = ctx.npcHome;
+    if (Math.hypot(l.x - h.x, l.z - h.z) > 0.4 || Math.abs(l.y - h.y) > 1.5) {
+      try { n.teleport(h, { facingLocation: ctx.pos[1] }); } catch { /* */ }
+    }
+  }
+}
 
 // ------------------------------------------------------------------------------------- start
 export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
@@ -83,24 +145,26 @@ export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
   } else return;
 
   const dim = p.dimension;
-  // ---- arena positions
+  // ---- arena positions: foe | gap | your DBMon | you (standing behind it)
   let foePos: Vector3, myPos: Vector3;
+  const wF = meta(foeParty[0].sp).w, wA = meta(d.party[lead].sp).w;
+  const gap = Math.max(3.4, wF / 2 + wA / 2 + 2.6);
   if (o.foePos && o.myPos) { foePos = o.foePos; myPos = o.myPos; }
   else if (wildEnt) {
     foePos = wildEnt.location;
     const dir = norm({ x: p.location.x - foePos.x, y: 0, z: p.location.z - foePos.z });
-    const gap = Math.max(3.2, meta(foeParty[0].sp).w / 2 + meta(d.party[lead].sp).w / 2 + 2.2);
     const want = add(foePos, mul(dir, gap));
-    myPos = groundAt(dim, want.x, want.y + 1, want.z, 5) ?? { x: want.x, y: foePos.y, z: want.z };
+    myPos = groundAt(dim, want.x, foePos.y + 1, want.z, 5) ?? { x: want.x, y: foePos.y, z: want.z };
   } else {
+    // the trainer's DBMon stands clear of the trainer, yours a fixed gap in front of it
     const npcLoc = o.npc?.location ?? add(p.location, { x: 6, y: 0, z: 0 });
     const dir = norm({ x: p.location.x - npcLoc.x, y: 0, z: p.location.z - npcLoc.z });
-    const span = Math.max(6, dist(p.location, npcLoc));
-    const f = add(npcLoc, mul(dir, Math.min(2.5, span * 0.3)));
-    const m = add(p.location, mul(dir, -Math.min(2.5, span * 0.3)));
-    foePos = groundAt(dim, f.x, f.y + 1, f.z, 4) ?? f;
-    myPos = groundAt(dim, m.x, m.y + 1, m.z, 4) ?? m;
+    const f = add(npcLoc, mul(dir, 1.4 + wF / 2));
+    foePos = groundAt(dim, f.x, npcLoc.y + 1, f.z, 4) ?? { x: f.x, y: npcLoc.y, z: f.z };
+    const m = add(foePos, mul(dir, gap));
+    myPos = groundAt(dim, m.x, foePos.y + 1, m.z, 4) ?? { x: m.x, y: foePos.y, z: m.z };
   }
+  placeTrainer(p, myPos, foePos, wA);
 
   for (const m of foeParty) markSeen(p, SPECIES_BY_KEY[m.sp]?.id ?? 0);
   const sideA: SideInit = { name: p.name, party: d.party, ai: 2, megaRing: countItem(p, 'mega_ring') > 0 };
@@ -109,8 +173,9 @@ export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
     : { name: 'Wild', party: foeParty, isWild: true, ai: 0 };
   const underground = (() => { try { const top = dim.getTopmostBlock({ x: Math.floor(p.location.x), z: Math.floor(p.location.z) }); return !!top && top.location.y > p.location.y + 8; } catch { return false; } })();
   const b = new Battle(sideA, sideB, { night: isNight(), underground, canRun: !o.trainer, canCapture: !o.trainer, bond: true });
-  const ctx: Ctx = { p, dim, b, o, ent: [undefined, wildEnt], pos: [myPos, foePos], foeParty, over: false, log: [], pendingEvo: new Map(), firstTurn: true, megaArmed: false };
+  const ctx: Ctx = { p, dim, b, o, ent: [undefined, wildEnt], pos: [myPos, foePos], foeParty, over: false, log: [], pendingEvo: new Map(), firstTurn: true, megaArmed: false, moving: 0, wildHome: wildEnt?.location, npcHome: o.npc && isValid(o.npc) ? o.npc.location : undefined };
   active.set(p.id, ctx);
+  const anchorJob = system.runInterval(() => { try { anchor(ctx); } catch { /* */ } }, 4);
   d.steps++;
   markDirty(p);
 
@@ -121,6 +186,7 @@ export async function startBattle(p: Player, o: BattleOptions): Promise<void> {
   } catch (e) {
     errorLog('battle', e);
   } finally {
+    system.clearRun(anchorJob);
     await finish(ctx);
   }
 }
@@ -145,10 +211,10 @@ async function intro(ctx: Ctx) {
   const foe = ctx.foeParty[0];
   if (o.trainer) {
     // title card + a low hero shot on the trainer, then the battle camera
-    hudBanner(p, `§c§l${o.trainer.title} ${o.trainer.name}\n§f"${o.trainer.quote}"`, 56);
+    hudBanner(p, `§c§l${trainerLabel(o.trainer)}\n§f"${o.trainer.quote}"`, 56);
     if (cam) { if (o.npc && isValid(o.npc)) heroShot(ctx, o.npc, true); else battleCamera(ctx, 0); }
-    actionbar(p, `§e${o.trainer.title} ${o.trainer.name}§f: "${o.trainer.quote}"`);
-    msg(p, `§e${o.trainer.title} §l${o.trainer.name}§r§e wants to battle!`);
+    actionbar(p, `§e${trainerLabel(o.trainer)}§f: "${o.trainer.quote}"`);
+    msg(p, `§e§l${trainerLabel(o.trainer)}§r§e wants to battle!`);
     await sleep(40);
   } else {
     const sp = SPECIES_BY_KEY[foe.sp];
@@ -246,7 +312,7 @@ function updateHud(ctx: Ctx, formOpen = false) {
   const { b, p, o } = ctx;
   if (ctx.over && !active.has(p.id)) return;
   const mine = b.activeMon(0), foe = b.activeMon(1);
-  const foeName = o.trainer ? `${o.trainer.title} ${o.trainer.name}` : undefined;
+  const foeName = o.trainer ? `${trainerLabel(o.trainer)}` : undefined;
   const balls = o.trainer ? '  ' + b.sides[1].party.map((m) => (m.hp > 0 ? '§c■' : '§8■')).join('') : '';
   const classic = `${battleSideText(foe, true, foeName)}${balls}\n§r \n${battleSideText(mine, false)}`;
   setBattleView(p, { ally: sideView(ctx, 0), foe: sideView(ctx, 1), turn: b.turnNo, trainer: foeName, log: ctx.log, formOpen, classic });
@@ -259,7 +325,7 @@ async function battleScreen(ctx: Ctx, phase: 'menu' | 'moves'): Promise<number> 
   const foeMax = maxHp(b.activeMon(1));
   const canMega = b.canMega(0);
   const f = battleForm({
-    theme: themeOf(p), ally: sideView(ctx, 0), foe: sideView(ctx, 1), turn: b.turnNo, trainer: o.trainer ? `${o.trainer.title} ${o.trainer.name}` : undefined,
+    theme: themeOf(p), ally: sideView(ctx, 0), foe: sideView(ctx, 1), turn: b.turnNo, trainer: o.trainer ? `${trainerLabel(o.trainer)}` : undefined,
     log: ctx.log, prompt: phase === 'menu' ? `What will ${displayName(mine)} do?` : ctx.megaArmed && canMega ? '§dMega Evolve, then use...' : 'Choose a move',
     phase, trainerBattle: !!o.trainer, mega: canMega ? (ctx.megaArmed ? 'on' : 'off') : 'none',
     moves: mine.mv.map((x) => {
@@ -492,7 +558,10 @@ function say(ctx: Ctx, text: string) {
 async function runEvents(ctx: Ctx, evs: BattleEvent[]) {
   for (const ev of evs) {
     if (!ctx.p.isValid) return;
+    const anim = ev.t === 'move' || ev.t === 'capture' || ev.t === 'send' || ev.t === 'switch' || ev.t === 'faint';
+    if (anim) ctx.moving++;
     try { await runEvent(ctx, ev); } catch (e) { errorLog('event ' + ev.t, e); }
+    finally { if (anim) system.runTimeout(() => { ctx.moving = Math.max(0, ctx.moving - 1); }, 6); }
   }
   updateHud(ctx);
 }
@@ -524,7 +593,10 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
         if (mv?.cine && hasCine(mv.cine) && isValid(target)) {
           await playCine(mv.cine, dim, user, target, ev.type, ev.name, { player: p, cam, power: mv.power });
         } else {
-          if (mv && ev.cat !== 'status' && mv.power >= 90) hudBanner(p, `${typeCode(ev.type)}§l${ev.name}\n§7${typeName(ev.type)} - Power ${mv.power}`, 26);
+          // every move gets a title callout: the move in its type colour, who used it, and its power
+          const who = displayName(b.activeMon(ev.side));
+          const big = !!mv && ev.cat !== 'status' && mv.power >= 90;
+          hudBanner(p, `${typeCode(ev.type)}§l${ev.name}\n${ev.side === 0 ? '§b' : '§c'}${who}§f - ${typeName(ev.type)}${ev.cat === 'status' ? ' status move' : mv?.power ? ` - Power ${mv.power}` : ''}${big ? ' §6★' : ''}`, big ? 26 : 20);
           if (!mv?.contact) play(user, ev.cat === 'status' ? 'roar' : 'special');
           if (ev.cat === 'status') cry(user, 1.1);
           if (isValid(target)) await moveFx(dim, user, ev.cat === 'status' && ['buff', 'aura', 'heal', 'shield'].includes(ev.fx) ? user : target, ev.fx, ev.type, ev.cat, { player: p, cam, power: mv?.power });
@@ -548,6 +620,14 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
           if (ev.crit) floatText(dim, add(topOf(e), { x: 0, y: 0.35, z: 0 }), '§e§lCritical hit!');
           if (ev.eff >= 2) floatText(dim, add(topOf(e), { x: 0, y: 0.6, z: 0 }), '§6§lSuper effective!');
           else if (ev.eff > 0 && ev.eff < 1) floatText(dim, add(topOf(e), { x: 0, y: 0.6, z: 0 }), '§7Not very effective...');
+          // big cinematic callouts for the hits that matter
+          if (ev.crit) {
+            hudBanner(p, `§c§lCRITICAL HIT!\n${ev.eff >= 2 ? '§6Super effective! §f' : '§f'}-${ev.amount} HP - a devastating strike!`, 26);
+            try { p.runCommand('camerashake add @s 0.35 0.35 positional'); } catch { /* */ }
+          } else if (ev.eff >= 2) {
+            hudBanner(p, `§6§lSUPER EFFECTIVE!\n§f-${ev.amount} HP - it hit a weak spot!`, 24);
+            try { p.runCommand('camerashake add @s 0.22 0.3 positional'); } catch { /* */ }
+          } else if (ev.eff > 0 && ev.eff < 1) hudBanner(p, '§7§lNot very effective...\n§7It shrugged off most of the hit.', 18);
         } else {
           particle(dim, ev.src === 'brn' ? 'dbmon:status_brn' : ev.src === 'psn' || ev.src === 'tox' ? 'dbmon:status_psn' : 'dbmon:hit', centerOf(e), sizeVars(sizeOf(e)));
         }
@@ -632,8 +712,12 @@ async function runEvent(ctx: Ctx, ev: BattleEvent) {
         particle(dim, 'dbmon:faint', e.location, sizeVars(sizeOf(e)));
       }
       updateHud(ctx);
+      if (!final) {
+        const fm = b.sides[ev.side].party[ev.idx];
+        if (fm) hudBanner(p, ev.side === 0 ? `§8§l${displayName(fm)} fainted!\n§7Hang in there - choose your next DBMon.` : `§c§l${displayName(fm)} is down!\n§fKeep up the pressure!`, 26);
+      }
       if (final && isValid(e) && getData(p).cam) {
-        hudBanner(p, '§6§lK.O.!\n§fA decisive blow!', 40);
+        hudBanner(p, '§c§lK.O.!\n§fA decisive blow!', 40);
         particle(dim, 'dbmon:shockwave', add(e.location, { x: 0, y: 0.1, z: 0 }), sizeVars(sizeOf(e) + 1.2));
         await finisherOrbit(ctx, e);
       } else await sleep(24);
@@ -753,17 +837,8 @@ async function captureSequence(ctx: Ctx, shakes: number, success: boolean) {
   const hit = add(centerOf(target), { x: 0, y: 0.2, z: 0 });
   try { p.playAnimation('animation.player.attack.rotations'); } catch { /* */ }
   const capE = await throwCapsuleVisual(dim, add(p.location, { x: 0, y: 1.5, z: 0 }), hit, cap);
-  sound(dim, 'dbmon.sfx.capsule_hit', hit);
-  // absorb
-  setTint(target, TINT.capture);
-  particle(dim, 'dbmon:capture_flash', centerOf(target), sizeVars(sizeOf(target)));
-  try { target.playAnimation(`animation.dbmon.${target.typeId.slice(6)}.capture`, { stopExpression: "q.property('dbmon:tint') != 9" }); } catch { /* */ }
-  if (isValid(capE)) { try { capE.playAnimation('animation.dbmon.capsule.open'); } catch { /* */ } }
-  await sleep(14);
-  if (isValid(capE)) { try { capE.playAnimation('animation.dbmon.capsule.close'); } catch { /* */ } }
-  // fall to the ground
-  const ground = groundAt(dim, target.location.x, target.location.y + 1, target.location.z, 4) ?? target.location;
-  for (let i = 1; i <= 6; i++) { try { if (isValid(capE)) capE.teleport(lerp3(hit, ground, i / 6)); } catch { /* */ } await sleep(1); }
+  const pop = await absorbIntoCapsule(target, capE, hit);
+  const ground = await dropCapsule(target, capE, pop);
   await sleep(8);
   for (let i = 0; i < Math.min(3, shakes); i++) {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.shake'); } catch { /* */ }
@@ -781,11 +856,8 @@ async function captureSequence(ctx: Ctx, shakes: number, success: boolean) {
     await onCaught(ctx, cap);
   } else {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.burst'); } catch { /* */ }
-    particle(dim, 'dbmon:capture_break', add(ground, { x: 0, y: 0.3, z: 0 }));
     sound(dim, 'dbmon.sfx.capture_fail', ground);
-    setTint(target, statusTint(ctx.b.activeMon(1).st));
-    play(target, 'sendout');
-    cry(target);
+    breakOut(target, ground, statusTint(ctx.b.activeMon(1).st));
     say(ctx, ['§cOh no! It broke free!', '§cAww! It appeared to be caught!', '§cAargh! Almost had it!'][Math.min(2, shakes)]);
     await sleep(10);
     try { if (isValid(capE)) capE.remove(); } catch { /* */ }
@@ -830,6 +902,7 @@ async function awardXp(ctx: Ctx, foeIdx: number) {
     await sleep(14);
     for (const lv of r.levelsGained) {
       say(ctx, `§b${displayName(m)}§f grew to §eLv. ${lv}§f!`);
+      hudBanner(p, `§a§lLEVEL UP!\n§b${displayName(m)}§f reached §eLv. ${lv}§f!`, 30);
       const e = idx === b.active[0] ? ctx.ent[0] : undefined;
       if (isValid(e)) { particle(dim, 'dbmon:levelup', e.location, sizeVars(sizeOf(e))); play(e, 'happy'); }
       psound(p, 'dbmon.sfx.level_up');
@@ -978,11 +1051,14 @@ async function wrapUp(ctx: Ctx) {
     if (won || b.endReason === 'capture') bondAfterBattle(p, mons, !!o.trainer, legend);
     else if (legend) for (const m of mons) remember(m, `l:${legend}`);
   } catch (e) { errorLog('bond', e); }
+  if (b.endReason === 'capture') hudBanner(p, `§e§lGOTCHA!\n§f${displayName(b.captured ?? b.sides[1].party[0])} was caught!`, 50);
+  else if (won) hudBanner(p, o.trainer ? `§6§lVICTORY!\n§fYou defeated ${trainerLabel(o.trainer)}!` : '§6§lVICTORY!\n§fThe wild DBMon was defeated!', 46);
+  else if (lost) hudBanner(p, '§8§lDEFEAT...\n§7Your team needs rest. Heal up and try again!', 50);
   if (won && o.trainer) {
     psound(p, 'dbmon.sfx.badge');
     try { p.playMusic('dbmon.music.victory', { loop: false, fade: 0.3, volume: 0.6 }); } catch { /* */ }
     d.coins += o.trainer.reward;
-    msg(p, `§a§lYou defeated ${o.trainer.title} ${o.trainer.name}!§r\n§f"${o.trainer.lose}"\n§7You received §e${o.trainer.reward} coins§7.`);
+    msg(p, `§a§lYou defeated ${trainerLabel(o.trainer)}!§r\n§f"${o.trainer.lose}"\n§7You received §e${o.trainer.reward} coins§7.`);
     particle(dim, 'dbmon:coins', add(p.location, { x: 0, y: 1.6, z: 0 }));
     if (o.npc && isValid(o.npc)) try { o.npc.playAnimation('animation.dbmon.npc.defeat'); } catch { /* */ }
     if (o.onWin) await o.onWin(p);
@@ -999,9 +1075,13 @@ async function wrapUp(ctx: Ctx) {
       await sleep(12);
       // back to the last DBMon Center; a trainer who never healed goes to the ground in front of the lab
       const home = d.lastHeal ? undefined : safeHome();
-      const to = d.lastHeal ?? home!;
-      try { p.teleport({ x: to.x + 0.5, y: to.y + 1, z: to.z + 0.5 }, { dimension: world.getDimension('overworld') }); } catch { /* */ }
+      // lastHeal is where the trainer stood (feet), safeHome the top block in front of the lab
+      const to = d.lastHeal ? { x: d.lastHeal.x, y: d.lastHeal.y + 0.1, z: d.lastHeal.z } : { x: home!.x + 0.5, y: home!.y + 1, z: home!.z + 0.5 };
+      try { p.teleport(to, { dimension: world.getDimension('overworld') }); } catch { /* */ }
+      // a short grace period, then make sure the trainer is not stuck inside blocks once the area has loaded
+      try { p.addEffect('resistance', 20 * 8, { amplifier: 4, showParticles: false }); } catch { /* */ }
       if (home?.high) try { p.addEffect('slow_falling', 20 * 30, { showParticles: false }); p.addEffect('resistance', 20 * 30, { amplifier: 4, showParticles: false }); } catch { /* */ }
+      unstick(p, 20);
       for (const m of d.party) healFull(m);
       msg(p, '§dYour DBMon were fully healed.');
     }

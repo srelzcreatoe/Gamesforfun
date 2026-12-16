@@ -323,9 +323,40 @@ export async function onNpcInteract(p: Player, e: Entity) {
       case 'champion': await champion(p, e, n.site); break;
       case 'trainer': await routeTalk(p, e, n.id); break;
       case 'story': await onStoryNpc(p, e); break;
+      case 'resident': await resident(p, n.site, n.name); break;
       default: await info(p, n.name, `"${TIPS[Math.floor(Math.random() * TIPS.length)]}"`);
     }
   } catch (err) { errorLog('npc', err); }
+}
+
+// ------------------------------------------------------------------------------------- cottage residents
+const RESIDENT_LINES = [
+  'Make yourself at home! Just mind the muddy boots.',
+  'I saw a shiny DBMon down by the river once. Nobody believes me!',
+  "Have you met Professor Quill? Her lab is the best place to start.",
+  'Wild DBMon get bolder at night. Keep your party healthy out there.',
+  'If you ever find a Dreamroot Grove, listen closely. The trees hum.',
+  'My grandpa travelled with a Monklet. Said it never once left his side.',
+  "Gym Leaders are tough. Bring DBMon that beat the leader's type!",
+  'A DBMon Center heals your whole team for free. Never pass one by!',
+  'Berries make DBMon happy. Happy DBMon fight harder, you know.',
+  'Feel free to peek in the chest. I keep a few spares for travellers.',
+];
+const RESIDENT_GIFTS: [string, number][] = [['capsule', 5], ['prime_capsule', 2], ['tonic', 3], ['super_tonic', 2], ['rosy_berry', 4], ['cure_spray', 2], ['revive_shard', 1], ['xp_candy', 1]];
+async function resident(p: Player, site: string, name: string) {
+  const line = RESIDENT_LINES[Math.floor(Math.random() * RESIDENT_LINES.length)];
+  let gifts: string[] = [];
+  try { const raw = p.getDynamicProperty('dbm:gifts'); if (typeof raw === 'string') gifts = JSON.parse(raw); } catch { /* fresh */ }
+  if (gifts.includes(site)) { await info(p, name, `"${line}"`); return; }
+  let h = 0;
+  for (let i = 0; i < site.length; i++) h = (h * 31 + site.charCodeAt(i)) >>> 0;
+  const [key, n] = RESIDENT_GIFTS[h % RESIDENT_GIFTS.length];
+  gifts.push(site);
+  if (gifts.length > 400) gifts.splice(0, gifts.length - 400);
+  try { p.setDynamicProperty('dbm:gifts', JSON.stringify(gifts)); } catch { /* */ }
+  giveItem(p, key, n);
+  psound(p, 'random.levelup', 0.6, 1.4);
+  await info(p, name, `"${line}"\n\nOh, and take this for your journey!\n§e${n}x ${ITEM_BY_KEY[key]?.name ?? key}§r`);
 }
 
 // ------------------------------------------------------------------------------------- route trainers

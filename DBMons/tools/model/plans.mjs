@@ -13,6 +13,21 @@ function torso(m, bone, from, size, paint, opts = {}) {
   return rbox(m, bone, from, size, paint, opts).bevel;
 }
 
+/** Bird body types (look.form). Factors scale the base bird proportions. */
+const BIRD_FORMS = {
+  songbird: { tilt: -10, legH: 0.8, bw: 1.15, bh: 1.12, bl: 0.82, head: 1.12, wingL: 0.9, beakL: 0.75, tailL: 0.8 },
+  raptor:   { tilt: -24, legH: 1.0, bw: 0.95, bh: 1.0, bl: 1.05, head: 0.9, wingL: 1.3, beakL: 1.0, hook: true, brow: true, talons: true, tailL: 1.2, tailW: 0.8 },
+  thunder:  { tilt: -22, legH: 1.0, bw: 1.0, bh: 1.05, bl: 1.05, head: 0.88, wingL: 1.45, beakL: 1.05, hook: true, brow: true, talons: true, spread: 48, tailL: 1.3 },
+  owl:      { tilt: -6, upright: true, legH: 0.5, bw: 1.25, bh: 1.35, bl: 0.8, head: 1.28, wingL: 0.95, beakL: 0.45, hook: true, talons: true, tailL: 0.5 },
+  stilt:    { tilt: -12, legH: 1.9, bw: 1.05, bh: 1.05, bl: 0.85, head: 1.1, wingL: 0.95, beakL: 1.35, beakW: 0.8, tailL: 0.6 },
+  crane:    { tilt: -6, legH: 2.1, bw: 0.85, bh: 0.88, bl: 1.0, head: 0.78, neck: 1.5, wingL: 1.15, beakL: 1.9, beakW: 0.7, tailL: 0.7 },
+  swan:     { tilt: -4, legH: 0.55, bw: 1.15, bh: 0.95, bl: 1.25, head: 0.74, neck: 1.9, sneck: true, wingL: 1.1, beakL: 1.25, tailL: 0.6, smooth: true },
+  gull:     { tilt: -6, legH: 0.85, bw: 1.15, bh: 0.9, bl: 1.1, head: 0.9, wingL: 1.55, beakL: 1.25, hook: true, tailL: 0.8 },
+  vulture:  { tilt: -18, legH: 1.0, bw: 1.15, bh: 1.05, bl: 1.0, head: 0.72, neck: 0.75, neckFwd: true, ruff: true, bareNeck: true, wingL: 1.35, beakL: 1.1, hook: true, talons: true, spread: 24 },
+  penguin:  { tilt: -4, upright: true, legH: 0.35, bw: 1.15, bh: 1.25, bl: 1.0, head: 0.95, flipper: true, beakL: 0.95, feetBig: true, whiteBelly: true, smooth: true, tailL: 0.4 },
+  bat:      { tilt: -12, legH: 0.6, bw: 0.9, bh: 1.0, bl: 0.85, head: 1.12, wingL: 1.4, spread: 58, membrane: true, beakL: 0.6, tailL: 0.5 },
+};
+
 /** Four legs as children of the body (they follow every body motion). */
 function legsQuad(m, S, o) {
   const { bw, bl, legH, legW, bev, k } = o;
@@ -376,44 +391,116 @@ const PLANS = {
 
   // ------------------------------------------------------------------------------------------
   bird(m, S) {
+    // Birds come in clearly different body types (look.form): round songbirds, upright raptors with
+    // hooked beaks and talons, owls, long-legged cranes, S-necked swans, wide-winged gulls, hunched
+    // vultures, penguins and bat-winged night fliers - instead of one shared template.
     const b = S.build, hf = S.headF;
-    const D = { legH: pick(b, 3.6, 3, 2.4), bw: pick(b, 5, 6, 7), bh: pick(b, 5, 6, 6.5), bl: pick(b, 8, 8, 8.5), hs: 5.4 * hf };
-    const designH = D.legH + D.bh * 0.6 + D.hs;
+    const K = BIRD_FORMS[S.look.form] || BIRD_FORMS.songbird;
+    const D = { legH: pick(b, 3.6, 3, 2.4) * K.legH, bw: pick(b, 5, 6, 7) * K.bw, bh: pick(b, 5, 6, 6.5) * K.bh, bl: pick(b, 8, 8, 8.5) * K.bl, hs: 5.4 * hf * K.head, neck: 5.4 * (K.neck || 0) };
+    const designH = D.legH + D.bh * (K.upright ? 1.2 : 0.6) + D.hs * (K.upright ? 0.75 : 1) + D.neck * 0.8;
     const k = (S.k = S.Hpx / designH);
     const R = (v) => Math.max(1, Math.round(v * k));
-    const legH = R(D.legH), bw = R(D.bw), bh = R(D.bh), bl = R(D.bl), hs = R(D.hs);
-    m.bone('body', 'root', [0, legH + bh / 2, 0], [-8, 0, 0]);
-    const belly = S.look.pattern === 'plain' ? undefined : (p, n, f) => f === 'down' || (f === 'north' && Math.abs(p[0]) < bw * 0.4);
-    const bev = torso(m, 'body', [-bw / 2, legH, -bl / 2], [bw, bh, bl], { mat: S.skinMat, zone: 'body', axis: 'z', belly, splitY: legH + bh * 0.45, grad: { axis: 'z', from: -bl / 2, to: bl / 2 }, smooth: S.smooth });
+    const legH = R(D.legH), bw = R(D.bw), hs = R(D.hs), neckL = K.neck ? R(D.neck) : 0;
+    // upright birds (owls, penguins) stand tall: a high, short body instead of a tipped-over one
+    const bh = K.upright ? R(D.bh * 1.35) : R(D.bh), bl = K.upright ? R(D.bl * 0.62) : R(D.bl);
+    const tilt = K.tilt;
+    m.bone('body', 'root', [0, legH + bh / 2, 0], [tilt, 0, 0]);
+    const belly = S.look.pattern === 'plain' && !K.whiteBelly ? undefined : (p, n, f) => f === 'down' || (f === 'north' && Math.abs(p[0]) < bw * (K.whiteBelly ? 0.48 : 0.4));
+    const bev = torso(m, 'body', [-bw / 2, legH, -bl / 2], [bw, bh, bl], { mat: S.skinMat, zone: 'body', axis: 'z', belly, splitY: legH + bh * 0.45, grad: { axis: 'z', from: -bl / 2, to: bl / 2 }, smooth: S.smooth || K.smooth });
     const body = { x0: -bw / 2, w: bw, y0: legH, h: bh, z0: -bl / 2, d: bl, bevel: bev };
-    // legs: thin with feet; children of the (tilted) body, counter-rotated to stand upright
+    // where a point fixed to the body ends up once the body is tilted (rotation about x through its pivot)
+    const a = (tilt * Math.PI) / 180, by0 = legH + bh / 2;
+    const tiltDy = (y, z) => { const vy = y - by0; return vy * Math.cos(a) + z * Math.sin(a) - vy; };
+    // legs: counter-rotated to stand upright and lengthened/shortened so the feet meet the ground
+    const lw = Math.max(1, Math.round(k * 0.55 * (K.talons ? 1.5 : 1)));
     m.pair((s, sx) => {
       const n = `leg_${s}`;
       const x = Math.min(bw * 0.22, bw / 2 - bev - 1);
-      const lw = Math.max(1, Math.round(k * 0.55));
-      m.bone(n, 'body', mirP(sx, [x, legH + 0.5, 0.5]), [8, 0, 0]);
-      m.cube(n, mir(sx, { from: [x - lw / 2, 0, 0.5 - lw / 2], size: [lw, legH + 1.5 + bev, lw], paint: { mat: 'skin', color: 'accent', pattern: false }, uvKey: 'bleg' }));
-      m.cube(n, mir(sx, { from: [x - lw / 2 - 0.5, 0, -1.5], size: [lw + 1, Math.max(0.6, Math.round(k * 0.6)), 3], paint: { mat: 'skin', color: 'accent', pattern: false }, uvKey: 'bfoot' }));
+      const pz = 0.5;
+      const dy = tiltDy(legH + 0.5, pz);
+      m.bone(n, 'body', mirP(sx, [x, legH + 0.5, pz]), [-tilt, 0, 0]);
+      const foot = -dy;
+      const legPaint = { mat: 'skin', color: 'accent', pattern: false };
+      m.cube(n, mir(sx, { from: [x - lw / 2, foot, pz - lw / 2], size: [lw, legH + 1.5 + bev - foot, lw], paint: legPaint, uvKey: 'bleg' }));
+      const fh = Math.max(0.6, Math.round(k * 0.6));
+      if (K.feetBig) m.cube(n, mir(sx, { from: [x - lw / 2 - 1, foot, pz - 3], size: [lw + 2, fh, 4], paint: legPaint, uvKey: 'bfoot' }));
+      else m.cube(n, mir(sx, { from: [x - lw / 2 - 0.5, foot, pz - 1.5], size: [lw + 1, fh, 3], paint: legPaint, uvKey: 'bfoot' }));
+      if (K.talons) {
+        // three forward claws and a hind claw
+        for (const dx of [-lw / 2 - 0.3, lw / 2 - 0.5]) m.cube(n, mir(sx, { from: [x + dx, foot, pz - 2.4], size: [0.8, 0.8, 1], paint: { mat: 'ivory' }, uvKey: 'talon' }));
+        m.cube(n, mir(sx, { from: [x - 0.4, foot, pz - 2.6], size: [0.8, 0.8, 1.2], paint: { mat: 'ivory' }, uvKey: 'talon' }));
+        m.cube(n, mir(sx, { from: [x - 0.4, foot, pz + lw / 2], size: [0.8, 0.8, 1], paint: { mat: 'ivory' }, uvKey: 'talon' }));
+      }
     });
-    // folded two-part wings against the body sides
+    // wings
     const top = legH + bh;
-    const wh = Math.max(2, bh - 1), wl = bl + R(1.5), wz = -bl / 2 + R(1);
-    const isMem = S.types.includes('wyrm') || S.types.includes('shade');
+    const isMem = K.membrane || S.types.includes('wyrm');
     const paint = isMem ? { mat: 'membrane', color: 'secondary' } : { mat: 'feather', color: 'primary', tipColor: 'accent', glow: S.look.glow === 'back' ? 0.4 : 0 };
-    m.pair((s, sx) => {
-      const n = `wing_${s}`;
-      const px = bw / 2 - 0.3;
-      m.bone(n, 'body', mirP(sx, [px, top - 0.5 - bev, wz]), [0, 0, 0]);
-      m.cube(n, mir(sx, { from: [px - 0.4, top - 0.5 - bev - wh, wz], size: [1.4, wh, wl], paint, uvKey: 'wing1' }));
-      const n2 = `wing2_${s}`;
-      m.bone(n2, n, mirP(sx, [px + 0.5, top - 0.5 - bev - wh, wz]));
-      m.cube(n2, mir(sx, { from: [px + 0.5, top - 0.5 - bev - wh, wz + 1], size: [1, wh, Math.max(2, wl - R(1.5))], paint: { ...paint, tipColor: 'accent' }, uvKey: 'wing2' }));
-    });
-    const y0 = legH + bh * 0.62, z0 = -bl / 2 - hs * 0.45 + bev;
-    buildHead(m, S, { parent: 'body', pivot: [0, y0 + 1, z0 + hs * 0.7], w: hs, h: hs, d: hs, y0, z0, snout: false });
-    if (S.look.tail !== 'none') buildTail(m, S, 'body', [0, legH + bh * 0.6, bl / 2 - 0.5 - bev], R(1.6), R(6), 5);
+    if (K.flipper) {
+      const fl = Math.max(2, Math.round(bh * 0.7));
+      m.pair((s, sx) => {
+        const n = `wing_${s}`, px = bw / 2 - 0.3;
+        m.bone(n, 'body', mirP(sx, [px, top - bev - 1, -bl / 2 + R(2)]), [0, 0, -sx * 12]);
+        m.cube(n, mir(sx, { from: [px - 0.2, top - bev - 1 - fl, -bl / 2 + R(1)], size: [1, fl, Math.max(2, R(2.6))], paint: { mat: 'skin', color: 'primary', pattern: false }, uvKey: 'flipper' }));
+        const n2 = `wing2_${s}`;
+        m.bone(n2, n, mirP(sx, [px + 0.3, top - bev - 1 - fl, -bl / 2 + R(1)]));
+      });
+    } else {
+      const wh = Math.max(2, bh - 1), wl = Math.round((bl + R(1.5)) * K.wingL), wz = -bl / 2 + R(1);
+      m.pair((s, sx) => {
+        const n = `wing_${s}`;
+        const px = bw / 2 - 0.3;
+        // half-open wings rest raised away from the body (the fly animation allows for it)
+        m.bone(n, 'body', mirP(sx, [px, top - 0.5 - bev, wz]), [0, 0, -sx * (K.spread || 0)]);
+        m.cube(n, mir(sx, { from: [px - 0.4, top - 0.5 - bev - wh, wz], size: [1.4, wh, wl], paint, uvKey: 'wing1' }));
+        if (K.wingL >= 1.2 && !isMem) {
+          // layered primary feathers along the trailing edge
+          m.cube(n, mir(sx, { from: [px - 0.2, top - 0.5 - bev - wh - R(0.8), wz + R(1)], size: [1, R(0.8), wl - R(1.5)], paint: { mat: 'feather', color: 'accent', pattern: false }, uvKey: 'primaries' }));
+        }
+        const n2 = `wing2_${s}`;
+        m.bone(n2, n, mirP(sx, [px + 0.5, top - 0.5 - bev - wh, wz]), [0, 0, K.spread ? sx * K.spread * 0.5 : 0]);
+        m.cube(n2, mir(sx, { from: [px + 0.5, top - 0.5 - bev - wh, wz + 1], size: [1, wh, Math.max(2, wl - R(1.5))], paint: { ...paint, tipColor: 'accent' }, uvKey: 'wing2' }));
+      });
+    }
+    // neck (cranes, swans, vultures) and head; the head is counter-rotated so it always looks ahead
+    let headParent = 'body', y0 = legH + bh * (K.upright ? 0.86 : 0.62), z0 = K.upright ? -hs / 2 - 0.5 : -bl / 2 - hs * 0.45 + bev;
+    let hp = [0, y0 + 1, z0 + hs * 0.7], headRot = -tilt;
+    if (neckL) {
+      const nt = Math.max(2, Math.round(hs * 0.42));
+      const nz = K.neckFwd ? -bl / 2 + nt / 2 : -bl / 2 + nt / 2 + 0.5;
+      const ny = K.neckFwd ? legH + bh * 0.6 : legH + bh - bev - 1;
+      const neckPaint = { mat: S.skinMat, zone: 'body', smooth: S.smooth, color: K.bareNeck ? 'secondary' : undefined, pattern: !K.bareNeck };
+      if (K.sneck) {
+        // S-curve: a lower section leaning forward, an upper one curving back under the head
+        const l1 = Math.round(neckL * 0.55), l2 = neckL - l1;
+        m.bone('neck', 'body', [0, ny, nz], [-tilt + 22, 0, 0]);
+        m.cube('neck', { from: [-nt / 2, ny, nz - nt / 2], size: [nt, l1 + 1, nt], paint: neckPaint, uvKey: 'neck1' });
+        m.bone('neck2', 'neck', [0, ny + l1, nz], [-34, 0, 0]);
+        m.cube('neck2', { from: [-nt / 2, ny + l1, nz - nt / 2], size: [nt, l2 + 1, nt], paint: neckPaint, uvKey: 'neck2' });
+        headParent = 'neck2'; headRot = 12;
+        y0 = ny + neckL - Math.round(hs * 0.35); z0 = nz - hs * 0.55;
+      } else {
+        const lean = K.neckFwd ? 38 : 10;
+        m.bone('neck', 'body', [0, ny, nz], [-tilt + lean, 0, 0]);
+        m.cube('neck', { from: [-nt / 2, ny, nz - nt / 2], size: [nt, neckL + 1, nt], paint: neckPaint, uvKey: 'neck1' });
+        headParent = 'neck'; headRot = -lean;
+        y0 = ny + neckL - Math.round(hs * 0.3); z0 = nz - hs * 0.55;
+        if (K.ruff) m.cube('neck', { from: [-nt / 2 - 1.2, ny - 0.5, nz - nt / 2 - 1.2], size: [nt + 2.4, Math.max(1.5, R(1.4)), nt + 2.4], paint: { mat: 'fur', color: 'secondary', pattern: false }, uvKey: 'ruff' });
+      }
+      hp = [0, y0 + 1, z0 + hs * 0.7];
+    }
+    S.beak = { len: K.beakL || 1, wid: K.beakW || 1, hook: !!K.hook };
+    buildHead(m, S, { parent: headParent, pivot: hp, w: hs, h: hs, d: hs, y0, z0, snout: false });
+    m.byName.get('head').rotation = [headRot, 0, 0];
+    if (K.brow) {
+      // a heavy brow ridge gives raptors their fierce look
+      const hb = S.headBox;
+      m.cube('head', { from: [-hs / 2 + 0.3, y0 + Math.round(hs * 0.66), z0 - 0.7], size: [hs - 0.6, Math.max(0.8, R(0.7)), 1.4], paint: { mat: S.skinMat, color: 'detail', pattern: false }, uvKey: 'brow' });
+      void hb;
+    }
+    if (S.look.tail !== 'none') buildTail(m, S, 'body', [0, legH + bh * 0.6, bl / 2 - 0.5 - bev], R(1.6 * (K.tailW || 1)), R(6 * (K.tailL || 1)), K.tailLift ?? 5);
     if (!['wings_small', 'wings_big'].includes(S.look.back)) buildBack(m, S, 'body', body);
-    return { seatY: top, legH, stride: legH, kind: 'bird', flier: true };
+    return { seatY: top, legH, stride: legH, kind: 'bird', flier: !K.flipper };
   },
 
   // ------------------------------------------------------------------------------------------

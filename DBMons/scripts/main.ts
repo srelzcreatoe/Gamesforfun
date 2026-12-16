@@ -9,17 +9,21 @@ import { openPad, monMenu, useItemOn, pcMenu, partyMenu } from './game/menus';
 import { startBattle, inBattle, addCaughtMon, entityInBattle } from './game/battle';
 import { throwCapsule, isCapsuleProjectile, onCapsuleHitBlock, onCapsuleHitEntity, CAPSULE_ORDER_KEYS } from './game/capsules';
 import { isDbMon, isWild, ownerIdOf, partyIndexByUid, recall, cleanupOwned, refreshOut, monOf } from './game/mons';
-import { hudTick, hudForget, hudRefresh } from './game/hud';
+import { hudTick, hudForget, hudRefresh, cobbleUI } from './game/hud';
 import { spawnTick } from './game/spawn';
-import { initSites, worldTick, setStructures, rebuildSite, allSites, labLocation } from './game/world';
+import { initSites, worldTick, setStructures, rebuildSite, allSites, labLocation, setHouseBlocker } from './game/world';
 import { initGroves, groveTick, groveForget, regrowGrove, nearestGrove, allGroves } from './game/grove';
 import { onNpcInteract, routeTick, routeCleanup, healParty } from './game/npc';
 import { bondTick, bondForget } from './game/bond';
-import { storyTick, storyCleanup, storyOf, storyOn, setQuest, QUEST_IDS, inScene, storyGoalText, SCENE_TAG } from './game/story';
+import { waypointTick, waypointForget, setStoryTarget } from './game/waypoints';
+import { storyTarget, storyTick, storyCleanup, storyOf, storyOn, setQuest, QUEST_IDS, inScene, storyGoalText, SCENE_TAG } from './game/story';
 import { castLure, rideTick } from './game/field';
-import { choose } from './game/forms';
+import { choose, setMenuStyle } from './game/forms';
 import { giveItem, countItem } from './game/inventory';
 import { msg, actionbar, errorLog, onlinePlayers, isValid, psound } from './game/util';
+
+setStoryTarget(storyTarget);
+setMenuStyle(cobbleUI);
 
 const CAPS = new Set(CAPSULE_ORDER_KEYS.map((k) => `dbmon:${k}`));
 const USE_ON_MON = new Set(['medicine', 'berry', 'candy', 'crystal']);
@@ -55,7 +59,7 @@ system.beforeEvents.startup.subscribe((ev) => {
       return ok('Party healed.');
     });
     r.registerCommand({
-      name: 'dbmon:give', description: 'Give yourself a DBMon.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true,
+      name: 'dbmon:givemon', description: 'Give yourself a DBMon.', permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true,
       mandatoryParameters: [{ name: 'species', type: CustomCommandParamType.String }], optionalParameters: [{ name: 'level', type: CustomCommandParamType.Integer }, { name: 'shiny', type: CustomCommandParamType.Boolean }],
     }, (o, species: string, level?: number, shiny?: boolean) => {
       const p = asPlayer(o);
@@ -116,6 +120,8 @@ function start() {
   started = true;
   try { initSites(); } catch (e) { errorLog('initSites', e); }
   try { initGroves(); } catch (e) { errorLog('initGroves', e); }
+  // no cottages inside or right next to a Dreamroot Grove
+  setHouseBlocker((x, z) => { const g = nearestGrove({ x, y: 0, z }); return !!g && Math.hypot(g.cx - x, g.cz - z) < g.r + 30; });
   for (const p of onlinePlayers()) welcome(p, false);
 }
 world.afterEvents.worldLoad.subscribe(() => start());
@@ -149,7 +155,7 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
   const p = ev.player;
   const id = p.id;
   try { saveData(p); } catch { /* */ }
-  system.run(() => { hudForget(id); forget(id); groveForget(id); bondForget(id); });
+  system.run(() => { hudForget(id); forget(id); groveForget(id); bondForget(id); waypointForget(id); });
 });
 
 // ------------------------------------------------------------------------------------- items
@@ -260,6 +266,7 @@ system.runInterval(() => {
   if (tick % 20 === 0) { try { worldTick(); } catch (e) { errorLog('worldTick', e); } }
   if (tick % 15 === 3) { try { groveTick(); } catch (e) { errorLog('groveTick', e); } }
   if (tick % 50 === 21) for (const p of players) { try { bondTick(p); } catch (e) { errorLog('bondTick', e); } }
+  if (tick % 20 === 13) for (const p of players) waypointTick(p);
   if (tick % 30 === 7) for (const p of players) if (!inBattle(p)) spawnTick(p);
   if (tick % 100 === 50) { routeCleanup(); try { storyCleanup(); } catch (e) { errorLog('storyCleanup', e); } try { cleanupOwned(world.getDimension('overworld'), new Set(players.map((p) => p.id))); } catch { /* */ } }
   if (tick % 300 === 0) { try { flushAll(); } catch (e) { errorLog('flush', e); } }

@@ -10,6 +10,7 @@ import { makePainter } from './model/paint.mjs';
 import { writeJSON, previewMaps } from './lib/util.mjs';
 import { withRenderer } from './preview/shoot.mjs';
 import { buildAnimations } from './anim/animations.mjs';
+import { codeHash, iconStamp, readStamps, writeStamps } from './lib/iconstamp.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'build/icons-src'), OUT = path.join(ROOT, 'build/gen/icons'), SHOTS = path.join(ROOT, 'build/gallery');
@@ -36,8 +37,11 @@ await withRenderer(async (R) => {
     fs.writeFileSync(path.join(SHOTS, `${String(it.spec.id).padStart(3, '0')}_${it.spec.key}.png`), await R.frame({ play, t: 0.3, size: 256, view: [0.75, 0.42, -1], zoom: 1 }));
   }
 });
+const code = codeHash(ROOT), stamps = readStamps(ROOT);
+for (const it of items) stamps[it.spec.key] = iconStamp(code, it.spec);
+writeStamps(ROOT, stamps);
 console.log(`rendered ${items.length} icons in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-if (!only) {
+if (!only && !process.env.DBM_NO_SHEETS) {
   // contact sheets: 50 per sheet with names
   const files = fs.readdirSync(SHOTS).filter((f) => /^\d{3}_/.test(f)).sort();
   for (let s = 0; s < files.length; s += 50) {

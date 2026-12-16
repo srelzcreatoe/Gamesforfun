@@ -103,28 +103,29 @@ const cardPanel = (name, controls, foe) => ({ [name]: { type: 'panel', size: [CA
 // ------------------------------------------------------------------------------------ HUD
 function hudScreen() {
   // party column
-  const party = hudSource('#hud_title_text_string', PARTY, '');
+  // party column: the party record travels in the subtitle (see scripts/game/hud.ts)
+  const PSRC = '#hud_subtitle_text_string';
   const slots = [];
   for (let i = 0; i < L.party.slots; i++) {
-    const s = hudSource('#hud_title_text_string', PARTY, `s${i}.`);
-    slots.push({ [`slot${i}`]: { type: 'panel', size: [64, 24], offset: [0, i * 25], anchor_from: 'top_left', anchor_to: 'top_left', controls: [
-      s.img('frame', [0, 0, 64, 24], { layer: 1 }),
-      s.img('pic', [2, 1, 21, 21], { layer: 3 }),
-      ...s.label('lv', [26, 5, 18, 8], { scale: 0.55 }),
-      s.img('hp', [26, 14, 35, 4], { layer: 3 }),
-      s.img('st', [42, 4, 20, 8], { layer: 3 }),
-      s.img('shiny', [16, 15, 7, 7], { layer: 4 }),
+    const s = hudSource(PSRC, PARTY, `s${i}.`);
+    slots.push({ [`slot${i}`]: { type: 'panel', size: [84, 26], offset: [0, i * 28], anchor_from: 'top_left', anchor_to: 'top_left', controls: [
+      s.img('frame', [0, 0, 84, 26], { layer: 1 }),
+      s.img('pic', [2, 2, 22, 22], { layer: 3 }),
+      ...s.label('name', [28, 4, 36, 8], { scale: 0.6 }),
+      ...s.label('lv', [58, 4, 23, 8], { scale: 0.55, align: 'right' }),
+      s.img('st', [28, 11, 15, 5], { layer: 3 }),
+      s.img('hp', [28, 17, 52, 4], { layer: 3 }),
+      s.img('shiny', [17, 17, 7, 7], { layer: 4 }),
     ] } });
   }
   const pShow = `((not ((#raw - '${L.party.prefix}') = #raw)) and (${sliceExpr(PARTY.o.show)} = 'v'))`;
-  const partyCol = { type: 'panel', size: [64, 150], offset: [2, -2], anchor_from: 'left_middle', anchor_to: 'left_middle', layer: 20, visible: false,
-    bindings: [glob('#hud_title_text_string'), view(pShow, '#visible')], controls: slots };
-  void party;
+  const partyCol = { type: 'panel', size: [84, 168], offset: [2, -2], anchor_from: 'left_middle', anchor_to: 'left_middle', layer: 20, visible: false,
+    bindings: [glob(PSRC), view(pShow, '#visible')], controls: slots };
   // story quest tracker (top right): chapter title + current goal
-  const qt = hudSource('#hud_title_text_string', PARTY, '');
+  const qt = hudSource(PSRC, PARTY, '');
   const qVis = `((not ((#raw - '${L.party.prefix}') = #raw)) and (not (${sliceExpr(PARTY.o.qt)} = '')))`;
   const quest = { type: 'panel', size: [196, 30], offset: [-4, 4], anchor_from: 'top_right', anchor_to: 'top_right', layer: 20, visible: false,
-    bindings: [glob('#hud_title_text_string'), view(qVis, '#visible')], controls: [
+    bindings: [glob(PSRC), view(qVis, '#visible')], controls: [
       { bg: { type: 'image', texture: 'textures/dbm/qt_bg', size: [196, 30], layer: 1 } },
       { ic: { type: 'image', texture: 'textures/dbm/qt_icon', size: [9, 9], offset: [8, 4], anchor_from: 'top_left', anchor_to: 'top_left', layer: 2 } },
       ...qt.label('qt', [20, 5, 172, 9], { scale: 0.78, color: [1, 0.84, 0.42] }),
@@ -133,15 +134,18 @@ function hudScreen() {
   // banner (after the party record): title in the big title font on a gold-trimmed plate, subtitle below, and a
   // light streak sweeping across. Fields: ASCII title padded to L.banner.title, a colour letter, the subtitle.
   const BT = L.banner.title;
-  const rem = `(#raw - ('%.${PARTY.end}s' * #raw))`;
+  const TP = L.title.prefix;
+  const rem = `(#raw - ('%.${TP.length}s' * #raw))`;
   const bTitle = `(('%.${BT}s' * ${rem}) - '~')`;
   const bCol = `('%.1s' * (${rem} - ('%.${BT}s' * ${rem})))`;
   const bSub = `(${rem} - ('%.${BT + 1}s' * ${rem}))`;
   const bLabel = (text, extra) => ({ type: 'label', anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 4, text: '#t', color: [1, 1, 1], shadow: true,
     text_alignment: 'center', localize: false, ...extra, bindings: [glob('#hud_title_text_string'), view(text, '#t')] });
   const banner = { type: 'panel', size: [300, 50], offset: [0, 64], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 40, visible: false,
-    bindings: [glob('#hud_title_text_string'), view(`((not ((#raw - '${L.party.prefix}') = #raw)) and (not (${rem} = '')))`, '#visible')], controls: [
-      { plate: { type: 'image', texture: 'textures/dbm/ban_plate', size: [300, 46], offset: [0, 2], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 1 } },
+    bindings: [glob('#hud_title_text_string'), view(`((not ((#raw - '${TP}') = #raw)) and (not (${rem} = '')))`, '#visible')], controls: [
+      // the plate colour follows the banner's colour code: red for crits/K.O., blue, purple, green, grey, else gold
+      ...bannerPlates(),
+      { burst: { type: 'image', texture: 'textures/dbm/ban_burst', size: [180, 70], offset: [0, -10], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 0, alpha: 0.75, anims: ['@hud.dbm_ban_pulse'] } },
       { shine: { type: 'panel', size: [236, 32], offset: [0, 9], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 2, clips_children: true, controls: [
         { s: { type: 'image', texture: 'textures/dbm/ban_shine', size: [48, 32], layer: 2, anims: ['@hud.dbm_ban_shine'] } }] } },
       { wl: { type: 'image', texture: 'textures/dbm/ban_wing_l', size: [20, 16], offset: [14, 12], anchor_from: 'top_left', anchor_to: 'top_left', layer: 3 } },
@@ -149,7 +153,20 @@ function hudScreen() {
       { title: bLabel(`('§' + ${bCol} + ${bTitle})`, { size: [232, 'default'], offset: [0, 11], font_type: 'MinecraftTen', font_scale_factor: 1.3 }) },
       { sub: bLabel(bSub, { size: [260, 'default'], offset: [0, 31], font_scale_factor: 0.78, color: [0.93, 0.93, 1] }) },
     ] };
+  function bannerPlates() {
+    const THEME = { red: ['c', '4'], blue: ['b', '3', '9', '1'], purple: ['d', '5'], green: ['a', '2'], grey: ['7', '8', '0'] };
+    const all = Object.values(THEME).flat();
+    const isAny = (cs) => cs.map((c) => `(${bCol} = '${c}')`).join(' or ');
+    const plate = (name, tex, cond) => ({ [name]: { type: 'image', texture: tex, size: [300, 46], offset: [0, 2], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 1, visible: false,
+      bindings: [glob('#hud_title_text_string'), view(`(${cond})`, '#visible')] } });
+    return [
+      plate('plate', 'textures/dbm/ban_plate', `not (${isAny(all)})`),
+      ...Object.entries(THEME).map(([t, cs]) => plate(`plate_${t}`, `textures/dbm/ban_plate_${t}`, isAny(cs))),
+    ];
+  }
   const bannerAnims = {
+    dbm_ban_pulse: { anim_type: 'alpha', easing: 'in_out_sine', from: 0.45, to: 0.85, duration: 0.6, next: '@hud.dbm_ban_pulse_back' },
+    dbm_ban_pulse_back: { anim_type: 'alpha', easing: 'in_out_sine', from: 0.85, to: 0.45, duration: 0.6, next: '@hud.dbm_ban_pulse' },
     dbm_ban_shine: { anim_type: 'offset', easing: 'in_out_sine', from: [-150, 0], to: [150, 0], duration: 1.6, next: '@hud.dbm_ban_shine_wait' },
     dbm_ban_shine_wait: { anim_type: 'wait', duration: 1.4, next: '@hud.dbm_ban_shine' },
   };
@@ -186,7 +203,7 @@ function hudScreen() {
     controls: [{ text: { type: 'label', size: ['default', 'default'], max_size: [240, 'default'], text: '#text', color: [1, 1, 1], shadow: true, layer: 31, offset: [0, 0.5],
       bindings: [glob(source), view(`(#raw - '${prefix}')`, '#text')] } }],
   });
-  const hideVanilla = `(((#hud_title_text_string - 'dbp:') = #hud_title_text_string) and ((#hud_title_text_string - '${L.party.prefix}') = #hud_title_text_string))`;
+  const hideVanilla = `(((#hud_title_text_string - 'dbp:') = #hud_title_text_string) and ((#hud_title_text_string - '${L.party.prefix}') = #hud_title_text_string) and ((#hud_title_text_string - '${L.title.prefix}') = #hud_title_text_string))`;
   return {
     namespace: 'hud',
     root_panel: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: [
@@ -381,6 +398,65 @@ function dialogForm() {
   ]);
 }
 
+
+// ------------------------------------------------------------------------------------ DBMon Pad menus
+// Every ordinary DBMon menu (the Pad, PC, Dex, Bag, shops, settings...) uses this screen. The form title
+// is "dbm.menu.<layout>|<title>"; buttons are pinned tiles (icon + label). Layout a: short text and up to
+// 10 tiles; layout b: a large text area and up to 6 tiles. Slots without a button are hidden, so the
+// script pages long lists (see scripts/game/forms.ts).
+export const MENU_LAYOUTS = {
+  a: { body: [14, 36, 302, 38], tiles: 10, tileY: 80 },
+  b: { body: [14, 36, 302, 96], tiles: 6, tileY: 140 },
+};
+function menuTileButton(idx, rect) {
+  const [, , w, h] = rect;
+  const img = (n, tex) => ({ [n]: { type: 'image', texture: tex, size: [w, h], layer: 1 } });
+  const state = (name, tex) => ({ [name]: { type: 'panel', size: [w, h], controls: [img(key('t'), tex)] } });
+  return { [key('mt') + '@common.button']: {
+    ...pos(rect), layer: 5, collection_index: idx,
+    $pressed_button_name: 'button.form_button_click',
+    default_control: 'default', hover_control: 'hover', pressed_control: 'pressed', locked_control: 'default',
+    bindings: [COLL, CTEXT, CTEX,
+      view("(not ((#form_button_text = '') and (#form_button_texture = '')))", '#visible'),
+      view("(not ((#form_button_text = '') and (#form_button_texture = '')))", '#enabled')],
+    controls: [
+      state('default', 'textures/dbm/m_tile_n'), state('hover', 'textures/dbm/m_tile_h'), state('pressed', 'textures/dbm/m_tile_p'),
+      { icon: { type: 'image', size: [16, 16], offset: [8, 5], anchor_from: 'top_left', anchor_to: 'top_left', layer: 6, keep_ratio: true, visible: false,
+        bindings: [COLL, CTEX, view('#form_button_texture', '#texture'), view("(not (#form_button_texture = ''))", '#visible')] } },
+      { lbl: { type: 'label', size: [w - 36, 'default'], offset: [30, 0], anchor_from: 'left_middle', anchor_to: 'left_middle', layer: 7, text: '#form_button_text', color: [1, 1, 1], shadow: true,
+        font_scale_factor: 0.8, localize: false, text_alignment: 'left', bindings: [COLL, CTEXT] } },
+    ] } };
+}
+function menuForm(layout) {
+  const LY = MENU_LAYOUTS[layout];
+  const tag = `dbm.menu.${layout}|`;
+  const W = 330, H = 236;
+  const titleText = `(#title_text - '${tag}')`;
+  const c = [
+    { frame: { type: 'image', texture: 'textures/dbm/m_frame', size: [W, H], layer: 1 } },
+    { head: { type: 'image', texture: 'textures/dbm/m_head', size: [W - 2, 30], offset: [1, 1], anchor_from: 'top_left', anchor_to: 'top_left', layer: 2 } },
+    { title: { type: 'label', size: [230, 'default'], offset: [26, 9], anchor_from: 'top_left', anchor_to: 'top_left', layer: 4, text: '#t', color: [1, 1, 1], shadow: true,
+      font_type: 'MinecraftTen', font_scale_factor: 1.15, localize: false, bindings: [{ binding_name: '#title_text' }, view(titleText, '#t')] } },
+    { tag: { type: 'label', size: [70, 'default'], offset: [-28, 11], anchor_from: 'top_right', anchor_to: 'top_right', layer: 4, text: 'DBMon Pad', color: [0.84, 1, 0.23], font_scale_factor: 0.6, text_alignment: 'right', localize: false } },
+    { [key('x') + '@common.button']: { size: [18, 18], offset: [-6, 6], anchor_from: 'top_right', anchor_to: 'top_right', layer: 6, $pressed_button_name: 'button.menu_exit',
+      default_control: 'default', hover_control: 'hover', pressed_control: 'hover', locked_control: 'default',
+      controls: [
+        { default: { type: 'image', texture: 'textures/dbm/m_close_n', size: [18, 18], layer: 1 } },
+        { hover: { type: 'image', texture: 'textures/dbm/m_close_h', size: [18, 18], layer: 1 } },
+      ] } },
+    { body: { type: 'panel', ...pos(LY.body), clips_children: true, layer: 3, controls: [
+      { text: { type: 'label', size: [LY.body[2], 'default'], anchor_from: 'top_left', anchor_to: 'top_left', layer: 3, text: '#form_text', color: [0.92, 0.94, 1], shadow: true,
+        font_scale_factor: 0.72, localize: false, bindings: [{ binding_name: '#form_text' }] } },
+    ] } },
+  ];
+  for (let i = 0; i < LY.tiles; i++) c.push(menuTileButton(i, [14 + (i % 2) * 154, LY.tileY + Math.floor(i / 2) * 30, 150, 26]));
+  return { type: 'collection_panel', collection_name: 'form_buttons', size: ['100%', '100%'], layer: 40, visible: false,
+    bindings: [{ binding_name: '#title_text' }, view(has('#title_text', tag), '#visible')], controls: [
+      { dim: { type: 'image', texture: 'textures/dbm/m_dim', tiled: true, size: ['100%', '100%'], layer: 0 } },
+      centered(W, H, c),
+    ] };
+}
+
 // ------------------------------------------------------------------------------------ write
 export function buildUIScreens({ RP }) {
   uid = 0;
@@ -392,12 +468,15 @@ export function buildUIScreens({ RP }) {
     long_form: { modifications: [{ array_name: 'bindings', operation: 'insert_back', value: [{ binding_name: '#title_text' }, view("(#title_text = (#title_text - 'dbm.'))", '#visible')] }] },
     dbm_router: { type: 'panel', size: ['100%', '100%'], bindings: [{ binding_name: '#title_text' }], controls: [
       { 'vanilla@server_form.long_form': {} }, { 'battle@server_form.dbm_battle': {} }, { 'party@server_form.dbm_party': {} },
-      { 'summary@server_form.dbm_summary': {} }, { 'starter@server_form.dbm_starter': {} }, { 'dialog@server_form.dbm_dialog': {} }] },
+      { 'summary@server_form.dbm_summary': {} }, { 'starter@server_form.dbm_starter': {} }, { 'dialog@server_form.dbm_dialog': {} },
+      { 'menu_a@server_form.dbm_menu_a': {} }, { 'menu_b@server_form.dbm_menu_b': {} }] },
     dbm_battle: battleForm(),
     dbm_party: partyForm(),
     dbm_summary: summaryForm(),
     dbm_starter: starterForm(),
     dbm_dialog: dialogForm(),
+    dbm_menu_a: menuForm('a'),
+    dbm_menu_b: menuForm('b'),
   };
   writeJSON(path.join(RP, 'ui/server_form.json'), sf, false);
   const kb = (f) => (fs.statSync(path.join(RP, 'ui', f)).size / 1024).toFixed(0);

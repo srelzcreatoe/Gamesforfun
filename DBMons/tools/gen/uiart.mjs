@@ -91,16 +91,21 @@ const hpCol = (k) => (k > 10 ? [84, 222, 112] : k > 4 ? [250, 204, 60] : [238, 7
 
 function partySlot(state, t) {
   const P = THEME[t];
-  const g = new Img(64, 24);
+  const g = new Img(84, 26);
   const faint = state === 'f', act = state === 'a';
   const body = faint ? mix(P.body, [150, 60, 60], 0.35) : P.body;
   const body2 = faint ? mix(P.body2, [120, 40, 40], 0.35) : P.body2;
-  rr(g, 10, 3, 54, 18, 5, (x, y, v) => mix(body, body2, v), act ? GOLD : P.out);
-  if (act) rr(g, 11, 4, 52, 16, 4, null, mix(GOLD, [255, 255, 255], 0.45));
+  // plate with a brighter name strip on top and a sloped right end
+  rr(g, 11, 2, 72, 22, 6, (x, y, v) => (y < 11 ? mix(body, P.hi, 0.22) : mix(body, body2, v)), act ? GOLD : P.out);
+  if (act) rr(g, 12, 3, 70, 20, 5, null, mix(GOLD, [255, 255, 255], 0.45));
+  for (let x = 26; x < 80; x++) { if (g.get(x, 11)?.[3]) g.set(x, 11, shade(body, 0.86)); }
   // hp groove
-  rr(g, 25, 13, 37, 6, 2, P.band, null);
-  circle(g, 12, 12, 11.5, (x, y, d) => (faint ? [70, 50, 56] : shade(P.well, 1.08 - d * 0.18)), act ? GOLD : P.out);
-  circle(g, 12, 12, 9.5, null, faint ? [90, 60, 66] : P.rim);
+  rr(g, 27, 16, 54, 6, 2, P.band, null);
+  // portrait well
+  circle(g, 13, 13, 12.5, (x, y, d) => (faint ? [70, 50, 56] : shade(P.well, 1.08 - d * 0.18)), act ? GOLD : P.out);
+  circle(g, 13, 13, 10.5, null, faint ? [90, 60, 66] : P.rim);
+  // active marker: a small gold chevron on the right edge
+  if (act) for (let i = 0; i < 4; i++) for (let j = -i; j <= i; j++) g.set(80 + i - 3, 13 + j, GOLD);
   return g;
 }
 
@@ -310,13 +315,24 @@ function questIcon() {
 }
 function bar1(col) { const g = new Img(4, 4); g.fill(0, 0, 4, 4, col); return g; }
 // big title banner: a dark plate that fades out at both ends, gold trims with diamond studs
-const BGOLD = [244, 202, 96], GOLD_D = [168, 116, 40];
-function bannerPlate() {
+const BGOLD0 = [244, 202, 96], GOLD_D0 = [168, 116, 40];
+// banner colour themes, picked in the HUD by the banner's colour code
+export const BANNER_THEMES = {
+  gold:   { top: [34, 30, 58], bot: [10, 10, 20], trim: null },
+  red:    { top: [104, 18, 30], bot: [28, 4, 10], trim: null },
+  blue:   { top: [18, 52, 112], bot: [6, 12, 34], trim: [[200, 236, 255], [90, 150, 210]] },
+  purple: { top: [74, 24, 110], bot: [18, 6, 34], trim: [[255, 200, 250], [190, 110, 210]] },
+  green:  { top: [20, 86, 50], bot: [4, 22, 12], trim: null },
+  grey:   { top: [62, 64, 76], bot: [18, 18, 24], trim: [[236, 238, 244], [150, 154, 168]] },
+};
+function bannerPlate(theme = 'gold') {
+  const T = BANNER_THEMES[theme];
+  const BGOLD = T.trim ? T.trim[0] : BGOLD0, GOLD_D = T.trim ? T.trim[1] : GOLD_D0;
   const W = 256, H = 46, g = new Img(W, H);
   const fade = (x) => { const t = Math.abs(x - (W - 1) / 2) / ((W - 1) / 2); return Math.max(0, 1 - t ** 3); };
   for (let y = 7; y < H - 7; y++) for (let x = 0; x < W; x++) {
     const v = (y - 7) / (H - 15);
-    g.set(x, y, mix([34, 30, 58], [10, 10, 20], v), Math.round(228 * fade(x)));
+    g.set(x, y, mix(T.top, T.bot, v), Math.round(228 * fade(x)));
   }
   for (let x = 0; x < W; x++) {
     const f = Math.max(0, 1 - (Math.abs(x - (W - 1) / 2) / ((W - 1) / 2)) ** 2);
@@ -327,6 +343,19 @@ function bannerPlate() {
   const stud = (cx, cy, r) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.abs(x) + Math.abs(y) <= r) g.set(cx + x, cy + y, Math.abs(x) + Math.abs(y) === r ? GOLD_D : y < 0 ? [255, 236, 160] : BGOLD); };
   stud(W / 2, 5, 4); stud(W / 2, H - 6, 4);
   for (const x of [W / 2 - 46, W / 2 + 46]) { stud(x, 5, 2); stud(x, H - 6, 2); }
+  return g;
+}
+/** A soft starburst glow behind the banner title. */
+function bannerBurst() {
+  const W = 128, H = 64, g = new Img(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (x - W / 2 + 0.5) / (W / 2), dy = (y - H / 2 + 0.5) / (H / 2);
+    const r = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    const rays = Math.max(0, Math.cos(ang * 8)) ** 6 * Math.max(0, 1 - r) * 0.7;
+    const glow = Math.max(0, 1 - r) ** 2 * 0.55;
+    const a = Math.min(1, rays + glow);
+    if (a > 0.01) g.set(x, y, [255, 244, 210], Math.round(a * 200));
+  }
   return g;
 }
 function bannerShine() {
@@ -344,17 +373,126 @@ function bannerWing(left) {
     const x0 = 3 + k * 6;
     for (let y = 0; y < 16; y++) {
       const dx = Math.round(Math.abs(y - 7.5) * 0.7);
-      for (let w = 0; w < 2; w++) { const x = x0 + dx + w; if (x < 20) g.set(left ? x : 19 - x, y, w ? GOLD_D : BGOLD, 255 - k * 70); }
+      for (let w = 0; w < 2; w++) { const x = x0 + dx + w; if (x < 20) g.set(left ? x : 19 - x, y, w ? GOLD_D0 : BGOLD0, 255 - k * 70); }
     }
   }
   return g;
 }
 
+// ------------------------------------------------------------------------------------ locator bar waypoints
+/** Gym marker: a gold-rimmed shield with a badge gem. */
+function wpGym() {
+  const g = new Img(32, 32);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const nx = Math.abs(x - 15.5) / 13, ny = (y - 3) / 27;
+    if (ny < 0 || ny > 1) continue;
+    const half = ny < 0.55 ? 1 : Math.sqrt(Math.max(0, 1 - ((ny - 0.55) / 0.45) ** 2));
+    if (nx > half) continue;
+    const edge = nx > half - 0.16 || ny < 0.07 || ny > 0.93;
+    g.set(x, y, edge ? (y < 14 ? [255, 230, 140] : GOLD) : mix([228, 72, 60], [120, 26, 30], ny));
+  }
+  // gem
+  for (let y = 9; y <= 21; y++) for (let x = 9; x <= 22; x++) {
+    const d = Math.abs(x - 15.5) / 6.5 + Math.abs(y - 15) / 6.5;
+    if (d <= 1) g.set(x, y, d > 0.72 ? [255, 244, 210] : mix([255, 255, 255], [120, 210, 255], d * 1.3));
+  }
+  return outline(g, [30, 18, 20]);
+}
+/** Story marker: a bright four-point star. */
+function wpQuest() {
+  const g = new Img(32, 32);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const dx = Math.abs(x - 15.5), dy = Math.abs(y - 15.5);
+    const r = Math.pow(Math.pow(dx / 14, 0.55) + Math.pow(dy / 14, 0.55), 1 / 0.55);
+    if (r <= 1) g.set(x, y, r > 0.8 ? GOLD : mix([255, 255, 240], [255, 214, 90], r));
+  }
+  return outline(g, [40, 24, 10]);
+}
+
 // ------------------------------------------------------------------------------------ build
+
+// ------------------------------------------------------------------------------------ DBMon Pad menus
+// A sleek dark-glass look: black glass panels, a neon lime accent, angled cuts and light streaks.
+const NEON = [214, 255, 58], NEON_D = [120, 160, 20], GLASS = [14, 16, 24], GLASS2 = [26, 30, 44], EDGE = [70, 78, 104];
+/** full-screen dim with faint diagonal stripes (tiled) */
+function menuDim() {
+  const g = new Img(32, 32);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) g.set(x, y, (x + y) % 16 < 2 ? [40, 46, 64] : [4, 5, 10], (x + y) % 16 < 2 ? 150 : 132);
+  return g;
+}
+/** main glass frame with notched corners and neon corner brackets (nine-slice) */
+function menuFrame() {
+  const W = 48, H = 48, g = new Img(W, H), c = 6;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const cut = (x + y < c) || (W - 1 - x + (H - 1 - y) < c);       // notched top-left and bottom-right
+    if (cut) continue;
+    const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1 || x + y === c || W - 1 - x + (H - 1 - y) === c;
+    const v = y / (H - 1);
+    g.set(x, y, edge ? EDGE : mix(GLASS2, GLASS, v), edge ? 255 : 236);
+  }
+  // neon brackets
+  for (let i = 0; i < 12; i++) { g.set(c + i, 1, NEON); g.set(1, c + i, NEON); g.set(W - 2 - c - i, H - 2, NEON); g.set(W - 2, H - 2 - c - i, NEON); }
+  for (let i = 0; i < c; i++) { g.set(c - i, 1 + i, NEON); g.set(W - 1 - c + i, H - 2 - i, NEON); }
+  return g;
+}
+/** header plate: angled neon strip on the left, a dark band with a gradient */
+function menuHead() {
+  const W = 330, H = 30, g = new Img(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const slant = x - (H - y) * 0.6;
+    if (slant < 0) continue;
+    const v = y / (H - 1);
+    let col = mix([34, 38, 56], [16, 18, 28], v), a = 245;
+    if (slant < 8) col = mix(NEON, NEON_D, v);                    // neon slab
+    else if (slant < 10) { col = [8, 9, 14]; }
+    if (y === H - 1) col = NEON;
+    if (y === 0 && slant >= 10) col = [70, 78, 104];
+    // fading light streaks on the right
+    if (slant > 200 && (x + y * 2) % 22 < 2) col = mix(col, [255, 255, 255], 0.12);
+    g.set(x, y, col, a);
+  }
+  return g;
+}
+/** menu tiles: dark glass, angled right edge; hover lights the edge neon and lifts the body */
+function menuTile(state) {
+  const W = 150, H = 26, g = new Img(W, H);
+  const body = state === 'h' ? [44, 52, 72] : state === 'p' ? [10, 12, 18] : [26, 30, 42];
+  const body2 = state === 'h' ? [30, 36, 52] : state === 'p' ? [6, 7, 12] : [16, 18, 28];
+  const rim = state === 'h' ? NEON : state === 'p' ? NEON_D : [64, 72, 98];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const right = W - 1 - x - y * 0.35;                           // angled right edge
+    if (right < 0) continue;
+    const edge = y === 0 || y === H - 1 || x === 0 || right < 1;
+    let col = edge ? rim : mix(body, body2, y / (H - 1));
+    if (!edge && x < 4) col = state === 'h' ? NEON : state === 'p' ? NEON_D : [90, 100, 130];   // accent bar on the left
+    if (!edge && y === 1 && state !== 'p') col = mix(col, [255, 255, 255], 0.12);
+    g.set(x, y, col, edge ? 255 : 238);
+  }
+  // icon well
+  for (let y = 4; y < 22; y++) for (let x = 7; x < 25; x++) {
+    const e = x === 7 || x === 24 || y === 4 || y === 21;
+    g.set(x, y, e ? (state === 'h' ? NEON_D : [50, 56, 76]) : [8, 10, 16], 230);
+  }
+  return g;
+}
+function menuClose(state) {
+  const g = new Img(18, 18);
+  for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) {
+    const e = x === 0 || y === 0 || x === 17 || y === 17;
+    g.set(x, y, e ? (state === 'h' ? NEON : [80, 88, 116]) : state === 'h' ? [60, 30, 36] : [24, 26, 38], 240);
+  }
+  for (let i = 4; i < 14; i++) for (const [x, y] of [[i, i], [17 - i, i], [i + 1, i], [16 - i, i]]) g.set(x, y, state === 'h' ? [255, 120, 120] : [236, 238, 246]);
+  return g;
+}
+
 export function buildUIArt({ RP, types }) {
   const D = path.join(RP, 'textures/dbm');
   const save = (n, img) => img.save(path.join(D, `${n}.png`));
   let n = 0;
+  save('wp_gym', wpGym()); save('wp_quest', wpQuest()); n += 2;
+  save('m_dim', menuDim()); nine(D, 'm_frame', menuFrame(), 12); save('m_head', menuHead());
+  for (const st of ['n', 'h', 'p']) { save(`m_tile_${st}`, menuTile(st)); n++; }
+  save('m_close_n', menuClose('n')); save('m_close_h', menuClose('h')); n += 5;
   for (const t of ['l', 'd']) {
     for (const s of ['n', 'a', 'f']) { save(`ps_${s}_${t}`, partySlot(s, t)); save(`pc_${s}_${t}`, partyCard(s, t)); n += 2; }
     save(`bc_a_${t}`, battleCard(false, t)); save(`bc_f_${t}`, battleCard(true, t));
@@ -407,6 +545,8 @@ export function buildUIArt({ RP, types }) {
   save('qt_icon', questIcon());
   save('bar_black', bar1([0, 0, 0]));
   save('ban_plate', bannerPlate());
+  for (const t of Object.keys(BANNER_THEMES)) if (t !== 'gold') save(`ban_plate_${t}`, bannerPlate(t));
+  save('ban_burst', bannerBurst());
   save('ban_shine', bannerShine());
   save('ban_wing_l', bannerWing(true));
   save('ban_wing_r', bannerWing(false));

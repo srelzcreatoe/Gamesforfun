@@ -21,6 +21,38 @@ The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previ
 
 ![UI screens](docs/previews/ui_sheet.jpg)
 
+## New: Town, capsules and Pad update
+
+Previews: [starter town and cottages](docs/preview/town/town_and_cottages.jpg) · [new DBMon Pad and HUD](docs/preview/town/ui_pad_and_hud.jpg) · [new capsules](docs/preview/town/new_capsules.jpg) · [bird variety](docs/preview/town/bird_variety.jpg)
+
+- **A little town and cottages.** Five cottages, footpaths and lamp posts now surround the lab and the
+  DBMon Center. Out in the world, cottages appear as you explore: about two in every five 160×160 areas,
+  in oak, birch, spruce, desert (on sand) and snowy (on snow) styles. A cottage is only built where the
+  house and its yard are dry and flat, with no cliff, ravine or steep slope right next to it. That means
+  no houses in the ocean, in rivers or hanging off mountain edges. Each one has a real door, a gable
+  roof, a bed, a table and chairs, a kitchen, shelves and a chest of useful loot. A resident lives
+  inside and gives each player a one-time gift. Existing worlds get the town too.
+- **Catching like it should look.** The capsule pops open and the DBMon shrinks into it in a red-and-white
+  light stream. The capsule then drops, bounces, shakes, and either clicks shut or bursts open. All ten
+  capsules have a new, detailed design, each with its own pattern and a glowing gem.
+- **The DBMon Pad has its own look.** The Pad and every menu built on it (party, PC, Dex, bag, shop,
+  guide, journal, partner, settings, confirmations) use a new neon panel style with tiles and paging,
+  instead of plain Minecraft buttons. Sliders and text boxes still use the game's own form.
+- **Battles stay in place.** You stand behind your DBMon, the two DBMon face each other, and nobody
+  wanders off mid-fight. Contact moves lunge and return.
+- **Flashier battle text.** Every move gets a type-coloured callout, along with CRITICAL HIT!,
+  SUPER EFFECTIVE!, fainted, LEVEL UP!, GOTCHA!, VICTORY! and DEFEAT banners.
+- **Cutscenes on the ground.** Story characters spawn on the ground, not on roofs, and walk along the
+  terrain instead of floating.
+- **Party HUD.** Each slot shows the portrait, name, level, HP bar and status. The locator bar marks
+  your next gym or story goal (Minecraft 1.26.30 or newer).
+- **More varied birds.** The 21 birds now have 11 body plans: songbird, raptor, thunderbird, owl, crane,
+  stilt-walker, swan, gull, vulture, penguin and bat.
+- **Fresh portraits.** Every portrait was re-rendered from the new models, and the build now re-renders
+  any portrait whose model has changed.
+- **Content log fixes.** Fixes cover recipe unlock data, the mega locator errors, the particle `v.size`
+  errors and the `give` command alias clash (it is now `/dbmon:givemon`).
+
 ## New: The Dreamroot Saga update
 
 Previews: [story dialogue](docs/preview/update/story_dialogue.png) · [title banners and quest tracker](docs/preview/update/banners_and_quest_hud.png) · [Elder Dreamroot Grove](docs/preview/update/elder_dreamroot_grove.png) ([turntable video](docs/preview/update/elder_grove_turntable.mp4)) · [monkey line and the new legends](docs/preview/update/monkey_line_and_legends.png)
@@ -56,7 +88,7 @@ Previews: [story dialogue](docs/preview/update/story_dialogue.png) · [title ban
 1. Download `dist/DBMon.mcaddon` and open it. Minecraft imports both packs.
 2. Create a world and activate **DBMon BP** under *Behavior Packs*. The resource pack is added automatically.
    No experimental toggles are required.
-3. Requires Minecraft Bedrock **1.21.130 or newer** (Script API `@minecraft/server` 2.4.0, `@minecraft/server-ui` 2.0.0).
+3. Requires Minecraft Bedrock **1.26.30 or newer** (Script API `@minecraft/server` 2.8.0, for the locator-bar waypoints, `@minecraft/server-ui` 2.0.0).
 
 **Updating.** Every release has a higher pack version (shown at the start of the pack description, for
 example `v1.1.27`), so a new download imports over the old one. Builds made before v1.1 were all
@@ -170,7 +202,7 @@ restarts the run. Then face Champion **Aurelia** (Lumen).
 | `/dbmon:pad` | everyone | open the DBMon Pad |
 | `/dbmon:party` | everyone | open your party |
 | `/dbmon:heal` | operators (cheats) | heal your party |
-| `/dbmon:give <species> [level] [shiny]` | operators (cheats) | give a DBMon |
+| `/dbmon:givemon <species> [level] [shiny]` | operators (cheats) | give a DBMon |
 | `/dbmon:coins <amount>` | operators (cheats) | add or remove coins |
 | `/dbmon:badges <count>` | operators (cheats) | set badge count |
 | `/dbmon:structures <on/off>` | operators | turn automatic gym/town building on or off |

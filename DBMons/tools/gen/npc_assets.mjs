@@ -235,11 +235,11 @@ export function capsuleClientEntities() {
     'minecraft:client_entity': {
       description: {
         identifier: id,
-        materials: { default: 'entity_alphatest' },
+        materials: { default: 'entity_emissive_alpha' },
         textures,
         geometry: { default: 'geometry.dbmon.capsule' },
         animations: anims,
-        scripts: { animate },
+        scripts: { animate, scale: '0.5' },
         render_controllers: ['controller.render.dbmon_capsule'],
       },
     },

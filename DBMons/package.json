@@ -13,7 +13,7 @@
     "build": "npm run gen && npm run typecheck && npm run bundle && npm run validate && node tools/package.mjs"
   },
   "devDependencies": {
-    "@minecraft/server": "^2.4.0",
+    "@minecraft/server": "2.8.0",
     "@minecraft/server-ui": "^2.0.0",
     "esbuild": "^0.28.2",
     "pngjs": "^7.0.0",

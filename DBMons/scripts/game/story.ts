@@ -104,7 +104,10 @@ function groveSpot(i: number): Vector3 | undefined {
 }
 function labInside(lx: number, lz: number): Vector3 | undefined { const s = siteById('lab'); return s ? spot(s, lx, 1, lz) : undefined; }
 function ground(dim: Dimension, at: Vector3, yHint: number): Vector3 {
-  return groundAt(dim, at.x, Math.max(at.y, yHint) + 4, at.z, 14) ?? { x: Math.floor(at.x) + 0.5, y: yHint, z: Math.floor(at.z) + 0.5 };
+  // nearest floor to the spot's own height first (never the roof above it), then to the hint height
+  return groundAt(dim, at.x, at.y + 1, at.z, 8)
+    ?? groundAt(dim, at.x, yHint + 1, at.z, 12)
+    ?? { x: Math.floor(at.x) + 0.5, y: yHint, z: Math.floor(at.z) + 0.5 };
 }
 function dirText(p: Player, at: Vector3): string {
   const dx = at.x - p.location.x, dz = at.z - p.location.z;
@@ -210,9 +213,14 @@ class Scene {
     const from = e.location;
     const dest = ground(this.dim, to, from.y);
     npcAnim(e, 'walk');
+    // follow the terrain step by step: up and down slopes, never through the air
+    let y = from.y;
     for (let i = 1; i <= ticks; i++) {
       if (!isValid(e)) return;
-      try { e.teleport(lerp3(from, dest, i / ticks), { facingLocation: add(dest, mul(norm(sub(dest, from)), 4)) }); } catch { return; }
+      const at = lerp3(from, dest, i / ticks);
+      const g = groundAt(this.dim, at.x, y + 1, at.z, 3);
+      if (g && Math.abs(g.y - y) <= 1.6) y = g.y;
+      try { e.teleport({ x: at.x, y, z: at.z }, { facingLocation: add(dest, mul(norm(sub(dest, from)), 4)) }); } catch { return; }
       await sleep(1);
     }
   }
@@ -1209,7 +1217,9 @@ function rematchTick(p: Player) {
   const dim = p.dimension;
   const tag = 'dbm_sq:complete:rook';
   try { if (dim.getEntities({ type: 'dbmon:npc', tags: [tag], location: lab, maxDistance: 40 }).length) return; } catch { return; }
-  const at = ground(dim, add(lab, { x: 3, y: 0, z: -4 }), lab.y);
+  const ls = siteById('lab');
+  // on the plaza in front of the lab, a few blocks to the side of the door (never inside or on the building)
+  const at = ground(dim, ls ? spot(ls, (ls.W - 1) / 2 + 3, 1, -5) : add(lab, { x: 3, y: 0, z: -1 }), lab.y);
   const e = spawnNpc(dim, at, { id: 'rival', role: 'story', site: 'story:complete', name: 'Rook' }, p.location);
   if (e) try { e.addTag('dbm_story'); e.addTag(tag); } catch { /* */ }
 }
@@ -1247,6 +1257,13 @@ export function leagueGate(p: Player): string | undefined {
   const q = current(p);
   return `The League's doors are sealed until the region is safe.\n\n§eCurrent story goal:§r ${q ? goalText(p, q) : ''}`;
 }
+/** Where the current story objective is (for the locator bar), if it has a place. */
+export function storyTarget(p: Player): Vector3 | undefined {
+  if (!storyOn(p)) return undefined;
+  const q = current(p);
+  return q?.where?.(p);
+}
+
 export function storyGoalText(p: Player): string | undefined {
   if (!storyOn(p)) return undefined;
   const q = current(p);

@@ -216,44 +216,166 @@ export function paintPortrait(npc) {
 }
 
 // ------------------------------------------------------------------------------------------ capsule models
-// A capsule is a little cube: lower shell + hinged lid + front button.
-export function capsuleGeometry(id, scale = 1) {
-  const s = scale;
+// The DBMon Capsule: a bevelled cube with a graphite clamp ring, side fins and a glowing core gem on
+// the front. Built at 2x detail (integer cubes for crisp box UVs) and drawn at half scale by the client
+// entity. Front is -z. Every capsule kind gets its own shell colour and lid pattern.
+const CAP_PARTS = {
+  //            origin            size          uv
+  lid:     [[-7, 8, -7],  [14, 5, 14], [0, 0]],
+  base:    [[-7, 1, -7],  [14, 5, 14], [0, 19]],
+  ring:    [[-8, 6, -8],  [16, 2, 16], [0, 38]],
+  topcap:  [[-6, 13, -6], [12, 1, 12], [0, 56]],
+  botcap:  [[-6, 0, -6],  [12, 1, 12], [0, 69]],
+  emblem:  [[-2, 14, -2], [4, 1, 4],   [48, 56]],
+  finL:    [[-9, 5, -2],  [1, 4, 4],   [48, 62]],
+  finR:    [[8, 5, -2],   [1, 4, 4],   [48, 62]],
+  frame:   [[-3, 4, -9],  [6, 6, 1],   [48, 70]],
+  gem:     [[-2, 5, -10], [4, 4, 1],   [48, 78]],
+};
+/** The texture regions of each face of a capsule part (same layout the painter uses). */
+const capFaces = (k) => {
+  const [, [w, h, d], [u, v]] = CAP_PARTS[k];
+  return { up: [u + d, v, w, d], down: [u + d + w, v, w, d], east: [u, v + d, d, h], north: [u + d, v + d, w, h], west: [u + d + w, v + d, d, h], south: [u + 2 * d + w, v + d, w, h] };
+};
+const capCube = (k) => {
+  const [origin, size] = CAP_PARTS[k];
+  const uv = Object.fromEntries(Object.entries(capFaces(k)).map(([f, [u, v, w, h]]) => [f, { uv: [u, v], uv_size: [w, h] }]));
+  return { origin, size, uv };
+};
+
+export function capsuleGeometry(id) {
   return {
     format_version: '1.16.0',
     'minecraft:geometry': [{
-      description: { identifier: id, texture_width: 32, texture_height: 32, visible_bounds_width: 1, visible_bounds_height: 1, visible_bounds_offset: [0, 0.25, 0] },
+      description: { identifier: id, texture_width: 64, texture_height: 96, visible_bounds_width: 1.5, visible_bounds_height: 1.5, visible_bounds_offset: [0, 0.4, 0] },
       bones: [
         { name: 'root', pivot: [0, 0, 0] },
-        { name: 'body', parent: 'root', pivot: [0, 3 * s, 0] },
-        { name: 'base', parent: 'body', pivot: [0, 0, 0], cubes: [{ origin: [-3 * s, 0, -3 * s], size: [6 * s, 3 * s, 6 * s], uv: [0, 12] }] },
-        { name: 'lid', parent: 'body', pivot: [0, 3 * s, 3 * s], cubes: [{ origin: [-3 * s, 3 * s, -3 * s], size: [6 * s, 3 * s, 6 * s], uv: [0, 0] }] },
-        { name: 'button', parent: 'body', pivot: [0, 3 * s, -3 * s], cubes: [{ origin: [-1 * s, 2 * s, -3.4 * s], size: [2 * s, 2 * s, 0.5 * s], uv: [24, 0] }] },
+        { name: 'body', parent: 'root', pivot: [0, 7, 0] },
+        { name: 'base', parent: 'body', pivot: [0, 0, 0], cubes: [capCube('base'), capCube('botcap'), capCube('ring'), capCube('finL'), capCube('finR')] },
+        { name: 'lid', parent: 'body', pivot: [0, 8, 7], cubes: [capCube('lid'), capCube('topcap')] },
+        { name: 'emblem', parent: 'lid', pivot: [0, 14, 0], rotation: [0, 45, 0], cubes: [capCube('emblem')] },
+        { name: 'button', parent: 'body', pivot: [0, 7, -9], cubes: [capCube('frame'), capCube('gem')] },
       ],
     }],
   };
 }
 
-/** 32x32 texture in box-UV layout for the capsule geometry above (lid at 0,0; base at 0,12). */
-export function capsuleTexture(hex, lowerHex = '#ececf0') {
-  const img = new Img(32, 32);
-  const c = hex2rgb(hex), w = hex2rgb(lowerHex), band = [34, 30, 40];
-  const box = (u, v, col, isLid) => {
-    // box UV for 6x3x6: top (u+6,v,6,6) bottom (u+12,v,6,6) sides at v+6, height 3: right(u), front(u+6), left(u+12), back(u+18)
-    for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
-      img.set(u + 6 + x, v + y, isLid ? shade(col, x + y < 5 ? 1.2 : x + y > 8 ? 0.88 : 1.05) : shade(col, 0.9));
-      img.set(u + 12 + x, v + y, shade(col, isLid ? 0.8 : 0.75));
-    }
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 24; x++) {
-      const edge = isLid ? y === 2 : y === 0;
-      const sideShade = x < 6 ? 0.85 : x < 12 ? 1 : x < 18 ? 0.85 : 0.75;
-      img.set(u + x, v + 6 + y, edge ? band : shade(col, sideShade * (isLid && y === 0 ? 1.12 : 1)));
+/** Lid patterns: what makes each capsule kind recognisable at a glance. */
+const CAP_STYLE = {
+  capsule:       { lower: '#eeeef2', pattern: 'none', gem: '#9ff0ff' },
+  prime_capsule: { lower: '#eeeef2', pattern: 'stripes', mark: '#f4f6ff', gem: '#bfe0ff' },
+  apex_capsule:  { lower: '#2a2a32', pattern: 'crown', mark: '#2a2a32', gem: '#fff2a0' },
+  swift_capsule: { lower: '#eeeef2', pattern: 'chevron', mark: '#f8fcff', gem: '#c8ffff' },
+  dusk_capsule:  { lower: '#2c2a3a', pattern: 'moon', mark: '#ffd870', gem: '#ffd870' },
+  tide_capsule:  { lower: '#eeeef2', pattern: 'wave', mark: '#bff6ff', gem: '#8ff0e0' },
+  heal_capsule:  { lower: '#ffffff', pattern: 'plus', mark: '#ffffff', gem: '#ffd0e8' },
+  lux_capsule:   { lower: '#d8b040', pattern: 'trim', mark: '#e8c050', gem: '#ffe080' },
+  omni_capsule:  { lower: '#eeeef2', pattern: 'star', mark: '#ffd6ff', gem: '#ffb0ff' },
+};
+
+/** 64x96 texture for the geometry above (box UV). */
+export function capsuleTexture(hex, kind = 'capsule') {
+  const st = CAP_STYLE[kind] || CAP_STYLE.capsule;
+  const img = new Img(64, 96);
+  const top = hex2rgb(hex), low = hex2rgb(st.lower), metal = [58, 60, 70], line = [26, 24, 32];
+  const mark = st.mark ? hex2rgb(st.mark) : [255, 255, 255];
+  const gem = hex2rgb(st.gem);
+  // box UV helper: paint(face, x, y, w, h) for each face of a cube
+  const box = (k, paint) => {
+    for (const [face, [x0, y0, fw, fh]] of Object.entries(capFaces(k))) for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const r = paint(face, x, y, fw, fh);
+      if (r) img.set(x0 + x, y0 + y, r[0], r[1] ?? 255);
     }
   };
-  box(0, 0, c, true);
-  box(0, 12, w, false);
-  // button: 2x2x0.5 box uv at (24,0)
-  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) img.set(24 + x, y, y === 0 || x === 0 ? [255, 255, 255] : [220, 220, 228]);
+  const sideLight = { north: 1.0, east: 0.86, west: 0.86, south: 0.74 };
+  // glossy shell: a soft top-left highlight, darker toward the clamp ring, a crisp panel line at the edge
+  const shell = (col, isLid) => (face, x, y, w, h) => {
+    if (face === 'up' || face === 'down') {
+      if (face === 'down') return [shade(col, 0.62)];
+      const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+      const g = 1.14 - ((x + y) / (w + h)) * 0.26;
+      return [edge ? shade(col, 0.82) : shade(col, g)];
+    }
+    const L = sideLight[face] ?? 1;
+    const t = isLid ? y / (h - 1) : 1 - y / (h - 1);            // 0 = far from the ring, 1 = at the ring
+    let c = shade(col, L * (1.1 - t * 0.22));
+    if (isLid && y === 0) c = shade(col, L * 1.22);              // rim highlight
+    if (!isLid && y === h - 1) c = shade(col, L * 0.7);           // underside shadow
+    if (x === 0 || x === w - 1) c = shade(c, 0.85);               // corner bevel
+    if (face === 'north' && isLid && y === 1 && x > 1 && x < w - 2 && x < w * 0.45) c = mix(c, [255, 255, 255], 0.35);   // specular streak
+    return [c];
+  };
+  box('lid', shell(top, true));
+  box('base', shell(low, false));
+  // bevel caps
+  box('topcap', (face, x, y, w, h) => face === 'up' ? [shade(top, 1.18 - ((x + y) / (w + h)) * 0.22)] : [shade(top, face === 'down' ? 0.7 : 1.08 * (sideLight[face] ?? 1))]);
+  box('botcap', (face) => [shade(low, face === 'down' ? 0.5 : 0.72 * (sideLight[face] ?? 1))]);
+  // graphite clamp ring with bolts
+  box('ring', (face, x, y, w, h) => {
+    if (face === 'up' || face === 'down') return [shade(metal, face === 'up' ? 1.15 : 0.6)];
+    const L = sideLight[face] ?? 1;
+    let c = shade(metal, L * (y === 0 ? 1.35 : 0.92));
+    if ((x === 2 || x === w - 3) && y === 1) c = [200, 204, 214];   // bolts
+    return [c];
+  });
+  box('finL', (face, x, y) => [shade(metal, (sideLight[face] ?? 1.05) * (y === 0 ? 1.3 : 1))]);
+  box('emblem', (face) => [face === 'up' ? mark : shade(mark, 0.8)]);
+  box('frame', (face, x, y, w, h) => [shade(metal, (face === 'north' ? 1.25 : 0.9) * (x === 0 || y === 0 ? 1.2 : 1))]);
+  // core gem: glows (alpha < 255 = emissive in entity_emissive_alpha)
+  box('gem', (face, x, y, w, h) => {
+    if (face !== 'north') return [shade(gem, 0.8), 120];
+    const hi = x + y <= 1;
+    const rim = x === w - 1 || y === h - 1;
+    return [hi ? [255, 255, 255] : rim ? shade(gem, 0.75) : gem, hi ? 40 : 70];
+  });
+  // lid patterns, drawn on the top and on the lid's front face (14x5 at 14,14)
+  // (the visible top is the bevel cap's 12x12 face; the 14x14 pattern grid maps onto it without its border)
+  const T = (x, y, c, a = 255) => { if (x >= 1 && x <= 12 && y >= 1 && y <= 12) img.set(12 + x - 1, 56 + y - 1, c, a); };
+  const F = (x, y, c, a = 255) => img.set(14 + x, 14 + y, c, a);
+  switch (st.pattern) {
+    case 'stripes':
+      for (let y = 0; y < 14; y++) for (const x of [4, 5, 8, 9]) T(x, y, mark);
+      for (let y = 0; y < 5; y++) for (const x of [4, 5, 8, 9]) F(x, y, mark);
+      break;
+    case 'crown':
+      for (let x = 0; x < 14; x++) F(x, 4, shade(mark, 1));
+      for (const cx of [2, 7, 11]) { F(cx, 3, mark); F(cx, 2, mark); F(cx, 1, [255, 240, 150]); }
+      for (let i = 2; i < 12; i++) { T(i, 2, shade(top, 1.3)); T(i, 11, shade(top, 0.8)); }
+      break;
+    case 'chevron':
+      for (let i = 0; i < 6; i++) { T(1 + i, 3 + i, mark); T(12 - i, 3 + i, mark); T(1 + i, 6 + i, mark); T(12 - i, 6 + i, mark); }
+      for (let x = 2; x < 12; x++) if (Math.abs(x - 6.5) < 4) F(x, 2 - Math.floor(Math.abs(x - 6.5) / 2.5) + 1, mark);
+      break;
+    case 'moon':
+      for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) {
+        const a = Math.hypot(x - 6.5, y - 6.5), b = Math.hypot(x - 8.3, y - 5.2);
+        if (a < 4.6 && b > 3.6) T(x, y, mark, 150);
+      }
+      for (const [x, y] of [[2, 2], [11, 10], [3, 11]]) T(x, y, [255, 255, 255], 120);
+      break;
+    case 'wave':
+      for (let x = 0; x < 14; x++) { const y = Math.round(2 + Math.sin(x * 0.9) * 1.1); F(x, y, mark); T(x, 4 + Math.round(Math.sin(x * 0.9)), mark); T(x, 9 + Math.round(Math.sin(x * 0.9 + 1.5)), mark); }
+      break;
+    case 'plus':
+      for (let i = 3; i < 11; i++) { T(i, 6, mark); T(i, 7, mark); T(6, i, mark); T(7, i, mark); }
+      for (let i = 5; i < 9; i++) F(i, 2, mark);
+      F(6, 1, mark); F(7, 1, mark); F(6, 3, mark); F(7, 3, mark);
+      break;
+    case 'trim':
+      for (let i = 0; i < 14; i++) { T(i, 0, mark); T(i, 13, mark); T(0, i, mark); T(13, i, mark); T(i, 1, shade(mark, 0.8)); F(i, 4, mark); }
+      for (let i = 4; i < 10; i++) { T(i, i, shade(mark, 1.1)); T(13 - i, i, shade(mark, 1.1)); }
+      break;
+    case 'star':
+      for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) {
+        const dx = x - 6.5, dy = y - 6.5, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+        if (r < 2.2 + 2.6 * Math.max(0, Math.cos(a * 5 / 2) ** 8)) T(x, y, mark, 110);
+      }
+      for (let x = 0; x < 14; x += 3) F(x, 1, mark, 110);
+      break;
+    default:
+      // standard capsule: a white diamond window on top
+      for (let y = 0; y < 14; y++) for (let x = 0; x < 14; x++) if (Math.abs(x - 6.5) + Math.abs(y - 6.5) < 2.6) T(x, y, [255, 255, 255]);
+  }
   return img;
 }
 
@@ -263,18 +385,18 @@ export function capsuleAnimations() {
     format_version: '1.8.0',
     animations: {
       [id('spin')]: { loop: true, bones: { body: { rotation: ['q.life_time * 900', 'q.life_time * 400', 0] } } },
-      [id('idle')]: { loop: true, bones: { body: { position: [0, 'math.sin(q.life_time * 200) * 0.3', 0] } } },
+      [id('idle')]: { loop: true, bones: { body: { position: [0, 'math.sin(q.life_time * 200) * 0.6', 0] }, emblem: { rotation: [0, 'q.life_time * 90', 0] } } },
       [id('shake')]: {
         animation_length: 1.0,
-        bones: { root: { rotation: { '0.0': [0, 0, 0], '0.15': [0, 0, -22], '0.35': [0, 0, 18], '0.5': [0, 0, -8], '0.62': [0, 0, 0] } } },
+        bones: { root: { rotation: { '0.0': [0, 0, 0], '0.15': [0, 0, -24], '0.35': [0, 0, 20], '0.5': [0, 0, -9], '0.62': [0, 0, 0] } }, button: { scale: { '0.0': [1, 1, 1], '0.1': [1.25, 1.25, 1.25], '0.3': [1, 1, 1] } } },
       },
-      [id('open')]: { animation_length: 0.4, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.25': [-110, 0, 0], '0.4': [-95, 0, 0] } } } },
-      [id('close')]: { animation_length: 0.3, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [-95, 0, 0], '0.2': [8, 0, 0], '0.3': [0, 0, 0] } } } },
+      [id('open')]: { animation_length: 0.4, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.25': [-115, 0, 0], '0.4': [-100, 0, 0] } }, button: { scale: { '0.0': [1, 1, 1], '0.2': [1.4, 1.4, 1.4], '0.4': [1.15, 1.15, 1.15] } } } },
+      [id('close')]: { animation_length: 0.3, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [-100, 0, 0], '0.2': [8, 0, 0], '0.3': [0, 0, 0] } } } },
       [id('success')]: {
         animation_length: 1.2,
-        bones: { body: { scale: { '0.0': [1, 1, 1], '0.12': [1.25, 0.8, 1.25], '0.3': [0.9, 1.15, 0.9], '0.45': [1, 1, 1] } }, button: { scale: { '0.0': [1, 1, 1], '0.2': [1.6, 1.6, 1.6], '0.5': [1, 1, 1] } } },
+        bones: { body: { scale: { '0.0': [1, 1, 1], '0.12': [1.25, 0.8, 1.25], '0.3': [0.9, 1.15, 0.9], '0.45': [1, 1, 1] } }, button: { scale: { '0.0': [1, 1, 1], '0.2': [1.7, 1.7, 1.7], '0.5': [1, 1, 1] } }, emblem: { rotation: { '0.0': [0, 0, 0], '0.6': [0, 360, 0] } } },
       },
-      [id('burst')]: { animation_length: 0.3, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.15': [-140, 0, 0] }, position: { '0.0': [0, 0, 0], '0.2': [0, 4, 3] } } } },
+      [id('burst')]: { animation_length: 0.3, loop: 'hold_on_last_frame', bones: { lid: { rotation: { '0.0': [0, 0, 0], '0.15': [-150, 0, 0] }, position: { '0.0': [0, 0, 0], '0.2': [0, 8, 6] } } } },
     },
   };
 }

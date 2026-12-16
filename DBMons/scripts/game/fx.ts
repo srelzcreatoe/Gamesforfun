@@ -175,9 +175,9 @@ export async function moveFx(dim: Dimension, user: Entity, target: Entity, fx: s
   const targetShot = () => cam.shot(at(F.B, F, -1.8 - sz, 1.6 + sz * 0.8, 0.6 + sz * 0.3), F.B, 0.3);
 
   if (CONTACT.has(fx) && !self) {
-    // lunge into the target and spring back
+    // a short lunge toward the target and spring back (battlers hold their ground)
     const home = user.location;
-    const reach = Math.max(0, F.span - radiusOf(user) - radiusOf(target) - 0.15);
+    const reach = Math.min(1.3, Math.max(0, F.span - radiusOf(user) - radiusOf(target) - 0.15));
     const hit = add(home, mul(F.fwd, reach));
     targetShot();
     particle(dim, 'dbmon:speedlines', from, dirVars(from, to, { size: usz }));
@@ -196,7 +196,7 @@ export async function moveFx(dim: Dimension, user: Entity, target: Entity, fx: s
     }
     finish();
     await sleep(3);
-    void glide(user, home, 5, to);
+    await glide(user, home, 4, to);
     return;
   }
 

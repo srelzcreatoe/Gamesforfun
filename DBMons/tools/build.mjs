@@ -29,7 +29,7 @@ const commitCount = () => { try { return Number(execFileSync('git', ['rev-list',
 const [MAJ, MIN] = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.split('.').map(Number);
 export const VERSION = [MAJ, MIN, commitCount() + 1];
 const VERSION_TEXT = VERSION.join('.');
-export const MIN_ENGINE = [1, 21, 130];
+export const MIN_ENGINE = [1, 26, 30];
 const uuid = (s) => {
   const h = crypto.createHash('sha1').update('dbmons:' + s).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -56,7 +56,7 @@ writeJSON(path.join(BP, 'manifest.json'), {
   ],
   dependencies: [
     { uuid: uuid('rp'), version: VERSION },
-    { module_name: '@minecraft/server', version: '2.4.0' },
+    { module_name: '@minecraft/server', version: '2.8.0' },
     { module_name: '@minecraft/server-ui', version: '2.0.0' },
   ],
   metadata: { authors: ['DBMon Team'], product_type: 'addon' },
@@ -138,7 +138,7 @@ writeJSON(path.join(BP, 'entities/dbmon_float_text.json'), NA.floatTextBehavior(
 writeJSON(path.join(RP, 'entity/dbmon_float_text.entity.json'), NA.floatTextClient());
 for (const k of CAPSULE_ORDER) {
   const it = items.find((i) => i.key === k);
-  capsuleTexture(it.color, k === 'lux_capsule' ? '#d8b040' : '#ececf0').save(path.join(RP, `textures/entity/dbmon_capsule/${k}.png`));
+  capsuleTexture(it.color, k).save(path.join(RP, `textures/entity/dbmon_capsule/${k}.png`));
 }
 L('entity.dbmon:capsule_thrown.name', 'Capsule');
 L('entity.dbmon:capsule_display.name', 'Capsule');
@@ -259,7 +259,7 @@ writeJSON(path.join(RP, 'blocks.json'), blocksJson);
 // recipes (capsules & medicine craftable early so the game is playable without shops)
 const R = (key, pattern, keyMap, count = 1, tag = 'crafting_table') => writeJSON(path.join(BP, `recipes/${key}.json`), {
   format_version: '1.20.10',
-  'minecraft:recipe_shaped': { description: { identifier: `dbmon:craft_${key}` }, tags: [tag], pattern, key: keyMap, result: { item: `dbmon:${key}`, count } },
+  'minecraft:recipe_shaped': { description: { identifier: `dbmon:craft_${key}` }, tags: [tag], pattern, key: keyMap, unlock: [{ context: 'AlwaysUnlocked' }], result: { item: `dbmon:${key}`, count } },
 });
 R('capsule', ['RRR', 'IBI', 'WWW'], { R: { item: 'minecraft:red_dye' }, I: { item: 'minecraft:iron_nugget' }, B: { item: 'minecraft:stone_button' }, W: { item: 'minecraft:white_dye' } }, 4);
 R('prime_capsule', ['LLL', 'ICI', 'WWW'], { L: { item: 'minecraft:lapis_lazuli' }, I: { item: 'minecraft:iron_ingot' }, C: { item: 'dbmon:capsule' }, W: { item: 'minecraft:white_dye' } }, 2);
@@ -310,6 +310,15 @@ for (const d of [BP, RP]) writeJSON(path.join(d, 'texts/languages.json'), ['en_U
 // hand-written static pack files (UI, fonts, ...)
 for (const [src, dst] of [[path.join(ROOT, 'packs_static/RP'), RP], [path.join(ROOT, 'packs_static/BP'), BP]]) if (fs.existsSync(src)) fs.cpSync(src, dst, { recursive: true });
 // generated UI assets
+// portraits: re-render any that are older than the current models (see tools/lib/iconstamp.mjs)
+{
+  const { staleIcons } = await import('./lib/iconstamp.mjs');
+  const stale = staleIcons(ROOT, species);
+  if (stale.length && !args.includes('--no-icons')) {
+    console.log(`re-rendering ${stale.length} outdated portrait icon(s)...`);
+    for (let i = 0; i < stale.length; i += 60) execFileSync('node', [path.join(ROOT, 'tools/render-icons.mjs'), stale.slice(i, i + 60).join(',')], { stdio: 'inherit', cwd: ROOT });
+  } else if (stale.length) console.warn(`WARNING: ${stale.length} portrait icon(s) are outdated (--no-icons given)`);
+}
 try { (await import('./gen/ui.mjs')).buildUI({ ROOT, RP, species, items, types, league }); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; else console.warn('ui.mjs not present yet'); }
 // pack icons
 for (const d of [BP, RP]) {

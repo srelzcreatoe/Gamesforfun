@@ -1,6 +1,6 @@
 // Sample UI states for tools/ui-preview.mjs, built with the real encoders (scripts/core/uicodec.ts).
 import { makeMon } from '../scripts/core/mon';
-import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, dialogForm, type Theme, type SideView } from '../scripts/core/uicodec';
+import { partyRecord, battleRecord, titleRecord, battleForm, partyForm, summaryForm, starterForm, dialogForm, menuPage, menuLayout, type Theme, type SideView } from '../scripts/core/uicodec';
 import { SPECIES } from '../scripts/core/data';
 import type { MonData } from '../scripts/core/types';
 
@@ -30,8 +30,8 @@ export interface Scenario { name: string; hud?: { title: string; subtitle: strin
 const out: Scenario[] = [];
 for (const theme of ['l', 'd'] as Theme[]) {
   const T = theme === 'l' ? 'light' : 'dark';
-  out.push({ name: `hud_party_${T}`, bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme, show: true }), subtitle: '' } });
-  out.push({ name: `hud_battle_${T}`, bg: 'battle', hud: { title: partyRecord(party, party[0].uid, { theme, show: false, banner: '§d§lMega Dracolossus\n§eMega Evolution!' }), subtitle: battleRecord(ally, foe, { theme, show: true, turn: 4, trainer: 'Champion Valen', log }) } });
+  out.push({ name: `hud_party_${T}`, bg: 'field', hud: { title: titleRecord(), subtitle: partyRecord(party, party[0].uid, { theme, show: true }) } });
+  out.push({ name: `hud_battle_${T}`, bg: 'battle', hud: { title: titleRecord('§d§lMega Dracolossus\n§eMega Evolution!'), subtitle: battleRecord(ally, foe, { theme, show: true, turn: 4, trainer: 'Champion Valen', log }) } });
   const base = { theme, ally, foe, turn: 4, trainer: 'Champion Valen', log, trainerBattle: true } as const;
   const fm = battleForm({ ...base, phase: 'menu', prompt: 'What will Kong do?' });
   out.push({ name: `battle_menu_${T}`, bg: 'battle', form: { ...fm, hover: 0 } });
@@ -50,10 +50,10 @@ for (const theme of ['l', 'd'] as Theme[]) {
   out.push({ name: `starter_${T}`, bg: 'lab', form: { title: st.title, body: '', buttons: st.buttons, hover: 9 } });
 }
 // title banners
-out.push({ name: 'hud_banner_chapter', bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: true, banner: '§6§lCHAPTER 3\n§fMoonwell Shadows', quest: { title: 'Ch.3 Moonwell Shadows', goal: 'Find Team Hollow at Moonwell Grove  212m NE' } }), subtitle: '' } });
-out.push({ name: 'hud_banner_legend', bg: 'battle', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: false, banner: '§5§lVOIDMIND\n§fBorn of Stolen Dreams' }), subtitle: '' } });
+out.push({ name: 'hud_banner_chapter', bg: 'field', hud: { title: titleRecord('§6§lCHAPTER 3\n§fMoonwell Shadows'), subtitle: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.3 Moonwell Shadows', goal: 'Find Team Hollow at Moonwell Grove  212m NE' } }) } });
+out.push({ name: 'hud_banner_legend', bg: 'battle', hud: { title: titleRecord('§5§lVOIDMIND\n§fBorn of Stolen Dreams'), subtitle: '' } });
 // story: quest tracker + dialogue boxes
-out.push({ name: 'hud_quest', bg: 'field', hud: { title: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.5 Moonwell Shadows', goal: 'Stop Team Hollow at the Moonwell  212m NE' } }), subtitle: '' } });
+out.push({ name: 'hud_quest', bg: 'field', hud: { title: titleRecord(), subtitle: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.5 Moonwell Shadows', goal: 'Stop Team Hollow at the Moonwell  212m NE' } }) } });
 const dr = dialogForm({ name: 'Rook', pic: 'textures/dbm/portrait/rival', faction: 'rival', tag: 'Chapter 3' });
 out.push({ name: 'dialog_rival', bg: 'field', form: { title: dr.title, body: "§fYou again? Good. I've been training nonstop since the grove. §eLet's see if you kept up§f!", buttons: dr.buttons } });
 const dc = dialogForm({ name: 'Malvek', pic: 'textures/dbm/portrait/boss_malvek', faction: 'hollow', tag: 'Hollow Outpost', choices: ['I will stop you.', 'Why steal dreams?', 'Step aside.'] });
@@ -63,3 +63,25 @@ out.push({ name: 'dialog_partner', bg: 'field', form: { title: dp.title, body: "
 const dl = dialogForm({ name: 'Elderoot', pic: 'textures/dbm/p/elderoot', faction: 'legend' });
 out.push({ name: 'dialog_legend', bg: 'lab', form: { title: dl.title, body: '§b...Little dreamer. The roots remember your footsteps. Will you carry the grove\'s song into the dark?', buttons: dl.buttons, hover: 4 } });
 (globalThis as any).__SCENARIOS__ = out;
+
+// DBMon Pad menus (generic screen used by every choose() menu)
+const padBtns = [
+  { text: '§lParty\n§r§7Your team of six', icon: 'textures/ui/dbmon/btn_party' },
+  { text: '§lPC Boxes\n§r§7Stored DBMon', icon: 'textures/ui/dbmon/btn_pc' },
+  { text: '§lDex\n§r§7All 243 species', icon: 'textures/ui/dbmon/btn_dex' },
+  { text: '§lBag\n§r§7Items & medicine', icon: 'textures/ui/dbmon/btn_bag' },
+  { text: '§lTrainer Card\n§r§7Badges & records', icon: 'textures/ui/dbmon/btn_card' },
+  { text: '§lGuide & Map\n§r§7Where to go next', icon: 'textures/ui/dbmon/btn_map' },
+  { text: '§l§6Journal\n§r§7Story & quests', icon: 'textures/dbm/qt_icon' },
+  { text: '§l§dPartner\n§r§7Talk, memories, photos', icon: 'textures/ui/dbmon/btn_party' },
+  { text: '§lSettings', icon: 'textures/ui/dbmon/btn_settings' },
+];
+const padBody = '§7Trainer §fAlex   §e12840 coins   §64/8 badges\n§7Dex: §f88 caught / 131 seen';
+const pg = menuPage(menuLayout(padBody, padBtns.length), '§l§cDB PAD', padBtns, 0);
+out.push({ name: 'menu_pad', bg: 'field', form: { title: pg.title, body: padBody, buttons: pg.buttons, hover: 0 } });
+const longBody = '§lHaloback§r §7#006  Brawl / Terra\n\n§fThe sacred halo on its back glows brighter with every victory. It guards the forest shrines and is said to have lifted a falling mountain to protect its trainer.\n\n§7Height 2.1 m   Weight 180 kg\n§7Abilities: Iron Fist, Steadfast';
+const dx = menuPage(menuLayout(longBody, 3), 'Dex Entry', [{ text: '§lCry', icon: 'textures/ui/dbmon/btn_next' }, { text: '§lForms', icon: 'textures/ui/dbmon/btn_dex' }, { text: '§lBack', icon: 'textures/ui/dbmon/btn_back' }], 0);
+out.push({ name: 'menu_dex_entry', bg: 'field', form: { title: dx.title, body: longBody, buttons: dx.buttons, hover: 2 } });
+const shop = Array.from({ length: 14 }, (_, i) => ({ text: `§l${['Capsule', 'Prime Capsule', 'Apex Capsule', 'Tonic', 'Super Tonic', 'Revive'][i % 6]}\n§r§e${[200, 600, 1200, 300, 700, 1500][i % 6]} coins`, icon: `textures/items/dbmon/${['capsule', 'prime_capsule', 'apex_capsule', 'tonic', 'tonic', 'tonic'][i % 6]}` }));
+const sp = menuPage('a', 'Mart', shop, 0);
+out.push({ name: 'menu_shop_paged', bg: 'field', form: { title: sp.title, body: '§7What would you like to buy?  §eYou have 12840 coins.', buttons: sp.buttons, hover: 9 } });

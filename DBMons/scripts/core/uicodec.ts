@@ -38,7 +38,9 @@ const subFor = (t: Theme) => (t === 'd' ? '§7' : '§8');
 export const typeName = (t: string) => (TYPES as Record<string, { name: string }>)[t]?.name ?? t;
 
 // ------------------------------------------------------------------------------------ HUD: party column
-export interface PartyHudOpts { theme: Theme; show: boolean; banner?: string; quest?: { title: string; goal: string } }
+export interface PartyHudOpts { theme: Theme; show: boolean; quest?: { title: string; goal: string } }
+/** Title channel record: prefix + banner field (empty banner = just the prefix, which keeps the subtitle on screen). */
+export function titleRecord(banner?: string): string { return L.title.prefix + bannerField(banner); }
 export function partyRecord(party: MonData[], outUid: string, o: PartyHudOpts): string {
   let s = L.party.prefix + fields(L.party.head as Field[], { theme: o.theme, show: o.show ? 'v' : 'h', qt: o.show ? o.quest?.title ?? '' : '', qg: o.show ? o.quest?.goal ?? '' : '' });
   for (let i = 0; i < L.party.slots; i++) {
@@ -46,11 +48,11 @@ export function partyRecord(party: MonData[], outUid: string, o: PartyHudOpts): 
     if (!m) { s += fields(L.party.slot as Field[], {}); continue; }
     const state = m.hp <= 0 ? 'f' : m.uid === outUid ? 'a' : 'n';
     s += fields(L.party.slot as Field[], {
-      pic: portrait(m.sp), frame: `${TX}ps_${state}_${o.theme}`, hp: hpTex(m.hp, maxHp(m)), st: statusTex(m),
+      name: m.nick ? m.nick : formName(m), pic: portrait(m.sp), frame: `${TX}ps_${state}_${o.theme}`, hp: hpTex(m.hp, maxHp(m)), st: statusTex(m),
       lv: `Lv.${m.lv}`, shiny: m.shiny ? `${TX}shiny` : '',
     });
   }
-  return s + bannerField(o.banner);
+  return s;
 }
 /** Banner text after the party record: the ASCII title padded to a fixed width, its colour letter, then the subtitle.
  *  (The HUD shows the title in the big title font on a trimmed plate, the subtitle below it.) */
@@ -301,4 +303,37 @@ export function dialogForm(v: DialogView): { title: string; buttons: Btn[] } {
   b[FD.frame] = { text: '', icon: `${TX}dlg_pf` };
   b[FD.tag] = { text: v.tag ? `§7${v.tag}` : '' };
   return { title: 'dbm.dialog', buttons: b };
+}
+
+// ------------------------------------------------------------------------------------ DBMon Pad menus
+/** Slots per layout of the generic menu screen (tools/gen/uiscreens.mjs MENU_LAYOUTS). */
+export const MENU_SLOTS = { a: 10, b: 6 } as const;
+export type MenuLayout = keyof typeof MENU_SLOTS;
+/** Picks a layout: a big text area when the body is long, else room for more tiles. */
+export function menuLayout(body: string, buttons: number): MenuLayout {
+  const lines = body.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.replace(/§./g, '').length / 64)), 0);
+  return lines > 4 && buttons <= 6 ? 'b' : lines > 7 ? 'b' : 'a';
+}
+export interface MenuPage { title: string; buttons: { text: string; icon?: string }[]; map: number[] }
+/**
+ * One page of a menu: up to the layout's slot count; long lists get "Prev"/"Next" tiles in the last two
+ * slots. map[i] = original button index for slot i, -2 = previous page, -3 = next page, -1 = empty.
+ */
+export function menuPage(layout: MenuLayout, title: string, buttons: { text: string; icon?: string }[], page: number): MenuPage & { pages: number } {
+  const n = MENU_SLOTS[layout];
+  const paged = buttons.length > n;
+  const per = paged ? n - 2 : n;
+  const pages = Math.max(1, Math.ceil(buttons.length / per));
+  const pg = Math.min(Math.max(0, page), pages - 1);
+  const out: { text: string; icon?: string }[] = [], map: number[] = [];
+  for (let i = 0; i < per; i++) {
+    const j = pg * per + i;
+    if (j < buttons.length) { out.push(buttons[j]); map.push(j); } else if (paged) { out.push({ text: '' }); map.push(-1); }
+  }
+  if (paged) {
+    out.push(pg > 0 ? { text: '§7< Prev page', icon: 'textures/ui/dbmon/btn_back' } : { text: '' }); map.push(pg > 0 ? -2 : -1);
+    out.push(pg < pages - 1 ? { text: `§aNext page >  §7${pg + 1}/${pages}`, icon: 'textures/ui/dbmon/btn_next' } : { text: '' }); map.push(pg < pages - 1 ? -3 : -1);
+  }
+  const t = pages > 1 ? `${title} (${pg + 1}/${pages})` : title;
+  return { title: `dbm.menu.${layout}|${t}`, buttons: out, map, pages };
 }
