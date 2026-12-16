@@ -124,9 +124,16 @@ export function impact(dim: Dimension, cam: Cam, p: Vector3, type: string, power
   particle(dim, 'dbmon:flash', p, vars({ size: k * 1.4 }, '#ffffff', 0.9));
   particle(dim, 'dbmon:flare', p, vars({ size: k * 0.9 }, col));
   particle(dim, `dbmon:impact_${type}`, p, vars({ size: Math.min(1.6, k) }));
+  particle(dim, `dbmon:burst_${type}`, p, vars({ size: Math.min(1.4, k * 0.8) }));
   particle(dim, 'dbmon:hit_big', p);
   if (power >= 60) particle(dim, 'dbmon:shockwave', p, vars({ size: k * 0.8 }, col, 0.85));
-  cam.shake(Math.min(0.45, 0.04 + power / 700), 0.25 + Math.min(0.35, power / 400));
+  // strong hits: a type-coloured ring on the ground, sparks thrown out and a white flash on screen
+  if (power >= 75) {
+    particle(dim, 'dbmon:ring', { x: p.x, y: p.y - size * 0.5 + 0.08, z: p.z }, vars({ size: k + 0.6 }, col));
+    particle(dim, 'dbmon:spark', p, vars({ size: k }, col));
+  }
+  if (power >= 95) { particle(dim, 'dbmon:shockwave', p, vars({ size: k * 1.4 }, '#ffffff', 0.6)); cam.fade('#ffffff', 0.03, 0.04, 0.22); }
+  cam.shake(Math.min(0.5, 0.05 + power / 600), 0.25 + Math.min(0.4, power / 380));
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -181,6 +188,7 @@ export async function moveFx(dim: Dimension, user: Entity, target: Entity, fx: s
     const hit = add(home, mul(F.fwd, reach));
     targetShot();
     particle(dim, 'dbmon:speedlines', from, dirVars(from, to, { size: usz }));
+    if (power >= 70) { particle(dim, `dbmon:charge_${type}`, from, vars({ size: usz * 0.8 })); particle(dim, 'dbmon:dust_ring', add(user.location, { x: 0, y: 0.05, z: 0 }), vars({ size: usz })); }
     play(user, 'attack');
     await glide(user, hit, Math.max(2, Math.min(5, Math.round(reach * 1.2))), to, fx === 'kick' || fx === 'punch' ? 0.25 : 0.1);
     switch (fx) {
@@ -203,6 +211,8 @@ export async function moveFx(dim: Dimension, user: Entity, target: Entity, fx: s
   switch (fx) {
     case 'projectile': case 'orb': {
       play(user, 'special');
+      particle(dim, 'dbmon:flare', add(from, mul(F.fwd, radiusOf(user) * 0.7)), vars({ size: usz * 0.7 }, col));
+      await sleep(2);
       await line(Math.max(6, Math.round(F.span * 1.6)), fx === 'orb' ? 0.7 : 0.25, fx === 'orb' ? 0.5 : 0.32);
       targetShot();
       particle(dim, burst, to);

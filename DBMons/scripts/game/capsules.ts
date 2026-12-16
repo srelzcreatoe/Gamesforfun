@@ -71,12 +71,13 @@ export async function onCapsuleHitEntity(projId: string, target: Entity, startBa
   let shakes = 0;
   while (shakes < 3 && Math.random() < q) shakes++;
   const success = shakes === 3;
-  // visuals
+  // visuals: the DBMon turns toward the trainer before the capsule swallows it
+  try { target.teleport(target.location, { facingLocation: p.location }); } catch { /* */ }
   const hit = add(centerOf(target), { x: 0, y: 0.2, z: 0 });
   let capE: Entity | undefined;
   try { capE = dim.spawnEntity('dbmon:capsule_display', hit); capE.setProperty('dbmon:cap', Math.max(0, CAPSULE_ORDER_KEYS.indexOf(info.cap))); } catch { /* */ }
   const pop = await absorbIntoCapsule(target, capE, hit);
-  const ground = await dropCapsule(target, capE, pop);
+  const ground = await dropCapsule(target, capE, pop, p.location);
   await sleep(8);
   for (let i = 0; i < shakes; i++) {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.shake'); } catch { /* */ }
@@ -135,15 +136,18 @@ export async function absorbIntoCapsule(target: Entity, capE: Entity | undefined
 }
 
 /** The closed capsule drops to the ground with a little bounce. Returns the resting spot. */
-export async function dropCapsule(target: Entity, capE: Entity | undefined, from: Vector3): Promise<Vector3> {
+export async function dropCapsule(target: Entity, capE: Entity | undefined, from: Vector3, face?: Vector3): Promise<Vector3> {
   const dim = target.dimension;
   const l = target.location;
   const ground = groundAt(dim, l.x, l.y + 1, l.z, 4) ?? l;
   const rest = add(ground, { x: 0, y: 0.02, z: 0 });
-  for (let i = 1; i <= 6; i++) { try { if (isValid(capE)) capE.teleport(lerp3(from, rest, (i / 6) ** 2)); } catch { /* */ } await sleep(1); }
+  // the capsule turns its front (the button) toward the thrower as it falls, and keeps it there
+  const tp = (pt: Vector3) => { try { if (isValid(capE)) capE.teleport(pt, face ? { facingLocation: { x: face.x, y: pt.y, z: face.z } } : undefined); } catch { /* */ } };
+  for (let i = 1; i <= 6; i++) { tp(lerp3(from, rest, (i / 6) ** 2)); await sleep(1); }
   sound(dim, 'dbmon.sfx.capsule_shake', rest, 0.6, 1.4);
-  const bounce = [0.28, 0.16, 0.05, 0];
-  for (const h of bounce) { try { if (isValid(capE)) capE.teleport(add(rest, { x: 0, y: h, z: 0 })); } catch { /* */ } await sleep(2); }
+  particle(dim, 'dbmon:dust_ring', add(rest, { x: 0, y: 0.05, z: 0 }), sizeVars(0.5));
+  const bounce = [0.32, 0.18, 0.06, 0];
+  for (const h of bounce) { tp(add(rest, { x: 0, y: h, z: 0 })); await sleep(2); }
   return ground;
 }
 

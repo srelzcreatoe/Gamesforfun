@@ -14,7 +14,7 @@ import { choose, confirm, info } from './forms';
 import { moveFx, floatText, hurtFlash, centerOf, topOf, sizeOf } from './fx';
 import { hasCine, playCine } from './cine';
 import { countItem, consumeItem } from './inventory';
-import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, isFree, typeLabel, typeCode, typeName, sizeVars, colorVars, errorLog, lerp3 } from './util';
+import { sleep, add, sub, mul, norm, dist, isValid, particle, sound, psound, actionbar, msg, groundAt, isFree, typeLabel, typeCode, typeName, sizeVars, colorVars, errorLog, lerp3, npcAnim } from './util';
 import { speciesGlyph } from '../core/glyphs';
 import type { TrainerDef } from './trainers';
 import { CAPSULE_ORDER_KEYS, absorbIntoCapsule, dropCapsule, breakOut } from './capsules';
@@ -514,6 +514,7 @@ async function spawnSideEntity(ctx: Ctx, side: 0 | 1, idx: number) {
     await sleep(6);
   }
   const at = ctx.pos[side];
+  await throwOut(ctx, side, at, m.sp, (side === 0 && m.cap) || 'capsule');
   let e: Entity | undefined;
   if (side === 0) {
     e = sendOut(p, idx, { at, frozen: true });
@@ -540,6 +541,24 @@ async function spawnSideEntity(ctx: Ctx, side: 0 | 1, idx: number) {
     setPose(e, POSE.battle);
     setTint(e, statusTint(m.st));
   }
+}
+
+/** "Go!": the trainer throws the capsule, it spins through the air and bursts open above the spot. */
+async function throwOut(ctx: Ctx, side: 0 | 1, at: Vector3, sp: string, cap: string) {
+  const { p, dim } = ctx;
+  const npc = ctx.o.npc && isValid(ctx.o.npc) ? ctx.o.npc : undefined;
+  const thrower: Entity | undefined = side === 0 ? p : npc;
+  if (!thrower || !p.isValid) return;
+  const burst = add(at, { x: 0, y: 0.8 + meta(sp).cy * 0.6, z: 0 });
+  if (side === 0) { try { p.playAnimation('animation.player.attack.rotations'); } catch { /* */ } }
+  else npcAnim(npc, 'throw');
+  await sleep(3);
+  const capE = await throwCapsuleVisual(dim, handOf(thrower, burst), burst, cap, p.location);
+  if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.open'); } catch { /* */ }
+  particle(dim, 'dbmon:flash', burst, colorVars('#ffffff', 1.2));
+  particle(dim, 'dbmon:capture_flash', burst, sizeVars(0.8));
+  await sleep(3);
+  try { if (isValid(capE)) capE.remove(); } catch { /* */ }
 }
 
 function faceEachOther(ctx: Ctx) {
@@ -812,44 +831,82 @@ async function megaSequence(ctx: Ctx, ev: Extract<BEv, { t: 'mega' }>) {
 }
 
 // ------------------------------------------------------------------------------------- capture
-export async function throwCapsuleVisual(dim: Dimension, from: Vector3, to: Vector3, capKey: string): Promise<Entity | undefined> {
+export async function throwCapsuleVisual(dim: Dimension, from: Vector3, to: Vector3, capKey: string, face?: Vector3): Promise<Entity | undefined> {
   let e: Entity | undefined;
   try {
     e = dim.spawnEntity('dbmon:capsule_display', from);
     e.setProperty('dbmon:cap', Math.max(0, CAPSULE_ORDER_KEYS.indexOf(capKey)));
-  } catch { return undefined; }
+    e.playAnimation('animation.dbmon.capsule.spin');
+  } catch { return e; }
   sound(dim, 'dbmon.sfx.capsule_throw', from);
-  const steps = 14;
+  const steps = 12;
+  const h = 1.1 + dist(from, to) * 0.12;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
-    const pt = add(lerp3(from, to, t), { x: 0, y: Math.sin(t * Math.PI) * 1.6, z: 0 });
-    try { if (isValid(e)) e.teleport(pt); } catch { /* */ }
+    const pt = add(lerp3(from, to, t), { x: 0, y: Math.sin(t * Math.PI) * h, z: 0 });
+    try { if (isValid(e)) e.teleport(pt, face ? { facingLocation: { x: face.x, y: pt.y, z: face.z } } : undefined); } catch { /* */ }
+    if (i % 3 === 0) particle(dim, 'dbmon:orb', pt, colorVars('#ffffff', 0.18));
     await sleep(1);
   }
   return e;
+}
+
+/** Camera helper for the capture and send-out shots. */
+function camShot(p: Player, loc: Vector3, look: Vector3, ease: number, type: EasingType = EasingType.InOutSine) {
+  try { p.camera.setCamera('minecraft:free', { location: loc, facingLocation: look, easeOptions: { easeTime: ease, easeType: type } }); } catch { /* */ }
+}
+/** The trainer's throwing hand: right side, shoulder height, a little ahead. */
+function handOf(from: Entity, toward: Vector3): Vector3 {
+  const f = norm({ x: toward.x - from.location.x, y: 0, z: toward.z - from.location.z });
+  const right = { x: f.z, y: 0, z: -f.x };
+  return add(from.location, add(add(mul(right, 0.4), mul(f, 0.4)), { x: 0, y: 1.5, z: 0 }));
 }
 
 async function captureSequence(ctx: Ctx, shakes: number, success: boolean) {
   const { p, dim } = ctx;
   const target = ctx.ent[1];
   if (!isValid(target)) return;
+  const cam = getData(p).cam;
   const cap = ctx.usedCapsule ?? 'capsule';
+  const sz = sizeOf(target);
+  // the wild DBMon turns to face the trainer
+  try { target.teleport(target.location, { facingLocation: p.location }); } catch { /* */ }
   const hit = add(centerOf(target), { x: 0, y: 0.2, z: 0 });
+  const f = norm({ x: hit.x - p.location.x, y: 0, z: hit.z - p.location.z });
+  const right = { x: f.z, y: 0, z: -f.x };
+  // 1. over the shoulder: wind up and throw
+  if (cam) camShot(p, add(add(p.location, mul(f, -2.2)), add(mul(right, 1.1), { x: 0, y: 2.2, z: 0 })), hit, 0.35);
+  await sleep(6);
   try { p.playAnimation('animation.player.attack.rotations'); } catch { /* */ }
-  const capE = await throwCapsuleVisual(dim, add(p.location, { x: 0, y: 1.5, z: 0 }), hit, cap);
+  const hand = handOf(p, hit);
+  // 2. a side tracking shot follows the spinning capsule along its arc
+  if (cam) { const mid = lerp3(hand, hit, 0.55); camShot(p, add(add(mid, mul(right, -3.4 - sz)), { x: 0, y: 1.2, z: 0 }), add(mid, mul(f, 0.8)), 0.45, EasingType.OutCubic); }
+  const capE = await throwCapsuleVisual(dim, hand, hit, cap, p.location);
+  // 3. impact: the capsule pops open and the DBMon turns to light (close on the target)
+  particle(dim, 'dbmon:flash', hit, colorVars('#ffffff', 0.6 + sz * 0.4));
+  if (cam) camShot(p, add(add(hit, mul(f, -2 - sz * 1.4)), add(mul(right, 1.4 + sz * 0.6), { x: 0, y: 0.4, z: 0 })), hit, 0.25, EasingType.OutCubic);
   const pop = await absorbIntoCapsule(target, capE, hit);
-  const ground = await dropCapsule(target, capE, pop);
-  await sleep(8);
+  const ground = await dropCapsule(target, capE, pop, p.location);
+  // 4. low close-up of the capsule's front while it rocks
+  const rest = add(ground, { x: 0, y: 0.35, z: 0 });
+  if (cam) camShot(p, add(add(ground, mul(f, -1.9)), add(mul(right, 0.5), { x: 0, y: 0.75, z: 0 })), rest, 0.5);
+  await sleep(12);
   for (let i = 0; i < Math.min(3, shakes); i++) {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.shake'); } catch { /* */ }
     sound(dim, 'dbmon.sfx.capsule_shake', ground);
+    particle(dim, 'dbmon:orb', add(rest, { x: 0, y: 0.25, z: 0 }), colorVars(i === 2 ? '#ffd84a' : '#ffffff', 0.25));
+    if (cam) try { p.runCommand('camerashake add @s 0.06 0.25 positional'); } catch { /* */ }
     await sleep(22);
   }
   if (success) {
+    // click! stars burst and the camera pulls back
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.success'); } catch { /* */ }
     particle(dim, 'dbmon:capture_success', add(ground, { x: 0, y: 0.4, z: 0 }));
+    particle(dim, 'dbmon:shiny_sparkle', add(ground, { x: 0, y: 0.5, z: 0 }));
+    particle(dim, 'dbmon:ring', add(ground, { x: 0, y: 0.05, z: 0 }), ringVars('#ffd84a', 1.2));
     sound(dim, 'dbmon.sfx.capture_success', ground);
-    await sleep(24);
+    if (cam) camShot(p, add(add(ground, mul(f, -3.2)), add(mul(right, 1.2), { x: 0, y: 1.6, z: 0 })), rest, 0.8);
+    await sleep(28);
     try { if (isValid(capE)) capE.remove(); } catch { /* */ }
     try { if (isValid(target)) target.remove(); } catch { /* */ }
     ctx.ent[1] = undefined;
@@ -857,7 +914,9 @@ async function captureSequence(ctx: Ctx, shakes: number, success: boolean) {
   } else {
     if (isValid(capE)) try { capE.playAnimation('animation.dbmon.capsule.burst'); } catch { /* */ }
     sound(dim, 'dbmon.sfx.capture_fail', ground);
+    if (cam) battleCamera(ctx, 1);
     breakOut(target, ground, statusTint(ctx.b.activeMon(1).st));
+    try { if (isValid(target)) target.teleport(target.location, { facingLocation: ctx.pos[0] }); } catch { /* */ }
     say(ctx, ['§cOh no! It broke free!', '§cAww! It appeared to be caught!', '§cAargh! Almost had it!'][Math.min(2, shakes)]);
     await sleep(10);
     try { if (isValid(capE)) capE.remove(); } catch { /* */ }
