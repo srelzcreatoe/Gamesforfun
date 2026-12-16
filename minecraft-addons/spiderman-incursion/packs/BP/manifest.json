@@ -1,0 +1,64 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "§cSpider-Man§r: §6Incursion§r §7(Behavior)",
+    "description": "Unofficial fan-made Spider-Man adventure: suits, web-swinging, the arachnid hormone, the symbiote, sagas and a multiverse incursion. Not affiliated with Marvel, Sony or Mojang.",
+    "uuid": "b3bff71b-e348-5a68-812b-e8a651ab23b2",
+    "version": [
+      1,
+      0,
+      0
+    ],
+    "min_engine_version": [
+      1,
+      21,
+      130
+    ]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "2a71ddf7-5ef6-521d-addf-ff674eb154e1",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "uuid": "b7d21175-0e2f-5878-b95c-e8c87277508b",
+      "version": [
+        1,
+        0,
+        0
+      ],
+      "entry": "scripts/main.js"
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "c1f5cada-f53e-5e72-9b09-e5ea932edc31",
+      "version": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.4.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "2.0.0"
+    }
+  ],
+  "metadata": {
+    "authors": [
+      "Fan-made add-on"
+    ],
+    "license": "Fan project - free, non-commercial"
+  }
+}

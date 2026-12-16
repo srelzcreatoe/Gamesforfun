@@ -1,0 +1,19 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:symbiote_sample",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_symbiote_sample",
+      "minecraft:display_name": {
+        "value": "Symbiote Sample"
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:max_stack_size": 64
+    }
+  }
+}

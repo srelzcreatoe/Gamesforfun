@@ -1,0 +1,47 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:multiverse_legs",
+      "menu_category": {
+        "category": "equipment",
+        "group": "minecraft:itemGroup.name.leggings"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_multiverse_legs",
+      "minecraft:display_name": {
+        "value": "Multiverse Suit Leggings"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:wearable": {
+        "slot": "slot.armor.legs",
+        "protection": 7
+      },
+      "minecraft:durability": {
+        "max_durability": 1100
+      },
+      "minecraft:enchantable": {
+        "slot": "armor_legs",
+        "value": 15
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "spidey:web_fluid"
+            ],
+            "repair_amount": 275
+          }
+        ]
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:suit",
+          "spidey:suit_multiverse"
+        ]
+      }
+    }
+  }
+}

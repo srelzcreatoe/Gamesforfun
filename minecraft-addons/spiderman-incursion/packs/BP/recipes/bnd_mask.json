@@ -1,0 +1,33 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "spidey:bnd_mask"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "DPD",
+      " G "
+    ],
+    "key": {
+      "D": {
+        "item": "spidey:spider_dna"
+      },
+      "P": {
+        "item": "spidey:classic_mask"
+      },
+      "G": {
+        "item": "minecraft:diamond"
+      }
+    },
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:bnd_mask",
+      "count": 1
+    }
+  }
+}

@@ -1,0 +1,173 @@
+import { EquipmentSlot, ItemStack, Player } from '@minecraft/server';
+import { safe } from './util';
+
+export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse';
+
+export interface SuitDef {
+  id: SuitId;
+  name: string;
+  color: string;
+  blurb: string;
+  perks: string[];
+  speed: number;     // speed effect amplifier (-1 none)
+  jump: number;      // jump boost amplifier (-1 none)
+  strength: number;  // strength amplifier (-1 none)
+  resist: number;    // resistance amplifier (-1 none)
+  swing: number;     // swing speed multiplier
+  dodge: number;     // spider-sense dodge chance
+}
+
+export const SUITS: SuitDef[] = [
+  {
+    id: 'homemade', name: 'Homemade Suit', color: '§c',
+    blurb: 'A red hoodie, swim goggles and a lot of heart. Where every hero starts.',
+    perks: ['Speed I'], speed: 0, jump: -1, strength: -1, resist: -1, swing: 1.0, dodge: 0.35,
+  },
+  {
+    id: 'classic', name: 'Classic Suit', color: '§4',
+    blurb: 'Deep red, royal blue and raised silver webbing: the timeless look of the original wall-crawler.',
+    perks: ['Speed I', 'Jump Boost II', '+10% swing speed'], speed: 0, jump: 1, strength: -1, resist: -1,
+    swing: 1.1, dodge: 0.45,
+  },
+  {
+    id: 'bnd', name: 'Brand New Day Suit', color: '§9',
+    blurb: 'A hand-made street suit: bold black web lines, a huge chest spider and deeper blues.',
+    perks: ['Speed II', 'Jump Boost II', 'Resistance I', '+15% swing speed', 'Better dodge'],
+    speed: 1, jump: 1, strength: -1, resist: 0, swing: 1.15, dodge: 0.6,
+  },
+  {
+    id: 'black', name: 'Black Suit', color: '§8',
+    blurb: 'Living alien fabric. Stronger, faster, angrier. It wants to stay.',
+    perks: ['Strength II', 'Speed I', 'Jump Boost II', 'Resistance I', 'Builds symbiote corruption'],
+    speed: 0, jump: 1, strength: 1, resist: 0, swing: 1.15, dodge: 0.5,
+  },
+  {
+    id: 'multiverse', name: 'Multiverse Suit', color: '§6',
+    blurb: 'Forged from incursion shards: the classic red of one universe, the gold trim of another.',
+    perks: ['Speed II', 'Strength I', 'Resistance II', 'Jump Boost III', 'Regeneration on kills', '+25% swing speed'],
+    speed: 1, jump: 2, strength: 0, resist: 1, swing: 1.25, dodge: 0.65,
+  },
+];
+
+export const SUIT_BY_ID: Record<string, SuitDef> = Object.fromEntries(SUITS.map((s) => [s.id, s]));
+
+export const PIECES = ['mask', 'chest', 'legs', 'boots'] as const;
+export const SLOTS: EquipmentSlot[] = [EquipmentSlot.Head, EquipmentSlot.Chest, EquipmentSlot.Legs, EquipmentSlot.Feet];
+
+export function suitPieceId(suit: SuitId, k: number): string {
+  return `spidey:${suit}_${PIECES[k]}`;
+}
+
+/** Suit of a worn item, e.g. "spidey:bnd_chest" -> "bnd". */
+export function suitOfItem(typeId: string | undefined): SuitId | undefined {
+  if (!typeId?.startsWith('spidey:')) return undefined;
+  const m = /^spidey:(homemade|classic|bnd|black|multiverse)_(mask|chest|legs|boots)$/.exec(typeId);
+  return m ? (m[1] as SuitId) : undefined;
+}
+
+export interface Worn {
+  full?: SuitId;      // a complete matching set
+  pieces: number;     // number of suit pieces worn (any suit)
+  mask?: SuitId;
+  counts: Record<string, number>;
+}
+
+export function worn(p: Player): Worn {
+  const eq = safe(() => p.getComponent('minecraft:equippable'));
+  const counts: Record<string, number> = {};
+  let pieces = 0;
+  let mask: SuitId | undefined;
+  if (eq) {
+    SLOTS.forEach((slot, k) => {
+      const s = suitOfItem(safe(() => eq.getEquipment(slot))?.typeId);
+      if (s) {
+        counts[s] = (counts[s] ?? 0) + 1;
+        pieces++;
+        if (k === 0) mask = s;
+      }
+    });
+  }
+  const full = (Object.keys(counts) as SuitId[]).find((k) => counts[k] === 4);
+  return { full, pieces, mask, counts };
+}
+
+/** Equip a whole suit from the player's inventory, swapping out what they wear. */
+export function equipFromInventory(p: Player, suit: SuitId): number {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const eq = safe(() => p.getComponent('minecraft:equippable'));
+  if (!inv || !eq) return 0;
+  let moved = 0;
+  SLOTS.forEach((slot, k) => {
+    const want = suitPieceId(suit, k);
+    if (eq.getEquipment(slot)?.typeId === want) {
+      moved++;
+      return;
+    }
+    for (let i = 0; i < inv.size; i++) {
+      const it = inv.getItem(i);
+      if (it?.typeId !== want) continue;
+      const old = eq.getEquipment(slot);
+      eq.setEquipment(slot, it);
+      inv.setItem(i, old);
+      moved++;
+      break;
+    }
+  });
+  return moved;
+}
+
+export function giveSuit(p: Player, suit: SuitId) {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  for (let k = 0; k < 4; k++) {
+    const left = inv?.addItem(new ItemStack(suitPieceId(suit, k), 1));
+    if (left) p.dimension.spawnItem(left, p.location);
+  }
+}
+
+/** Put a suit on directly (used by the symbiote bond); returns replaced armour to the inventory. */
+export function forceWear(p: Player, suit: SuitId) {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const eq = safe(() => p.getComponent('minecraft:equippable'));
+  if (!eq) return;
+  SLOTS.forEach((slot, k) => {
+    const old = eq.getEquipment(slot);
+    if (old && suitOfItem(old.typeId) === suit) return;
+    eq.setEquipment(slot, new ItemStack(suitPieceId(suit, k), 1));
+    if (old) {
+      const left = inv?.addItem(old);
+      if (left) p.dimension.spawnItem(left, p.location);
+    }
+  });
+}
+
+/** Strip every worn piece of `suit`; returns how many were removed. */
+export function stripSuit(p: Player, suit: SuitId, keep: boolean): number {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const eq = safe(() => p.getComponent('minecraft:equippable'));
+  if (!eq) return 0;
+  let n = 0;
+  for (const slot of SLOTS) {
+    const it = eq.getEquipment(slot);
+    if (!it || suitOfItem(it.typeId) !== suit) continue;
+    eq.setEquipment(slot, undefined);
+    n++;
+    if (keep) {
+      const left = inv?.addItem(it);
+      if (left) p.dimension.spawnItem(left, p.location);
+    }
+  }
+  return n;
+}
+
+export function ownedSuits(p: Player): SuitId[] {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const w = worn(p);
+  const have: Record<string, number> = { ...w.counts };
+  if (inv) {
+    for (let i = 0; i < inv.size; i++) {
+      const s = suitOfItem(inv.getItem(i)?.typeId);
+      if (s) have[s] = (have[s] ?? 0) + 1;
+    }
+  }
+  return SUITS.map((s) => s.id).filter((id) => (have[id] ?? 0) > 0);
+}

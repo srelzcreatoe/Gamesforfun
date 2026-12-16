@@ -1,0 +1,30 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:organic_webs",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_organic_webs",
+      "minecraft:display_name": {
+        "value": "Organic Webs"
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:max_stack_size": 1,
+      "minecraft:glint": true,
+      "minecraft:cooldown": {
+        "category": "spidey_web",
+        "duration": 0.15
+      },
+      "minecraft:interact_button": "Thwip!",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:web_tool"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:black_mask",
+      "menu_category": {
+        "category": "equipment",
+        "group": "minecraft:itemGroup.name.helmet"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_black_mask",
+      "minecraft:display_name": {
+        "value": "Black Suit Mask"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:wearable": {
+        "slot": "slot.armor.head",
+        "protection": 3
+      },
+      "minecraft:durability": {
+        "max_durability": 700
+      },
+      "minecraft:enchantable": {
+        "slot": "armor_head",
+        "value": 15
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "spidey:web_fluid"
+            ],
+            "repair_amount": 175
+          }
+        ]
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:suit",
+          "spidey:suit_black"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "spidey:classic_mask"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "RWR",
+      "RER"
+    ],
+    "key": {
+      "R": {
+        "item": "minecraft:red_wool"
+      },
+      "W": {
+        "item": "spidey:web_fluid"
+      },
+      "E": {
+        "item": "minecraft:spider_eye"
+      }
+    },
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:classic_mask",
+      "count": 1
+    }
+  }
+}

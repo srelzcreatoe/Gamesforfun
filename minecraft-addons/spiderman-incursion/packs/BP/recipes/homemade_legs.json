@@ -1,0 +1,28 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "spidey:homemade_legs"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "BBB",
+      "B B",
+      "B B"
+    ],
+    "key": {
+      "B": {
+        "item": "minecraft:blue_wool"
+      }
+    },
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:homemade_legs",
+      "count": 1
+    }
+  }
+}

@@ -1,0 +1,195 @@
+{
+  "format_version": "1.20.20",
+  "sound_definitions": {
+    "spidey.thwip": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/thwip",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.swing": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/swing",
+          "volume": 0.7
+        }
+      ]
+    },
+    "spidey.zip": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/zip",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.sense": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/sense",
+          "volume": 0.6
+        }
+      ]
+    },
+    "spidey.bite": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/bite",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.hormone": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/hormone",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.symbiote": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/symbiote",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.bond": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/bond",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.rift": {
+      "category": "ambient",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/rift",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.rumble": {
+      "category": "ambient",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/rumble",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.snikt": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/snikt",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.slash": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/slash",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.gunshot": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/gunshot",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.teleport": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/teleport",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.roar": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/roar",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.core_hum": {
+      "category": "ambient",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/core_hum",
+          "volume": 0.7
+        }
+      ]
+    },
+    "spidey.ui_open": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/ui_open",
+          "volume": 0.5
+        }
+      ]
+    },
+    "spidey.chapter": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/chapter",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.music.boss": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/boss_music",
+          "stream": true,
+          "volume": 0.55
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:homemade_legs",
+      "menu_category": {
+        "category": "equipment",
+        "group": "minecraft:itemGroup.name.leggings"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_homemade_legs",
+      "minecraft:display_name": {
+        "value": "Homemade Suit Leggings"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:wearable": {
+        "slot": "slot.armor.legs",
+        "protection": 2
+      },
+      "minecraft:durability": {
+        "max_durability": 220
+      },
+      "minecraft:enchantable": {
+        "slot": "armor_legs",
+        "value": 15
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "spidey:web_fluid"
+            ],
+            "repair_amount": 55
+          }
+        ]
+      },
+      "minecraft:rarity": "common",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:suit",
+          "spidey:suit_homemade"
+        ]
+      }
+    }
+  }
+}

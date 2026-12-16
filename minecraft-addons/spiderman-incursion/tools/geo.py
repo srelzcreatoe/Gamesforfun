@@ -1,0 +1,316 @@
+"""Bedrock geometry (format 1.16.0) builders for every model in the add-on.
+
+File coordinates follow Bedrock conventions: the model faces -Z and the
+character's right arm sits on -X.
+"""
+import math
+
+
+def geo(identifier, bones, tw=64, th=64, vb=(2, 2.5, (0, 1.25, 0))):
+    return {
+        "description": {
+            "identifier": identifier,
+            "texture_width": tw,
+            "texture_height": th,
+            "visible_bounds_width": vb[0],
+            "visible_bounds_height": vb[1],
+            "visible_bounds_offset": list(vb[2]),
+        },
+        "bones": bones,
+    }
+
+
+def cube(origin, size, uv, inflate=None, mirror=None, rotation=None, pivot=None):
+    c = {"origin": [round(o, 4) for o in origin], "size": [round(s, 4) for s in size], "uv": uv}
+    if inflate:
+        c["inflate"] = inflate
+    if mirror:
+        c["mirror"] = True
+    if rotation:
+        c["rotation"] = rotation
+        c["pivot"] = pivot
+    return c
+
+
+def bone(name, pivot, cubes=None, parent=None, rotation=None):
+    b = {"name": name, "pivot": [round(p, 4) for p in pivot]}
+    if parent:
+        b["parent"] = parent
+    if rotation:
+        b["rotation"] = rotation
+    if cubes:
+        b["cubes"] = cubes
+    return b
+
+
+# ---------------------------------------------------------------------------
+# Suit attachables: bones named like the player's so they follow its skeleton.
+
+def suit_piece(slot):
+    inf = {"head": 0.42, "body": 0.32, "arm": 0.30, "leg": 0.26, "boot": 0.34}
+    bones = [bone("waist", [0, 12, 0])]
+    body_c, head_c, ra, la, rl, ll = [], [], [], [], [], []
+    if slot == "head":
+        head_c = [cube([-4, 24, -4], [8, 8, 8], [0, 0], inf["head"])]
+    elif slot == "chest":
+        body_c = [cube([-4, 12, -2], [8, 12, 4], [16, 16], inf["body"])]
+        ra = [cube([-8, 12, -2], [4, 12, 4], [40, 16], inf["arm"])]
+        la = [cube([4, 12, -2], [4, 12, 4], [32, 48], inf["arm"])]
+    elif slot == "legs":
+        rl = [cube([-3.9, 0, -2], [4, 12, 4], [0, 16], inf["leg"])]
+        ll = [cube([-0.1, 0, -2], [4, 12, 4], [16, 48], inf["leg"])]
+    elif slot == "feet":
+        # boots only cover the lower 5 px of the leg, with a slightly larger inflate
+        rl = [cube([-3.9, 0, -2], [4, 5, 4], [0, 23], inf["boot"])]
+        ll = [cube([-0.1, 0, -2], [4, 5, 4], [16, 55], inf["boot"])]
+    bones.append(bone("body", [0, 24, 0], body_c, parent="waist"))
+    bones.append(bone("head", [0, 24, 0], head_c, parent="body"))
+    bones.append(bone("rightArm", [-5, 22, 0], ra, parent="body"))
+    bones.append(bone("leftArm", [5, 22, 0], la, parent="body"))
+    bones.append(bone("rightLeg", [-1.9, 12, 0], rl, parent="body"))
+    bones.append(bone("leftLeg", [1.9, 12, 0], ll, parent="body"))
+    return geo(f"geometry.spidey.suit.{slot}", bones, vb=(2, 2.5, (0, 1.25, 0)))
+
+
+# ---------------------------------------------------------------------------
+# Humanoids
+
+def humanoid_bones(extra=None, outer=True):
+    b = [
+        bone("root", [0, 0, 0]),
+        bone("body", [0, 24, 0], [cube([-4, 12, -2], [8, 12, 4], [16, 16])], parent="root"),
+        bone("head", [0, 24, 0], [cube([-4, 24, -4], [8, 8, 8], [0, 0])], parent="body"),
+        bone("rightArm", [-5, 22, 0], [cube([-8, 12, -2], [4, 12, 4], [40, 16])], parent="body"),
+        bone("leftArm", [5, 22, 0], [cube([4, 12, -2], [4, 12, 4], [32, 48])], parent="body"),
+        bone("rightLeg", [-1.9, 12, 0], [cube([-3.9, 0, -2], [4, 12, 4], [0, 16])], parent="root"),
+        bone("leftLeg", [1.9, 12, 0], [cube([-0.1, 0, -2], [4, 12, 4], [16, 48])], parent="root"),
+    ]
+    if outer:
+        b += [
+            bone("hat", [0, 24, 0], [cube([-4, 24, -4], [8, 8, 8], [32, 0], 0.5)], parent="head"),
+        ]
+    if extra:
+        b += extra
+    return b
+
+
+def wolverine():
+    extra = [
+        # mask fins sweeping up and back
+        bone("finR", [-4, 28, 0], [cube([-5.2, 27, -1.5], [1, 7, 3], [56, 0], rotation=[-20, 0, 18], pivot=[-4.5, 27, 0])], parent="head"),
+        bone("finL", [4, 28, 0], [cube([4.2, 27, -1.5], [1, 7, 3], [56, 0], rotation=[-20, 0, -18], pivot=[4.5, 27, 0])], parent="head"),
+        # adamantium claws (3 per fist), hidden/shown with animation scale
+        bone("clawsR", [-6, 12, -1], [
+            cube([-7.4, 4, -2.6], [0.4, 8, 0.4], [60, 16]),
+            cube([-6.2, 4, -2.6], [0.4, 8, 0.4], [60, 16]),
+            cube([-5.0, 4, -2.6], [0.4, 8, 0.4], [60, 16]),
+        ], parent="rightArm"),
+        bone("clawsL", [6, 12, -1], [
+            cube([4.6, 4, -2.6], [0.4, 8, 0.4], [60, 16]),
+            cube([5.8, 4, -2.6], [0.4, 8, 0.4], [60, 16]),
+            cube([7.0, 4, -2.6], [0.4, 8, 0.4], [60, 16]),
+        ], parent="leftArm"),
+    ]
+    return geo("geometry.spidey.wolverine", humanoid_bones(extra, outer=False), vb=(2.5, 3, (0, 1.5, 0)))
+
+
+def deadpool():
+    extra = [
+        bone("katanas", [0, 20, 2], [
+            # blades crossing on the back (X shape)
+            cube([-0.5, 10, 2.4], [1, 16, 0.6], [56, 32], rotation=[0, 0, 35], pivot=[0, 18, 2.7]),
+            cube([-0.5, 10, 2.4], [1, 16, 0.6], [56, 32], rotation=[0, 0, -35], pivot=[0, 18, 2.7]),
+            # handles poking over the shoulders
+            cube([-0.7, 25, 2.3], [1.4, 4, 1], [56, 50], rotation=[0, 0, 35], pivot=[0, 18, 2.7]),
+            cube([-0.7, 25, 2.3], [1.4, 4, 1], [56, 50], rotation=[0, 0, -35], pivot=[0, 18, 2.7]),
+        ], parent="body"),
+        bone("pouches", [0, 13, 0], [
+            cube([-4.6, 12.2, -1.5], [1, 2, 3], [56, 56]),
+            cube([3.6, 12.2, -1.5], [1, 2, 3], [56, 56]),
+        ], parent="body"),
+        # a katana held in the right hand (visible during attacks)
+        bone("handBlade", [-6, 12, 0], [
+            cube([-6.5, 11, -12], [1, 1, 14], [0, 32]),
+            cube([-7, 10.5, 1], [2, 2, 3], [56, 50]),
+        ], parent="rightArm"),
+    ]
+    return geo("geometry.spidey.deadpool", humanoid_bones(extra), vb=(2.5, 3, (0, 1.5, 0)))
+
+
+def venom():
+    extra = [
+        bone("jaw", [0, 25, -3], [cube([-4.5, 23, -4.6], [9, 3, 6], [0, 32])], parent="head"),
+    ]
+    # back tendrils: 4 chains of two segments
+    for k, (x, y, rz) in enumerate(((-3, 22, 25), (3, 22, -25), (-2.5, 16, 50), (2.5, 16, -50))):
+        extra.append(bone(f"tendril{k}", [x, y, 2], [cube([x - 0.75, y - 0.75, 2], [1.5, 1.5, 8], [32, 32])], parent="body", rotation=[-25, 0, rz]))
+        extra.append(bone(f"tendril{k}b", [x, y, 10], [cube([x - 0.5, y - 0.5, 10], [1, 1, 7], [0, 42])], parent=f"tendril{k}", rotation=[-20, 0, 0]))
+    return geo("geometry.spidey.venom", humanoid_bones(extra), vb=(4, 4, (0, 2, 0)))
+
+
+def thug():
+    return geo("geometry.spidey.thug", humanoid_bones(None), vb=(2, 2.5, (0, 1.25, 0)))
+
+
+# ---------------------------------------------------------------------------
+# Creatures / props
+
+def altered_spider():
+    bones = [
+        bone("root", [0, 0, 0]),
+        bone("body", [0, 2, 0], [
+            cube([-1.5, 1, -2.5], [3, 2, 3], [0, 0]),          # thorax
+            cube([-2, 0.8, 0.5], [4, 3, 4], [0, 6]),           # abdomen
+        ], parent="root"),
+        bone("head", [0, 2, -2.5], [cube([-1, 1.2, -4], [2, 1.6, 1.5], [12, 0])], parent="body"),
+    ]
+    # 8 legs: 4 per side, each a bone rotating from the thorax
+    for side, sx in (("R", -1), ("L", 1)):
+        for k in range(4):
+            z = -2.2 + k * 0.9
+            yaw = (-35 + k * 23) * (1 if sx > 0 else -1)
+            o = [0.5 if sx > 0 else -4.5, 1.5, z - 0.25]
+            bones.append(bone(f"leg{side}{k}", [sx * 1.2, 2, z], [cube(o, [4, 0.5, 0.5], [16, 4 + k])], parent="body",
+                              rotation=[0, yaw, sx * -28]))
+    return geo("geometry.spidey.altered_spider", bones, tw=32, th=32, vb=(1, 1, (0, 0.25, 0)))
+
+
+def symbiote():
+    bones = [
+        bone("root", [0, 0, 0]),
+        bone("blob", [0, 0, 0], [
+            cube([-4, 0, -4], [8, 4, 8], [0, 0]),
+            cube([-3, 4, -3], [6, 2, 6], [0, 12]),
+            cube([-5, 0, -2], [10, 2, 4], [0, 20]),
+        ], parent="root"),
+    ]
+    for k in range(6):
+        ang = k * 60
+        bones.append(bone(f"tendril{k}", [0, 2, 0], [cube([-0.5, 1.5, 3], [1, 1, 6], [32, 0])], parent="blob", rotation=[-10, ang, 0]))
+    bones.append(bone("eyes", [0, 5, -3], [cube([-2.5, 4.2, -3.2], [5, 1.5, 0.3], [32, 8])], parent="blob"))
+    return geo("geometry.spidey.symbiote", bones, tw=64, th=32, vb=(1.5, 1, (0, 0.4, 0)))
+
+
+def web_ball():
+    bones = [bone("ball", [0, 0, 0], [cube([-2, -2, -2], [4, 4, 4], [0, 0]), cube([-1.5, -2.5, -1.5], [3, 5, 3], [0, 8])])]
+    return geo("geometry.spidey.web_ball", bones, tw=16, th=16, vb=(0.5, 0.5, (0, 0, 0)))
+
+
+def bullet():
+    bones = [bone("b", [0, 0, 0], [cube([-0.5, -0.5, -1.5], [1, 1, 3], [0, 0])])]
+    return geo("geometry.spidey.bullet", bones, tw=16, th=16, vb=(0.5, 0.5, (0, 0, 0)))
+
+
+def rift():
+    """A jagged vertical tear in reality."""
+    cubes = []
+    pts = [(0, 0), (2, 5), (-1.5, 10), (2.5, 15), (-1, 21), (1.5, 26), (0, 32)]
+    for k in range(len(pts) - 1):
+        (x0, y0), (x1, y1) = pts[k], pts[k + 1]
+        midx = (x0 + x1) / 2
+        h = y1 - y0
+        ang = math.degrees(math.atan2(x1 - x0, h))
+        width = 5 - abs(k - 3) * 1.0
+        cubes.append(cube([midx - width / 2, y0, -0.25], [width, h + 0.6, 0.5], [0, 0], rotation=[0, 0, -ang], pivot=[midx, y0 + h / 2, 0]))
+        cubes.append(cube([midx - width / 2 - 1.5, y0, -0.1], [width + 3, h + 0.6, 0.2], [0, 16], rotation=[0, 0, -ang], pivot=[midx, y0 + h / 2, 0]))
+    bones = [bone("root", [0, 0, 0]), bone("tear", [0, 16, 0], cubes, parent="root")]
+    return geo("geometry.spidey.rift", bones, tw=32, th=32, vb=(3, 3, (0, 1, 0)))
+
+
+def core():
+    bones = [
+        bone("root", [0, 0, 0]),
+        bone("crystal", [0, 16, 0], [
+            cube([-4, 12, -4], [8, 8, 8], [0, 0], rotation=[45, 0, 45], pivot=[0, 16, 0]),
+            cube([-2.5, 13.5, -2.5], [5, 5, 5], [0, 16], inflate=0.5),
+        ], parent="root"),
+        bone("ring", [0, 16, 0], [
+            cube([-9, 15.5, -9], [18, 1, 1], [0, 28]),
+            cube([-9, 15.5, 8], [18, 1, 1], [0, 28]),
+            cube([-9, 15.5, -8], [1, 1, 16], [0, 30]),
+            cube([8, 15.5, -8], [1, 1, 16], [0, 30]),
+        ], parent="root"),
+    ]
+    for k in range(4):
+        a = math.radians(k * 90 + 45)
+        x, z = math.cos(a) * 7, math.sin(a) * 7
+        bones.append(bone(f"shard{k}", [0, 16, 0], [cube([x - 1, 18, z - 1], [2, 4, 2], [24, 16], rotation=[0, 45, 0], pivot=[x, 20, z])], parent="ring"))
+    return geo("geometry.spidey.core", bones, tw=64, th=64, vb=(3, 3, (0, 1, 0)))
+
+
+def echo_fragment():
+    bones = [
+        bone("root", [0, 0, 0]),
+        bone("gem", [0, 10, 0], [
+            cube([-2, 7, -2], [4, 6, 4], [0, 0], rotation=[0, 45, 0], pivot=[0, 10, 0]),
+            cube([-1, 13, -1], [2, 2, 2], [0, 10], rotation=[0, 45, 0], pivot=[0, 10, 0]),
+            cube([-1, 5, -1], [2, 2, 2], [0, 10], rotation=[0, 45, 0], pivot=[0, 10, 0]),
+        ], parent="root"),
+    ]
+    return geo("geometry.spidey.echo_fragment", bones, tw=16, th=16, vb=(1, 1.5, (0, 0.6, 0)))
+
+
+def meteor():
+    bones = [bone("rock", [0, 4, 0], [
+        cube([-4, 0, -4], [8, 8, 8], [0, 0]),
+        cube([-3, -1, -3], [6, 10, 6], [0, 16]),
+        cube([-5, 1, -3], [10, 6, 6], [0, 16]),
+    ])]
+    return geo("geometry.spidey.meteor", bones, tw=32, th=32, vb=(1.5, 1.5, (0, 0.5, 0)))
+
+
+def planet():
+    """A blocky 'other Earth' hanging over the incursion. Per-face UVs map
+    each slab onto bands of an equirectangular texture."""
+    R = 16
+    tw, th = 128, 64
+    cubes = []
+    n = 12
+    for k in range(n):
+        y0 = -R + k * (2 * R / n)
+        y1 = y0 + 2 * R / n
+        ym = (y0 + y1) / 2
+        r = math.sqrt(max(0.5, R * R - ym * ym))
+        h = y1 - y0
+        v = int((1 - (k + 0.5) / n) * (th - 6))
+        for (sx, sz) in ((r, r * 0.72), (r * 0.72, r)):
+            faces = {}
+            for fi, f in enumerate(("north", "east", "south", "west")):
+                faces[f] = {"uv": [fi * 32 + (k * 3) % 8, v], "uv_size": [24, 5]}
+            faces["up"] = {"uv": [(k * 11) % 100, max(0, v - 4)], "uv_size": [24, 4]}
+            faces["down"] = {"uv": [(k * 13) % 100, min(th - 5, v + 2)], "uv_size": [24, 4]}
+            cubes.append({"origin": [round(-sx, 3), round(y0, 3), round(-sz, 3)],
+                          "size": [round(2 * sx, 3), round(h, 3), round(2 * sz, 3)], "uv": faces})
+    bones = [bone("root", [0, 0, 0]), bone("globe", [0, 0, 0], cubes, parent="root")]
+    return geo("geometry.spidey.planet", bones, tw=tw, th=th, vb=(64, 64, (0, 0, 0)))
+
+
+ALL = {
+    "suit_head": lambda: suit_piece("head"),
+    "suit_chest": lambda: suit_piece("chest"),
+    "suit_legs": lambda: suit_piece("legs"),
+    "suit_feet": lambda: suit_piece("feet"),
+    "wolverine": wolverine,
+    "deadpool": deadpool,
+    "venom": venom,
+    "thug": thug,
+    "altered_spider": altered_spider,
+    "symbiote": symbiote,
+    "web_ball": web_ball,
+    "bullet": bullet,
+    "rift": rift,
+    "core": core,
+    "echo_fragment": echo_fragment,
+    "meteor": meteor,
+    "planet": planet,
+}
+
+
+def write_all(outdir):
+    import json
+    import os
+    os.makedirs(outdir, exist_ok=True)
+    for name, fn in ALL.items():
+        g = fn()
+        with open(os.path.join(outdir, f"{name}.geo.json"), "w") as f:
+            json.dump({"format_version": "1.16.0", "minecraft:geometry": [g]}, f, indent=1)

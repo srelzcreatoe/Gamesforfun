@@ -1,0 +1,32 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "spidey:multiverse_mask"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "spidey:bnd_mask"
+      },
+      {
+        "item": "spidey:incursion_shard"
+      },
+      {
+        "item": "spidey:echo_fragment"
+      },
+      {
+        "item": "minecraft:gold_ingot"
+      }
+    ],
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:multiverse_mask",
+      "count": 1
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:wheat_cakes",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_wheat_cakes",
+      "minecraft:display_name": {
+        "value": "Aunt's Wheat Cakes"
+      },
+      "minecraft:rarity": "common",
+      "minecraft:max_stack_size": 16,
+      "minecraft:use_animation": "eat",
+      "minecraft:use_modifiers": {
+        "use_duration": 1.2,
+        "movement_modifier": 0.35
+      },
+      "minecraft:food": {
+        "nutrition": 8,
+        "saturation_modifier": 0.9
+      }
+    }
+  }
+}

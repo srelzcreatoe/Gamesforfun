@@ -1,0 +1,307 @@
+{
+ "format_version": "1.16.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.spidey.symbiote",
+    "texture_width": 64,
+    "texture_height": 32,
+    "visible_bounds_width": 1.5,
+    "visible_bounds_height": 1,
+    "visible_bounds_offset": [
+     0,
+     0.4,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "blob",
+     "pivot": [
+      0,
+      0,
+      0
+     ],
+     "parent": "root",
+     "cubes": [
+      {
+       "origin": [
+        -4,
+        0,
+        -4
+       ],
+       "size": [
+        8,
+        4,
+        8
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -3,
+        4,
+        -3
+       ],
+       "size": [
+        6,
+        2,
+        6
+       ],
+       "uv": [
+        0,
+        12
+       ]
+      },
+      {
+       "origin": [
+        -5,
+        0,
+        -2
+       ],
+       "size": [
+        10,
+        2,
+        4
+       ],
+       "uv": [
+        0,
+        20
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tendril0",
+     "pivot": [
+      0,
+      2,
+      0
+     ],
+     "parent": "blob",
+     "rotation": [
+      -10,
+      0,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        1.5,
+        3
+       ],
+       "size": [
+        1,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tendril1",
+     "pivot": [
+      0,
+      2,
+      0
+     ],
+     "parent": "blob",
+     "rotation": [
+      -10,
+      60,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        1.5,
+        3
+       ],
+       "size": [
+        1,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tendril2",
+     "pivot": [
+      0,
+      2,
+      0
+     ],
+     "parent": "blob",
+     "rotation": [
+      -10,
+      120,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        1.5,
+        3
+       ],
+       "size": [
+        1,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tendril3",
+     "pivot": [
+      0,
+      2,
+      0
+     ],
+     "parent": "blob",
+     "rotation": [
+      -10,
+      180,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        1.5,
+        3
+       ],
+       "size": [
+        1,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tendril4",
+     "pivot": [
+      0,
+      2,
+      0
+     ],
+     "parent": "blob",
+     "rotation": [
+      -10,
+      240,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        1.5,
+        3
+       ],
+       "size": [
+        1,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "tendril5",
+     "pivot": [
+      0,
+      2,
+      0
+     ],
+     "parent": "blob",
+     "rotation": [
+      -10,
+      300,
+      0
+     ],
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        1.5,
+        3
+       ],
+       "size": [
+        1,
+        1,
+        6
+       ],
+       "uv": [
+        32,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "eyes",
+     "pivot": [
+      0,
+      5,
+      -3
+     ],
+     "parent": "blob",
+     "cubes": [
+      {
+       "origin": [
+        -2.5,
+        4.2,
+        -3.2
+       ],
+       "size": [
+        5,
+        1.5,
+        0.3
+       ],
+       "uv": [
+        32,
+        8
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

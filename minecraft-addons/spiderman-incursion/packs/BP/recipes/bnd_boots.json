@@ -1,0 +1,33 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "spidey:bnd_boots"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "pattern": [
+      "DPD",
+      " G "
+    ],
+    "key": {
+      "D": {
+        "item": "spidey:spider_dna"
+      },
+      "P": {
+        "item": "spidey:classic_boots"
+      },
+      "G": {
+        "item": "minecraft:diamond"
+      }
+    },
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:bnd_boots",
+      "count": 1
+    }
+  }
+}

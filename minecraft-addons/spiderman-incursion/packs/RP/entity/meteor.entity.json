@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:meteor",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/meteor"
+      },
+      "geometry": {
+        "default": "geometry.spidey.meteor"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "tumble": "animation.spidey.tumble"
+      },
+      "scripts": {
+        "animate": [
+          "tumble"
+        ],
+        "scale": "1.5"
+      }
+    }
+  }
+}

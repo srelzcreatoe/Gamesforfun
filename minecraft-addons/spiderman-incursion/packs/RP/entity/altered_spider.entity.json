@@ -1,0 +1,32 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:altered_spider",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/altered_spider"
+      },
+      "geometry": {
+        "default": "geometry.spidey.altered_spider"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "walk": "animation.spidey.spider.walk"
+      },
+      "scripts": {
+        "animate": [
+          "walk"
+        ]
+      },
+      "spawn_egg": {
+        "base_color": "#1e3a8c",
+        "overlay_color": "#c8141e"
+      }
+    }
+  }
+}

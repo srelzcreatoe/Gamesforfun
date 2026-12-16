@@ -1,0 +1,32 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:symbiote",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/symbiote"
+      },
+      "geometry": {
+        "default": "geometry.spidey.symbiote"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "wobble": "animation.spidey.symbiote.wobble"
+      },
+      "scripts": {
+        "animate": [
+          "wobble"
+        ]
+      },
+      "spawn_egg": {
+        "base_color": "#050508",
+        "overlay_color": "#dcdcea"
+      }
+    }
+  }
+}

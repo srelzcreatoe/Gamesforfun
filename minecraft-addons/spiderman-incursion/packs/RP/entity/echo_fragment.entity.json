@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:echo_fragment",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/echo_fragment"
+      },
+      "geometry": {
+        "default": "geometry.spidey.echo_fragment"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "bob": "animation.spidey.bob_spin"
+      },
+      "scripts": {
+        "animate": [
+          "bob"
+        ],
+        "scale": "1.3"
+      }
+    }
+  }
+}

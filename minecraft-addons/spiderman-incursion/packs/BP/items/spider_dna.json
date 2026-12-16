@@ -1,0 +1,19 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:spider_dna",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_spider_dna",
+      "minecraft:display_name": {
+        "value": "Spider DNA"
+      },
+      "minecraft:rarity": "uncommon",
+      "minecraft:max_stack_size": 64
+    }
+  }
+}

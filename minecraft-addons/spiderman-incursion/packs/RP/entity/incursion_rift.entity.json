@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:incursion_rift",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/rift"
+      },
+      "geometry": {
+        "default": "geometry.spidey.rift"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "pulse": "animation.spidey.rift.pulse"
+      },
+      "scripts": {
+        "animate": [
+          "pulse"
+        ],
+        "scale": "1.4"
+      }
+    }
+  }
+}

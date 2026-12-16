@@ -1,0 +1,192 @@
+"""Static checks for the resource pack (the dedicated server only validates the behavior pack).
+
+Verifies that every geometry, texture, animation, render controller, particle texture, sound file
+and item icon referenced anywhere actually exists, that animated bones exist in the models that
+use them, and that Molang expressions have balanced brackets.
+"""
+import glob
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RP = os.path.join(ROOT, 'packs', 'RP')
+BP = os.path.join(ROOT, 'packs', 'BP')
+errors = []
+warnings = []
+
+
+def load(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def tex_exists(rel):
+    if rel.startswith('textures/misc/') or rel.startswith('textures/ui/'):
+        return True  # vanilla
+    return any(os.path.exists(os.path.join(RP, rel + ext)) for ext in ('.png', '.tga'))
+
+
+# --- parse everything
+for path in glob.glob(os.path.join(ROOT, 'packs', '**', '*.json'), recursive=True):
+    try:
+        load(path)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f'JSON parse {os.path.relpath(path, ROOT)}: {e}')
+
+geos = {}
+for path in glob.glob(os.path.join(RP, 'models', '**', '*.json'), recursive=True):
+    for g in load(path)['minecraft:geometry']:
+        geos[g['description']['identifier']] = {b['name'].lower() for b in g['bones']}
+
+anims = {}
+for path in glob.glob(os.path.join(RP, 'animations', '*.json')):
+    anims.update(load(path)['animations'])
+
+rcs = {}
+for path in glob.glob(os.path.join(RP, 'render_controllers', '*.json')):
+    rcs.update(load(path)['render_controllers'])
+VANILLA_RC = {'controller.render.armor'}
+
+
+def molang_ok(expr):
+    if not isinstance(expr, str):
+        return True
+    depth = 0
+    for ch in expr:
+        depth += ch == '('
+        depth -= ch == ')'
+        if depth < 0:
+            return False
+    return depth == 0 and expr.count("'") % 2 == 0
+
+
+def walk_molang(obj, where):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            walk_molang(v, f'{where}.{k}')
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            walk_molang(v, f'{where}[{i}]')
+    elif isinstance(obj, str) and not molang_ok(obj):
+        errors.append(f'Unbalanced Molang at {where}: {obj}')
+
+
+for name, a in anims.items():
+    walk_molang(a, name)
+
+# --- client entities
+bp_entities = {load(p)['minecraft:entity']['description']['identifier'] for p in glob.glob(os.path.join(BP, 'entities', '*.json'))}
+rp_entities = set()
+for path in glob.glob(os.path.join(RP, 'entity', '*.json')):
+    d = load(path)['minecraft:client_entity']['description']
+    ident = d['identifier']
+    rp_entities.add(ident)
+    for k, g in d.get('geometry', {}).items():
+        if g not in geos:
+            errors.append(f'{ident}: missing geometry {g}')
+    for k, t in d.get('textures', {}).items():
+        if not tex_exists(t):
+            errors.append(f'{ident}: missing texture {t}')
+    for rc in d.get('render_controllers', []):
+        rc_name = rc if isinstance(rc, str) else list(rc.keys())[0]
+        if rc_name not in rcs and rc_name not in VANILLA_RC:
+            errors.append(f'{ident}: missing render controller {rc_name}')
+    bones = set().union(*(geos.get(g, set()) for g in d.get('geometry', {}).values()))
+    for short, full in d.get('animations', {}).items():
+        if full.startswith('controller.'):
+            continue
+        if full not in anims:
+            errors.append(f'{ident}: missing animation {full}')
+            continue
+        for bone in anims[full].get('bones', {}):
+            if bone.lower() not in bones:
+                errors.append(f'{ident}: animation {full} targets bone "{bone}" not in model')
+    for entry in d.get('scripts', {}).get('animate', []):
+        key = entry if isinstance(entry, str) else list(entry.keys())[0]
+        if key not in d.get('animations', {}):
+            errors.append(f'{ident}: animate references unknown short name {key}')
+    walk_molang(d.get('scripts', {}), ident)
+for ident in bp_entities - rp_entities:
+    errors.append(f'{ident}: behavior entity has no client entity')
+for ident in rp_entities - bp_entities:
+    errors.append(f'{ident}: client entity has no behavior entity')
+
+# --- player animations played from scripts must target player bones
+PLAYER_BONES = {'body', 'head', 'rightarm', 'leftarm', 'rightleg', 'leftleg', 'waist', 'root'}
+for name, a in anims.items():
+    if name.startswith('animation.spidey.player.'):
+        for bone in a.get('bones', {}):
+            if bone.lower() not in PLAYER_BONES:
+                errors.append(f'{name}: bone {bone} is not a player bone')
+scripts = open(os.path.join(ROOT, 'packs', 'BP', 'scripts', 'main.js'), encoding='utf-8').read()
+for used in set(re.findall(r"animation\.spidey\.[a-z_.]+", scripts)):
+    if used not in anims:
+        errors.append(f'script plays unknown animation {used}')
+
+# --- attachables
+for path in glob.glob(os.path.join(RP, 'attachables', '*.json')):
+    d = load(path)['minecraft:attachable']['description']
+    for g in d['geometry'].values():
+        if g not in geos:
+            errors.append(f'{d["identifier"]}: missing geometry {g}')
+    for t in d['textures'].values():
+        if not tex_exists(t):
+            errors.append(f'{d["identifier"]}: missing texture {t}')
+
+# --- items & icons
+item_tex = load(os.path.join(RP, 'textures', 'item_texture.json'))['texture_data']
+for key, v in item_tex.items():
+    if not tex_exists(v['textures']):
+        errors.append(f'item_texture {key}: missing {v["textures"]}')
+for path in glob.glob(os.path.join(BP, 'items', '*.json')):
+    d = load(path)['minecraft:item']
+    ic = d['components'].get('minecraft:icon')
+    key = ic if isinstance(ic, str) else (ic or {}).get('textures', {}).get('default')
+    if key not in item_tex:
+        errors.append(f'{d["description"]["identifier"]}: icon {key} not in item_texture.json')
+
+# --- particles, sounds, UI textures
+for path in glob.glob(os.path.join(RP, 'particles', '*.json')):
+    d = load(path)['particle_effect']
+    t = d['description']['basic_render_parameters']['texture']
+    if not tex_exists(t):
+        errors.append(f'particle {d["description"]["identifier"]}: missing texture {t}')
+    walk_molang(d['components'], d['description']['identifier'])
+particle_ids = {load(p)['particle_effect']['description']['identifier'] for p in glob.glob(os.path.join(RP, 'particles', '*.json'))}
+for used in set(re.findall(r"'(spidey:[a-z_]+)'", scripts)):
+    pass
+for used in set(re.findall(r"particle\([^,]+,\s*['\"](spidey:[a-z_]+)['\"]", scripts)) | set(re.findall(r"line\([^,]+,\s*['\"](spidey:[a-z_]+)['\"]", scripts)):
+    if used not in particle_ids:
+        errors.append(f'script spawns unknown particle {used}')
+for p in re.findall(r"['\"](spidey:web_dot(?:_dark)?)['\"]", scripts):
+    if p not in particle_ids:
+        errors.append(f'unknown particle {p}')
+sounds = load(os.path.join(RP, 'sounds', 'sound_definitions.json'))['sound_definitions']
+for name, d in sounds.items():
+    for s in d['sounds']:
+        if not os.path.exists(os.path.join(RP, s['name'] + '.ogg')):
+            errors.append(f'sound {name}: missing file {s["name"]}.ogg')
+for used in set(re.findall(r"['\"](spidey\.[a-z_.]+)['\"]", scripts)):
+    if used not in sounds:
+        errors.append(f'script plays unknown sound {used}')
+ui = json.dumps(load(os.path.join(RP, 'ui', 'server_form.json')))
+for t in set(re.findall(r'"(textures/[a-z_/]+)"', ui)):
+    if not tex_exists(t):
+        errors.append(f'UI texture missing: {t}')
+for t in set(re.findall(r"['\"](textures/spidey/[a-z_/]*[a-z_])['\"]", scripts)):
+    if not tex_exists(t):
+        errors.append(f'script references missing texture {t}')
+for t in set(re.findall(r"ICON \+ '([a-z_]+)'", open(os.path.join(ROOT, 'src', 'ui.ts')).read())):
+    if not tex_exists('textures/spidey/ui/icons/' + t):
+        errors.append(f'menu icon missing: {t}')
+
+print(f'geometries {len(geos)}, animations {len(anims)}, client entities {len(rp_entities)}, items {len(item_tex)}, '
+      f'particles {len(particle_ids)}, sounds {len(sounds)}')
+for w in warnings:
+    print('WARN', w)
+for e in errors:
+    print('ERROR', e)
+print('OK' if not errors else f'{len(errors)} error(s)')
+sys.exit(1 if errors else 0)

@@ -1,0 +1,108 @@
+{
+  "resource_pack_name": "spidey",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "spidey_homemade_mask": {
+      "textures": "textures/spidey/items/homemade_mask"
+    },
+    "spidey_homemade_chest": {
+      "textures": "textures/spidey/items/homemade_chest"
+    },
+    "spidey_homemade_legs": {
+      "textures": "textures/spidey/items/homemade_legs"
+    },
+    "spidey_homemade_boots": {
+      "textures": "textures/spidey/items/homemade_boots"
+    },
+    "spidey_classic_mask": {
+      "textures": "textures/spidey/items/classic_mask"
+    },
+    "spidey_classic_chest": {
+      "textures": "textures/spidey/items/classic_chest"
+    },
+    "spidey_classic_legs": {
+      "textures": "textures/spidey/items/classic_legs"
+    },
+    "spidey_classic_boots": {
+      "textures": "textures/spidey/items/classic_boots"
+    },
+    "spidey_bnd_mask": {
+      "textures": "textures/spidey/items/bnd_mask"
+    },
+    "spidey_bnd_chest": {
+      "textures": "textures/spidey/items/bnd_chest"
+    },
+    "spidey_bnd_legs": {
+      "textures": "textures/spidey/items/bnd_legs"
+    },
+    "spidey_bnd_boots": {
+      "textures": "textures/spidey/items/bnd_boots"
+    },
+    "spidey_black_mask": {
+      "textures": "textures/spidey/items/black_mask"
+    },
+    "spidey_black_chest": {
+      "textures": "textures/spidey/items/black_chest"
+    },
+    "spidey_black_legs": {
+      "textures": "textures/spidey/items/black_legs"
+    },
+    "spidey_black_boots": {
+      "textures": "textures/spidey/items/black_boots"
+    },
+    "spidey_multiverse_mask": {
+      "textures": "textures/spidey/items/multiverse_mask"
+    },
+    "spidey_multiverse_chest": {
+      "textures": "textures/spidey/items/multiverse_chest"
+    },
+    "spidey_multiverse_legs": {
+      "textures": "textures/spidey/items/multiverse_legs"
+    },
+    "spidey_multiverse_boots": {
+      "textures": "textures/spidey/items/multiverse_boots"
+    },
+    "spidey_web_shooter": {
+      "textures": "textures/spidey/items/web_shooter"
+    },
+    "spidey_organic_webs": {
+      "textures": "textures/spidey/items/organic_webs"
+    },
+    "spidey_web_fluid": {
+      "textures": "textures/spidey/items/web_fluid"
+    },
+    "spidey_spider_phone": {
+      "textures": "textures/spidey/items/spider_phone"
+    },
+    "spidey_arachnid_hormone": {
+      "textures": "textures/spidey/items/arachnid_hormone"
+    },
+    "spidey_hormone_suppressant": {
+      "textures": "textures/spidey/items/hormone_suppressant"
+    },
+    "spidey_spider_dna": {
+      "textures": "textures/spidey/items/spider_dna"
+    },
+    "spidey_wheat_cakes": {
+      "textures": "textures/spidey/items/wheat_cakes"
+    },
+    "spidey_symbiote_sample": {
+      "textures": "textures/spidey/items/symbiote_sample"
+    },
+    "spidey_adamantium_claws": {
+      "textures": "textures/spidey/items/adamantium_claws"
+    },
+    "spidey_katana": {
+      "textures": "textures/spidey/items/katana"
+    },
+    "spidey_incursion_shard": {
+      "textures": "textures/spidey/items/incursion_shard"
+    },
+    "spidey_echo_fragment": {
+      "textures": "textures/spidey/items/echo_fragment"
+    },
+    "spidey_altered_spider_jar": {
+      "textures": "textures/spidey/items/altered_spider_jar"
+    }
+  }
+}

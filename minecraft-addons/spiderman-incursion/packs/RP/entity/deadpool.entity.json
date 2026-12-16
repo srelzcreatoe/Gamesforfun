@@ -1,0 +1,73 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:deadpool",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/deadpool"
+      },
+      "geometry": {
+        "default": "geometry.spidey.deadpool"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "look": "animation.spidey.humanoid.look",
+        "walk": "animation.spidey.humanoid.walk",
+        "idle": "animation.spidey.humanoid.idle",
+        "attack": "animation.spidey.humanoid.attack",
+        "leap": "animation.spidey.humanoid.leap",
+        "roar": "animation.spidey.humanoid.roar",
+        "aim": "animation.spidey.humanoid.aim",
+        "stunned": "animation.spidey.humanoid.stunned",
+        "slam": "animation.spidey.humanoid.slam",
+        "guard": "animation.spidey.humanoid.guard",
+        "taunt": "animation.spidey.humanoid.taunt",
+        "dual": "animation.spidey.humanoid.dual_attack"
+      },
+      "scripts": {
+        "animate": [
+          "look",
+          {
+            "walk": "q.property('spidey:anim') == 0"
+          },
+          {
+            "idle": "q.property('spidey:anim') == 0"
+          },
+          {
+            "dual": "q.property('spidey:anim') == 0"
+          },
+          {
+            "leap": "q.property('spidey:anim') == 1"
+          },
+          {
+            "roar": "q.property('spidey:anim') == 2"
+          },
+          {
+            "aim": "q.property('spidey:anim') == 3"
+          },
+          {
+            "stunned": "q.property('spidey:anim') == 4"
+          },
+          {
+            "slam": "q.property('spidey:anim') == 5"
+          },
+          {
+            "guard": "q.property('spidey:anim') == 6"
+          },
+          {
+            "taunt": "q.property('spidey:anim') == 7"
+          }
+        ]
+      },
+      "spawn_egg": {
+        "base_color": "#b3121b",
+        "overlay_color": "#111111"
+      }
+    }
+  }
+}

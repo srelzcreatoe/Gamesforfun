@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:incursion_core",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/core"
+      },
+      "geometry": {
+        "default": "geometry.spidey.core"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "spin": "animation.spidey.core.spin"
+      },
+      "scripts": {
+        "animate": [
+          "spin"
+        ],
+        "scale": "1.6"
+      }
+    }
+  }
+}
