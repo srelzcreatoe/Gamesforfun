@@ -7,7 +7,7 @@ models and animations (realm4_mobs.py), the hazards' particle looks (gen_realms4
   python3 realm4_tour.py encode tide | scar             -> only mux the frames already rendered + the soundtrack
   ONLY=10,200 python3 realm4_tour.py tide               -> render just those frames (a quick look)
 """
-import os, sys, math, glob, wave, shutil, subprocess, time, numpy as np
+import os, sys, math, glob, wave, subprocess, time, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths as P
@@ -1124,7 +1124,7 @@ def encode(realm):
     wav = soundtrack(realm, os.path.join(OUT, f'{realm}.wav'))
     out = os.path.join(P.PREVIEW, f'realm_{realm}_v4.mp4')
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-framerate', str(FPS), '-i', os.path.join(OUT, f'{realm}_%05d.png'),
-                    '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
+                    '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-maxrate', '6M', '-bufsize', '12M', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
                     '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '44100', '-movflags', '+faststart', '-shortest', out],
                    check=True)
     return out
