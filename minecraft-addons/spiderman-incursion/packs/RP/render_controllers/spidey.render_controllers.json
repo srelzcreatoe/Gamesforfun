@@ -11,6 +11,18 @@
       "textures": [
         "Texture.default"
       ]
+    },
+    "controller.render.spidey.gear": {
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "variable.is_enchanted ? Material.enchanted : Material.default"
+        }
+      ],
+      "textures": [
+        "Texture.default",
+        "Texture.enchanted"
+      ]
     }
   }
 }

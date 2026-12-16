@@ -42,7 +42,13 @@ async function snap(t) {
   return await page.screenshot({ type: 'png' });
 }
 
-if (mode === 'still') {
+if (mode === 'frames') {
+  // several stills in one go: times are comma separated, files are <out>_<i>.png
+  const times = String(tArg || '1').split(',').map(Number);
+  const base = outArg || path.join(outDir, scene);
+  for (let i = 0; i < times.length; i++) fs.writeFileSync(`${base}_${i}.png`, await snap(times[i]));
+  console.log('wrote', times.length, 'frames');
+} else if (mode === 'still') {
   const out = outArg || path.join(outDir, `${scene}.png`);
   fs.writeFileSync(out, await snap(Number(tArg || 1.5)));
   console.log('wrote', out);

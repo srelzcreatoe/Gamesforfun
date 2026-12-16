@@ -181,13 +181,193 @@
         }
       ]
     },
+    "spidey.punch": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/punch",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.kick_hit": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/kick_hit",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.whoosh": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/whoosh",
+          "volume": 0.6
+        }
+      ]
+    },
+    "spidey.combo": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/combo",
+          "volume": 0.5
+        }
+      ]
+    },
+    "spidey.heavy_impact": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/heavy_impact",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.web_bomb": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/web_bomb",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.blossom": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/blossom",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.tendril": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/tendril",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.surge": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/surge",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.glide": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/glide",
+          "volume": 0.4
+        }
+      ]
+    },
+    "spidey.heartbeat": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/heartbeat",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.levelup": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/levelup",
+          "volume": 0.7
+        }
+      ]
+    },
+    "spidey.dodge": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/dodge",
+          "volume": 0.7
+        }
+      ]
+    },
+    "spidey.wrap": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/wrap",
+          "volume": 0.7
+        }
+      ]
+    },
+    "spidey.music.theme": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/theme",
+          "stream": true,
+          "volume": 0.55
+        }
+      ]
+    },
+    "spidey.music.symbiote": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/symbiote",
+          "stream": true,
+          "volume": 0.6
+        }
+      ]
+    },
+    "spidey.music.incursion": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/incursion",
+          "stream": true,
+          "volume": 0.65
+        }
+      ]
+    },
     "spidey.music.boss": {
       "category": "music",
       "sounds": [
         {
-          "name": "sounds/spidey/boss_music",
+          "name": "sounds/spidey/music/boss",
           "stream": true,
           "volume": 0.55
+        }
+      ]
+    },
+    "spidey.music.victory": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/victory",
+          "stream": true,
+          "volume": 0.8
         }
       ]
     }

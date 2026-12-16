@@ -121,19 +121,82 @@ for name, a in anims.items():
             if bone.lower() not in PLAYER_BONES:
                 errors.append(f'{name}: bone {bone} is not a player bone')
 scripts = open(os.path.join(ROOT, 'packs', 'BP', 'scripts', 'main.js'), encoding='utf-8').read()
-for used in set(re.findall(r"animation\.spidey\.[a-z_.]+", scripts)):
+src = '\n'.join(open(p, encoding='utf-8').read() for p in sorted(glob.glob(os.path.join(ROOT, 'src', '*.ts'))))
+for used in set(re.findall(r"animation\.spidey\.[a-z_.]*[a-z_]", scripts)):
+    if used.endswith('.player'):
+        continue  # template prefix: names are checked below
     if used not in anims:
         errors.append(f'script plays unknown animation {used}')
+# every pose / act name the scripts can play (direct calls and the name tables they pick from)
+ANIM_CTX = re.compile(r"\b(?:pose|repose|act)\(|RELEASES|GROUND =|AIR =|pick\(\[")
+played = set()
+for line in src.splitlines():
+    if not ANIM_CTX.search(line):
+        continue
+    for w in re.findall(r"'([a-z_]+)'", line):
+        if len(w) >= 3:
+            played.add(w)
+for w in sorted(played):
+    if f'animation.spidey.player.{w}' not in anims:
+        errors.append(f'script plays unknown player animation "{w}"')
+
+# --- every animation needs at least one bone (Bedrock rejects the whole file otherwise)
+for name, a in anims.items():
+    if not a.get('bones') and not a.get('particle_effects') and not a.get('sound_effects'):
+        errors.append(f'{name}: empty animation (no bones)')
 
 # --- attachables
+VANILLA_MATERIALS = {'armor', 'armor_enchanted', 'armor_leather', 'entity_alphatest', 'entity_alphatest_glint', 'entity',
+                     'entity_emissive', 'entity_emissive_alpha', 'entity_alphablend'}
 for path in glob.glob(os.path.join(RP, 'attachables', '*.json')):
     d = load(path)['minecraft:attachable']['description']
+    ident = d['identifier']
     for g in d['geometry'].values():
         if g not in geos:
-            errors.append(f'{d["identifier"]}: missing geometry {g}')
+            errors.append(f'{ident}: missing geometry {g}')
     for t in d['textures'].values():
         if not tex_exists(t):
-            errors.append(f'{d["identifier"]}: missing texture {t}')
+            errors.append(f'{ident}: missing texture {t}')
+    for m in d.get('materials', {}).values():
+        if m not in VANILLA_MATERIALS:
+            errors.append(f'{ident}: unknown material {m}')
+    for rc in d.get('render_controllers', []):
+        rc_name = rc if isinstance(rc, str) else list(rc.keys())[0]
+        if rc_name not in rcs and rc_name not in VANILLA_RC:
+            errors.append(f'{ident}: missing render controller {rc_name}')
+    bones = set().union(*(geos.get(g, set()) for g in d['geometry'].values()))
+    for short, full in d.get('animations', {}).items():
+        if full not in anims:
+            errors.append(f'{ident}: missing animation {full}')
+            continue
+        for bone in anims[full].get('bones', {}):
+            if bone.lower() not in bones:
+                errors.append(f'{ident}: animation {full} targets bone "{bone}" not in model')
+    for entry in d.get('scripts', {}).get('animate', []):
+        key = entry if isinstance(entry, str) else list(entry.keys())[0]
+        if key not in d.get('animations', {}):
+            errors.append(f'{ident}: animate references unknown short name {key}')
+    walk_molang(d.get('scripts', {}), ident)
+
+# --- lang files: one key=value per line (a stray line break breaks the whole file)
+for path in glob.glob(os.path.join(ROOT, 'packs', '*', 'texts', '*.lang')):
+    for n, line in enumerate(open(path, encoding='utf-8').read().split('\n'), 1):
+        t = line.strip()
+        if t and not t.startswith('##') and '=' not in t:
+            errors.append(f'{os.path.relpath(path, ROOT)} line {n}: not key=value: {t[:60]}')
+
+# --- functions
+if not os.path.exists(os.path.join(BP, 'functions', 'spidey', 'complete_all.mcfunction')):
+    errors.append('missing function spidey/complete_all')
+
+# --- every spidey: id in the scripts must be something real
+bp_items = {load(p)['minecraft:item']['description']['identifier'] for p in glob.glob(os.path.join(BP, 'items', '*.json'))}
+families = set()
+for p in glob.glob(os.path.join(BP, 'entities', '*.json')):
+    fam = load(p)['minecraft:entity'].get('components', {}).get('minecraft:type_family', {}).get('family', [])
+    families.update(fam)
+KEYS = {'spidey:data', 'spidey:world', 'spidey:bomb', 'spidey:cine', 'spidey:bell', 'spidey:expire', 'spidey:echo',
+        'spidey:stun', 'spidey:anim', 'spidey:shield', 'spidey:incursion_fog', 'spidey:home'}
 
 # --- items & icons
 item_tex = load(os.path.join(RP, 'textures', 'item_texture.json'))['texture_data']
@@ -168,9 +231,24 @@ for name, d in sounds.items():
     for s in d['sounds']:
         if not os.path.exists(os.path.join(RP, s['name'] + '.ogg')):
             errors.append(f'sound {name}: missing file {s["name"]}.ogg')
-for used in set(re.findall(r"['\"](spidey\.[a-z_.]+)['\"]", scripts)):
+for used in set(re.findall(r"\b(?:sound|psound)\([^;]*?['\"](spidey\.[a-z_.]*[a-z_])['\"]", src)):
     if used not in sounds:
         errors.append(f'script plays unknown sound {used}')
+for used in set(re.findall(r"playMusic\(['\"](spidey\.[a-z_.]+)['\"]", src)):
+    if used not in sounds:
+        errors.append(f'script plays unknown music {used}')
+m = re.search(r"export type Track = ([^;]+);", src)
+for t in re.findall(r"'([a-z_]+)'", m.group(1) if m else ''):
+    if f'spidey.music.{t}' not in sounds:
+        errors.append(f'music track spidey.music.{t} has no sound definition')
+for used in set(re.findall(r"['\"](spidey:[a-z_]+)['\"]", src)):
+    if used in KEYS or used in bp_items or used in bp_entities or used in particle_ids:
+        continue
+    errors.append(f'script uses unknown id {used}')
+for fam in set(re.findall(r"families: \[([^\]]+)\]", src)):
+    for f in re.findall(r"'([a-z_]+)'", fam):
+        if f not in families and f not in ('monster', 'inanimate'):
+            errors.append(f'script queries unknown family {f}')
 ui = json.dumps(load(os.path.join(RP, 'ui', 'server_form.json')))
 for t in set(re.findall(r'"(textures/[a-z_/]+)"', ui)):
     if not tex_exists(t):

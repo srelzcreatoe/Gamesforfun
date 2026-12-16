@@ -1,0 +1,57 @@
+{
+  "format_version": "1.10.0",
+  "particle_effect": {
+    "description": {
+      "identifier": "spidey:rift_debris",
+      "basic_render_parameters": {
+        "material": "particles_alpha",
+        "texture": "textures/spidey/particles"
+      }
+    },
+    "components": {
+      "minecraft:emitter_rate_instant": {
+        "num_particles": 8
+      },
+      "minecraft:emitter_lifetime_once": {
+        "active_time": 0.05
+      },
+      "minecraft:emitter_shape_sphere": {
+        "radius": 7,
+        "direction": "inwards",
+        "surface_only": true
+      },
+      "minecraft:particle_initial_speed": "math.random(3.5, 5.5)",
+      "minecraft:particle_motion_dynamic": {},
+      "minecraft:particle_lifetime_expression": {
+        "max_lifetime": 1.4
+      },
+      "minecraft:particle_appearance_billboard": {
+        "size": [
+          "math.random(0.12, 0.3)",
+          "math.random(0.12, 0.3)"
+        ],
+        "facing_camera_mode": "rotate_xyz",
+        "uv": {
+          "texture_width": 64,
+          "texture_height": 64,
+          "uv": [
+            16,
+            0
+          ],
+          "uv_size": [
+            8,
+            8
+          ]
+        }
+      },
+      "minecraft:particle_appearance_tinting": {
+        "color": [
+          0.25,
+          0.2,
+          0.22,
+          1.0
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,315 @@
+{
+ "format_version": "1.16.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.spidey.wrist_shooters",
+    "texture_width": 32,
+    "texture_height": 32,
+    "visible_bounds_width": 2,
+    "visible_bounds_height": 2.5,
+    "visible_bounds_offset": [
+     0,
+     1.25,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "waist",
+     "pivot": [
+      0,
+      12,
+      0
+     ]
+    },
+    {
+     "name": "body",
+     "pivot": [
+      0,
+      24,
+      0
+     ],
+     "parent": "waist"
+    },
+    {
+     "name": "rightArm",
+     "pivot": [
+      -5,
+      22,
+      0
+     ],
+     "parent": "body"
+    },
+    {
+     "name": "gearR",
+     "pivot": [
+      -5,
+      22,
+      0
+     ],
+     "parent": "rightArm",
+     "cubes": [
+      {
+       "origin": [
+        -8,
+        12.9,
+        -2
+       ],
+       "size": [
+        4,
+        2.6,
+        4
+       ],
+       "uv": [
+        0,
+        0
+       ],
+       "inflate": 0.72
+      },
+      {
+       "origin": [
+        -8,
+        15.3,
+        -2
+       ],
+       "size": [
+        4,
+        0.35,
+        4
+       ],
+       "uv": [
+        0,
+        8
+       ],
+       "inflate": 0.84
+      },
+      {
+       "origin": [
+        -8,
+        12.7,
+        -2
+       ],
+       "size": [
+        4,
+        0.35,
+        4
+       ],
+       "uv": [
+        0,
+        8
+       ],
+       "inflate": 0.84
+      },
+      {
+       "origin": [
+        -7.15,
+        12.95,
+        -3.67
+       ],
+       "size": [
+        2.3,
+        2.3,
+        0.95
+       ],
+       "uv": [
+        0,
+        14
+       ]
+      },
+      {
+       "origin": [
+        -6.4,
+        13.7,
+        -4.17
+       ],
+       "size": [
+        0.8,
+        0.8,
+        0.5
+       ],
+       "uv": [
+        12,
+        14
+       ]
+      },
+      {
+       "origin": [
+        -8.97,
+        13.5,
+        -0.7
+       ],
+       "size": [
+        0.3,
+        1.5,
+        1.4
+       ],
+       "uv": [
+        18,
+        14
+       ]
+      },
+      {
+       "origin": [
+        -6.6,
+        12.9,
+        2.69
+       ],
+       "size": [
+        1.2,
+        2.6,
+        0.25
+       ],
+       "uv": [
+        24,
+        14
+       ]
+      }
+     ]
+    },
+    {
+     "name": "leftArm",
+     "pivot": [
+      5,
+      22,
+      0
+     ],
+     "parent": "body"
+    },
+    {
+     "name": "gearL",
+     "pivot": [
+      5,
+      22,
+      0
+     ],
+     "parent": "leftArm",
+     "cubes": [
+      {
+       "origin": [
+        4,
+        12.9,
+        -2
+       ],
+       "size": [
+        4,
+        2.6,
+        4
+       ],
+       "uv": [
+        0,
+        0
+       ],
+       "inflate": 0.72,
+       "mirror": true
+      },
+      {
+       "origin": [
+        4,
+        15.3,
+        -2
+       ],
+       "size": [
+        4,
+        0.35,
+        4
+       ],
+       "uv": [
+        0,
+        8
+       ],
+       "inflate": 0.84,
+       "mirror": true
+      },
+      {
+       "origin": [
+        4,
+        12.7,
+        -2
+       ],
+       "size": [
+        4,
+        0.35,
+        4
+       ],
+       "uv": [
+        0,
+        8
+       ],
+       "inflate": 0.84,
+       "mirror": true
+      },
+      {
+       "origin": [
+        4.85,
+        12.95,
+        -3.67
+       ],
+       "size": [
+        2.3,
+        2.3,
+        0.95
+       ],
+       "uv": [
+        0,
+        14
+       ],
+       "mirror": true
+      },
+      {
+       "origin": [
+        5.6,
+        13.7,
+        -4.17
+       ],
+       "size": [
+        0.8,
+        0.8,
+        0.5
+       ],
+       "uv": [
+        12,
+        14
+       ],
+       "mirror": true
+      },
+      {
+       "origin": [
+        8.67,
+        13.5,
+        -0.7
+       ],
+       "size": [
+        0.3,
+        1.5,
+        1.4
+       ],
+       "uv": [
+        18,
+        14
+       ],
+       "mirror": true
+      },
+      {
+       "origin": [
+        5.4,
+        12.9,
+        2.69
+       ],
+       "size": [
+        1.2,
+        2.6,
+        0.25
+       ],
+       "uv": [
+        24,
+        14
+       ],
+       "mirror": true
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

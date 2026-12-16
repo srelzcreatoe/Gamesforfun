@@ -1,0 +1,30 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:symbiote_powers",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_symbiote_powers",
+      "minecraft:display_name": {
+        "value": "Symbiote Powers"
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:max_stack_size": 1,
+      "minecraft:glint": true,
+      "minecraft:cooldown": {
+        "category": "spidey_symbiote",
+        "duration": 0.5
+      },
+      "minecraft:interact_button": "Tendril Lash",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:ability"
+        ]
+      }
+    }
+  }
+}

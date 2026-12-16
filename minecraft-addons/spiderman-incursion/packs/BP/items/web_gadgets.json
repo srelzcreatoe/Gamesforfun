@@ -1,0 +1,29 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:web_gadgets",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_web_gadgets",
+      "minecraft:display_name": {
+        "value": "Web Gadgets"
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:max_stack_size": 1,
+      "minecraft:cooldown": {
+        "category": "spidey_gadget",
+        "duration": 0.5
+      },
+      "minecraft:interact_button": "Web Bomb",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:ability"
+        ]
+      }
+    }
+  }
+}

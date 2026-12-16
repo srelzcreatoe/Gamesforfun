@@ -9,6 +9,7 @@ ROOT = os.path.dirname(HERE)
 RP = os.path.join(ROOT, 'packs', 'RP')
 
 import geo
+import icons_hd
 import skins
 import textures_misc as tm
 
@@ -38,13 +39,17 @@ def main():
     for name, fn in {
         'altered_spider': tm.tex_altered_spider, 'symbiote': tm.tex_symbiote, 'web_ball': tm.tex_web_ball,
         'bullet': tm.tex_bullet, 'rift': tm.tex_rift, 'core': tm.tex_core, 'echo_fragment': tm.tex_echo,
-        'meteor': tm.tex_meteor, 'planet': tm.tex_planet,
+        'meteor': tm.tex_meteor, 'planet': tm.tex_planet, 'wrist_shooters': tm.tex_wrist_shooters,
+        'claws': tm.tex_claws, 'katana': tm.tex_katana, 'phone': tm.tex_phone, 'empty': tm.tex_empty,
     }.items():
         fn().save(out('textures', 'spidey', 'entity', f'{name}.png'))
 
     # item icons
     for name in tm.ICON_ART:
         tm.icon(name).save(out('textures', 'spidey', 'items', f'{name}.png'))
+    # high-detail icons for the abilities, the phone and the shooters replace the pixel-art ones
+    for name, fn in icons_hd.ICONS.items():
+        fn().save(out('textures', 'spidey', 'items', f'{name}.png'))
 
     # UI
     ui = {'panel': tm.ui_panel(), 'header': tm.ui_header(), 'btn_default': tm.ui_button('default'),

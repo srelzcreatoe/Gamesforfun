@@ -2,8 +2,10 @@ import { ItemStack, Player, system } from '@minecraft/server';
 import { ActionFormData, FormCancelationReason } from '@minecraft/server-ui';
 import { data, reset, save } from './data';
 import { buildCity, cityStatus, exitCity, inCity, openRiftNear } from './incursion';
+import { grantAbility } from './abilities';
 import { grantPowers, STAGE_NAMES } from './mutation';
-import { abandonSaga, currentObjective, Saga, SAGAS, startSaga, unlocked } from './story';
+import { MAX_LEVEL, MAX_RANK, rank, respec, spend, STATS, totalSpent, xpToNext } from './stats';
+import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, startSaga, unlocked } from './story';
 import { equipFromInventory, giveSuit, ownedSuits, SUIT_BY_ID, SUITS, worn } from './suits';
 import { bar, psound, safe, tell } from './util';
 
@@ -64,7 +66,12 @@ export function openHome(p: Player) {
   const m = new Menu('SPIDER-OS').body(lines.join('\n'));
   m.button('Sagas\n§7Stories & objectives', ICON + 'sagas', () => openSagas(p));
   if (!d.powers) m.button('§eQuick Start\n§7Skip the origin, get powers now', ICON + 'play', () => quickStart(p));
-  m.button('Powers & Controls\n§7How to swing, crawl, zip', ICON + 'powers', () => openPowers(p));
+  if (d.powers) {
+    const pts = d.hero.points;
+    m.button(`Upgrades${pts ? ` §6(${pts} point${pts === 1 ? '' : 's'})` : ''}\n§7Level ${d.hero.level} · Strength, Health, Sense...`,
+      ICON + 'upgrade', () => openUpgrades(p));
+  }
+  m.button('Moves & Controls\n§7Swinging, combat, gadgets', ICON + 'powers', () => openPowers(p));
   m.button('Wardrobe\n§7Swap suits, see perks', 'textures/spidey/items/bnd_mask', () => openWardrobe(p));
   if (inCity(p) || d.done.includes(4) || d.settings.unlockAll || (d.saga === 4 && d.obj >= 1)) {
     m.button('Multiverse Rift\n§7Travel between Earths', ICON + 'rift', () => openRift(p));
@@ -82,6 +89,7 @@ function quickStart(p: Player) {
     if (left) p.dimension.spawnItem(left, p.location);
   }
   giveSuit(p, 'homemade');
+  grantAbility(p, 'spidey:web_gadgets');
   const d = data(p);
   if (!d.done.includes(1)) d.done.push(1);
   if (d.saga === 1) abandonSaga(p);
@@ -142,28 +150,105 @@ function openSaga(p: Player, s: Saga) {
 }
 
 function openPowers(p: Player) {
-  const text = [
-    '§6WEB-SWING §7(Web Shooters / Organic Webs)',
-    '§f• §eUse§f while looking at a building to fire a web and swing.',
-    '§f• §eUse§f again, or §esneak§f, to let go — release at the bottom of the arc to fly.',
-    '§f• Hold §ejump§f while swinging to reel in. Steer with movement.',
-    '§f• No buildings? Webs stick to the sky (toggle in Settings).',
-    '§f• On touch screens, tap the §eThwip!§f button.',
+  const m = new Menu('MOVES & CONTROLS').body('§7Pick a topic.');
+  const page = (title: string, lines: string[]) => () => new Menu(title).body(lines.join('\n'))
+    .button('Back', ICON + 'back', () => openPowers(p)).show(p);
+  m.button('Web-swinging\n§7Swing, fling, zip, glide', ICON + 'sagas', page('WEB-SWINGING', [
+    '§6SWING §7(Web Shooters / Organic Webs)',
+    '§f• §eHold use§f: a web shoots from your hand to the best building ahead and you swing.',
+    '§f• Keep holding: at the end of each arc you let go with a flip and the next web fires by',
+    '§f  itself, so you chain swings down the street.',
+    '§f• §eLet go§f any time to fling forward. Webs alternate hands. Steer by looking around;',
+    '§f  push forward at the bottom of the arc to pump speed. Hold §ejump§f to reel the web in.',
+    '§f• Quick tap = one swing. Tap again (or sneak) to drop early.',
+    '§f• No buildings? Webs stick to the sky (Settings).',
     '',
-    '§6WEB-ZIP: §esneak + use§f — zip straight to the spot you look at.',
-    '§6WEB-SHOT: §euse§f while looking at a mob — webs it in place.',
+    '§6WEB-ZIP: §esneak + use§f on a surface. You launch off the end (point launch).',
+    '§6WEB WINGS: §epress jump in mid-air§f to glide. Look down to dive. Jump/sneak folds them.',
+    '§6SUPER LEAP: §ehold sneak§f for a moment, then §ejump§f.',
+    '§6WALL-CRAWL / WALL-RUN: §fwalk into a wall (run into it to wall-run). Forward climbs,',
+    '§fjump kicks off with a back flip, sneak lets go.',
+    '§6LANDING: §fno fall damage; land hard for a superhero landing, fast for a roll.',
+  ]));
+  m.button('Combat\n§7Combos, launchers, takedowns', ICON + 'powers', page('COMBAT', [
+    '§6COMBO: §fpunch again and again: jab, hook, kick, uppercut finisher. The combo counter',
+    '§fand §6Focus§f bar fill as you fight.',
+    '§6LAUNCHER: §esneak + hit§f knocks an enemy into the air; you jump after them.',
+    '§6AIR COMBO: §fhit in mid-air to juggle; every 4th hit spikes them down.',
+    '§6TAKEDOWN: §fwith a full Focus bar, §esneak + hit§f an enemy under half health.',
+    '§6DIVE SLAM: §esneak in mid-air§f, high up: crash down with a shockwave.',
+    '§6PERFECT DODGE: §fwhen spider-sense flashes §c⚠§f, press §ejump§f: dodge + Focus.',
     '',
-    '§6WALL-CRAWL: §fwalk into a wall or jump at it. Forward climbs, back descends,',
-    '§fjump kicks off, sneak lets go. Reach the top to vault over.',
+    '§6WEB SHOT: §euse§f webs while looking at an enemy. 3 hits = §fwebbed up§f.',
+    '§6YANK: §fuse webs on a webbed-up enemy: pull and slam them.',
+    '§6WEB STRIKE: §esneak + use§f on an enemy: zip in with a flying kick.',
+    '§6WEB THROW: §esneak + hit§f a webbed-up enemy: spin and hurl them.',
+  ]));
+  m.button('Gadgets & Symbiote\n§7Web bomb, blossom, tendrils', 'textures/spidey/items/web_gadgets', page('GADGETS & SYMBIOTE', [
+    '§6WEB GADGETS §7(item)',
+    '§f• §euse§f: §fWeb Bomb§f - bursts and webs up everyone around it.',
+    '§f• §esneak + use§f: §fWeb Blossom§f - webs every enemy around you.',
+    '§fWeb Mastery shortens the cooldowns.',
     '',
-    '§6SPIDER-SENSE: §fwarns you of mobs and incoming projectiles, and can dodge shots.',
-    '§6AGILITY: §fno fall damage, superhero landings, jump boost.',
+    '§8SYMBIOTE POWERS §7(item; needs the symbiote bonded or the full Symbiote Suit)',
+    '§f• §euse§f: §8Tendril Lash§f - black tendrils hit everything in front of you.',
+    '§f• §esneak + use§f: §8Symbiote Surge§f - a huge blast; costs half a Focus bar.',
+    '§fThe symbiote is an alien organism: it beats every suit made on Earth, heals you and',
+    '§fhardens on impact, but builds §5corruption§f. A ringing bell tears it off.',
+  ]));
+  m.button('Powers & mutation\n§7Sense, hormone, stats', ICON + 'guide', page('POWERS', [
+    '§6SPIDER-SENSE: §fa §c⚠§f flash and sound before a hit lands, with the direction.',
+    '§fRank 3+ marks enemies around you; rank 5+ gives a longer dodge window.',
+    '§6UPGRADES: §fevery fight, swing and saga earns Hero XP. Level up, then spend points in',
+    '§eSpider-OS > Upgrades§f on Strength, Durability, Health, Agility, Web Mastery, Spider-Sense.',
     '',
     '§dARACHNID HORMONE: §fdrink to mutate (Stage 2 = organic webs, Stage 3 = full mutation).',
     '§fHigh DNA instability triggers episodes; the §bSuppressant Serum§f calms it.',
-    '§5SYMBIOTE: §fthe Black Suit is powerful but corrupting. A ringing bell shakes it off.',
-  ];
-  new Menu('POWERS & CONTROLS').body(text.join('\n')).button('Back', ICON + 'back', () => openHome(p)).show(p);
+  ]));
+  m.button('Back', ICON + 'back', () => openHome(p));
+  m.show(p);
+}
+
+export function openUpgrades(p: Player) {
+  const d = data(p);
+  const h = d.hero;
+  const sym = d.bonded || worn(p).full === 'black';
+  const next = h.level >= MAX_LEVEL ? 1 : h.xp / xpToNext(h.level);
+  const lines = [
+    `§6Hero Level ${h.level}§7/${MAX_LEVEL}   §fXP ${bar(next, 14, '§e', '§8')} §7${h.level >= MAX_LEVEL ? 'MAX' : `${h.xp}/${xpToNext(h.level)}`}`,
+    `§fStat points: §e${h.points}   §7(spent ${totalSpent(h)})`,
+    sym ? '§8Symbiote bonus: §7+4 Strength, Durability, Health · +2 Agility · +1 Sense' : '',
+    '§7Tap a stat to spend a point.',
+  ].filter(Boolean);
+  const m = new Menu('UPGRADES').body(lines.join('\n'));
+  for (const st of STATS) {
+    const r = h.ranks[st.key];
+    const eff = rank(d, st.key, sym);
+    const full = r >= MAX_RANK;
+    m.button(`${st.color}§l${st.name}§r ${bar(r / MAX_RANK, 10, st.color, '§8')} §f${r}${eff !== r ? `§8(+${eff - r})` : ''}` +
+      `\n§7${full ? 'MAXED' : st.desc}`, ICON + st.icon, () => {
+      if (full) {
+        new Menu(st.name.toUpperCase()).body(`§f${st.desc}\n§7${st.perRank}\n\n§aThis stat is maxed.`)
+          .button('Back', ICON + 'back', () => openUpgrades(p)).show(p);
+        return;
+      }
+      if (h.points <= 0) {
+        new Menu(st.name.toUpperCase()).body(`§f${st.desc}\n§7${st.perRank}\n\n§cNo stat points.§7 Earn Hero XP by ` +
+          'fighting, swinging, dodging and finishing sagas.').button('Back', ICON + 'back', () => openUpgrades(p)).show(p);
+        return;
+      }
+      spend(p, st.key);
+      openUpgrades(p);
+    });
+  }
+  if (totalSpent(h) > 0) {
+    m.button('Reset points\n§7Get every point back to spend again', ICON + 'close', () => {
+      respec(p);
+      openUpgrades(p);
+    });
+  }
+  m.button('Back', ICON + 'back', () => openHome(p));
+  m.show(p);
 }
 
 function openWardrobe(p: Player) {
@@ -229,13 +314,15 @@ function openStats(p: Player) {
   new Menu('STATS').body(text.join('\n')).button('Back', ICON + 'back', () => openHome(p)).show(p);
 }
 
-type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud';
+type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks';
 const SETTINGS: [Key, string, string][] = [
+  ['music', 'Soundtrack', 'Original score while swinging, in the city and in boss fights'],
+  ['cinematics', 'Cutscenes', 'Camera scenes for the bite, meteor, symbiote and rift'],
+  ['tricks', 'Flips & tricks', 'Flips and spins when you let go of a web'],
   ['sense', 'Spider-sense alerts', 'Warnings + sound when danger is near'],
   ['skyAnchor', 'Sky webs', 'Swing even when no building is in reach'],
   ['cling', 'Auto wall-cling', 'Grab walls when you fall against them'],
-  ['hud', 'Status bar', 'Show mutation/swing status while holding webs'],
-  ['music', 'Boss music', 'Battle theme during boss fights'],
+  ['hud', 'Status bar', 'Show level/swing status while holding webs'],
   ['unlockAll', 'Unlock all sagas', 'Play stories in any order'],
 ];
 
@@ -250,9 +337,20 @@ function openSettings(p: Player) {
       openSettings(p);
     });
   }
+  m.button('§6Complete all sagas\n§7Unlock every reward, keep replaying', ICON + 'trophy', () => confirmCompleteAll(p));
   m.button('§cReset my progress', ICON + 'close', () => confirmReset(p));
   m.button('Back', ICON + 'back', () => openHome(p));
   m.show(p);
+}
+
+function confirmCompleteAll(p: Player) {
+  new Menu('COMPLETE ALL?')
+    .body('§fMarks all four sagas complete and gives you everything they reward: powers, organic webs, the ' +
+      'Classic, Symbiote, Brand New Day and Multiverse suits, Web Gadgets, Symbiote Powers, echoes, items and Hero XP. ' +
+      'Rift travel unlocks. §7You can still replay every saga.')
+    .button('§6Yes, complete everything', ICON + 'trophy', () => completeAll(p))
+    .button('No, go back', ICON + 'back', () => openSettings(p))
+    .show(p);
 }
 
 function confirmReset(p: Player) {

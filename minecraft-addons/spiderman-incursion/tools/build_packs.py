@@ -5,14 +5,18 @@ All identifiers live in the `spidey:` namespace.
 """
 import json
 import os
+import sys
 import uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import player_anims  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [1, 0, 0]
+VERSION = [1, 1, 0]
 MIN_ENGINE = [1, 21, 130]
 ITEM_FMT = '1.21.60'
 ENTITY_FMT = '1.21.60'
@@ -79,7 +83,8 @@ SUITS = {
     'homemade': ('Homemade Suit', (1, 3, 2, 1), 220, 'common'),
     'classic': ('Classic Suit', (3, 7, 5, 2), 480, 'uncommon'),
     'bnd': ('Brand New Day Suit', (3, 8, 6, 3), 700, 'rare'),
-    'black': ('Black Suit', (3, 8, 6, 3), 700, 'rare'),
+    # the symbiote is alien: far tougher than any man-made suit (see suits.ts for its perks)
+    'black': ('Symbiote Suit', (5, 12, 10, 5), 4000, 'epic'),
     'multiverse': ('Multiverse Suit', (4, 9, 7, 4), 1100, 'epic'),
 }
 PIECES = [
@@ -129,21 +134,36 @@ def items():
         c.update(extra)
         out[name] = item('spidey:' + name, c, category)
 
+    # Holding USE keeps the web attached (like holding the swing trigger); letting go releases.
+    hold = {'use_duration': 3600, 'movement_modifier': 1.0}
     tool('web_shooter', 'Web Shooters', {
         'minecraft:max_stack_size': 1,
         'minecraft:durability': {'max_durability': 640},
         'minecraft:repairable': {'repair_items': [{'items': ['spidey:web_fluid'], 'repair_amount': 160}]},
-        'minecraft:cooldown': {'category': 'spidey_web', 'duration': 0.15},
+        'minecraft:use_modifiers': hold,
         'minecraft:interact_button': 'Thwip!',
         'minecraft:tags': {'tags': ['spidey:web_tool']},
     }, 'uncommon', 'equipment')
     tool('organic_webs', 'Organic Webs', {
         'minecraft:max_stack_size': 1,
         'minecraft:glint': True,
-        'minecraft:cooldown': {'category': 'spidey_web', 'duration': 0.15},
+        'minecraft:use_modifiers': hold,
         'minecraft:interact_button': 'Thwip!',
         'minecraft:tags': {'tags': ['spidey:web_tool']},
     }, 'rare', 'equipment')
+    tool('web_gadgets', 'Web Gadgets', {
+        'minecraft:max_stack_size': 1,
+        'minecraft:cooldown': {'category': 'spidey_gadget', 'duration': 0.5},
+        'minecraft:interact_button': 'Web Bomb',
+        'minecraft:tags': {'tags': ['spidey:ability']},
+    }, 'rare', 'equipment')
+    tool('symbiote_powers', 'Symbiote Powers', {
+        'minecraft:max_stack_size': 1,
+        'minecraft:glint': True,
+        'minecraft:cooldown': {'category': 'spidey_symbiote', 'duration': 0.5},
+        'minecraft:interact_button': 'Tendril Lash',
+        'minecraft:tags': {'tags': ['spidey:ability']},
+    }, 'epic', 'equipment')
     tool('web_fluid', 'Web Fluid', {'minecraft:max_stack_size': 64})
     tool('spider_phone', 'Spider-Phone', {
         'minecraft:max_stack_size': 1,
@@ -206,6 +226,31 @@ def items():
                     }
                 }
             })
+    # hand-held gear: 3D models on the real wrists/fists, or nothing at all for ability items
+    gear = {
+        # third value: what to hide in first person ('both' wrists, the 'left' hand only, or nothing)
+        'web_shooter': ('wrist_shooters', 'geometry.spidey.wrist_shooters', 'both'),
+        'organic_webs': ('empty', 'geometry.spidey.empty', None),
+        'web_gadgets': ('empty', 'geometry.spidey.empty', None),
+        'symbiote_powers': ('empty', 'geometry.spidey.empty', None),
+        'adamantium_claws': ('claws', 'geometry.spidey.claws', 'left'),
+        'katana': ('katana', 'geometry.spidey.katana', None),
+        'spider_phone': ('phone', 'geometry.spidey.phone', 'both'),
+    }
+    for name, (tex, geom, hide_fp) in gear.items():
+        desc = {
+            'identifier': f'spidey:{name}',
+            'materials': {'default': 'entity_alphatest', 'enchanted': 'entity_alphatest_glint'},
+            'textures': {'default': f'textures/spidey/entity/{tex}',
+                         'enchanted': 'textures/misc/enchanted_item_glint'},
+            'geometry': {'default': geom},
+            'render_controllers': ['controller.render.spidey.gear'],
+        }
+        if hide_fp:
+            full = 'animation.spidey.gear.hide_first_person' + ('' if hide_fp == 'both' else '_left')
+            desc['animations'] = {'hide_fp': full}
+            desc['scripts'] = {'animate': ['hide_fp']}
+        write(RP, f'attachables/{name}.json', {'format_version': '1.10.0', 'minecraft:attachable': {'description': desc}})
     write(RP, 'textures/item_texture.json', {
         'resource_pack_name': 'spidey', 'texture_name': 'atlas.items', 'texture_data': TEXTURES})
 
@@ -390,11 +435,11 @@ def projectile(family, dmg, power, gravity, size=0.25):
         'minecraft:pushable': {'is_pushable': False, 'is_pushable_by_piston': True},
         'minecraft:projectile': {
             'on_hit': {
-                'impact_damage': {'damage': dmg, 'knockback': True, 'destroy_on_hit': True},
+                'impact_damage': {'damage': {'min': dmg, 'max': dmg}, 'knockback': True, 'destroy_on_hit': True},
                 'remove_on_hit': {},
             },
             'power': power, 'gravity': gravity, 'inertia': 1.0, 'liquid_inertia': 0.8,
-            'anchor': 1, 'offset': [0, -0.1, 0], 'uncertainty_base': 0, 'uncertainty_multiplier': 0,
+            'anchor': 'eye_height', 'offset': [0, -0.1, 0], 'uncertainty_base': 0, 'uncertainty_multiplier': 0,
         },
         'minecraft:conditional_bandwidth_optimization': {},
     }
@@ -628,8 +673,13 @@ def animations():
     A['animation.spidey.tumble'] = anim({'rock': {'rotation': ['q.life_time * 200', 'q.life_time * 130', 0]}})
     A['animation.spidey.ball_spin'] = anim({'ball': {'rotation': ['q.life_time * 720', 0, 0]}})
     A['animation.spidey.rift.pulse'] = anim({
-        'tear': {'scale': ['1 + math.sin(q.life_time * 240) * 0.05', '1 + math.cos(q.life_time * 190) * 0.06', 1]},
-        'root': {'scale': ['math.min(q.life_time * 2, 1)', 'math.min(q.life_time * 2, 1)', 1]},
+        'root': {'scale': ['math.min(q.life_time * 1.5, 1)', 'math.min(q.life_time * 1.5, 1)', 1]},
+        'tear': {'scale': ['1 + math.sin(q.life_time * 240) * 0.06', '1 + math.cos(q.life_time * 190) * 0.04', 1]},
+        'halo': {'scale': ['1.05 + math.sin(q.life_time * 150 + 40) * 0.08', '1.03 + math.cos(q.life_time * 120) * 0.05', 1]},
+        'swirl0': {'rotation': [0, 0, 'q.life_time * 70'],
+                   'scale': ['1 + math.sin(q.life_time * 200) * 0.04', '1 + math.sin(q.life_time * 200) * 0.04', 1]},
+        'swirl1': {'rotation': [0, 0, '-q.life_time * 45']},
+        'debris': {'rotation': [0, 0, 'q.life_time * 25'], 'position': [0, 'math.sin(q.life_time * 60) * 0.8', 0]},
     })
     A['animation.spidey.core.spin'] = anim({
         'crystal': {'rotation': [0, 'q.life_time * 40', 0],
@@ -638,31 +688,17 @@ def animations():
                     'position': [0, 'math.sin(q.life_time * 100) * 1.5', 0]},
         'ring': {'rotation': ["15", "-q.life_time * (q.property('spidey:shield') ? 60 : 200)", '0']},
     })
-    # ---- player poses played from script (Entity.playAnimation)
-    A['animation.spidey.player.swing'] = anim({
-        'rightArm': {'rotation': [-165, 0, 8]},
-        'leftArm': {'rotation': ['-35 + math.sin(q.life_time * 200) * 10', 0, -30]},
-        'body': {'rotation': [8, 0, 0]},
-        'rightLeg': {'rotation': [-35, 0, 6]},
-        'leftLeg': {'rotation': [15, 0, -6]},
+    # ---- player poses played from script (Entity.playAnimation), see tools/player_anims.py
+    A.update(player_anims.build())
+    # ---- hand-held gear: hide wrist gear in first person (the arm itself is hidden there)
+    A['animation.spidey.gear.hide_first_person'] = anim({
+        'gearR': {'scale': ['c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0']},
+        'gearL': {'scale': ['c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0']},
     })
-    A['animation.spidey.player.dive'] = anim({
-        'rightArm': {'rotation': [-20, 0, 70]}, 'leftArm': {'rotation': [-20, 0, -70]},
-        'body': {'rotation': [10, 0, 0]},
-        'rightLeg': {'rotation': [20, 0, 15]}, 'leftLeg': {'rotation': [-10, 0, -15]},
+    # claws: the right-hand claws stay in view in first person, the left (arm not drawn there) hide
+    A['animation.spidey.gear.hide_first_person_left'] = anim({
+        'gearL': {'scale': ['c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0']},
     })
-    A['animation.spidey.player.zip'] = anim({
-        'rightArm': {'rotation': [-175, 0, 0]}, 'leftArm': {'rotation': [-175, 0, 0]},
-        'rightLeg': {'rotation': [10, 0, 0]}, 'leftLeg': {'rotation': [-10, 0, 0]},
-    })
-    A['animation.spidey.player.crawl'] = anim({
-        'rightArm': {'rotation': ['-150 + math.sin(q.life_time * 400) * 25', 0, 0]},
-        'leftArm': {'rotation': ['-150 - math.sin(q.life_time * 400) * 25', 0, 0]},
-        'rightLeg': {'rotation': ['-30 - math.sin(q.life_time * 400) * 20', 0, 0]},
-        'leftLeg': {'rotation': ['-30 + math.sin(q.life_time * 400) * 20', 0, 0]},
-    })
-    A['animation.spidey.player.thwip'] = anim({'rightArm': {'rotation': [-90, 0, 0]}}, loop=False, length=0.35)
-    A['animation.spidey.player.reset'] = anim({}, loop=False, length=0.05)
     write(RP, 'animations/spidey.animation.json', {'format_version': '1.8.0', 'animations': A})
     return A
 
@@ -706,7 +742,7 @@ def client_entities():
                                 material='entity_emissive')
     C['incursion_rift'] = client_entity('spidey:incursion_rift', 'textures/spidey/entity/rift', 'geometry.spidey.rift',
                                         {'pulse': 'animation.spidey.rift.pulse'}, material='entity_emissive',
-                                        scale=1.4)
+                                        scale=1.6)
     C['incursion_core'] = client_entity('spidey:incursion_core', 'textures/spidey/entity/core', 'geometry.spidey.core',
                                         {'spin': 'animation.spidey.core.spin'}, material='entity_emissive',
                                         scale=1.6)
@@ -727,7 +763,12 @@ def client_entities():
                 'geometry': 'Geometry.default',
                 'materials': [{'*': 'Material.default'}],
                 'textures': ['Texture.default'],
-            }
+            },
+            'controller.render.spidey.gear': {
+                'geometry': 'Geometry.default',
+                'materials': [{'*': 'variable.is_enchanted ? Material.enchanted : Material.default'}],
+                'textures': ['Texture.default', 'Texture.enchanted'],
+            },
         }
     })
     return C
@@ -893,6 +934,184 @@ def particles():
             'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('rift')},
     }, 'particles_add')
 
+    # ---- v1.1: combat, traversal and cinematic effects
+    fade = '1 - v.particle_age / v.particle_lifetime'
+    shrink = lambda sz: [f'{sz} * ({fade})', f'{sz} * ({fade})']  # noqa: E731
+    particle('spidey:hit_spark', {
+        'minecraft:emitter_rate_instant': {'num_particles': 12}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.15, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 'math.random(3, 6)',
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 7},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.15, 0.35)'},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.16), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('rift')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.85, 0.55, 1.0]},
+    }, 'particles_add')
+    particle('spidey:hit_spark_dark', {
+        'minecraft:emitter_rate_instant': {'num_particles': 14}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.2, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 'math.random(3, 7)',
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 6},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.2, 0.45)'},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.22), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('goo')},
+    })
+    particle('spidey:tendril', {
+        'minecraft:emitter_rate_instant': {'num_particles': 40}, **once,
+        'minecraft:emitter_shape_disc': {'radius': 0.4, 'plane_normal': 'y', 'direction': 'outwards',
+                                         'offset': [0, 1.0, 0]},
+        'minecraft:particle_initial_speed': 'math.random(6, 11)',
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 4,
+                                              'linear_acceleration': [0, 'math.sin(v.particle_age * 900) * 6', 0]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.3, 0.55)'},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.2), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('goo')},
+    })
+    particle('spidey:trail', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.45},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.07), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 1.0, 1.0, fade]},
+    }, 'particles_blend')
+    particle('spidey:sense_mark', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.3},
+        'minecraft:particle_appearance_billboard': {
+            'size': ['0.28 + math.sin(v.particle_age * 1400) * 0.05', '0.28 + math.sin(v.particle_age * 1400) * 0.05'],
+            'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('sense')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.25, 0.15, 1.0]},
+    }, 'particles_add')
+    particle('spidey:sense_danger', {
+        'minecraft:emitter_rate_instant': {'num_particles': 12}, **once,
+        'minecraft:emitter_shape_disc': {'radius': 0.6, 'plane_normal': 'y', 'direction': 'outwards',
+                                         'offset': [0, 0.35, 0]},
+        'minecraft:particle_initial_speed': 0.9,
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 2},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.55},
+        'minecraft:particle_appearance_billboard': {
+            'size': ['0.15 + math.sin(v.particle_age * 1600) * 0.04', '0.15 + math.sin(v.particle_age * 1600) * 0.04'],
+            'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('sense')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.2, 0.15, 1.0]},
+    }, 'particles_add')
+    particle('spidey:web_burst', {
+        'minecraft:emitter_rate_instant': {'num_particles': 40}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.5, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 'math.random(4, 8)',
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, -6, 0], 'linear_drag_coefficient': 3},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.5, 1.0)'},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.25), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('splat')},
+    })
+    particle('spidey:wrap', {
+        'minecraft:emitter_rate_instant': {'num_particles': 18}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 1.2},
+        'minecraft:particle_motion_parametric': {'relative_position': [
+            'math.cos(v.particle_random_1 * 360 + v.particle_age * 500) * 0.55',
+            'v.particle_random_2 * 1.8',
+            'math.sin(v.particle_random_1 * 360 + v.particle_age * 500) * 0.55']},
+        'minecraft:particle_appearance_billboard': {'size': [0.14, 0.14], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('splat')},
+    })
+    particle('spidey:dna', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 60, 'max_particles': 120},
+        'minecraft:emitter_lifetime_once': {'active_time': 1.6},
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 1.4},
+        'minecraft:particle_motion_parametric': {'relative_position': [
+            'math.cos(v.particle_random_1 * 720 + (v.particle_random_2 > 0.5 ? 180 : 0)) * 0.75',
+            'v.particle_random_1 * 2.2',
+            'math.sin(v.particle_random_1 * 720 + (v.particle_random_2 > 0.5 ? 180 : 0)) * 0.75']},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.12), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [
+            'v.particle_random_2 > 0.5 ? 1.0 : 0.25', '0.2', 'v.particle_random_2 > 0.5 ? 0.25 : 1.0', 1.0]},
+    }, 'particles_add')
+    particle('spidey:goo_spiral', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 80, 'max_particles': 200},
+        'minecraft:emitter_lifetime_once': {'active_time': 1.0},
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.9},
+        'minecraft:particle_motion_parametric': {'relative_position': [
+            'math.cos(v.particle_random_1 * 360 + v.particle_age * 400) * (1.1 - v.particle_age)',
+            'v.particle_random_2 * 2.0',
+            'math.sin(v.particle_random_1 * 360 + v.particle_age * 400) * (1.1 - v.particle_age)']},
+        'minecraft:particle_appearance_billboard': {'size': [0.16, 0.16], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('goo')},
+    })
+    particle('spidey:vortex', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 45, 'max_particles': 90},
+        'minecraft:emitter_lifetime_once': {'active_time': 1.0},
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 1.6},
+        'minecraft:particle_motion_parametric': {'relative_position': [
+            'math.cos(v.particle_random_1 * 360 + v.particle_age * 260) * 4.2 * (1 - v.particle_age / 1.6)',
+            'math.sin(v.particle_random_1 * 360 + v.particle_age * 260) * 5.2 * (1 - v.particle_age / 1.6)',
+            '(v.particle_random_2 - 0.5) * 0.6']},
+        'minecraft:particle_appearance_billboard': {'size': ['0.08 + 0.18 * (1 - v.particle_age / 1.6)',
+                                                             '0.08 + 0.18 * (1 - v.particle_age / 1.6)'],
+                                                    'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('rift')},
+        'minecraft:particle_appearance_tinting': {'color': [
+            'v.particle_random_3 > 0.5 ? 1.0 : 0.55', 'v.particle_random_3 > 0.5 ? 0.55 : 0.35', '1.0', 1.0]},
+    }, 'particles_add')
+    particle('spidey:rift_debris', {
+        'minecraft:emitter_rate_instant': {'num_particles': 8}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 7, 'direction': 'inwards', 'surface_only': True},
+        'minecraft:particle_initial_speed': 'math.random(3.5, 5.5)',
+        'minecraft:particle_motion_dynamic': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 1.4},
+        'minecraft:particle_appearance_billboard': {'size': ['math.random(0.12, 0.3)', 'math.random(0.12, 0.3)'],
+                                                    'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('ash')},
+        'minecraft:particle_appearance_tinting': {'color': [0.25, 0.2, 0.22, 1.0]},
+    })
+    particle('spidey:smoke', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 5, 'max_particles': 30},
+        'minecraft:emitter_lifetime_once': {'active_time': 1.0},
+        'minecraft:emitter_shape_disc': {'radius': 0.8, 'plane_normal': 'y', 'direction': [0, 1, 0]},
+        'minecraft:particle_initial_speed': 'math.random(1.2, 2.2)',
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': ['math.sin(v.particle_age * 40) * 0.3', 0.2, 0.15]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(5, 7)'},
+        'minecraft:particle_appearance_billboard': {
+            'size': ['0.6 + v.particle_age * 0.45', '0.6 + v.particle_age * 0.45'],
+            'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [0.16, 0.13, 0.13, '0.55 * (1 - v.particle_age / v.particle_lifetime)']},
+    }, 'particles_blend')
+    particle('spidey:meteor_trail', {
+        'minecraft:emitter_rate_instant': {'num_particles': 6}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.7, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 0.4,
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(1.0, 1.8)'},
+        'minecraft:particle_appearance_billboard': {
+            'size': ['0.4 + v.particle_age * 0.9', '0.4 + v.particle_age * 0.9'],
+            'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [
+            'math.lerp(1.0, 0.2, math.min(v.particle_age * 2, 1))', 'math.lerp(0.55, 0.18, math.min(v.particle_age * 2, 1))',
+            'math.lerp(0.15, 0.18, math.min(v.particle_age * 2, 1))', '0.8 * (1 - v.particle_age / v.particle_lifetime)']},
+    }, 'particles_blend')
+    particle('spidey:shockwave_dark', {
+        'minecraft:emitter_rate_instant': {'num_particles': 36}, **once,
+        'minecraft:emitter_shape_disc': {'radius': 0.5, 'plane_normal': 'y', 'direction': 'outwards',
+                                         'offset': [0, 0.2, 0]},
+        'minecraft:particle_initial_speed': 11,
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 5},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.6},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.5), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('goo')},
+    })
+    particle('spidey:focus', {
+        'minecraft:emitter_rate_instant': {'num_particles': 6}, **once,
+        'minecraft:emitter_shape_box': {'half_dimensions': [0.4, 0.9, 0.4], 'offset': [0, 0.9, 0],
+                                        'direction': [0, 1, 0]},
+        'minecraft:particle_initial_speed': 0.8,
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.6},
+        'minecraft:particle_appearance_billboard': {'size': shrink(0.1), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('gold')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.35, 0.25, 1.0]},
+    }, 'particles_add')
+
 
 # ---------------------------------------------------------------- sounds, fog, lang
 SOUNDS = {
@@ -901,7 +1120,12 @@ SOUNDS = {
     'rift': ('ambient', 1.0), 'rumble': ('ambient', 1.0), 'snikt': ('hostile', 1.0), 'slash': ('hostile', 0.8),
     'gunshot': ('hostile', 0.8), 'teleport': ('hostile', 0.9), 'roar': ('hostile', 1.0), 'core_hum': ('ambient', 0.7),
     'ui_open': ('ui', 0.5), 'chapter': ('ui', 0.8),
+    'punch': ('player', 0.8), 'kick_hit': ('player', 0.9), 'whoosh': ('player', 0.6), 'combo': ('player', 0.5),
+    'heavy_impact': ('player', 1.0), 'web_bomb': ('player', 0.9), 'blossom': ('player', 0.8),
+    'tendril': ('player', 0.9), 'surge': ('player', 1.0), 'glide': ('player', 0.4), 'heartbeat': ('player', 1.0),
+    'levelup': ('ui', 0.7), 'dodge': ('player', 0.7), 'wrap': ('player', 0.7),
 }
+MUSIC = {'theme': 0.55, 'symbiote': 0.6, 'incursion': 0.65, 'boss': 0.55}
 
 
 def sounds():
@@ -909,8 +1133,11 @@ def sounds():
     for k, (cat, vol) in SOUNDS.items():
         defs[f'spidey.{k}'] = {'category': cat, 'max_distance': 48.0,
                                'sounds': [{'name': f'sounds/spidey/{k}', 'volume': vol}]}
-    defs['spidey.music.boss'] = {'category': 'music', 'sounds': [
-        {'name': 'sounds/spidey/boss_music', 'stream': True, 'volume': 0.55}]}
+    for k, vol in MUSIC.items():
+        defs[f'spidey.music.{k}'] = {'category': 'music', 'sounds': [
+            {'name': f'sounds/spidey/music/{k}', 'stream': True, 'volume': vol}]}
+    defs['spidey.music.victory'] = {'category': 'music', 'sounds': [
+        {'name': 'sounds/spidey/music/victory', 'stream': True, 'volume': 0.8}]}
     write(RP, 'sounds/sound_definitions.json', {'format_version': '1.20.20', 'sound_definitions': defs})
 
 
@@ -1115,7 +1342,20 @@ def ui():
     write(RP, 'ui/server_form.json', data)
 
 
+def functions():
+    """/function spidey/complete_all (and friends): handy for players who prefer commands."""
+    fns = {
+        'complete_all': ['# Spider-Man: Incursion - finish every saga and unlock every reward (sagas stay replayable)',
+                         'scriptevent spidey:complete_all'],
+        'menu': ['# Open Spider-OS', 'scriptevent spidey:form'],
+        'powers': ['# Get spider powers right away', 'scriptevent spidey:powers'],
+    }
+    for name, lines in fns.items():
+        write(BP, f'functions/spidey/{name}.mcfunction', '\n'.join(lines) + '\n')
+
+
 def main():
+    functions()
     manifests()
     items()
     recipes()

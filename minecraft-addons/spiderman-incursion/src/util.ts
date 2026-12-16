@@ -109,7 +109,14 @@ export function cmd(target: Dimension | Entity, c: string): boolean {
   }
 }
 
+/**
+ * Give an effect. Without particles, anything a second or longer goes through /effect ... true
+ * (hideParticles), which reliably hides the swirls; shorter bursts use the script API.
+ */
 export function effect(e: Entity, id: string, ticks: number, amp = 0, particles = false) {
+  if (!particles && ticks >= 20) {
+    if (cmd(e, `effect @s ${id} ${Math.ceil(ticks / 20)} ${Math.max(0, Math.floor(amp))} true`)) return;
+  }
   safe(() => e.addEffect(id, ticks, { amplifier: amp, showParticles: particles }));
 }
 

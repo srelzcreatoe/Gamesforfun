@@ -1,7 +1,9 @@
 import {
-  BlockVolume, Dimension, EasingType, Entity, InputPermissionCategory, ItemStack, Player, system, Vector3, world,
+  BlockVolume, Dimension, Entity, ItemStack, Player, system, Vector3, world,
 } from '@minecraft/server';
 import { progress } from './bus';
+import { arrivalScene, victoryScene } from './cinema';
+import { stopMusic, victoryStinger } from './music';
 import { cityInfo, CitySink, generateCity, SIZE } from './citygen';
 import { data, save, wdata, wsave } from './data';
 import {
@@ -12,7 +14,7 @@ import {
  *  "torn loose from its universe" look. */
 export const ORIGIN: Vector3 = { x: 30000, y: 140, z: 30000 };
 export const END = 'minecraft:the_end';
-const CITY_VERSION = 1;
+const CITY_VERSION = 2;
 const INFO = cityInfo();
 
 export const toWorld = (v: Vector3): Vector3 => ({ x: ORIGIN.x + v.x, y: ORIGIN.y + v.y, z: ORIGIN.z + v.z });
@@ -102,6 +104,13 @@ export function buildCity(then?: () => void) {
 function* job(dim: Dimension): Generator<void, void, void> {
   const sink = new WorldSink(dim);
   const t0 = Date.now();
+  if (wdata().cityVersion > 0) {
+    // an older city is standing: wipe it first so nothing of it is left floating
+    for (let y = -30; y <= 255 - ORIGIN.y; y++) {
+      sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, 'minecraft:air');
+      if (y % 3 === 0) yield;
+    }
+  }
   for (const pct of generateCity(sink)) {
     buildPct = pct;
     yield;
@@ -206,32 +215,17 @@ export function enterCity(p: Player) {
 }
 
 function arrivalCinematic(p: Player) {
-  const cam = safe(() => p.camera);
-  if (!cam) return;
   const arrival = toWorld(INFO.arrival);
-  safe(() => p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, false));
-  safe(() => cam.setCamera('minecraft:free', {
-    location: toWorld({ x: 40, y: 70, z: 20 }), facingLocation: toWorld(INFO.planet),
-  }));
-  safe(() => cam.setCamera('minecraft:free', {
-    location: toWorld({ x: 30, y: 30, z: 60 }), facingLocation: toWorld({ x: 80, y: 20, z: 100 }),
-    easeOptions: { easeTime: 4, easeType: EasingType.InOutSine },
-  }));
-  title(p, '§c§lEARTH-96283', '§7A New York that lost its war with the multiverse', 90);
   sound(p.dimension, 'spidey.rumble', arrival, 1.5, 0.5);
-  system.runTimeout(() => {
-    safe(() => cam.setCamera('minecraft:free', {
-      location: V.add(arrival, { x: -5, y: 2.8, z: 0 }), facingLocation: V.add(arrival, { x: 8, y: 1.5, z: 0 }),
-      easeOptions: { easeTime: 2.5, easeType: EasingType.InOutCubic },
-    }));
-  }, 85);
-  system.runTimeout(() => {
-    safe(() => cam.clear());
-    safe(() => p.inputPermissions.setPermissionCategory(InputPermissionCategory.Movement, true));
+  arrivalScene(p, {
+    arrival, planet: toWorld(INFO.planet), rift: toWorld(INFO.exitRift), skyline: toWorld({ x: 80, y: 20, z: 100 }),
+    high: toWorld({ x: 40, y: 70, z: 20 }), mid: toWorld({ x: 22, y: 14, z: 70 }),
+  }, () => {
+    if (!valid(p)) return;
     const d = data(p);
     tell(p, '§fThis is §cEarth-96283§f — or what\'s left of it. Another Earth hangs in the sky. ' +
       (d.saga === 4 ? 'Find the §bEcho Fragments§f, then the §dIncursion Core§f.' : 'The rift on the bridge leads home.'));
-  }, 140);
+  });
 }
 
 export function exitCity(p: Player) {
@@ -243,7 +237,7 @@ export function exitCity(p: Player) {
   system.runTimeout(() => {
     if (!valid(p)) return;
     removeFog(p);
-    safe(() => p.stopMusic());
+    stopMusic(p);
     if (home) {
       safe(() => p.teleport({ x: home.x, y: home.y + 0.2, z: home.z }, { dimension: world.getDimension(home.dim) }));
     } else {
@@ -283,7 +277,10 @@ export function tickRifts() {
         continue;
       }
       const center = V.add(r.location, { x: 0, y: 1.6, z: 0 });
+      particle(dim, 'spidey:vortex', center);
       if (system.currentTick % 10 === 0) particle(dim, 'spidey:portal_swirl', center);
+      if (system.currentTick % 15 === 0) particle(dim, 'spidey:rift_debris', center);
+      if (system.currentTick % 20 === 0) particle(dim, 'spidey:rift_spark', V.add(center, { x: rand(-1.5, 1.5), y: rand(-1.5, 1.5), z: rand(-1.5, 1.5) }));
       if (system.currentTick % 60 === 0) sound(dim, 'spidey.rift', center, 0.6, rand(0.9, 1.1));
       for (const p of safe(() => dim.getPlayers({ location: center, maxDistance: 2.2 }), []) ?? []) {
         if ((travelCooldown.get(p.id) ?? 0) > system.currentTick) continue;
@@ -313,6 +310,14 @@ export function tickCityPlayer(p: Player) {
   if (t % 20 === 0) {
     particle(p.dimension, 'spidey:ash', V.add(p.location, { x: 0, y: 6, z: 0 }));
     if (Math.random() < 0.5) particle(p.dimension, 'spidey:ember', p.location);
+    if (Math.random() < 0.35) {
+      particle(p.dimension, 'spidey:smoke', V.add(p.location, { x: rand(-14, 14), y: rand(2, 10), z: rand(-14, 14) }));
+    }
+  }
+  // the colliding Earth pulls debris up toward the sky
+  if (t % 30 === 0) {
+    const r = toWorld(INFO.arena);
+    particle(p.dimension, 'spidey:rift_debris', { x: r.x + rand(-20, 20), y: r.y + rand(5, 30), z: r.z + rand(-20, 20) });
   }
   // the void spits you back
   if (p.location.y < ORIGIN.y - 48) {
@@ -382,7 +387,6 @@ function triggerArena(p: Player) {
   sound(endDim(), 'spidey.snikt', toWorld(INFO.wolverine), 2, 1);
   for (const pl of cityPlayers()) {
     title(pl, '§c§lDEADPOOL §f& §e§lWOLVERINE', '§7Guardians of the Incursion Core', 90);
-    if (data(pl).settings.music) safe(() => pl.playMusic('spidey.music.boss', { loop: true, fade: 2, volume: 0.8 }));
   }
   system.runTimeout(() => {
     for (const pl of cityPlayers()) {
@@ -427,8 +431,8 @@ export function onCityDeath(type: string, where: Vector3) {
       }, i * 6);
     }
     for (const pl of cityPlayers()) {
-      safe(() => pl.stopMusic());
-      safe(() => pl.camera.fade({ fadeTime: { fadeInTime: 0.2, holdTime: 0.5, fadeOutTime: 2 }, fadeColor: { red: 1, green: 1, blue: 1 } }));
+      victoryStinger(pl);
+      victoryScene(pl, where, toWorld(INFO.planet), () => undefined);
       title(pl, '§6§lINCURSION AVERTED', '§fThe two Earths begin to drift apart', 100);
       progress(pl, 'core_dead');
       const d = data(pl);

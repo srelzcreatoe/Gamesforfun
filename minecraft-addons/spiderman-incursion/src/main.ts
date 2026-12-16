@@ -1,8 +1,15 @@
 import {
-  Entity, ItemStack, Player, ScriptEventSource, system, Vector3, world,
+  ButtonState, Entity, InputButton, ItemStack, Player, ScriptEventSource, system, Vector3, world,
 } from '@minecraft/server';
+import { ensureAbilities } from './abilities';
 import { onBossDeath, onBossHurt, forgetBrain, tickBosses } from './bosses';
 import { progress } from './bus';
+import { abort as abortCinematic, biteScene, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
+import { dropCombat, killXp, onMeleeHit, useSymbiotePower } from './combat';
+import { forgetEffects } from './effects';
+import { dropMusic, noteSwing, tickMusic } from './music';
+import { dropPose } from './pose';
+import { addXp } from './stats';
 import { data, flush, forget, save, wdata, wsave } from './data';
 import {
   buildCity, enterCity, ensureCityEntities, exitCity, inCity, onCityDeath, removeFog, tickCityPlayer, tickRifts,
@@ -11,29 +18,70 @@ import {
 import {
   bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, statusLine, tickMutation,
 } from './mutation';
-import { dropState, onPlayerHurt, onWebBallHit, release, setVelocity, state, tickPowers, useWebTool, WEB_TOOLS } from './powers';
-import { checkState, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
+import {
+  dropState, onButton, onPlayerHurt, onWebBallHit, release, setVelocity, state, tickPowers, useGadget, useWebTool,
+  WEB_TOOLS, webPress, webRelease,
+} from './powers';
+import { checkState, completeAll, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
 import { giveSuit, SuitId, worn } from './suits';
 import { openHome } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid } from './util';
 
+const NOT_ENEMIES = new Set(['spidey:altered_spider', 'spidey:web_ball', 'spidey:bullet', 'spidey:incursion_rift',
+  'spidey:incursion_planet', 'spidey:echo_fragment', 'spidey:meteor', 'spidey:symbiote']);
 const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minecraft:ghast', 'minecraft:phantom', 'minecraft:shulker']);
 
 // ------------------------------------------------------------------ item use
 const lastUse = new Map<string, number>();
 
-function handleUse(p: Player, item: ItemStack | undefined) {
+const HUD_ITEMS = [...WEB_TOOLS, 'spidey:spider_phone', 'spidey:web_gadgets', 'spidey:symbiote_powers'];
+
+function handleUse(p: Player, item: ItemStack | undefined, source: 'use' | 'block' = 'use') {
   if (!item) return;
+  if (inCinematic(p)) return;
+  if (WEB_TOOLS.includes(item.typeId)) {
+    webPress(p, item, source);
+    return;
+  }
   const t = system.currentTick;
   const key = p.id + item.typeId;
   if ((lastUse.get(key) ?? -9) >= t - 2) return;
   lastUse.set(key, t);
-  if (WEB_TOOLS.includes(item.typeId)) useWebTool(p, item);
-  else if (item.typeId === 'spidey:spider_phone') openHome(p);
+  if (item.typeId === 'spidey:spider_phone') openHome(p);
   else if (item.typeId === 'spidey:altered_spider_jar') useJar(p);
+  else if (item.typeId === 'spidey:web_gadgets') useGadget(p);
+  else if (item.typeId === 'spidey:symbiote_powers') useSymbiotePower(p);
 }
 
 world.afterEvents.itemUse.subscribe((ev) => handleUse(ev.source, ev.itemStack));
+
+// web tools can be held down: press = shoot a web, let go = release the swing
+world.afterEvents.itemStartUse.subscribe((ev) => {
+  if (!WEB_TOOLS.includes(ev.itemStack.typeId) || inCinematic(ev.source)) return;
+  webPress(ev.source, ev.itemStack, 'start');
+});
+world.afterEvents.itemStopUse.subscribe((ev) => {
+  if (ev.itemStack && WEB_TOOLS.includes(ev.itemStack.typeId)) webRelease(ev.source);
+});
+world.afterEvents.itemReleaseUse.subscribe((ev) => {
+  if (ev.itemStack && WEB_TOOLS.includes(ev.itemStack.typeId)) webRelease(ev.source);
+});
+
+function buttonInput(p: Player, button: InputButton, st: ButtonState) {
+  if (inCinematic(p)) {
+    if (button === InputButton.Sneak && st === ButtonState.Pressed) skipCinematic(p);
+    return;
+  }
+  onButton(p, button, st);
+}
+
+world.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev.button, ev.newButtonState));
+
+world.afterEvents.entityHitEntity.subscribe((ev) => {
+  const a = ev.damagingEntity;
+  if (a?.typeId !== 'minecraft:player') return;
+  onMeleeHit(a as Player, ev.hitEntity);
+});
 
 world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   const p = ev.player;
@@ -50,8 +98,8 @@ world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
     }
     return;
   }
-  if (ev.isFirstEvent && ev.itemStack && (WEB_TOOLS.includes(ev.itemStack.typeId) || ev.itemStack.typeId === 'spidey:spider_phone')) {
-    handleUse(p, ev.itemStack);
+  if (ev.isFirstEvent && ev.itemStack && HUD_ITEMS.includes(ev.itemStack.typeId)) {
+    handleUse(p, ev.itemStack, 'block');
   }
 });
 
@@ -150,11 +198,13 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const p = killer(ev.damageSource);
   if (!p) return;
   const d = data(p);
-  const hostile = type.startsWith('spidey:') ? type !== 'spidey:altered_spider' :
+  const hostile = type.startsWith('spidey:') ? !NOT_ENEMIES.has(type) :
     (safe(() => dead.matches({ families: ['monster'] }), false) || HOSTILE_EXTRA.has(type));
   if (!hostile) return;
   d.stats.kills++;
   save(p);
+  const boss = type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool' || type === 'spidey:incursion_core';
+  killXp(p, dead, safe(() => dead.getComponent('minecraft:health')?.effectiveMax) ?? 20, boss);
   progress(p, 'kill');
   if (type === 'spidey:thug') progress(p, 'thug');
   const w = worn(p);
@@ -165,20 +215,22 @@ world.afterEvents.entityDie.subscribe((ev) => {
   if (w.full === 'multiverse') effect(p, 'regeneration', 60, 1);
 });
 
+// the projectile may already be gone when these fire: only read what the event itself carries
 world.afterEvents.projectileHitEntity.subscribe((ev) => {
-  if (ev.projectile?.typeId !== 'spidey:web_ball') return;
+  if (safe(() => ev.projectile.typeId) !== 'spidey:web_ball') return;
   const hit = safe(() => ev.getEntityHit().entity);
-  onWebBallHit(ev.projectile, hit, ev.location);
+  onWebBallHit(safe(() => ev.projectile.id) ?? '', ev.source, ev.dimension, hit, ev.location);
 });
 
 world.afterEvents.projectileHitBlock.subscribe((ev) => {
   if (safe(() => ev.projectile.typeId) !== 'spidey:web_ball') return;
-  onWebBallHit(ev.projectile, undefined, ev.location);
+  onWebBallHit(safe(() => ev.projectile.id) ?? '', ev.source, ev.dimension, undefined, ev.location);
 });
 
 // ------------------------------------------------------------------ players
 world.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
+  restoreIfStuck(p);
   if (!inCity(p)) removeFog(p);
   const d = data(p);
   if (ev.initialSpawn && !d.welcomed) {
@@ -186,9 +238,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
     save(p);
     system.runTimeout(() => {
       if (!valid(p)) return;
-      const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-      const left = inv?.addItem(new ItemStack('spidey:spider_phone', 1));
-      if (left) p.dimension.spawnItem(left, p.location);
+      ensureAbilities(p);
       title(p, '§c§lSPIDER-MAN§r §6§lINCURSION', '§7Unofficial fan add-on · use the Spider-Phone', 90);
       tell(p, '§fWelcome! You got a §eSpider-Phone§f. Use it to open §cSpider-OS§f: start the sagas, or hit ' +
         '§eQuick Start§f to swing right away.');
@@ -199,7 +249,12 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
 world.beforeEvents.playerLeave.subscribe((ev) => {
   const id = ev.player.id;
   system.run(() => {
+    abortCinematic(id);
     dropState(id);
+    dropPose(id);
+    dropCombat(id);
+    dropMusic(id);
+    forgetEffects(id);
     forget(id);
   });
 });
@@ -210,9 +265,14 @@ system.runInterval(() => {
   for (const p of players()) {
     try {
       tickPowers(p);
+      if (state(p).swing) noteSwing(p);
       tickCityPlayer(p);
       if (t % 20 === 0) tickMutation(p);
-      if (t % 40 === 0) checkState(p);
+      if (t % 40 === 0) {
+        checkState(p);
+        music(p);
+        ensureAbilities(p);
+      }
       if (t % 10 === 0) hud(p);
     } catch (e) {
       console.warn(`[spidey] player tick: ${e}`);
@@ -224,11 +284,20 @@ system.runInterval(() => {
   if (t % 1200 === 0) randomThugNight();
 }, 1);
 
+function music(p: Player) {
+  const d = data(p);
+  const near = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 48, families: ['spidey_boss'] }), []) ?? [];
+  const venom = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 48, type: 'spidey:venom' }), []) ?? [];
+  const boss = [...near, ...venom].some((e) => e.typeId !== 'spidey:incursion_core' ||
+    safe(() => e.getProperty('spidey:shield')) === false);
+  tickMusic(p, { boss, city: inCity(p), symbiote: d.bonded || worn(p).full === 'black', saga: d.saga });
+}
+
 function hud(p: Player) {
   const d = data(p);
-  if (!d.settings.hud) return;
+  if (!d.settings.hud || inCinematic(p)) return;
   const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
-  if (!held || !(WEB_TOOLS.includes(held) || held === 'spidey:spider_phone')) return;
+  if (!held || !HUD_ITEMS.includes(held)) return;
   if (system.currentTick - state(p).lastAlert < 50) return;
   actionbar(p, statusLine(p));
 }
@@ -314,7 +383,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'items': {
       const ids = ['web_shooter', 'organic_webs', 'web_fluid', 'spider_phone', 'arachnid_hormone', 'hormone_suppressant',
         'spider_dna', 'wheat_cakes', 'symbiote_sample', 'adamantium_claws', 'katana', 'incursion_shard', 'echo_fragment',
-        'altered_spider_jar'];
+        'altered_spider_jar', 'web_gadgets', 'symbiote_powers'];
       for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
       let ok = 0;
       for (const id of ids) {
@@ -372,6 +441,49 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'powers':
       if (p) grantPowers(p, 'skip');
       return log('powers granted');
+    case 'complete_all':
+      if (p) completeAll(p);
+      return log('all sagas complete');
+    case 'xp':
+      if (p) addXp(p, Number(args[0] ?? 100), 'debug');
+      return log(`level ${p ? data(p).hero.level : '?'} points ${p ? data(p).hero.points : '?'}`);
+    case 'cine':
+      if (p && args[0] === 'bite') biteScene(p, () => log('bite scene done'));
+      if (p && args[0] === 'bond') bondSymbiote(p);
+      if (p && args[0] === 'victory') {
+        const f = p.getViewDirection();
+        const core = { x: p.location.x + f.x * 6, y: p.location.y + 2, z: p.location.z + f.z * 6 };
+        victoryScene(p, core, { x: core.x + f.x * 80, y: core.y + 60, z: core.z + f.z * 80 }, () => log('victory scene done'));
+      }
+      if (p && args[0] === 'status') return log(`in cinematic: ${inCinematic(p)}`);
+      return log(`cine ${args[0]}`);
+    case 'press':
+      // simulate pressing/holding use with web shooters: press | hold | let
+      if (p) {
+        const it = new ItemStack('spidey:web_shooter', 1);
+        if (args[0] === 'let') webRelease(p);
+        else webPress(p, it, args[0] === 'hold' ? 'start' : 'use');
+        log(`swinging=${!!state(p).swing} held=${state(p).swing?.held} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
+      }
+      return;
+    case 'btn':
+      // simulate a button press: btn jump|sneak [press|release]
+      if (p) {
+        buttonInput(p, args[0] === 'sneak' ? InputButton.Sneak : InputButton.Jump,
+          args[1] === 'release' ? ButtonState.Released : ButtonState.Pressed);
+        const s = state(p);
+        log(`after btn ${args[0]}: glide=${s.glide} slam=${s.slam} airborne=${s.airborne}`);
+      }
+      return;
+    case 'state':
+      if (p) {
+        const s = state(p);
+        const sw = s.swing;
+        const f1 = (n: number) => n.toFixed(1);
+        const sws = sw ? ` pivot=(${f1(sw.anchor.x)},${f1(sw.anchor.y)},${f1(sw.anchor.z)}) len=${f1(sw.len)} engaged=${sw.engaged} sky=${sw.sky}` : '';
+        log(`swing=${!!sw}${sws} zip=${!!s.zip} crawl=${s.crawl} glide=${s.glide} focus=${s.focus} v=${JSON.stringify(p.getVelocity())}`);
+      }
+      return;
     case 'suit':
       if (p) giveSuit(p, (args[0] ?? 'bnd') as SuitId);
       return log('suit given');

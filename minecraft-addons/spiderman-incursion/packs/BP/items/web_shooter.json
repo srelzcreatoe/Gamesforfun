@@ -27,9 +27,9 @@
           }
         ]
       },
-      "minecraft:cooldown": {
-        "category": "spidey_web",
-        "duration": 0.15
+      "minecraft:use_modifiers": {
+        "use_duration": 3600,
+        "movement_modifier": 1.0
       },
       "minecraft:interact_button": "Thwip!",
       "minecraft:tags": {

@@ -25,7 +25,10 @@
       "minecraft:projectile": {
         "on_hit": {
           "impact_damage": {
-            "damage": 4,
+            "damage": {
+              "min": 4,
+              "max": 4
+            },
             "knockback": true,
             "destroy_on_hit": true
           },
@@ -35,7 +38,7 @@
         "gravity": 0.0,
         "inertia": 1.0,
         "liquid_inertia": 0.8,
-        "anchor": 1,
+        "anchor": "eye_height",
         "offset": [
           0,
           -0.1,

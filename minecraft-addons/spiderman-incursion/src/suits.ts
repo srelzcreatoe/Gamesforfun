@@ -36,10 +36,12 @@ export const SUITS: SuitDef[] = [
     speed: 1, jump: 1, strength: -1, resist: 0, swing: 1.15, dodge: 0.6,
   },
   {
-    id: 'black', name: 'Black Suit', color: '§8',
-    blurb: 'Living alien fabric. Stronger, faster, angrier. It wants to stay.',
-    perks: ['Strength II', 'Speed I', 'Jump Boost II', 'Resistance I', 'Builds symbiote corruption'],
-    speed: 0, jump: 1, strength: 1, resist: 0, swing: 1.15, dodge: 0.5,
+    id: 'black', name: 'Symbiote Suit', color: '§8',
+    blurb: 'A living alien. Far stronger than anything built on Earth: it heals you, hardens on impact and ' +
+      'hits like a truck. It also wants to stay, forever.',
+    perks: ['Strength IV', 'Resistance III', 'Regeneration', '+4 Strength/Durability/Health ranks', 'Speed II',
+      'Jump Boost III', '+40% swing speed', 'Tendril Lash & Symbiote Surge', 'Builds symbiote corruption'],
+    speed: 1, jump: 2, strength: 3, resist: 2, swing: 1.4, dodge: 0.75,
   },
   {
     id: 'multiverse', name: 'Multiverse Suit', color: '§6',

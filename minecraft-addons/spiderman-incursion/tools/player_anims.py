@@ -1,0 +1,381 @@
+"""Player pose animations, played from script with Entity.playAnimation on two controllers:
+
+  spidey.pose  - body states (swinging, falling, gliding, crawling, wall-running, zipping, landings)
+  spidey.act   - quick actions on top (web shots, punches, kicks, gadgets, symbiote moves)
+
+Rules every animation here follows:
+  * Additive on top of the vanilla player animations (no override), so vanilla keeps working.
+  * Every term is multiplied by (1 - variable.is_first_person): the first-person arm is never touched.
+  * Poses fade in over 0.15 s (q.anim_time), one-shots use a smooth envelope, so nothing snaps.
+  * While a pose is active the vanilla walk cycle (variable.tcos0) is cancelled, so the limbs
+    don't "walk" in mid-air.
+  * Whole-body rotations turn around the hips (root rotation + position compensation), so
+    the model flips in place instead of swinging around its feet.
+  * Never an empty "bones" object (Bedrock rejects the whole file if one animation has none).
+
+Bedrock conventions used: arm rotation x = -90 points the arm forward, -180 straight up; rightArm z > 0
+and leftArm z < 0 move the arms outward; leg x < 0 swings the leg forward; root rotation x > 0 pitches
+the top of the body forward; root position z > 0 moves the model backward.
+"""
+
+FP = '(1.0 - variable.is_first_person)'
+FADE = 'math.min(q.anim_time / 0.15, 1.0)'
+K = f'({FP} * {FADE})'
+HIP = 14.0  # pivot height (model px) used for whole-body rotations
+
+# vanilla walk-cycle cancellation (move.arms / move.legs)
+CANCEL = {
+    'leftArm': '-variable.tcos0',
+    'rightArm': 'variable.tcos0',
+    'leftLeg': 'variable.tcos0 * 1.4',
+    'rightLeg': '-variable.tcos0 * 1.4',
+}
+
+VS = 'q.vertical_speed'
+GS = 'math.min(q.ground_speed, 24.0)'
+
+
+def _num(v):
+    if isinstance(v, (int, float)):
+        return f'{float(v):.3f}'.rstrip('0').rstrip('.') if v != int(v) else str(int(v))
+    return f'({v})'
+
+
+def term(v, k=K):
+    """Scale an expression (or number) by the pose weight."""
+    if v in (0, 0.0, '0'):
+        return 0
+    return f'{_num(v)} * {k}'
+
+
+def rot(x=0, y=0, z=0, k=K):
+    return [term(x, k), term(y, k), term(z, k)]
+
+
+def body_turn(theta, axis='x', k=K, hip=HIP):
+    """Root rotation by `theta` degrees around the hips, with position compensation."""
+    t = f'({theta}) * {k}'
+    if axis == 'x':
+        return {'rotation': [t, 0, 0],
+                'position': [0, f'{hip} * (1.0 - math.cos({t}))', f'{hip} * math.sin({t})']}
+    # Bedrock rotates bones by Rx(-a) / Rz(-a) in model space (arm x = -90 points forward, a positive
+    # z swings the right arm outward), so keeping the hips still needs +sin on z for flips but -sin
+    # on x for cartwheels
+    if axis == 'z':
+        return {'rotation': [0, 0, t],
+                'position': [f'-{hip} * math.sin({t})', f'{hip} * (1.0 - math.cos({t}))', 0]}
+    return {'rotation': [0, t, 0]}
+
+
+def with_cancel(bones, k=FP):
+    """Add the walk-cycle cancellation to the limb bones (kept for one-shots too)."""
+    out = {}
+    for name, b in bones.items():
+        b = dict(b)
+        if name in CANCEL:
+            r = list(b.get('rotation', [0, 0, 0]))
+            extra = f'{CANCEL[name]} * {k}'
+            r[0] = extra if r[0] in (0, 0.0) else f'{r[0]} + {extra}'
+            b['rotation'] = r
+        out[name] = b
+    for name, expr in CANCEL.items():
+        if name not in out:
+            out[name] = {'rotation': [f'{expr} * {k}', 0, 0]}
+    return out
+
+
+def mirror(bones):
+    """Left/right mirror of a bone map: swap sides, negate y and z rotations and x positions."""
+    def neg(v):
+        if isinstance(v, (int, float)):
+            return -v
+        return f'-({v})'
+    out = {}
+    for name, b in bones.items():
+        nn = name.replace('right', '#').replace('left', 'right').replace('#', 'left')
+        nb = {}
+        if 'rotation' in b:
+            r = b['rotation']
+            nb['rotation'] = [r[0], neg(r[1]) if r[1] not in (0, 0.0) else 0, neg(r[2]) if r[2] not in (0, 0.0) else 0]
+        if 'position' in b:
+            ps = b['position']
+            nb['position'] = [neg(ps[0]) if ps[0] not in (0, 0.0) else 0, ps[1], ps[2]]
+        out[nn] = nb
+    return out
+
+
+def pose(bones, cancel=True):
+    """A looping body pose (stopped by script / stopExpression)."""
+    return {'loop': True, 'animation_length': 600, 'bones': with_cancel(bones) if cancel else bones}
+
+
+def one_shot(bones, length, cancel=True):
+    return {'loop': False, 'animation_length': length, 'bones': with_cancel(bones) if cancel else bones}
+
+
+def env(attack, hold, release):
+    """Envelope 0 -> 1 -> 0: rise over `attack` s, hold until `hold`, fall to 0 at `release`."""
+    return (f'({FP} * math.clamp(q.anim_time / {attack}, 0.0, 1.0) * '
+            f'math.clamp(({release} - q.anim_time) / {release - hold}, 0.0, 1.0))')
+
+
+def ease(t0, t1):
+    """Smooth 0 -> 1 between t0 and t1 seconds (cosine ease)."""
+    return f'(0.5 - 0.5 * math.cos(math.clamp((q.anim_time - {t0}) / {t1 - t0}, 0.0, 1.0) * 180.0))'
+
+
+def build():
+    A = {}
+
+    # ------------------------------------------------------------------ swinging
+    # Body pitch follows the pendulum: leaning back on the up-swing, forward on the down-swing, so the
+    # web arm always points along the rope. Legs trail more the faster you go.
+    tilt = f'math.clamp(-{VS} * 2.4, -38.0, 38.0)'
+    swing_r = {
+        'root': body_turn(tilt),
+        'rightArm': {'rotation': rot('-158 + math.sin(q.life_time * 120) * 3', 0, 14)},
+        'leftArm': {'rotation': rot(f'-28 + math.sin(q.life_time * 160) * 8 - {GS} * 0.6', 10, f'-38 - {GS} * 0.5')},
+        'body': {'rotation': rot(6, -8, 0)},
+        'rightLeg': {'rotation': rot(f'-52 + math.clamp({VS} * 1.5, -20, 20)', 0, 7)},
+        'leftLeg': {'rotation': rot(f'-8 + {GS} * 0.9', 0, -6)},
+        'head': {'rotation': rot(-6, 0, 0)},
+    }
+    A['swing_r'] = pose(swing_r)
+    A['swing_l'] = pose(mirror(swing_r))
+
+    # ------------------------------------------------------------------ release tricks (then dive pose)
+    def release(theta, axis, tuck_t=0.5):
+        tk = ease(0, 0.12) + ' * (1.0 - ' + ease(0.38, 0.6) + ')'   # tuck in, then open up
+        dive = ease(0.42, 0.75)
+        b = {
+            'root': body_turn(theta, axis, k=FP),
+            'rightArm': {'rotation': [f'({tk} * -70 + {dive} * 25) * {FP}', 0,
+                                      f'({tk} * -10 + {dive} * 62) * {FP}']},
+            'leftArm': {'rotation': [f'({tk} * -70 + {dive} * 25) * {FP}', 0,
+                                     f'({tk} * 10 - {dive} * 62) * {FP}']},
+            'rightLeg': {'rotation': [f'({tk} * -75 + {dive} * 22) * {FP}', 0, f'{dive} * 10 * {FP}']},
+            'leftLeg': {'rotation': [f'({tk} * -75 + {dive} * 8) * {FP}', 0, f'{dive} * -10 * {FP}']},
+            'body': {'rotation': [f'{tk} * 18 * {FP}', 0, 0]},
+        }
+        return {'loop': 'hold_on_last_frame', 'animation_length': 0.8, 'bones': with_cancel(b)}
+    spin = ease(0, tuck_t := 0.5)
+    A['release_front'] = release(f'360 * {spin}', 'x')
+    A['release_back'] = release(f'-360 * {spin}', 'x')
+    A['release_spin'] = release(f'360 * {spin}', 'y')
+    A['release_side'] = release(f'360 * {spin}', 'z')
+
+    # ------------------------------------------------------------------ falling / diving
+    fall = f'math.clamp(-{VS} * 2.2, 0.0, 62.0)'
+    A['fall'] = pose({
+        'root': body_turn(fall),
+        'rightArm': {'rotation': rot(f'22 + math.sin(q.life_time * 300) * 6', 0, f'58 + math.cos(q.life_time * 260) * 6')},
+        'leftArm': {'rotation': rot(f'22 - math.sin(q.life_time * 300) * 6', 0, f'-58 - math.cos(q.life_time * 260) * 6')},
+        'rightLeg': {'rotation': rot(26, 0, 9)},
+        'leftLeg': {'rotation': rot(8, 0, -9)},
+        'head': {'rotation': rot(f'-{fall} * 0.6', 0, 0)},
+    })
+
+    # ------------------------------------------------------------------ web wings glide
+    A['glide'] = pose({
+        'root': body_turn(72),
+        'rightArm': {'rotation': rot('8 + math.sin(q.life_time * 140) * 4', 0, '84 + math.sin(q.life_time * 90) * 3')},
+        'leftArm': {'rotation': rot('8 + math.sin(q.life_time * 140) * 4', 0, '-84 - math.sin(q.life_time * 90) * 3')},
+        'rightLeg': {'rotation': rot(6, 0, 7)},
+        'leftLeg': {'rotation': rot(6, 0, -7)},
+        'head': {'rotation': rot(-55, 0, 0)},
+    })
+
+    # ------------------------------------------------------------------ wall crawl / wall run
+    climb = f'math.sin(q.life_time * 420) * math.min(math.abs({VS}) * 0.45, 1.0)'
+    A['crawl'] = pose({
+        'root': body_turn(14, hip=8),
+        'rightArm': {'rotation': rot(f'-148 + {climb} * 28', 0, 22)},
+        'leftArm': {'rotation': rot(f'-148 - {climb} * 28', 0, -22)},
+        'rightLeg': {'rotation': rot(f'-48 - {climb} * 22', 0, 24)},
+        'leftLeg': {'rotation': rot(f'-48 + {climb} * 22', 0, -24)},
+        'head': {'rotation': rot(-24, 0, 0)},
+    })
+    run = 'math.sin(q.life_time * 900)'
+    A['wall_run'] = pose({
+        'root': body_turn(-32, hip=10),
+        'rightArm': {'rotation': rot(f'{run} * 55 - 15', 0, 8)},
+        'leftArm': {'rotation': rot(f'-{run} * 55 - 15', 0, -8)},
+        'rightLeg': {'rotation': rot(f'-{run} * 60 - 30', 0, 0)},
+        'leftLeg': {'rotation': rot(f'{run} * 60 - 30', 0, 0)},
+        'body': {'rotation': rot(-6, 0, 0)},
+    })
+
+    # ------------------------------------------------------------------ web zip
+    A['zip'] = pose({
+        'root': body_turn(26),
+        'rightArm': {'rotation': rot(-160, 0, 9)},
+        'leftArm': {'rotation': rot(-160, 0, -9)},
+        'rightLeg': {'rotation': rot(28, 0, 5)},
+        'leftLeg': {'rotation': rot(40, 0, -5)},
+        'head': {'rotation': rot(-20, 0, 0)},
+    })
+
+    # ------------------------------------------------------------------ landings
+    e = env(0.06, 0.5, 0.85)
+    A['land_hero'] = one_shot({
+        'root': {'position': [0, f'-5.5 * {e}', 0], 'rotation': [f'24 * {e}', 0, 0]},
+        'rightArm': {'rotation': [f'-28 * {e}', 0, f'8 * {e}']},
+        'leftArm': {'rotation': [f'35 * {e}', 0, f'-55 * {e}']},
+        'rightLeg': {'rotation': [f'-78 * {e}', 0, f'6 * {e}']},
+        'leftLeg': {'rotation': [f'48 * {e}', 0, f'-4 * {e}']},
+        'head': {'rotation': [f'-22 * {e}', 0, 0]},
+    }, 0.9)
+    rl = ease(0, 0.45)
+    tk = f'{FP} * math.sin(math.clamp(q.anim_time / 0.5, 0.0, 1.0) * 180.0)'
+    A['land_roll'] = one_shot({
+        'root': body_turn(f'360 * {rl}', 'x', k=FP, hip=7),
+        'rightArm': {'rotation': [f'-70 * {tk}', 0, 0]},
+        'leftArm': {'rotation': [f'-70 * {tk}', 0, 0]},
+        'rightLeg': {'rotation': [f'-85 * {tk}', 0, 0]},
+        'leftLeg': {'rotation': [f'-85 * {tk}', 0, 0]},
+    }, 0.55)
+
+    # ------------------------------------------------------------------ actions (spidey.act)
+    aim = 'math.clamp(q.target_x_rotation, -80.0, 80.0)'
+    e = env(0.05, 0.16, 0.4)
+    A['thwip_r'] = one_shot({'rightArm': {'rotation': [f'({aim} - 92) * {e}', f'4 * {e}', f'4 * {e}']},
+                             'body': {'rotation': [0, f'-10 * {e}', 0]}}, 0.4, cancel=False)
+    A['thwip_l'] = one_shot(mirror(A['thwip_r']['bones']), 0.4, cancel=False)
+    e = env(0.06, 0.2, 0.5)
+    A['thwip_both'] = one_shot({'rightArm': {'rotation': [f'({aim} - 92) * {e}', f'8 * {e}', 0]},
+                                'leftArm': {'rotation': [f'({aim} - 92) * {e}', f'-8 * {e}', 0]}}, 0.5, cancel=False)
+
+    # combo strikes
+    e = env(0.05, 0.12, 0.32)
+    A['jab'] = one_shot({'leftArm': {'rotation': [f'-92 * {e}', f'-12 * {e}', 0]},
+                         'rightArm': {'rotation': [f'-55 * {e}', 0, f'-12 * {e}']},
+                         'body': {'rotation': [0, f'18 * {e}', 0]}}, 0.32, cancel=False)
+    e = env(0.06, 0.14, 0.36)
+    A['hook'] = one_shot({'rightArm': {'rotation': [f'-88 * {e}', f'38 * {e}', f'-28 * {e}']},
+                          'leftArm': {'rotation': [f'-50 * {e}', 0, f'14 * {e}']},
+                          'body': {'rotation': [0, f'-28 * {e}', 0]}}, 0.36, cancel=False)
+    e = env(0.08, 0.22, 0.5)
+    A['kick'] = one_shot({'root': {'rotation': [f'-12 * {e}', f'-30 * {e}', 0]},
+                          'rightLeg': {'rotation': [f'-92 * {e}', 0, f'34 * {e}']},
+                          'leftLeg': {'rotation': [f'8 * {e}', 0, 0]},
+                          'rightArm': {'rotation': [f'-40 * {e}', 0, f'50 * {e}']},
+                          'leftArm': {'rotation': [f'-70 * {e}', 0, f'-30 * {e}']}}, 0.5, cancel=False)
+    up = ease(0.0, 0.2)
+    e = env(0.04, 0.3, 0.5)
+    A['uppercut'] = one_shot({'rightArm': {'rotation': [f'(20 - 195 * {up}) * {e}', 0, f'8 * {e}']},
+                              'leftArm': {'rotation': [f'-40 * {e}', 0, f'-20 * {e}']},
+                              'body': {'rotation': [f'-14 * {e}', f'-16 * {e}', 0]},
+                              'rightLeg': {'rotation': [f'-25 * {e}', 0, 0]}}, 0.5, cancel=False)
+    sp = ease(0.0, 0.36)
+    e = env(0.05, 0.3, 0.45)
+    A['spin_kick'] = one_shot({'root': {'rotation': [0, f'360 * {sp} * {FP}', 0]},
+                               'rightLeg': {'rotation': [f'-70 * {e}', 0, f'48 * {e}']},
+                               'leftLeg': {'rotation': [f'20 * {e}', 0, f'-10 * {e}']},
+                               'rightArm': {'rotation': [f'-20 * {e}', 0, f'70 * {e}']},
+                               'leftArm': {'rotation': [f'-20 * {e}', 0, f'-70 * {e}']}}, 0.45, cancel=False)
+    dn = ease(0.12, 0.3)
+    e = env(0.05, 0.4, 0.6)
+    A['slam'] = one_shot({'root': body_turn(f'28 * {dn}', k=e),
+                          'rightArm': {'rotation': [f'(-175 + 150 * {dn}) * {e}', 0, f'10 * {e}']},
+                          'leftArm': {'rotation': [f'(-175 + 150 * {dn}) * {e}', 0, f'-10 * {e}']},
+                          'rightLeg': {'rotation': [f'-30 * {e}', 0, 0]},
+                          'leftLeg': {'rotation': [f'20 * {e}', 0, 0]}}, 0.6, cancel=False)
+    e = env(0.06, 0.4, 0.55)
+    A['web_strike'] = one_shot({'root': body_turn('-22', k=e),
+                                'rightLeg': {'rotation': [f'-88 * {e}', 0, f'4 * {e}']},
+                                'leftLeg': {'rotation': [f'-30 * {e}', 0, f'-4 * {e}']},
+                                'rightArm': {'rotation': [f'35 * {e}', 0, f'30 * {e}']},
+                                'leftArm': {'rotation': [f'35 * {e}', 0, f'-30 * {e}']}}, 0.55, cancel=False)
+    pl = ease(0.08, 0.28)
+    e = env(0.04, 0.35, 0.5)
+    A['yank'] = one_shot({'rightArm': {'rotation': [f'(-95 + 85 * {pl}) * {e}', 0, f'10 * {e}']},
+                          'leftArm': {'rotation': [f'(-95 + 85 * {pl}) * {e}', 0, f'-10 * {e}']},
+                          'body': {'rotation': [f'-12 * {pl} * {e}', 0, 0]},
+                          'rightLeg': {'rotation': [f'-18 * {e}', 0, 0]}}, 0.5, cancel=False)
+    for side, sgn in (('l', 1), ('r', -1)):
+        cw = ease(0.0, 0.42)
+        e = env(0.03, 0.4, 0.5)
+        A[f'dodge_{side}'] = one_shot({'root': body_turn(f'{sgn} * 360 * {cw}', 'z', k=FP, hip=13),
+                                       'rightArm': {'rotation': [0, 0, f'70 * {e}']},
+                                       'leftArm': {'rotation': [0, 0, f'-70 * {e}']},
+                                       'rightLeg': {'rotation': [0, 0, f'25 * {e}']},
+                                       'leftLeg': {'rotation': [0, 0, f'-25 * {e}']}}, 0.5, cancel=False)
+    sp = ease(0.0, 0.6)
+    dn = ease(0.6, 0.85)
+    e = env(0.05, 0.95, 1.2)
+    A['takedown'] = one_shot({'root': {'rotation': [f'30 * {dn} * {e}', f'720 * {sp} * {FP}', 0],
+                                       'position': [0, f'(6 * math.sin({sp} * 180) - 3 * {dn}) * {e}', 0]},
+                              'rightArm': {'rotation': [f'(-90 - 80 * {dn}) * {e}', 0, f'(80 - 70 * {dn}) * {e}']},
+                              'leftArm': {'rotation': [f'(-90 - 80 * {dn}) * {e}', 0, f'(-80 + 70 * {dn}) * {e}']},
+                              'rightLeg': {'rotation': [f'-40 * {e}', 0, f'20 * {e}']},
+                              'leftLeg': {'rotation': [f'10 * {e}', 0, f'-20 * {e}']}}, 1.2, cancel=False)
+    th = ease(0.0, 0.3)
+    e = env(0.04, 0.32, 0.45)
+    A['throw'] = one_shot({'rightArm': {'rotation': [f'(-185 + 120 * {th}) * {e}', 0, f'12 * {e}']},
+                           'leftArm': {'rotation': [f'-45 * {e}', 0, f'-25 * {e}']},
+                           'body': {'rotation': [0, f'-20 * {th} * {e}', 0]}}, 0.45, cancel=False)
+    sp = ease(0.0, 0.5)
+    e = env(0.05, 0.5, 0.65)
+    A['blossom'] = one_shot({'root': {'rotation': [0, f'360 * {sp} * {FP}', 0]},
+                             'rightArm': {'rotation': [f'-10 * {e}', 0, f'92 * {e}']},
+                             'leftArm': {'rotation': [f'-10 * {e}', 0, f'-92 * {e}']},
+                             'rightLeg': {'rotation': [f'-35 * {e}', 0, f'14 * {e}']},
+                             'leftLeg': {'rotation': [f'-35 * {e}', 0, f'-14 * {e}']}}, 0.65, cancel=False)
+    sp = ease(0.0, 0.42)
+    e = env(0.04, 0.4, 0.55)
+    A['tendril_lash'] = one_shot({'root': {'rotation': [0, f'-360 * {sp} * {FP}', 0]},
+                                  'rightArm': {'rotation': [f'-85 * {e}', 0, f'85 * {e}']},
+                                  'leftArm': {'rotation': [f'-85 * {e}', 0, f'-85 * {e}']},
+                                  'body': {'rotation': [f'10 * {e}', 0, 0]}}, 0.55, cancel=False)
+    cr = env(0.08, 0.35, 0.45)
+    bl = f'{FP} * math.clamp((q.anim_time - 0.35) / 0.08, 0.0, 1.0) * math.clamp((1.0 - q.anim_time) / 0.4, 0.0, 1.0)'
+    A['surge'] = one_shot({'root': {'position': [0, f'-4 * {cr} + 2 * {bl}', 0]},
+                           'rightArm': {'rotation': [f'-40 * {cr} - 30 * {bl}', 0, f'-10 * {cr} + 125 * {bl}']},
+                           'leftArm': {'rotation': [f'-40 * {cr} - 30 * {bl}', 0, f'10 * {cr} - 125 * {bl}']},
+                           'rightLeg': {'rotation': [f'-35 * {cr} - 5 * {bl}', 0, f'22 * {bl}']},
+                           'leftLeg': {'rotation': [f'-35 * {cr} - 5 * {bl}', 0, f'-22 * {bl}']},
+                           'head': {'rotation': [f'20 * {cr} - 30 * {bl}', 0, 0]}}, 1.0, cancel=False)
+
+    # ------------------------------------------------------------------ cutscene moves
+    def win(t0, t1, t2, t3):
+        """0 -> 1 between t0..t1, hold, 1 -> 0 between t2..t3 (seconds), first-person safe."""
+        return (f'({FP} * math.clamp((q.anim_time - {t0}) / {t1 - t0}, 0.0, 1.0) * '
+                f'math.clamp(({t3} - q.anim_time) / {t3 - t2}, 0.0, 1.0))')
+
+    # bitten: stare at the stinging hand, then the venom hits and both hands go to the head
+    a = win(0.0, 0.25, 1.0, 1.25)
+    b = win(1.05, 1.35, 2.15, 2.5)
+    shake = 'math.sin(q.anim_time * 1900.0)'
+    A['bitten'] = one_shot({
+        'rightArm': {'rotation': [f'-95 * {a} - 150 * {b} + 5 * {shake} * {a}', f'-20 * {a}', f'-18 * {a} + 22 * {b}']},
+        'leftArm': {'rotation': [f'-150 * {b}', 0, f'-22 * {b}']},
+        'head': {'rotation': [f'28 * {a} + 22 * {b} + 3 * {shake} * {b}', f'-12 * {a}', 0]},
+        'body': {'rotation': [f'18 * {b}', 0, 0]},
+        'root': {'position': [0, f'-2.5 * {b}', 0]},
+        'rightLeg': {'rotation': [f'-16 * {b}', 0, f'4 * {b}']},
+        'leftLeg': {'rotation': [f'-16 * {b}', 0, f'-4 * {b}']},
+    }, 2.5)
+
+    # bond: the symbiote pours over you - arms thrown wide, head back, then a crouched power stance
+    a = win(0.0, 0.35, 1.5, 1.9)
+    b = win(1.6, 1.95, 2.6, 3.0)
+    shake = 'math.sin(q.anim_time * 1500.0)'
+    A['bond'] = one_shot({
+        'rightArm': {'rotation': [f'-25 * {a} - 35 * {b}', 0, f'78 * {a} + 4 * {shake} * {a} + 18 * {b}']},
+        'leftArm': {'rotation': [f'-25 * {a} - 35 * {b}', 0, f'-78 * {a} - 4 * {shake} * {a} - 18 * {b}']},
+        'head': {'rotation': [f'-32 * {a} + 14 * {b}', 0, 0]},
+        'body': {'rotation': [f'-12 * {a} + 16 * {b}', 0, 0]},
+        'root': {'position': [0, f'1.0 * {a} - 3.0 * {b}', 0]},
+        'rightLeg': {'rotation': [f'-24 * {b}', 0, f'10 * {b}']},
+        'leftLeg': {'rotation': [f'-24 * {b}', 0, f'-10 * {b}']},
+    }, 3.0)
+
+    # clears a controller: a near-instant animation that ends by itself (must still have a bone)
+    A['stop'] = {'loop': False, 'animation_length': 0.05, 'bones': {'root': {'rotation': [0, 0, 0]}}}
+    return {f'animation.spidey.player.{k}': v for k, v in A.items()}
+
+
+POSES = ['swing_r', 'swing_l', 'release_front', 'release_back', 'release_spin', 'release_side', 'fall', 'glide',
+         'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll']
+ACTS = ['thwip_r', 'thwip_l', 'thwip_both', 'jab', 'hook', 'kick', 'uppercut', 'spin_kick', 'slam', 'web_strike',
+        'yank', 'dodge_l', 'dodge_r', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop']

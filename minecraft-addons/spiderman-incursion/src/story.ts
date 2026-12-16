@@ -1,6 +1,11 @@
 import { Dimension, ItemStack, Player, system, Vector3, world } from '@minecraft/server';
 import { onProgress, progress, Progress } from './bus';
 import { data, PData, save } from './data';
+import { meteorImpact, meteorScene } from './cinema';
+import { grantAbility } from './abilities';
+import { giveItemOnce, giveOrganicWebs, grantPowers } from './mutation';
+import { victoryStinger } from './music';
+import { addXp } from './stats';
 import { giveSuit, SuitId, worn } from './suits';
 import {
   cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
@@ -57,7 +62,7 @@ export const SAGAS: Saga[] = [
       },
       {
         text: 'Web-swing 150 blocks', goal: 150, kind: 'swing',
-        hint: 'Hold Web Shooters, look at a tall building and USE. USE again (or sneak) to let go.',
+        hint: 'Hold Web Shooters and HOLD use to swing; let go to fling yourself forward. Tap use again or sneak to drop.',
       },
       {
         text: 'Stop 5 Variant Thugs', goal: 5, kind: 'thug',
@@ -72,9 +77,10 @@ export const SAGAS: Saga[] = [
         hint: 'Homemade suit: red & blue wool, string, glass, leather. Open the Wardrobe in Spider-OS to equip.',
       },
     ],
-    reward: 'Classic Suit, 8 Web Fluid, 4 Wheat Cakes',
+    reward: 'Classic Suit, Web Gadgets (web bomb + web blossom), 8 Web Fluid, 4 Wheat Cakes',
     give: (p) => {
       giveSuit(p, 'classic');
+      grantAbility(p, 'spidey:web_gadgets');
       give(p, 'spidey:web_fluid', 8);
       give(p, 'spidey:wheat_cakes', 4);
     },
@@ -108,9 +114,10 @@ export const SAGAS: Saga[] = [
         hint: 'The symbiote found a new host. Ring the bell again to stun Venom!',
       },
     ],
-    reward: 'Black Suit (keep it!), 3 Symbiote Samples',
+    reward: 'Symbiote Suit (keep it!), Symbiote Powers, 3 Symbiote Samples',
     give: (p) => {
       giveSuit(p, 'black');
+      grantAbility(p, 'spidey:symbiote_powers');
       give(p, 'spidey:symbiote_sample', 3);
     },
   },
@@ -129,12 +136,7 @@ export const SAGAS: Saga[] = [
         text: 'Use your Organic Webs 25 times', goal: 25, kind: 'organic_web',
         hint: 'Swing, zip or web-shoot with the Organic Webs item.',
         start: (p, d) => {
-          if (d.hormone >= 2) {
-            const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-            let has = false;
-            for (let i = 0; inv && i < inv.size; i++) if (inv.getItem(i)?.typeId === 'spidey:organic_webs') has = true;
-            if (!has) give(p, 'spidey:organic_webs');
-          }
+          if (d.hormone >= 2) grantAbility(p, 'spidey:organic_webs');
         },
       },
       {
@@ -248,6 +250,7 @@ function completeObjective(p: Player) {
   const o = s.objectives[d.obj];
   psound(p, 'random.levelup', 0.6, 1.4);
   title(p, '', `§a✔ ${o.text}`, 40);
+  addXp(p, d.done.includes(s.id) ? 15 : 40, 'Objective');
   d.obj++;
   d.prog = 0;
   save(p);
@@ -259,18 +262,21 @@ function completeObjective(p: Player) {
 }
 
 function finishSaga(p: Player, s: Saga, d: PData) {
-  if (!d.done.includes(s.id)) d.done.push(s.id);
+  const replay = d.done.includes(s.id);
+  if (!replay) d.done.push(s.id);
   d.saga = 0;
   d.obj = 0;
   d.prog = 0;
   save(p);
   system.runTimeout(() => {
-    psound(p, 'spidey.chapter', 1, 0.9);
+    victoryStinger(p);
     title(p, '§6§lSAGA COMPLETE', `§f${s.title}`, 90);
     particle(p.dimension, 'spidey:gold', p.location);
     safe(() => s.give(p));
     safe(() => p.addLevels(s.id * 3));
-    tell(p, `§aSaga complete! §fReward: §e${s.reward}§f. Open Spider-OS to start the next one.`);
+    addXp(p, replay ? 100 : 300, 'Saga complete');
+    tell(p, `§aSaga complete! §fReward: §e${s.reward}§f. Open Spider-OS to start the next one ` +
+      '(you can replay any saga).');
   }, 40);
 }
 
@@ -336,7 +342,8 @@ function startMeteor(p: Player) {
   const tz = p.location.z + f.z * dist + rand(-6, 6);
   const top = safe(() => p.dimension.getTopmostBlock({ x: tx, z: tz }));
   const target = { x: tx, y: (top?.location.y ?? p.location.y) + 1, z: tz };
-  const start = V.add(target, { x: -12, y: 60, z: -8 });
+  const r = yawDir(p.getRotation().y + 90);
+  const start = V.add(target, { x: r.x * 34 - f.x * 10, y: 64, z: r.z * 34 - f.z * 10 });
   const m = safe(() => p.dimension.spawnEntity('spidey:meteor', start));
   if (!m) {
     // sky chunk not loaded: the meteor "already landed"
@@ -348,6 +355,7 @@ function startMeteor(p: Player) {
   meteors.push({ id: m.id, target, dim: p.dimension, owner: p.id, t: 0 });
   title(p, '§6§lLOOK UP', '§fSomething is falling from the sky...', 60);
   sound(p.dimension, 'spidey.rumble', p.location, 1, 0.7);
+  meteorScene(p, m, target);
 }
 
 const crashSites: { pos: Vector3; dim: string; owner: string }[] = [];
@@ -371,7 +379,12 @@ export function tickMeteors() {
       safe(() => m.dim.createExplosion(at, 3.2, { breaksBlocks: true, causesFire: false }));
       particle(m.dim, 'spidey:shockwave', at);
       particle(m.dim, 'spidey:ember', at);
+      particle(m.dim, 'spidey:smoke', at);
+      particle(m.dim, 'minecraft:huge_explosion_emitter', at);
       sound(m.dim, 'spidey.rumble', at, 2, 0.6);
+      sound(m.dim, 'random.explode', at, 2, 0.6);
+      const owner = world.getEntity(m.owner) as Player | undefined;
+      if (valid(owner)) meteorImpact(owner, at);
       cmd(m.dim, `fill ${Math.floor(at.x) - 1} ${Math.floor(at.y) - 2} ${Math.floor(at.z) - 1} ${Math.floor(at.x) + 1} ${Math.floor(at.y) - 2} ${Math.floor(at.z) + 1} magma replace`);
       system.runTimeout(() => {
         safe(() => m.dim.spawnEntity('spidey:symbiote', { x: at.x, y: at.y + 0.5, z: at.z }));
@@ -380,11 +393,14 @@ export function tickMeteors() {
       continue;
     }
     const step = V.mul(V.norm(to), Math.min(d, 1.6));
-    safe(() => e.teleport(V.add(e.location, step)));
+    safe(() => e.teleport(V.add(e.location, step), { facingLocation: m.target }));
+    particle(m.dim, 'spidey:meteor_trail', e.location);
     if (m.t % 2 === 0) {
       particle(m.dim, 'spidey:ember', e.location);
-      particle(m.dim, 'minecraft:large_explosion', e.location);
+      particle(m.dim, 'spidey:smoke', e.location);
     }
+    if (m.t % 6 === 0) particle(m.dim, 'minecraft:large_explosion', e.location);
+    if (m.t % 10 === 0) sound(m.dim, 'spidey.rumble', e.location, 1.5, 0.5 + m.t / 200);
   }
   // players reaching a crash site
   for (let i = crashSites.length - 1; i >= 0; i--) {
@@ -460,4 +476,42 @@ export function randomThugNight() {
     spawnNear(p, 'spidey:thug', 18, 30);
     void randInt;
   }
+}
+
+/**
+ * Finishes every saga at once and hands out everything the stories give: powers, mutation stage 2
+ * with organic webs, every saga reward (suits, gadgets, items), all echoes and the Hero XP.
+ * The sagas stay replayable from Spider-OS > Sagas.
+ * Run it from Spider-OS > Settings, or with /function spidey/complete_all (or /scriptevent spidey:complete_all).
+ */
+export function completeAll(p: Player) {
+  const d = data(p);
+  if (!d.powers) grantPowers(p, 'skip');
+  d.hormone = Math.max(d.hormone, 2);
+  giveOrganicWebs(p);
+  giveItemOnce(p, 'spidey:web_shooter');
+  grantAbility(p, 'spidey:web_gadgets');
+  let xp = 0;
+  for (const s of SAGAS) {
+    if (d.done.includes(s.id)) continue;
+    d.done.push(s.id);
+    safe(() => s.give(p));
+    xp += 300 + s.objectives.length * 40;
+  }
+  for (const id of [0, 1, 2]) {
+    if (d.echoes.includes(id)) continue;
+    d.echoes.push(id);
+    give(p, 'spidey:echo_fragment');
+  }
+  d.saga = 0;
+  d.obj = 0;
+  d.prog = 0;
+  save(p);
+  if (xp) addXp(p, xp, 'All sagas');
+  victoryStinger(p);
+  title(p, '§6§lALL SAGAS COMPLETE', '§fEvery reward unlocked · replay any saga from Spider-OS', 90);
+  particle(p.dimension, 'spidey:gold', p.location);
+  tell(p, '§aEvery saga is marked complete and all rewards are in your inventory §7(Classic, Symbiote, ' +
+    'Brand New Day and Multiverse suits, Web Gadgets, Symbiote Powers, Organic Webs, echoes and more)§a. ' +
+    'Rift travel is unlocked. Open §eSagas§a any time to replay a story.');
 }

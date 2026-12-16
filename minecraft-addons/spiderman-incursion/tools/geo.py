@@ -43,11 +43,15 @@ def bone(name, pivot, cubes=None, parent=None, rotation=None):
     return b
 
 
+SUIT_INFLATE = {"head": 0.7, "body": 0.5, "arm": 0.5, "leg": 0.45, "boot": 0.56}
+
 # ---------------------------------------------------------------------------
 # Suit attachables: bones named like the player's so they follow its skeleton.
 
 def suit_piece(slot):
-    inf = {"head": 0.42, "body": 0.32, "arm": 0.30, "leg": 0.26, "boot": 0.34}
+    # Every layer sits clearly outside the skin's own outer layers (hat 0.5, jacket/sleeves/pants 0.25),
+    # so no part of the player's skin can show through or z-fight with the suit.
+    inf = SUIT_INFLATE
     bones = [bone("waist", [0, 12, 0])]
     body_c, head_c, ra, la, rl, ll = [], [], [], [], [], []
     if slot == "head":
@@ -202,19 +206,150 @@ def bullet():
 
 
 def rift():
-    """A jagged vertical tear in reality."""
-    cubes = []
-    pts = [(0, 0), (2, 5), (-1.5, 10), (2.5, 15), (-1, 21), (1.5, 26), (0, 32)]
-    for k in range(len(pts) - 1):
-        (x0, y0), (x1, y1) = pts[k], pts[k + 1]
-        midx = (x0 + x1) / 2
-        h = y1 - y0
-        ang = math.degrees(math.atan2(x1 - x0, h))
-        width = 5 - abs(k - 3) * 1.0
-        cubes.append(cube([midx - width / 2, y0, -0.25], [width, h + 0.6, 0.5], [0, 0], rotation=[0, 0, -ang], pivot=[midx, y0 + h / 2, 0]))
-        cubes.append(cube([midx - width / 2 - 1.5, y0, -0.1], [width + 3, h + 0.6, 0.2], [0, 16], rotation=[0, 0, -ang], pivot=[midx, y0 + h / 2, 0]))
-    bones = [bone("root", [0, 0, 0]), bone("tear", [0, 16, 0], cubes, parent="root")]
-    return geo("geometry.spidey.rift", bones, tw=32, th=32, vb=(3, 3, (0, 1, 0)))
+    """A jagged, layered tear in reality: a white-hot core, a burning halo, two counter-rotating
+    vortex rings and a few chunks of the other world orbiting it. Texture regions (64x64):
+    core 0..15 rows, halo 16..31, rings 32..43, debris 44..63."""
+    def tear(pts, w0, uv, depth, inflate_w=0.0):
+        cubes = []
+        for k in range(len(pts) - 1):
+            (x0, y0), (x1, y1) = pts[k], pts[k + 1]
+            midx = (x0 + x1) / 2
+            h = y1 - y0
+            ang = math.degrees(math.atan2(x1 - x0, h))
+            width = max(1.0, w0 - abs(k - (len(pts) - 2) / 2) * (w0 / len(pts)) * 1.4) + inflate_w
+            cubes.append(cube([midx - width / 2, y0, -depth / 2], [width, h + 0.6, depth], uv,
+                              rotation=[0, 0, -ang], pivot=[midx, y0 + h / 2, 0]))
+        return cubes
+    pts = [(0, -16), (2, -11), (-1.5, -6), (2.5, -1), (-1, 5), (1.5, 10), (0, 16)]
+    halo_pts = [(0, -19), (3.2, -12), (-2.6, -6), (3.6, 0), (-2.4, 6), (2.8, 12), (0, 19)]
+    bones = [
+        bone("root", [0, 0, 0]),
+        bone("rift", [0, 16, 0], parent="root"),
+        bone("tear", [0, 16, 0], [c for c in tear([(x, y + 16) for x, y in pts], 5.0, [0, 0], 0.6)], parent="rift"),
+        bone("halo", [0, 16, 0], [c for c in tear([(x, y + 16) for x, y in halo_pts], 9.0, [0, 16], 0.3)],
+             parent="rift"),
+    ]
+    for ring, (radius, n, thick, z) in enumerate(((13.0, 14, 1.2, 0.6), (18.0, 18, 0.9, -0.6))):
+        cubes = []
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            x, y = math.cos(a) * radius, 16 + math.sin(a) * radius * 1.25
+            seg = 2 * math.pi * radius / n * (0.55 if k % 3 else 0.85)
+            cubes.append(cube([x - seg / 2, y - thick / 2, z - 0.15], [seg, thick, 0.3], [0, 32 + ring * 6],
+                              rotation=[0, 0, math.degrees(a) + 90], pivot=[x, y, z]))
+        bones.append(bone(f"swirl{ring}", [0, 16, 0], cubes, parent="rift"))
+    debris = []
+    for k in range(7):
+        a = 2 * math.pi * k / 7 + 0.4
+        r = 11 + (k % 3) * 4
+        x, y = math.cos(a) * r, 16 + math.sin(a) * r * 1.2
+        sz = 1.2 + (k % 3) * 0.7
+        debris.append(cube([x - sz / 2, y - sz / 2, -sz / 2 + (k % 2) * 1.5], [sz, sz, sz], [0, 44 + (k % 3) * 6],
+                           rotation=[k * 23 % 90, k * 37 % 90, k * 11 % 90], pivot=[x, y, 0]))
+    bones.append(bone("debris", [0, 16, 0], debris, parent="rift"))
+    return geo("geometry.spidey.rift", bones, tw=64, th=64, vb=(5, 5, (0, 1, 0)))
+
+
+# ---------------------------------------------------------------------------
+# Hand-held gear. Bones named like the player's (body, rightArm, leftArm) follow the player's
+# own skeleton, so wrist shooters sit on BOTH real wrists and claws come out of BOTH fists.
+# Every visible part lives in a child bone (gearR / gearL) so attachable animations can hide it
+# in first person without fighting the bone matching.
+
+def _gear(identifier, right, left, tw=32, th=32):
+    bones = [
+        bone("waist", [0, 12, 0]),
+        bone("body", [0, 24, 0], parent="waist"),
+        bone("rightArm", [-5, 22, 0], parent="body"),
+        bone("gearR", [-5, 22, 0], right, parent="rightArm"),
+        bone("leftArm", [5, 22, 0], parent="body"),
+        bone("gearL", [5, 22, 0], left, parent="leftArm"),
+    ]
+    return geo(identifier, bones, tw=tw, th=th, vb=(2, 2.5, (0, 1.25, 0)))
+
+
+def _mirror(cubes):
+    out = []
+    for c in cubes:
+        m = dict(c)
+        m["origin"] = [round(-(c["origin"][0] + c["size"][0]), 4)] + c["origin"][1:]
+        if "rotation" in c:
+            m["rotation"] = [c["rotation"][0], -c["rotation"][1], -c["rotation"][2]]
+            m["pivot"] = [-c["pivot"][0]] + c["pivot"][1:]
+        m["mirror"] = True
+        out.append(m)
+    return out
+
+
+def wrist_shooters():
+    """Mechanical web shooters strapped around both wrists (palm-side nozzle, like the films)."""
+    ARM = SUIT_INFLATE["arm"]
+    band = ARM + 0.22
+    right = [
+        cube([-8, 12.9, -2], [4, 2.6, 4], [0, 0], band),                    # wrist band
+        cube([-8, 15.3, -2], [4, 0.35, 4], [0, 8], band + 0.12),            # upper rim
+        cube([-8, 12.7, -2], [4, 0.35, 4], [0, 8], band + 0.12),            # lower rim
+        # the launcher sits on the front of the wrist: the inner side faces the hip and anything
+        # there would poke through the torso as soon as the arm moves
+        cube([-7.15, 12.95, -2 - band - 0.95], [2.3, 2.3, 0.95], [0, 14]),  # launcher housing (front)
+        cube([-6.4, 13.7, -2 - band - 1.45], [0.8, 0.8, 0.5], [12, 14]),    # nozzle
+        cube([-8 - band - 0.25, 13.5, -0.7], [0.3, 1.5, 1.4], [18, 14]),    # status light (outer side)
+        cube([-6.6, 12.9, 2 + band - 0.03], [1.2, 2.6, 0.25], [24, 14]),    # web cartridge (back)
+    ]
+    return _gear("geometry.spidey.wrist_shooters", right, _mirror(right))
+
+
+def claws():
+    """Three adamantium blades from each fist: thick base, tapered blade and a sharp point."""
+    right = []
+    for k, z in enumerate((-1.3, 0.0, 1.3)):
+        x = -6.3
+        tilt = [8, 0, -3 + k * 3]
+        piv = [x, 12, z]
+        for (y0, y1, w, d, uv) in ((11.2, 13.5, 0.9, 0.42, [0, 0]),   # base inside the fist
+                                   (4.2, 11.2, 0.72, 0.32, [4, 0]),   # blade
+                                   (1.9, 4.2, 0.5, 0.3, [8, 0]),      # taper
+                                   (0.6, 1.9, 0.26, 0.26, [12, 0])):  # point
+            right.append(cube([x - w / 2, y0, z - d / 2], [w, y1 - y0, d], uv, rotation=tilt, pivot=piv))
+        # bright cutting edge on the outer side of each blade
+        right.append(cube([x - 0.48, 3.4, z - 0.05], [0.12, 7.6, 0.1], [16, 0], rotation=tilt, pivot=piv))
+    return _gear("geometry.spidey.claws", right, _mirror(right))
+
+
+def katana():
+    """A katana in the right hand: wrapped grip through the fist, round guard, curved blade."""
+    y, x = 12.4, -6.0
+    c = [
+        cube([x - 0.55, y - 0.55, -1.8], [1.1, 1.1, 5.4], [0, 0]),          # grip (tsuka)
+        cube([x - 0.7, y - 0.7, 3.6], [1.4, 1.4, 0.6], [0, 8]),             # pommel
+        cube([x - 1.4, y - 1.4, -2.4], [2.8, 2.8, 0.6], [0, 12]),           # guard (tsuba)
+        cube([x - 0.45, y - 0.6, -3.0], [0.9, 1.2, 0.6], [12, 8]),          # collar (habaki)
+        cube([x - 0.2, y - 0.62, -13.0], [0.4, 1.15, 10.0], [0, 18]),       # blade, straight part
+        cube([x - 0.2, y - 0.5, -17.6], [0.4, 1.05, 4.8], [0, 18],
+             rotation=[-6, 0, 0], pivot=[x, y, -13.0]),                     # blade, curving up
+        cube([x - 0.18, y - 0.1, -19.4], [0.36, 0.6, 2.0], [0, 18],
+             rotation=[-14, 0, 0], pivot=[x, y, -17.4]),                    # kissaki (tip)
+    ]
+    bones = [
+        bone("waist", [0, 12, 0]),
+        bone("body", [0, 24, 0], parent="waist"),
+        bone("rightArm", [-5, 22, 0], parent="body"),
+        bone("gearR", [-5, 22, 0], c, parent="rightArm"),
+    ]
+    return geo("geometry.spidey.katana", bones, tw=32, th=32, vb=(2, 2.5, (0, 1.25, 0)))
+
+
+def phone():
+    c = [
+        cube([-4.2, 9.6, -1.6], [0.5, 3.6, 2.2], [0, 0]),     # handset
+        cube([-3.75, 9.9, -1.35], [0.08, 3.0, 1.7], [0, 8]),  # screen
+    ]
+    return _gear("geometry.spidey.phone", c, [], tw=16, th=16)
+
+
+def empty():
+    """Ability items (organic webs, gadgets, symbiote powers) render nothing in the hand."""
+    return geo("geometry.spidey.empty", [bone("root", [0, 0, 0])], tw=16, th=16, vb=(0.1, 0.1, (0, 0, 0)))
 
 
 def core():
@@ -303,6 +438,11 @@ ALL = {
     "echo_fragment": echo_fragment,
     "meteor": meteor,
     "planet": planet,
+    "wrist_shooters": wrist_shooters,
+    "claws": claws,
+    "katana": katana,
+    "phone": phone,
+    "empty": empty,
 }
 
 

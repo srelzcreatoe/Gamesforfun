@@ -268,11 +268,129 @@ def boss_music():
     return x
 
 
+# ---------------------------------------------------------------- combat & movement (v1.1)
+def punch():
+    d = 0.18
+    tt = t(d)
+    body = np.sin(2 * np.pi * (90 + 160 * np.exp(-tt / 0.02)) * tt) * np.exp(-tt / 0.05)
+    slap = highpass(noise(d), 1800) * np.exp(-tt / 0.012)
+    return body + 0.6 * slap
+
+
+def kick_hit():
+    d = 0.3
+    tt = t(d)
+    body = np.sin(2 * np.pi * (60 + 140 * np.exp(-tt / 0.03)) * tt) * np.exp(-tt / 0.09)
+    crack = highpass(noise(d), 1200) * np.exp(-tt / 0.02)
+    return body + 0.7 * crack
+
+
+def whoosh():
+    d = 0.35
+    n = noise(d)
+    tt = t(d)
+    cut = 300 + 3200 * np.sin(np.pi * tt / d) ** 2
+    return lowpass(n, cut) * np.sin(np.pi * tt / d) ** 2
+
+
+def combo():
+    d = 0.5
+    tt = t(d)
+    x = sum(np.sin(2 * np.pi * f * tt) * np.exp(-tt / 0.25) for f in (880, 1320, 1760))
+    return x * np.minimum(1, tt / 0.004)
+
+
+def heavy_impact():
+    d = 1.2
+    tt = t(d)
+    sub = np.sin(2 * np.pi * (40 + 120 * np.exp(-tt / 0.06)) * tt) * np.exp(-tt / 0.35)
+    debris = lowpass(noise(d), 1500) * np.exp(-tt / 0.25)
+    crack = highpass(noise(d), 2500) * np.exp(-tt / 0.03)
+    return sub + 0.5 * debris + 0.6 * crack
+
+
+def web_bomb():
+    d = 0.6
+    tt = t(d)
+    pop = np.sin(2 * np.pi * (300 * np.exp(-tt / 0.05) + 80) * tt) * np.exp(-tt / 0.08)
+    spray = lowpass(noise(d), np.linspace(8000, 900, len(tt))) * np.exp(-tt / 0.2)
+    return pop + 0.8 * spray
+
+
+def blossom():
+    d = 0.9
+    x = np.zeros(int(SR * d))
+    for k in range(7):
+        s = int(k * 0.09 * SR)
+        th = thwip()
+        x[s:s + len(th)] += th[: len(x) - s] * (0.7 + 0.05 * k)
+    return x
+
+
+def tendril():
+    d = 0.6
+    tt = t(d)
+    wet = lowpass(noise(d), 600 + 400 * np.sin(2 * np.pi * 9 * tt)) * np.sin(np.pi * tt / d)
+    growl = np.sin(2 * np.pi * (70 + 20 * np.sin(2 * np.pi * 6 * tt)) * tt) * np.sin(np.pi * tt / d)
+    return wet + 0.6 * growl
+
+
+def surge():
+    d = 1.4
+    tt = t(d)
+    rise = sweep(60, 220, d) * np.minimum(1, tt / 0.8)
+    blast = heavy_impact()
+    x = 0.5 * rise
+    s = int(0.55 * SR)
+    x[s:] += blast[: len(x) - s]
+    return x
+
+
+def glide():
+    d = 1.5
+    tt = t(d)
+    return lowpass(noise(d), 500 + 300 * np.sin(2 * np.pi * 0.7 * tt) ** 2) * np.minimum(1, tt / 0.3) * np.minimum(1, (d - tt) / 0.4)
+
+
+def heartbeat():
+    d = 1.0
+    x = np.zeros(int(SR * d))
+    for s0, g in ((0.0, 1.0), (0.22, 0.7)):
+        tt = t(0.25)
+        beat = np.sin(2 * np.pi * (45 + 30 * np.exp(-tt / 0.03)) * tt) * np.exp(-tt / 0.07)
+        s = int(s0 * SR)
+        x[s:s + len(beat)] += g * beat
+    return x
+
+
+def levelup():
+    d = 1.0
+    x = np.zeros(int(SR * d))
+    for k, f in enumerate((523.25, 659.25, 783.99, 1046.5)):
+        tt = t(0.5)
+        s = int(k * 0.09 * SR)
+        tone = (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(4 * np.pi * f * tt)) * np.exp(-tt / 0.18)
+        x[s:s + len(tone)] += tone[: len(x) - s]
+    return x
+
+
+def dodge():
+    return whoosh() * 0.8 + 0.2 * sweep(1200, 300, 0.35) * np.exp(-t(0.35) / 0.1)
+
+
+def wrap():
+    d = 0.5
+    tt = t(d)
+    return lowpass(noise(d), 2500) * (0.5 + 0.5 * np.sin(2 * np.pi * 14 * tt)) * np.exp(-tt / 0.2)
+
+
 SOUNDS = {
     'thwip': thwip, 'swing': swing, 'zip': zip_, 'sense': sense, 'bite': bite, 'hormone': hormone,
     'symbiote': symbiote, 'bond': bond, 'rift': rift, 'rumble': rumble, 'snikt': snikt, 'slash': slash,
     'gunshot': gunshot, 'teleport': teleport, 'roar': roar, 'core_hum': core_hum, 'ui_open': ui_open,
-    'chapter': chapter, 'boss_music': boss_music,
+    'chapter': chapter, 'boss_music': boss_music, 'punch': punch, 'kick_hit': kick_hit, 'whoosh': whoosh,
+    'combo': combo, 'heavy_impact': heavy_impact, 'web_bomb': web_bomb, 'blossom': blossom, 'tendril': tendril,
+    'surge': surge, 'glide': glide, 'heartbeat': heartbeat, 'levelup': levelup, 'dodge': dodge, 'wrap': wrap,
 }
 
 if __name__ == '__main__':

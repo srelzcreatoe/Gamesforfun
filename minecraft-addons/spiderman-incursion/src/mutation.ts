@@ -1,7 +1,11 @@
 import { Block, Entity, ItemStack, Player, system, Vector3 } from '@minecraft/server';
 import { progress } from './bus';
 import { data, PData, save } from './data';
-import { isSwinging, markAlert, state } from './powers';
+import { grantAbility } from './abilities';
+import { biteScene, bondScene } from './cinema';
+import { syncEffects } from './effects';
+import { markAlert, state } from './powers';
+import { rank, resistAmp, strengthAmp } from './stats';
 import { forceWear, stripSuit, SUIT_BY_ID, worn } from './suits';
 import {
   actionbar, bar, clamp, effect, particle, pick, psound, rand, safe, sound, tell, title, V, valid,
@@ -16,17 +20,22 @@ export function grantPowers(p: Player, source: 'bite' | 'hormone' | 'skip') {
   d.powers = true;
   d.hormone = Math.max(d.hormone, 1);
   save(p);
-  safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.3, holdTime: 0.8, fadeOutTime: 1.6 }, fadeColor: { red: 0.55, green: 0.0, blue: 0.0 } }));
-  effect(p, 'nausea', 120, 0);
-  psound(p, 'spidey.sense', 1, 0.8);
-  system.runTimeout(() => {
+  progress(p, 'bitten');
+  const reveal = () => {
+    if (!valid(p)) return;
     title(p, '§c§lPOWERS AWAKENED', source === 'bite'
       ? '§fThe spider\'s venom rewrites your DNA'
-      : '§fArachnid hormones flood your system', 80);
+      : source === 'hormone' ? '§fArachnid hormones flood your system' : '§fWith great power...', 80);
     tell(p, '§fYou can §ecrawl walls§f, feel §espider-sense§f, survive big falls and hit hard. ' +
-      'Craft §eWeb Shooters§f (iron, redstone, web fluid) to swing!');
-  }, 25);
-  progress(p, 'bitten');
+      'Craft §eWeb Shooters§f (iron, redstone, web fluid) to swing! Level up and spend stat points in ' +
+      '§eSpider-OS > Upgrades§f.');
+  };
+  if (source === 'skip') {
+    psound(p, 'spidey.sense', 1, 0.8);
+    reveal();
+    return;
+  }
+  biteScene(p, reveal, source === 'bite');
 }
 
 export function drinkHormone(p: Player) {
@@ -56,11 +65,7 @@ export function drinkHormone(p: Player) {
 }
 
 export function giveOrganicWebs(p: Player) {
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-  if (!inv) return;
-  for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === 'spidey:organic_webs') return;
-  const left = inv.addItem(new ItemStack('spidey:organic_webs', 1));
-  if (left) p.dimension.spawnItem(left, p.location);
+  grantAbility(p, 'spidey:organic_webs');
 }
 
 export function drinkSuppressant(p: Player) {
@@ -132,16 +137,30 @@ export function bondSymbiote(p: Player, sym?: Entity) {
   d.bonded = true;
   d.corruption = Math.max(d.corruption, 5);
   save(p);
-  safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.2, holdTime: 0.6, fadeOutTime: 1.2 }, fadeColor: { red: 0, green: 0, blue: 0 } }));
   sound(p.dimension, 'spidey.bond', p.location);
-  system.runTimeout(() => {
+  const wear = () => {
+    if (!valid(p)) return;
     forceWear(p, 'black');
+    grantAbility(p, 'spidey:symbiote_powers');
     particle(p.dimension, 'spidey:goo', V.add(p.location, { x: 0, y: 1, z: 0 }));
-    title(p, '§0§l§fBONDED', '§7The black suit flows over you...', 80);
-    tell(p, '§fThe symbiote has bonded with you. §8Black Suit§f: more strength, faster swings — and a temper. ' +
-      'Watch your §5corruption§f meter.');
-  }, 10);
+  };
+  const done = () => {
+    if (!valid(p)) return;
+    title(p, '§f§lBONDED', '§7An alien organism, far beyond any suit built on Earth', 80);
+    tell(p, '§fThe symbiote has bonded with you. §8Symbiote Suit§f: Strength IV, Resistance III, regeneration, ' +
+      '+4 ranks of Strength/Durability/Health. Hold §8Symbiote Powers§f: use = §8Tendril Lash§f, ' +
+      'sneak + use = §8Symbiote Surge§f. Watch your §5corruption§f meter.');
+  };
+  bondScene(p, wear, done);
   progress(p, 'bond');
+}
+
+export function giveItemOnce(p: Player, id: string) {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  if (!inv) return;
+  for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === id) return;
+  const left = inv.addItem(new ItemStack(id, 1));
+  if (left) p.dimension.spawnItem(left, p.location);
 }
 
 /** Ringing a bell shakes the symbiote loose (classic church bell moment). */
@@ -178,22 +197,9 @@ function stunVenomNear(block: Block) {
 export function tickMutation(p: Player) {
   const d = data(p);
   const w = worn(p);
-  const suit = SUIT_BY_ID[w.full ?? ''];
   const t = system.currentTick;
 
-  if (d.powers || suit) {
-    // base powers + suit bonuses, refreshed quietly
-    const speed = Math.max(d.powers ? 0 : -1, suit?.speed ?? -1);
-    const jump = Math.max(d.powers ? 1 : -1, suit?.jump ?? -1);
-    let strength = Math.max(d.hormone >= 3 ? 0 : -1, suit?.strength ?? -1);
-    const resist = suit?.resist ?? -1;
-    if (d.bonded && d.corruption >= 100) strength = Math.max(strength, 2);
-    if (speed >= 0 && !isSwinging(p)) effect(p, 'speed', 50, speed);
-    if (jump >= 0 && !p.isSneaking) effect(p, 'jump_boost', 50, jump);
-    if (strength >= 0) effect(p, 'strength', 50, strength);
-    if (resist >= 0) effect(p, 'resistance', 50, resist);
-    if ((d.hormone >= 3 || w.full === 'multiverse') && t % 200 < 20) effect(p, 'night_vision', 420, 0);
-  }
+  syncEffects(p, wantedEffects(d, w.full));
 
   if (d.powers && d.hormone >= 2) {
     d.instability = clamp(d.instability + (d.hormone >= 3 ? 0.025 : 0.009), 0, 100);
@@ -221,14 +227,43 @@ export function tickMutation(p: Player) {
   if (t % 100 < 20) save(p);
 }
 
+/**
+ * Every effect the add-on keeps on a player: base powers, the suit's perks and Upgrades ranks.
+ * The symbiote is an alien organism: bonding adds +4 Strength/Durability/Health ranks on top of
+ * the suit itself, which already beats every Earth-made suit.
+ */
+export function wantedEffects(d: PData, full: string | undefined): Record<string, number> {
+  const suit = SUIT_BY_ID[full ?? ''];
+  const want: Record<string, number> = {};
+  if (!d.powers && !suit) return want;
+  const sym = d.powers && (d.bonded || full === 'black');
+  const r = (k: Parameters<typeof rank>[1]) => (d.powers ? rank(d, k, sym) : 0);
+  const agi = r('agility');
+  want.speed = Math.max(d.powers ? 0 : -1, suit?.speed ?? -1, agi >= 8 ? 2 : agi >= 4 ? 1 : -1);
+  want.jump_boost = Math.max(d.powers ? 1 : -1, suit?.jump ?? -1, agi >= 6 ? 2 : -1);
+  // spider powers alone already mean super strength (Strength I); ranks, mutation and suits stack higher
+  want.strength = Math.max(strengthAmp(r('strength')), suit?.strength ?? -1, d.powers ? 0 : -1, d.powers && d.hormone >= 3 ? 1 : -1,
+    d.bonded && d.corruption >= 100 ? 4 : -1);
+  want.resistance = Math.min(3, Math.max(resistAmp(r('durability')), suit?.resist ?? -1));
+  const hp = r('health');
+  want.health_boost = Math.floor(hp / 2) - 1;
+  want.regeneration = sym ? (hp >= 7 ? 1 : 0) : hp >= 7 ? 0 : -1;
+  want.night_vision = (d.powers && d.hormone >= 3) || full === 'multiverse' || sym ? 0 : -1;
+  for (const k of Object.keys(want)) if (want[k] < 0) delete want[k];
+  return want;
+}
+
 /** Small status line shown while holding a web tool or the phone. */
 export function statusLine(p: Player): string {
   const d = data(p);
   const parts: string[] = [];
   const st = state(p);
-  if (st.swing) parts.push('§fSWINGING §7(use: let go · jump: reel in)');
+  if (st.swing) parts.push('§fSWINGING §7(let go of use to fling · jump: reel in)');
   else if (st.crawl) parts.push('§fWALL-CRAWL §7(sneak: let go · jump: wall-jump)');
+  else if (st.glide) parts.push('§fWEB WINGS §7(look down to dive)');
+  parts.push(`§eLv ${d.hero.level}${d.hero.points ? ` §6(+${d.hero.points})` : ''}`);
   parts.push(`§c${STAGE_NAMES[d.hormone]}`);
+  if (st.focus > 0) parts.push(`§6FOCUS ${bar(st.focus / 100, 8, '§6', '§8')}`);
   if (d.hormone >= 2) parts.push(`§dDNA ${bar(d.instability / 100, 8, '§d', '§8')}`);
   if (d.bonded || d.corruption > 0) parts.push(`§5SYM ${bar(d.corruption / 100, 8, '§5', '§8')}`);
   return parts.join(' §8| ');

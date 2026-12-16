@@ -11,15 +11,15 @@
     "components": {
       "minecraft:icon": "spidey_black_legs",
       "minecraft:display_name": {
-        "value": "Black Suit Leggings"
+        "value": "Symbiote Suit Leggings"
       },
       "minecraft:max_stack_size": 1,
       "minecraft:wearable": {
         "slot": "slot.armor.legs",
-        "protection": 6
+        "protection": 10
       },
       "minecraft:durability": {
-        "max_durability": 700
+        "max_durability": 4000
       },
       "minecraft:enchantable": {
         "slot": "armor_legs",
@@ -31,11 +31,11 @@
             "items": [
               "spidey:web_fluid"
             ],
-            "repair_amount": 175
+            "repair_amount": 1000
           }
         ]
       },
-      "minecraft:rarity": "rare",
+      "minecraft:rarity": "epic",
       "minecraft:tags": {
         "tags": [
           "spidey:suit",

@@ -1,0 +1,190 @@
+{
+ "format_version": "1.16.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.spidey.katana",
+    "texture_width": 32,
+    "texture_height": 32,
+    "visible_bounds_width": 2,
+    "visible_bounds_height": 2.5,
+    "visible_bounds_offset": [
+     0,
+     1.25,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "waist",
+     "pivot": [
+      0,
+      12,
+      0
+     ]
+    },
+    {
+     "name": "body",
+     "pivot": [
+      0,
+      24,
+      0
+     ],
+     "parent": "waist"
+    },
+    {
+     "name": "rightArm",
+     "pivot": [
+      -5,
+      22,
+      0
+     ],
+     "parent": "body"
+    },
+    {
+     "name": "gearR",
+     "pivot": [
+      -5,
+      22,
+      0
+     ],
+     "parent": "rightArm",
+     "cubes": [
+      {
+       "origin": [
+        -6.55,
+        11.85,
+        -1.8
+       ],
+       "size": [
+        1.1,
+        1.1,
+        5.4
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      },
+      {
+       "origin": [
+        -6.7,
+        11.7,
+        3.6
+       ],
+       "size": [
+        1.4,
+        1.4,
+        0.6
+       ],
+       "uv": [
+        0,
+        8
+       ]
+      },
+      {
+       "origin": [
+        -7.4,
+        11.0,
+        -2.4
+       ],
+       "size": [
+        2.8,
+        2.8,
+        0.6
+       ],
+       "uv": [
+        0,
+        12
+       ]
+      },
+      {
+       "origin": [
+        -6.45,
+        11.8,
+        -3.0
+       ],
+       "size": [
+        0.9,
+        1.2,
+        0.6
+       ],
+       "uv": [
+        12,
+        8
+       ]
+      },
+      {
+       "origin": [
+        -6.2,
+        11.78,
+        -13.0
+       ],
+       "size": [
+        0.4,
+        1.15,
+        10.0
+       ],
+       "uv": [
+        0,
+        18
+       ]
+      },
+      {
+       "origin": [
+        -6.2,
+        11.9,
+        -17.6
+       ],
+       "size": [
+        0.4,
+        1.05,
+        4.8
+       ],
+       "uv": [
+        0,
+        18
+       ],
+       "rotation": [
+        -6,
+        0,
+        0
+       ],
+       "pivot": [
+        -6.0,
+        12.4,
+        -13.0
+       ]
+      },
+      {
+       "origin": [
+        -6.18,
+        12.3,
+        -19.4
+       ],
+       "size": [
+        0.36,
+        0.6,
+        2.0
+       ],
+       "uv": [
+        0,
+        18
+       ],
+       "rotation": [
+        -14,
+        0,
+        0
+       ],
+       "pivot": [
+        -6.0,
+        12.4,
+        -17.4
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

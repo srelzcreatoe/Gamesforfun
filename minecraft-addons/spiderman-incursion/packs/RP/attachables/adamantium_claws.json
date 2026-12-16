@@ -1,0 +1,30 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:attachable": {
+    "description": {
+      "identifier": "spidey:adamantium_claws",
+      "materials": {
+        "default": "entity_alphatest",
+        "enchanted": "entity_alphatest_glint"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/claws",
+        "enchanted": "textures/misc/enchanted_item_glint"
+      },
+      "geometry": {
+        "default": "geometry.spidey.claws"
+      },
+      "render_controllers": [
+        "controller.render.spidey.gear"
+      ],
+      "animations": {
+        "hide_fp": "animation.spidey.gear.hide_first_person_left"
+      },
+      "scripts": {
+        "animate": [
+          "hide_fp"
+        ]
+      }
+    }
+  }
+}

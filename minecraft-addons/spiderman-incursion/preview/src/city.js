@@ -30,6 +30,10 @@ const STYLE = {
   'minecraft:polished_blackstone_bricks': ['#302a32', 'bricks'], 'minecraft:lantern': ['#ffcf6b', 'flat', true], 'minecraft:granite': ['#9a6a58', 'noise'],
   'minecraft:birch_planks': ['#c8b77a', 'planks'], 'minecraft:spruce_planks': ['#6b4f2f', 'planks'], 'minecraft:spruce_fence': ['#6b4f2f', 'planks'],
   'minecraft:glass': ['#c8e0ea', 'glass'], 'minecraft:rail': ['#7a6a5a', 'bars'],
+  'minecraft:campfire': ['#ff9a2e', 'fire', true], 'minecraft:soul_campfire': ['#5fe0ff', 'fire', true],
+  'minecraft:hay_block': ['#b8962c', 'planks'], 'minecraft:amethyst_block': ['#9a5cc6', 'noise', true],
+  'minecraft:purple_stained_glass': ['#7b3fb0', 'glass', true], 'minecraft:gray_concrete_powder': ['#5b5e62', 'noise'],
+  'minecraft:smooth_basalt': ['#47464b', 'smooth'],
 };
 
 function tile(ctx, x0, y0, [hex, pat], seed) {

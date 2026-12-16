@@ -139,6 +139,14 @@ const B = {
   deckSlab: 'minecraft:polished_deepslate',
   pillar: 'minecraft:polished_blackstone_bricks',
   lantern: 'minecraft:lantern',
+  campfire: 'minecraft:campfire',
+  soulCampfire: 'minecraft:soul_campfire',
+  hay: 'minecraft:hay_block',
+  amethyst: 'minecraft:amethyst_block',
+  purpleGlass: 'minecraft:purple_stained_glass',
+  ash: 'minecraft:gray_concrete_powder',
+  blackConcrete: 'minecraft:black_concrete',
+  basalt: 'minecraft:smooth_basalt',
 };
 
 // Block id list (for validation and the preview palette)
@@ -240,6 +248,21 @@ export function* generateCity(sink: CitySink): Generator<number, void, unknown> 
     if (!solid(x, z) || Math.hypot(x - info.arrival.x, z - info.arrival.z) < 8) continue;
     rubblePile(sink, rng, x, z, rng.int(2, 4));
   }
+  // craters at intersections and along the avenues
+  for (let k = 0; k < 9; k++) {
+    const x = rng.pick(ROADS) + rng.int(1, 6), z = rng.int(10, SIZE - 10);
+    const [cx, cz] = rng.chance(0.5) ? [x, z] : [z, x];
+    if (!solid(cx, cz) || Math.hypot(cx - info.arrival.x, cz - info.arrival.z) < 14) continue;
+    if (Math.hypot(cx - info.arena.x, cz - info.arena.z) < info.arenaRadius + 6) continue;
+    crater(sink, cx, cz, rng.int(3, 5));
+  }
+  // ash drifts on the streets
+  for (let x = 0; x < SIZE; x++) {
+    for (let z = 0; z < SIZE; z++) {
+      if (!(isRoad(x) || isRoad(z)) || !solid(x, z)) continue;
+      if (vnoise(x, z, 7, 41) > 0.68 && hash(x, z, 42) > 0.35) sink.set(x, 0, z, B.ash);
+    }
+  }
   yield 0.8;
 
   // 5. void cracks: reality tearing through the streets ------------------------
@@ -248,12 +271,36 @@ export function* generateCity(sink: CitySink): Generator<number, void, unknown> 
   yield 0.86;
 
   // 6. floating debris lifted by the incursion -----------------------------------
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < 20; k++) {
     const ang = rng.next() * Math.PI * 2;
-    const r = 48 + rng.next() * 22;
+    const r = 30 + rng.next() * 42;
     const cx = Math.round(80 + Math.cos(ang) * r), cz = Math.round(80 + Math.sin(ang) * r);
-    const cy = rng.int(88, 104);
-    floatingRock(sink, rng, cx, cy, cz, rng.int(3, 6));
+    const cy = k < 8 ? rng.int(55, 80) : rng.int(86, 106);
+    floatingRock(sink, rng, cx, cy, cz, rng.int(2, 6));
+  }
+  // cars and chunks of street hanging in the air, thickest around the core
+  for (let k = 0; k < 16; k++) {
+    const near = k < 9;
+    const ang = rng.next() * Math.PI * 2;
+    const r = near ? 6 + rng.next() * 18 : 20 + rng.next() * 50;
+    const bx = near ? info.arena.x : 80, bz = near ? info.arena.z : 80;
+    const x = Math.round(bx + Math.cos(ang) * r), z = Math.round(bz + Math.sin(ang) * r);
+    if (x < 2 || z < 2 || x > SIZE - 6 || z > SIZE - 6) continue;
+    floatingCar(sink, rng, x, rng.int(near ? 16 : 24, near ? 34 : 60), z);
+  }
+  for (let k = 0; k < 24; k++) {
+    const ang = rng.next() * Math.PI * 2, r = 4 + rng.next() * 16;
+    const x = Math.round(info.arena.x + Math.cos(ang) * r), z = Math.round(info.arena.z + Math.sin(ang) * r);
+    const y = rng.int(12, 40);
+    sink.fill(x, y, z, x + rng.int(0, 1), y + rng.int(0, 1), z + rng.int(0, 1), rng.pick([B.rubble, B.concrete, B.brick, B.asphalt, B.crying]));
+  }
+  // smoke columns over the skyline
+  for (let k = 0; k < 14; k++) {
+    const road = rng.pick(ROADS) + rng.pick([0, ROAD_W - 1]);
+    const along = rng.int(6, SIZE - 7);
+    const [x, z] = rng.chance(0.5) ? [road, along] : [along, road];
+    if (!solid(x, z) || Math.hypot(x - info.arrival.x, z - info.arrival.z) < 12) continue;
+    smokeFire(sink, x, 1, z);
   }
   yield 0.92;
 
@@ -283,6 +330,84 @@ export function* generateCity(sink: CitySink): Generator<number, void, unknown> 
 // --------------------------------------------------------------------------
 // building blocks
 
+/** Shifts everything above `start` sideways by one block every `step` blocks: a leaning tower. */
+class LeanSink implements CitySink {
+  constructor(private s: CitySink, private start: number, private step: number, private dx: number, private dz: number) { }
+  private off(y: number) {
+    return y <= this.start ? 0 : Math.ceil((y - this.start) / this.step);
+  }
+  set(x: number, y: number, z: number, b: string) {
+    const o = this.off(y);
+    this.s.set(x + o * this.dx, y, z + o * this.dz, b);
+  }
+  fill(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b: string) {
+    const hi = Math.max(y0, y1);
+    let y = Math.min(y0, y1);
+    while (y <= hi) {
+      const o = this.off(y);
+      const end = Math.min(hi, this.start + o * this.step);
+      this.s.fill(x0 + o * this.dx, y, z0 + o * this.dz, x1 + o * this.dx, end, z1 + o * this.dz, b);
+      y = end + 1;
+    }
+  }
+}
+
+/** A fire you can see from across the city: campfire on hay sends a tall smoke column up. */
+function smokeFire(sink: CitySink, x: number, y: number, z: number, soul = false) {
+  sink.set(x, y, z, B.hay);
+  sink.set(x, y + 1, z, soul ? B.soulCampfire : B.campfire);
+}
+
+/** The top of a tower that broke off and fell across the street, still in one piece. */
+function fallenSection(sink: CitySink, x: number, z: number, from: number, len: number, w: number, dx: number, dz: number, wall: string, seed: number) {
+  for (let k = 0; k <= len; k++) {
+    const t = k / len;
+    const yb = Math.max(1, Math.round(from * (1 - t) * (1 - t * 0.3)));
+    const cx = x + dx * k, cz = z + dz * k;
+    if (platformDepth(cx, cz) === 0 && yb <= 1) break;
+    const [ax, az, bx, bz] = dx !== 0 ? [cx, z, cx, z + w - 1] : [x, cz, x + w - 1, cz];
+    sink.fill(ax, yb, az, bx, yb + w - 1, bz, wall);
+    if (k > 0 && k < len) sink.fill(dx !== 0 ? ax : ax + 1, yb + 1, dx !== 0 ? az + 1 : az, dx !== 0 ? bx : bx - 1, yb + w - 2, dx !== 0 ? bz - 1 : bz, B.air);
+    if (k % 2 === 0 && k > 0 && k < len) {
+      // window bands on both long faces
+      const g = hash(k, seed, 3) > 0.5 ? B.darkGlass : B.air;
+      if (dx !== 0) {
+        sink.fill(cx, yb + 1, z, cx, yb + w - 2, z, g);
+        sink.fill(cx, yb + 1, z + w - 1, cx, yb + w - 2, z + w - 1, g);
+      } else {
+        sink.fill(x, yb + 1, cz, x, yb + w - 2, cz, g);
+        sink.fill(x + w - 1, yb + 1, cz, x + w - 1, yb + w - 2, cz, g);
+      }
+    }
+    if (yb <= 2 && hash(k, seed, 8) > 0.6) {
+      // crushed where it hit the street
+      sink.fill(ax - dz, 1, az - dx, bx + dz, 1, bz + dx, B.rubble);
+    }
+  }
+}
+
+/** A blast crater dug into the street, glowing at the bottom. */
+function crater(sink: CitySink, cx: number, cz: number, r: number) {
+  for (let dx = -r - 1; dx <= r + 1; dx++) {
+    for (let dz = -r - 1; dz <= r + 1; dz++) {
+      const x = cx + dx, z = cz + dz;
+      const d = Math.hypot(dx, dz);
+      const pd = platformDepth(x, z);
+      if (!pd) continue;
+      if (d <= r) {
+        const depth = Math.min(pd - 2, Math.floor(Math.sqrt(r * r - d * d) * 0.7));
+        if (depth < 1) continue;
+        sink.fill(x, -depth + 1, z, x, 3, z, B.air);
+        const h = hash(x, z, 31);
+        sink.set(x, -depth, z, h > 0.75 ? B.magma : h > 0.4 ? B.coal : B.basalt);
+      } else if (d <= r + 1.2 && hash(x, z, 32) > 0.3) {
+        sink.fill(x, 1, z, x, hash(x, z, 33) > 0.6 ? 2 : 1, z, hash(x, z, 34) > 0.5 ? B.rubble : B.coal);
+      }
+    }
+  }
+  sink.set(cx, 1, cz, B.air);
+}
+
 function windowColumn(x: number, z: number, y: number, seed: number): string {
   const h = hash(x * 3 + z, y, seed);
   if (h > 0.93) return B.litWindow;
@@ -291,7 +416,13 @@ function windowColumn(x: number, z: number, y: number, seed: number): string {
   return seed % 2 ? B.glass : B.darkGlass;
 }
 
-function tower(sink: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1: number, height: number, style: number) {
+interface TowerFate { lean?: [number, number]; topple?: [number, number] }
+
+function tower(sink0: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1: number, height0: number, style: number, fate: TowerFate = {}) {
+  // a leaning tower: everything above a third of its height shifts sideways step by step
+  const sink: CitySink = fate.lean ? new LeanSink(sink0, Math.floor(height0 * 0.35), 6, fate.lean[0], fate.lean[1]) : sink0;
+  // a toppled tower: only the stump stands, the rest lies across the street
+  const height = fate.topple ? Math.max(8, Math.floor(height0 * 0.45)) : height0;
   const wall = [B.concrete, B.white, B.andesite, B.sandstone, B.gray, B.brick][style % 6];
   const trim = [B.gray, B.andesite, B.stoneBrick, B.sandstone, B.concrete, B.stoneBrick][style % 6];
   const seed = 100 + style * 7 + x0;
@@ -333,13 +464,25 @@ function tower(sink: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1:
     const hy = rng.int(6, Math.max(7, height - 4));
     blast(sink, hx, hy, hz, rng.int(2, 4));
   }
-  // burning floors
+  // burning floors (the smoke pours out of the windows and the broken top)
   if (rng.chance(0.55)) {
     const fy = Math.floor(rng.int(3, Math.max(4, height - 6)) / 4) * 4 + 1;
     const fx = rng.int(x0 + 1, x1 - 1), fz = rng.int(z0 + 1, z1 - 1);
     sink.set(fx, fy, fz, B.netherrack);
     sink.set(fx, fy + 1, fz, B.fire);
     sink.set(fx + 1, fy, fz, B.magma);
+    if (x1 - x0 > 3 && z1 - z0 > 3) smokeFire(sink, Math.min(x1 - 1, fx + 1), fy + 1, fz);
+  }
+  if (fate.topple) {
+    const [dx, dz] = fate.topple;
+    const w = Math.max(4, Math.min(x1 - x0, z1 - z0, 9));
+    const sx = dx > 0 ? x1 + 1 : dx < 0 ? x0 - 1 : x0 + Math.floor((x1 - x0 - w) / 2);
+    const sz = dz > 0 ? z1 + 1 : dz < 0 ? z0 - 1 : z0 + Math.floor((z1 - z0 - w) / 2);
+    const len = Math.min(height0 - height + 6, 34);
+    fallenSection(sink0, sx, sz, height - 2, len, w, dx, dz, wall, x0 * 31 + z0);
+    // the broken stump burns
+    smokeFire(sink0, Math.floor((x0 + x1) / 2), Math.max(1, height - 3), Math.floor((z0 + z1) / 2));
+    rubblePile(sink0, rng, sx + dx * 3 + (dx ? 0 : Math.floor(w / 2)), sz + dz * 3 + (dz ? 0 : Math.floor(w / 2)), 3);
   }
 }
 
@@ -370,7 +513,10 @@ function downtownLot(sink: CitySink, rng: Rng, x0: number, z0: number, x1: numbe
   for (const [a, b, c, d] of parts) {
     const inset = rng.int(1, 3);
     const h = Math.floor(22 + centrality * 40 + rng.next() * 18);
-    tower(sink, rng, a + inset, b + inset, c - inset, d - inset, h, rng.int(0, 5));
+    const roll = rng.next();
+    const dir = rng.pick<[number, number]>([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+    const fate: TowerFate = h > 34 && roll < 0.22 ? { topple: dir } : h > 30 && roll < 0.42 ? { lean: dir } : {};
+    tower(sink, rng, a + inset, b + inset, c - inset, d - inset, h, rng.int(0, 5), fate);
   }
 }
 
@@ -528,10 +674,23 @@ function car(sink: CitySink, rng: Rng, x: number, z: number, alongZ: boolean) {
   sink.fill(x, 1, z, x1, 1, z1, burnt ? B.coal : col);
   if (alongZ) sink.fill(x, 2, z + 1, x1, 2, z1 - 1, burnt ? B.coal : B.blackGlass);
   else sink.fill(x + 1, 2, z, x1 - 1, 2, z1, burnt ? B.coal : B.blackGlass);
-  if (burnt && rng.chance(0.5)) {
+  if (burnt && rng.chance(0.6)) {
     sink.set(x, 2, z, B.netherrack);
     sink.set(x, 3, z, B.fire);
+    sink.set(x1, 2, z1, B.campfire);
   }
+}
+
+/** A car frozen in mid-air by the incursion's pull. */
+function floatingCar(sink: CitySink, rng: Rng, x: number, y: number, z: number) {
+  const col = rng.pick([B.yellow, B.red, B.blue, B.white, B.blackConcrete]);
+  const alongZ = rng.chance(0.5);
+  const x1 = alongZ ? x + 1 : x + 3, z1 = alongZ ? z + 3 : z + 1;
+  sink.fill(x, y, z, x1, y, z1, col);
+  if (alongZ) sink.fill(x, y + 1, z + 1, x1, y + 1, z1 - 1, B.blackGlass);
+  else sink.fill(x + 1, y + 1, z, x1 - 1, y + 1, z1, B.blackGlass);
+  // shards of street still clinging to it
+  if (rng.chance(0.6)) sink.fill(x, y - 1, z, x, y - 1, z1, B.asphalt);
 }
 
 function rubblePile(sink: CitySink, rng: Rng, x: number, z: number, r: number) {
@@ -543,7 +702,8 @@ function rubblePile(sink: CitySink, rng: Rng, x: number, z: number, r: number) {
       sink.fill(x + dx, 1, z + dz, x + dx, h, z + dz, m);
     }
   }
-  if (rng.chance(0.25)) {
+  if (rng.chance(0.3)) smokeFire(sink, x, r, z);
+  else if (rng.chance(0.2)) {
     sink.set(x, r + 1, z, B.netherrack);
     sink.set(x, r + 2, z, B.fire);
   }
@@ -562,6 +722,22 @@ function blast(sink: CitySink, cx: number, cy: number, cz: number, r: number) {
 }
 
 function voidCrack(sink: CitySink, rng: Rng, pts: number[][]) {
+  // crystal shards of the other reality jut out along the crack
+  for (let s = 0; s < pts.length - 1; s++) {
+    const [ax, az] = pts[s], [bx, bz] = pts[s + 1];
+    for (let k = 0; k < 3; k++) {
+      const t = rng.next();
+      const x = Math.round(ax + (bx - ax) * t) + rng.int(-5, 5), z = Math.round(az + (bz - az) * t) + rng.int(-5, 5);
+      if (!platformDepth(x, z) || isRoad(x) === false && isRoad(z) === false && rng.chance(0.5)) continue;
+      const h = rng.int(3, 7);
+      const lx = rng.int(-1, 1), lz = rng.int(-1, 1);
+      for (let y = 1; y <= h; y++) {
+        const o = Math.floor(y / 3);
+        sink.set(x + lx * o, y, z + lz * o, y === h ? B.amethyst : B.rift);
+        if (y < h - 1) sink.set(x + lx * o + 1, y, z + lz * o, B.rift);
+      }
+    }
+  }
   for (let s = 0; s < pts.length - 1; s++) {
     const [ax, az] = pts[s], [bx, bz] = pts[s + 1];
     const n = Math.ceil(Math.hypot(bx - ax, bz - az));
@@ -576,8 +752,12 @@ function voidCrack(sink: CitySink, rng: Rng, pts: number[][]) {
           if (!d) continue;
           if (Math.abs(dx) <= w && Math.abs(dz) <= w) {
             sink.fill(x + dx, -d - 1, z + dz, x + dx, 2, z + dz, B.air);
-          } else if (hash(x + dx, z + dz, 8) > 0.35) {
-            sink.set(x + dx, 0, z + dz, hash(x + dx, z + dz, 10) > 0.5 ? B.crying : B.obsidian);
+            if ((k + dx + dz) % 5 === 0) sink.set(x + dx, -2, z + dz, B.light);
+          } else {
+            // the chasm walls glow with the other universe
+            const h = hash(x + dx, z + dz, 10);
+            sink.fill(x + dx, -Math.min(d - 1, 5), z + dz, x + dx, -1, z + dz, h > 0.55 ? B.crying : h > 0.25 ? B.purpleGlass : B.obsidian);
+            if (hash(x + dx, z + dz, 8) > 0.35) sink.set(x + dx, 0, z + dz, h > 0.5 ? B.crying : B.obsidian);
           }
         }
       }

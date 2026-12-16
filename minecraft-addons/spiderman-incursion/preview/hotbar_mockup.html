@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  Browser MOCKUP of how ability items sit in the hotbar: the add-on's real item icons, laid out
+  like Bedrock's hotbar. The red corner marker is Bedrock's "locked in slot" marker and the yellow
+  one "locked in inventory" (src/abilities.ts sets ItemLockMode.slot / .inventory and keepOnDeath).
+  Lore text mirrors src/abilities.ts. Minecraft's own font is not available here.
+  Render it with: node preview/ui_mockup.mjs previews/hotbar_mockup.png hotbar_mockup.html
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #000; font-family: "Trebuchet MS", sans-serif; }
+  .bg { position: absolute; inset: 0; background: url(../previews/city.png) center/cover; filter: blur(3px) brightness(.45); }
+  h1 { position: absolute; top: 26px; width: 100%; text-align: center; margin: 0; color: #fff; font-size: 30px; letter-spacing: 1px; text-shadow: 0 3px 0 #000; }
+  .sub { position: absolute; top: 70px; width: 100%; text-align: center; color: #ffcf6b; font-size: 18px; text-shadow: 0 2px 0 #000; }
+  .gallery { position: absolute; top: 120px; left: 0; right: 0; display: flex; justify-content: center; gap: 34px; }
+  .card { width: 250px; padding: 14px 12px 12px; background: rgba(16, 14, 22, .82); border: 3px solid #2b2838; box-shadow: 0 0 0 3px #000; text-align: center; }
+  .card img { width: 128px; height: 128px; image-rendering: pixelated; display: block; margin: 0 auto 8px; }
+  .card .n { font-size: 20px; font-weight: bold; margin-bottom: 6px; }
+  .card .l { font-size: 13px; color: #aaaaaa; line-height: 1.45; }
+  .tag { display: inline-block; margin-top: 8px; font-size: 12px; padding: 2px 8px; border: 2px solid; }
+  .red { color: #ff5555; border-color: #ff5555; }
+  .yel { color: #ffd23a; border-color: #ffd23a; }
+  .hotbar { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; padding: 4px; background: #1d1d1d; border: 4px solid #000; box-shadow: inset 0 0 0 3px #5a5a5a; }
+  .slot { position: relative; width: 66px; height: 66px; margin: 2px; background: #8b8b8b; box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #ffffff; }
+  .slot img { position: absolute; left: 9px; top: 9px; width: 48px; height: 48px; image-rendering: pixelated; }
+  .slot.sel { outline: 5px solid #fff; outline-offset: 1px; z-index: 2; }
+  .lock { position: absolute; left: 3px; top: 3px; width: 0; height: 0; border-top: 16px solid; border-right: 16px solid transparent; }
+  .lock.r { border-top-color: #e0201b; }
+  .lock.y { border-top-color: #f2c11d; }
+  .count { position: absolute; right: 5px; bottom: 2px; color: #fff; font-size: 18px; text-shadow: 2px 2px 0 #3f3f3f; }
+  .tip { position: absolute; left: 50%; bottom: 120px; transform: translateX(60px); padding: 10px 14px; background: rgba(16, 0, 16, .94); border: 3px solid #2a0d5e; box-shadow: 0 0 0 2px #000; font-size: 16px; line-height: 1.5; }
+  .foot { position: absolute; bottom: 4px; width: 100%; text-align: center; color: #9aa0aa; font-size: 13px; letter-spacing: .5px; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<h1>Abilities appear in your hotbar by themselves</h1>
+<div class="sub">locked in their slot (red marker) &middot; can't be moved, dropped or lost &middot; kept when you die</div>
+<div class="gallery">
+  <div class="card"><img src="../packs/RP/textures/spidey/items/organic_webs.png"><div class="n" style="color:#ff55ff">Organic Webs</div>
+    <div class="l">Hold use: swing &middot; let go: fling<br>Sneak + use: web-zip / web strike<br>Use on an enemy: web them up</div><span class="tag red">LOCKED IN SLOT</span></div>
+  <div class="card"><img src="../packs/RP/textures/spidey/items/web_gadgets.png"><div class="n" style="color:#ffffff">Web Gadgets</div>
+    <div class="l">Use: Web Bomb<br>Sneak + use: Web Blossom<br>Web Mastery shortens cooldowns</div><span class="tag red">LOCKED IN SLOT</span></div>
+  <div class="card"><img src="../packs/RP/textures/spidey/items/symbiote_powers.png"><div class="n" style="color:#bfbfbf">Symbiote Powers</div>
+    <div class="l">Use: Tendril Lash<br>Sneak + use: Symbiote Surge<br>Needs the symbiote bonded or the full suit</div><span class="tag red">LOCKED IN SLOT</span></div>
+  <div class="card"><img src="../packs/RP/textures/spidey/items/spider_phone.png"><div class="n" style="color:#ff5555">Spider-Phone</div>
+    <div class="l">Spider-OS<br>Sagas &middot; Upgrades &middot; Moves &middot; Wardrobe<br>Rift travel &middot; Settings</div><span class="tag yel">LOCKED IN INVENTORY</span></div>
+</div>
+<div class="tip"><span style="color:#ff55ff">Organic Webs</span><br>
+  <span style="color:#ff55ff">Ability &middot; organic webbing</span><br>
+  <span style="color:#aaaaaa">Hold use: swing &middot; let go: fling</span><br>
+  <span style="color:#aaaaaa">Sneak + use: web-zip / web strike</span><br>
+  <span style="color:#aaaaaa">Use on an enemy: web them up</span><br>
+  <span style="color:#555555">No fluid needed. Raises DNA instability.</span></div>
+<div class="hotbar">
+  <div class="slot"><img src="../packs/RP/textures/spidey/items/web_shooter.png"></div>
+  <div class="slot"><img src="../packs/RP/textures/spidey/items/wheat_cakes.png"><span class="count">4</span></div>
+  <div class="slot"><img src="../packs/RP/textures/spidey/items/web_fluid.png"><span class="count">12</span></div>
+  <div class="slot"></div>
+  <div class="slot"></div>
+  <div class="slot"><img src="../packs/RP/textures/spidey/items/symbiote_powers.png"><span class="lock r"></span></div>
+  <div class="slot"><img src="../packs/RP/textures/spidey/items/web_gadgets.png"><span class="lock r"></span></div>
+  <div class="slot sel"><img src="../packs/RP/textures/spidey/items/organic_webs.png"><span class="lock r"></span></div>
+  <div class="slot"><img src="../packs/RP/textures/spidey/items/spider_phone.png"><span class="lock y"></span></div>
+</div>
+<div class="foot">MOCKUP &middot; Bedrock-style hotbar drawn in a browser with the add-on's real item icons &middot; in-game the held ability item is invisible (no item in your hand)</div>
+<script>window.READY = true;</script>
+</body>
+</html>

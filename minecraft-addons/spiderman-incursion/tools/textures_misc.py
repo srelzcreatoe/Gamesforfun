@@ -84,17 +84,130 @@ def glow(img):
 
 
 def tex_rift():
+    """64x64: core (rows 0-15), halo (16-31), vortex rings (32-43), debris rock (44-63)."""
+    cv = Canvas(64, 64)
+    for y in range(64):
+        for x in range(64):
+            n = noise2(x, y, 2)
+            if y < 16:
+                t = min(1.0, abs(x - 6) / 12 + 0.25 * n)
+                c = mix(hexc('#ffffff'), hexc('#ffd27a'), t)
+            elif y < 32:
+                t = noise2(x // 2, y // 2, 5)
+                c = mix(hexc('#ff7a1f'), hexc('#d01a6a'), t)
+                if (x * 3 + y * 5) % 11 == 0:
+                    c = hexc('#ffe1a0')
+            elif y < 38:
+                c = mix(hexc('#7af2ff'), hexc('#8a3cff'), (x % 12) / 12)
+            elif y < 44:
+                c = mix(hexc('#ff4fd8'), hexc('#ffb347'), (x % 12) / 12)
+            else:
+                c = mix(hexc('#1b1620'), hexc('#4a3f48'), noise2(x // 2, y // 2, 8))
+            cv.set(x, y, c)
+    img = cv.img
+    px = img.load()
+    for y in range(64):
+        for x in range(64):
+            r, g, b, a = px[x, y]
+            if y < 44:
+                px[x, y] = (r, g, b, 20)          # glows
+            elif noise2(x, y, 13) > 0.8:
+                px[x, y] = (255, 120, 40, 30)     # glowing cracks in the debris
+    return img
+
+
+def tex_wrist_shooters():
+    """Brushed-steel wrist bands with a red accent, palm-side housing and a glowing status light."""
     cv = Canvas(32, 32)
     for y in range(32):
         for x in range(32):
-            if y < 16:
-                t = abs(x - 8) / 9
-                c = mix(hexc('#ffffff'), hexc('#ffb347'), t + 0.2 * noise2(x, y, 2))
-            else:
-                t = noise2(x, y, 5)
-                c = mix(hexc('#ff5a1f'), hexc('#a3135a'), t)
+            n = noise2(x, y * 3, 4)
+            cv.set(x, y, mix(hexc('#3a3e46'), hexc('#5d636e'), n))
+    for x in range(16):                       # band: dark steel with a red stripe and rivets
+        for y in range(8):
+            c = mix(hexc('#2b2e35'), hexc('#4a4f59'), noise2(x * 2, y, 6))
+            if y in (3, 4):
+                c = hexc('#b3121b') if y == 3 else hexc('#7e0d13')
+            if y == 1 and x % 4 == 1:
+                c = hexc('#c9ced6')
             cv.set(x, y, c)
-    return glow(cv.img)
+    for x in range(16):                       # rims: polished silver
+        for y in range(8, 13):
+            cv.set(x, y, mix(hexc('#c9ced6'), hexc('#8b919c'), (y - 8) / 4))
+    for x in range(8):                        # housing
+        for y in range(14, 20):
+            c = mix(hexc('#20232a'), hexc('#3c4049'), noise2(x, y, 9))
+            if y == 16:
+                c = hexc('#b3121b')
+            cv.set(x, y, c)
+    cv.rect(12, 14, 4, 3, hexc('#0d0e11'))    # nozzle
+    cv.rect(18, 14, 5, 4, hexc('#ff3b3b'))    # status light
+    cv.rect(19, 15, 2, 2, hexc('#ffd0d0'))
+    for x in range(24, 28):                   # cartridge
+        for y in range(14, 18):
+            cv.set(x, y, hexc('#d9dde3') if y != 16 else hexc('#b3121b'))
+    return cv.img
+
+
+def tex_claws():
+    """Adamantium: cool blue-silver with bright edges and darker bases."""
+    cv = Canvas(32, 32)
+    for y in range(32):
+        for x in range(32):
+            n = noise2(x * 2, y, 3)
+            col = x // 4
+            if col == 0:
+                c = mix(hexc('#4c535e'), hexc('#6b7380'), n)               # base
+            elif col in (1, 2):
+                t = (x % 4) / 3
+                c = mix(hexc('#e9eef5'), hexc('#9aa4b2'), t * 0.8 + 0.2 * n)  # blade
+            elif col == 3:
+                c = mix(hexc('#f7f9fc'), hexc('#b9c2ce'), n)               # point
+            else:
+                c = hexc('#ffffff')                                        # cutting edge
+            cv.set(x, y, c)
+    return cv.img
+
+
+def tex_katana():
+    cv = Canvas(32, 32)
+    for y in range(32):
+        for x in range(32):
+            cv.set(x, y, hexc('#2a2a30'))
+    for y in range(7):                        # grip: black with red diamond wrap
+        for x in range(14):
+            c = hexc('#b3121b') if (x + y) % 4 == 0 or (x - y) % 4 == 0 else hexc('#141416')
+            cv.set(x, y, c)
+    cv.rect(0, 8, 4, 2, hexc('#c9a227'))      # pommel
+    for y in range(12, 16):                   # guard
+        for x in range(7):
+            cv.set(x, y, mix(hexc('#3b3b42'), hexc('#c9a227'), 0.25 if (x + y) % 3 else 0.6))
+    cv.rect(12, 8, 3, 2, hexc('#e0b84a'))     # collar
+    for y in range(18, 30):                   # blade: steel with a white hamon edge
+        for x in range(22):
+            t = noise2(x, y * 2, 7)
+            c = mix(hexc('#cfd5dd'), hexc('#9aa2ad'), t * 0.6)
+            if y in (18, 19, 28, 29):
+                c = hexc('#f4f7fb')
+            cv.set(x, y, c)
+    return cv.img
+
+
+def tex_phone():
+    cv = Canvas(16, 16)
+    for y in range(16):
+        for x in range(16):
+            cv.set(x, y, hexc('#16161a'))
+    cv.rect(0, 0, 6, 6, hexc('#1c1c22'))
+    cv.rect(1, 1, 1, 1, hexc('#b3121b'))
+    for y in range(8, 13):
+        for x in range(4):
+            cv.set(x, y, mix(hexc('#2a6cff'), hexc('#b3121b'), (y - 8) / 5))
+    return cv.img
+
+
+def tex_empty():
+    return Image.new('RGBA', (16, 16), (0, 0, 0, 0))
 
 
 def tex_core():
@@ -413,6 +526,42 @@ K...............
 ................
 ................
 """, {'c': '#3a6a9a', 'W': '#ffffff', 'y': '#ffe08a', 'b': '#6ad7ff'}),
+    'web_gadgets': ("""
+................
+......wwww......
+....ww.ww.ww....
+...w..wwww..w...
+...wwwKKKKwww...
+..w.wKrrrrKw.w..
+..wwwKrSSrKwww..
+..w.wKrSSrKw.w..
+..wwwKrrrrKwww..
+...w.wKKKKw.w...
+...ww..ww..ww...
+....ww.ww.ww....
+......wwww......
+................
+................
+................
+""", {'K': '#1b1d24', 'r': '#c8141e', 'S': '#ffd0d0', 'w': '#f2f4f6'}),
+    'symbiote_powers': ("""
+................
+..K..........K..
+..KK...KK...KK..
+...KK.KKKK.KK...
+....KKKKKKKK....
+...KKwwKKwwKK...
+..KKwwwKKwwwKK..
+..KKKwwKKwwKKK..
+...KKKKKKKKKK...
+....KKK..KKK....
+...KK.KKKK.KK...
+..KK..K..K..KK..
+..K..KK..KK..K..
+.....K....K.....
+................
+................
+""", {'K': '#0b0b12', 'w': '#eef0f8'}),
     'altered_spider_jar': ("""
 ................
 .....KKKKKK.....
@@ -586,6 +735,60 @@ def ui_logo():
 
 
 MENU_ICON_ART = {
+    'upgrade': ("""
+................
+.......YY.......
+......YYYY......
+.....YYYYYY.....
+....YYYYYYYY....
+...YYY.YY.YYY...
+.......YY.......
+.......YY.......
+.......YY.......
+.....RRRRRR.....
+....RRRRRRRR....
+.....RRRRRR.....
+................
+................
+................
+................
+""", {'Y': '#ffd34d', 'R': '#d8232b'}),
+    'music': ("""
+................
+.........WWWWW..
+.......WWWWWWW..
+.......WW....W..
+.......W.....W..
+.......W.....W..
+.......W.....W..
+.......W...WWW..
+.......W..WWWW..
+....WWWW..WWW...
+...WWWWW........
+...WWWW.........
+................
+................
+................
+................
+""", {'W': '#ffffff'}),
+    'trophy': ("""
+................
+...YYYYYYYYYY...
+..Y.YYYYYYYY.Y..
+..Y.YYYYYYYY.Y..
+...YYYYYYYYYY...
+....YYYYYYYY....
+.....YYYYYY.....
+.......YY.......
+.......YY.......
+.....YYYYYY.....
+....KKKKKKKK....
+....KKKKKKKK....
+................
+................
+................
+................
+""", {'Y': '#ffcf3a', 'K': '#5a3a1a'}),
     'sagas': ("""
 ................
 ..KKKKKKKKKKKK..

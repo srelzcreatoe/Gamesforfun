@@ -68,6 +68,12 @@
     "spidey_organic_webs": {
       "textures": "textures/spidey/items/organic_webs"
     },
+    "spidey_web_gadgets": {
+      "textures": "textures/spidey/items/web_gadgets"
+    },
+    "spidey_symbiote_powers": {
+      "textures": "textures/spidey/items/symbiote_powers"
+    },
     "spidey_web_fluid": {
       "textures": "textures/spidey/items/web_fluid"
     },

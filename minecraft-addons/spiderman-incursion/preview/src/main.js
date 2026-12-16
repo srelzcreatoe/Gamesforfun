@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildModel, loadTexture, fetchJSON, poseBone } from './bedrock.js';
 import { buildCity } from './city.js';
+import { Hero, loadAnimations, vanillaBase } from './anim.js';
 
 const RP = '/packs/RP/';
 const W = window.innerWidth, H = window.innerHeight;
@@ -232,79 +233,576 @@ SCENES.city = async () => {
   };
 };
 
+// ---------------------------------------------------------------------------
+// Animated heroes: the real suit + gear models, driven by the add-on's real animation file.
+let ANIMS = null;
+async function anims() { return ANIMS ??= await loadAnimations(`${RP}animations/spidey.animation.json`); }
+const GEAR = { shooters: 'wrist_shooters', claws: 'claws', katana: 'katana', phone: 'phone' };
+
+async function hero(suitId, gear = []) {
+  const h = new Hero();
+  const t = await tex(`textures/spidey/suits/${suitId}.png`);
+  for (const slot of ['suit_head', 'suit_chest', 'suit_legs', 'suit_feet']) h.attach(await geo(slot), t);
+  for (const g of gear) h.attach(await geo(GEAR[g]), await tex(`textures/spidey/entity/${GEAR[g]}.png`));
+  // markers at both launcher nozzles (front of the wrist), for web lines
+  const chest = h.models[1];
+  h.hand = {};
+  for (const [side, bone, fx] of [['r', 'rightArm', -6.0], ['l', 'leftArm', 6.0]]) {
+    const m = new THREE.Object3D();
+    m.position.set(-fx, 13.4, -4.2);
+    chest.bones[bone].userData.content.add(m);
+    h.hand[side] = m;
+  }
+  return h;
+}
+
+function handWorld(h, side) {
+  h.root.updateMatrixWorld(true);
+  return h.hand[side].getWorldPosition(new THREE.Vector3());
+}
+
+// --- a JavaScript port of the add-on's swing (src/powers.ts: findAnchor / attach / tickSwing / release),
+// stepped at 20 ticks per second in the generated city
+function simulateSwing(cityInfo, start, ticks, stopZ) {
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const solid = (p) => cityInfo.solid(p.x, p.y, p.z);
+  const look = V3(0, 0, 1);
+  const yawRight = V3(-1, 0, 0); // facing +z, the right hand is -x
+  const AGI = 4, boost = 1 + AGI * 0.04;
+  const ray = (from, dir, range) => {
+    const p = from.clone();
+    const st = dir.clone().normalize().multiplyScalar(0.2);
+    for (let d = 0; d < range; d += 0.2) {
+      p.add(st);
+      if (solid(p)) return p.clone().sub(st);
+    }
+    return null;
+  };
+  const groundBelow = (p) => {
+    for (let d = 0; d < 64; d += 0.25) if (solid(V3(p.x, p.y - d, p.z))) return Math.floor(p.y - d) + 1;
+    return null;
+  };
+  function findAnchor(head, vel, hand) {
+    const hv = V3(vel.x, 0, vel.z);
+    const fwd = hv.length() > 0.25 ? look.clone().multiplyScalar(0.65).add(hv.normalize().multiplyScalar(0.35)).normalize() : look.clone();
+    const side = yawRight.clone().multiplyScalar(hand === 'r' ? 1 : -1);
+    let best = null, bestScore = -1e9;
+    for (const pitch of [55, 45, 65, 35, 75]) {
+      const pr = pitch * Math.PI / 180;
+      for (const yo of [8, 26, -10, 44, -28]) {
+        const base = fwd.clone().multiplyScalar(Math.cos(pr)).add(V3(0, Math.sin(pr), 0));
+        const dir = base.add(side.clone().multiplyScalar(Math.tan(yo * Math.PI / 180) * Math.cos(pr))).normalize();
+        const hit = ray(head, dir, 44 + 2 * 2);
+        if (!hit) continue;
+        if (hit.y < head.y + 3 || hit.distanceTo(head) < 6) continue;
+        const rel = hit.clone().sub(head);
+        const ahead = rel.dot(fwd);
+        if (ahead < 1) continue;
+        const score = -Math.abs(rel.y - 15) * 0.6 - Math.abs(ahead - 11) * 0.45 + (rel.dot(side) > 0 ? 2 : 0);
+        if (score > bestScore) { bestScore = score; best = hit; }
+      }
+    }
+    if (best) {
+      const rel = best.clone().sub(head);
+      const ahead = rel.dot(fwd);
+      const lat = V3(rel.x, 0, rel.z).sub(fwd.clone().multiplyScalar(ahead));
+      return { hit: best, pivot: best.clone().sub(lat.multiplyScalar(0.7)), sky: false };
+    }
+    const sky = head.clone().add(fwd.clone().multiplyScalar(13)).add(V3(0, 17, 0)).add(side.clone().multiplyScalar(3));
+    return { hit: sky, pivot: sky, sky: true };
+  }
+
+  const frames = [];
+  const pos = start.clone(); // feet
+  let vel = V3(0, 0, 0);
+  let sw = null, chainAt = -1, nextHand = 'r', onGround = true, landedAt = -1;
+  let attachTick = -99, releaseTick = -99, releasePose = 'release_front', lastHand = 'r';
+  const TRICKS = ['release_front', 'release_spin', 'release_back', 'release_side'];
+  let trick = 0, fallSpeed = 0, landPose = 'land_hero';
+  const cam = pos.clone().add(V3(0, 2.2, -4.5));
+  function attach(t) {
+    const head = pos.clone().add(V3(0, 1.62, 0));
+    const a = findAnchor(head, vel, nextHand);
+    const g = onGround ? pos.y : groundBelow(pos);
+    const maxLen = g === null ? 999 : Math.max(5, a.pivot.y - g - 2.6);
+    const from = pos.clone().add(V3(0, 1, 0));
+    if (onGround) {
+      const toA = V3(a.pivot.x - pos.x, 0, a.pivot.z - pos.z).normalize();
+      const dir = toA.multiplyScalar(0.6).add(look.clone().multiplyScalar(0.4)).normalize();
+      vel = V3(vel.x * 0.5 + dir.x * 0.42, 0.95, vel.z * 0.5 + dir.z * 0.42);
+    } else if (Math.hypot(vel.x, vel.z) < 0.3) {
+      vel.add(look.clone().multiplyScalar(0.25));
+    }
+    sw = { anchor: a.pivot, hit: a.hit, len: Math.max(4, Math.min(maxLen, from.distanceTo(a.pivot) * 0.97)), vel: vel.clone(),
+      ticks: 0, hand: nextHand, engaged: !onGround, maxLen, dropped: false, rising: false };
+    lastHand = nextHand;
+    nextHand = nextHand === 'r' ? 'l' : 'r';
+    attachTick = t;
+  }
+  function release(t, fling, chain) {
+    const v = sw.vel;
+    if (fling && sw.ticks > 4) {
+      const hs = Math.hypot(v.x, v.z);
+      const h = hs > 0.01 ? V3(v.x / hs, 0, v.z / hs) : look.clone();
+      const up = 0.36 + AGI * 0.015;
+      vel = V3(v.x + h.x * 0.22, Math.max(v.y, -0.1) + up, v.z + h.z * 0.22);
+      if (vel.length() > 2) vel.setLength(2);
+      releasePose = TRICKS[trick++ % TRICKS.length];
+    } else releasePose = 'fall';
+    releaseTick = t;
+    sw = null;
+    if (chain) chainAt = t + 5;
+  }
+  const blocked = (p) => [0.02, 0.9, 1.75].some((h) => solid(V3(p.x, p.y + h, p.z)));
+  const move = (v) => {
+    // axis-separated collision in small steps, like the game: blocked components stop
+    const n = Math.max(1, Math.ceil(v.length() / 0.2));
+    for (let i = 0; i < n; i++) {
+      for (const ax of ['y', 'x', 'z']) {
+        if (v[ax] === 0) continue;
+        const np = pos.clone();
+        np[ax] += v[ax] / n;
+        if (blocked(np)) v[ax] = 0;
+        else pos[ax] = np[ax];
+      }
+    }
+    onGround = v.y <= 0 && solid(V3(pos.x, pos.y - 0.05, pos.z));
+  };
+  const HOLD_FROM = 10;
+  let letGo = false;
+  for (let t = 0; t < ticks; t++) {
+    if (pos.z > stopZ) letGo = true; // let go in time to land inside the city
+    const holding = t >= HOLD_FROM && !letGo;
+    if (t === HOLD_FROM) attach(t);
+    if (chainAt === t && holding && !sw && !onGround) attach(t);
+    if (sw) {
+      sw.ticks++;
+      const p1 = pos.clone().add(V3(0, 1, 0));
+      let v = sw.vel.clone();
+      v.y -= 0.08;
+      const hs = Math.hypot(v.x, v.z);
+      if (hs > 0.05) {
+        const curA = Math.atan2(v.z, v.x), want = Math.atan2(look.z, look.x);
+        let diff = want - curA;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        while (diff < -Math.PI) diff += 2 * Math.PI;
+        const a = curA + Math.max(-4 * Math.PI / 180, Math.min(4 * Math.PI / 180, diff));
+        v.x = Math.cos(a) * hs; v.z = Math.sin(a) * hs;
+      }
+      const toAnchor = sw.anchor.clone().sub(p1);
+      const below = toAnchor.y > sw.len * 0.55;
+      v.add(look.clone().multiplyScalar((below ? 0.034 : 0.012) * boost));
+      const off = p1.clone().sub(sw.anchor);
+      const dist = off.length();
+      const r = off.clone().multiplyScalar(1 / (dist || 1));
+      if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) { sw.engaged = true; sw.len = Math.max(4, Math.min(dist, sw.maxLen)); }
+      const next = p1.clone().add(v).distanceTo(sw.anchor);
+      if (sw.engaged && next > sw.len) {
+        const vr = v.dot(r);
+        if (vr > 0) v.sub(r.clone().multiplyScalar(vr));
+        if (dist > sw.len) v.sub(r.clone().multiplyScalar(Math.min(0.3, (dist - sw.len) * 0.5)));
+      }
+      v.multiplyScalar(0.997);
+      if (v.length() > Math.min(2.3, 1.5 * boost)) v.setLength(Math.min(2.3, 1.5 * boost));
+      vel = v.clone();
+      move(vel);
+      // the game trusts the measured motion when the world stopped the swing
+      sw.vel = vel.distanceTo(v) > 0.35 ? v.clone().lerp(vel, 0.6) : v.clone();
+      if (onGround && sw.ticks > 6) release(t, false, false);
+      else if (!holding && sw.ticks >= 7) release(t, true, false);
+      else if (sw.engaged) {
+        if (v.y < -0.15) sw.dropped = true;
+        if (sw.dropped && v.y > 0.1) sw.rising = true;
+        const cosA = (sw.anchor.y - p1.y) / (dist || 1);
+        const farSide = off.x * v.x + off.z * v.z > 0;
+        if (sw.rising && farSide && (cosA < 0.74 || v.y <= 0.04)) release(t, true, holding);
+      }
+    } else if (!onGround) {
+      vel.add(look.clone().multiplyScalar(0.02));
+      const hBefore = Math.hypot(vel.x, vel.z);
+      move(vel);
+      vel.hs = hBefore;
+      vel.y = (vel.y - 0.08) * 0.98;
+      vel.x *= 0.91; vel.z *= 0.91;
+      fallSpeed = Math.min(fallSpeed, vel.y);
+      if (onGround) {
+        landedAt = t;
+        landPose = fallSpeed < -0.9 && vel.hs > 0.42 ? 'land_roll' : 'land_hero';
+      }
+    } else {
+      vel.set(0, 0, 0);
+    }
+    // third-person camera: behind the head along the view, smoothed
+    const want = pos.clone().add(V3(0, 1.9, -3.9));
+    cam.lerp(want, 0.25);
+    frames.push({ pos: pos.clone(), vel: vel.clone(), sw: sw ? { hit: sw.hit.clone(), hand: sw.hand } : null,
+      attachTick, releaseTick, releasePose, lastHand, onGround, landedAt, landPose, cam: cam.clone() });
+  }
+  return frames;
+}
+
 SCENES.swing = async () => {
   const scene = new THREE.Scene();
   skyBackground(scene, '#0b0618', '#3a1412');
-  scene.fog = new THREE.Fog(0x4a1a14, 30, 200);
-  const cam = new THREE.PerspectiveCamera(60, W / H, 0.1, 800);
-  scene.add(new THREE.AmbientLight(0xffe6d8, 1.1));
+  scene.fog = new THREE.Fog(0x4a1a14, 30, 190);
+  const cam = new THREE.PerspectiveCamera(70, W / H, 0.1, 800);
+  scene.add(new THREE.AmbientLight(0xffe6d8, 1.15));
   const key = new THREE.DirectionalLight(0xffd0b0, 1.6); key.position.set(-40, 80, -30); scene.add(key);
   const cityInfo = await buildCity(scene, { origin: [-80, 0, -80], light: true });
   const planet = await model('planet', 'textures/spidey/entity/planet.png', { emissive: true });
-  planet.root.scale.setScalar(2.4); planet.root.position.set(30, 150, 140); scene.add(planet.root);
-  const hero = await suit('bnd');
-  scene.add(hero.root);
+  planet.root.scale.setScalar(10 / 16); planet.root.position.set(0, 105, 72); scene.add(planet.root);
+  const A = await anims();
+  const spidey = await hero('bnd', ['shooters']);
+  scene.add(spidey.root);
   const ash = await particles(scene, 1200, [-90, 0, -90, 90, 90, 90], 2, 0xcccccc, 0.45);
+  // start on the avenue at the south end of the city, facing north (+z)
+  const sx = cityInfo.avenueX, sz = -74;
+  let gy = 40;
+  while (gy > -20 && !cityInfo.solid(sx, gy - 0.5, sz)) gy--;
+  const TICKS = 300;
+  const frames = simulateSwing(cityInfo, new THREE.Vector3(sx, gy, sz), TICKS, 22);
+  const landed = frames.find((fr) => fr.landedAt >= 0);
+  console.error(`[swing] landed at ${landed ? (landed.landedAt / 20).toFixed(2) + 's ' + landed.landPose : 'never'} z=${landed?.pos.z.toFixed(1)}`);
   let line = null;
-  // Swing down the central avenue. Each anchor is a real block on a facade beside
-  // the avenue (found the way the add-on's findAnchor looks for one), falling back
-  // to a "sky anchor" like the add-on's optional setting does when nothing is near.
-  const street = cityInfo.avenueX;
-  const L = 16, AY = 36, SPAN = 0.9, STEP = 2 * Math.sin(SPAN) * L;
-  const anchors = [];
-  // 6 swings fit inside the 160-block city (world z -80..80)
-  for (let k = 0; k < 6; k++) {
-    const az = -72 + k * STEP;
-    const pref = k % 2 ? 1 : -1;
-    let hit = null;
-    for (const side of [pref, -pref]) {
-      for (let d = 5; d <= 22 && !hit; d++) {
-        for (const dy of [0, 2, -2, 4, -4]) if (!hit && cityInfo.solid(street + side * d, AY + dy, az)) hit = new THREE.Vector3(street + side * d - side * 0.05, AY + dy, az);
-      }
-      if (hit) break;
-    }
-    anchors.push(hit ?? new THREE.Vector3(street + pref * 9, AY + 4, az));
-  }
-  const PERIOD = 1.5;
-  const pathAt = (t) => {
-    const k = Math.min(anchors.length - 1, Math.floor(t / PERIOD));
-    const f = Math.min(1, t / PERIOD - k);
-    const A = anchors[k];
-    const ang = -SPAN + 2 * SPAN * (0.5 - 0.5 * Math.cos(Math.PI * f)) ;
-    const side = Math.sign(A.x - street) || 1;
-    const pos = new THREE.Vector3(street + side * 1.6 * Math.cos(ang * 1.7), AY - Math.cos(ang) * L, A.z + Math.sin(ang) * L);
-    return { k, A, ang, side, pos };
-  };
-  const camPos = new THREE.Vector3();
+  label('RENDER · swing physics replayed from the add-on code', W / 2, H - 46, 16, '#cfd3da');
+  const moveLabel = label('', W / 2, 26, 26, '#ffffff');
   return (t) => {
-    const { A, ang, side, pos } = pathAt(t);
-    hero.root.position.copy(pos).add(new THREE.Vector3(0, -1.0, 0));
-    hero.root.rotation.set(0, Math.PI, 0);
-    hero.root.rotateX(-ang * 0.6);
-    hero.root.rotateZ(side * 0.25 * Math.cos(ang));
-    // hero faces +z, so the anchor side +x is the hero's left hand
-    const up = [-170, 0, 0], loose = [-30 + Math.sin(t * 6) * 10, 0, 0];
-    hero.pose(side > 0 ? 'leftArm' : 'rightArm', [up[0], 0, side > 0 ? -18 : 18]);
-    hero.pose(side > 0 ? 'rightArm' : 'leftArm', [loose[0], 0, side > 0 ? 25 : -25]);
-    hero.pose('rightLeg', [-25 - ang * 25, 0, 0]);
-    hero.pose('leftLeg', [15 + ang * 15, 0, 0]);
-    if (line) scene.remove(line);
-    const hand = pos.clone().add(new THREE.Vector3(side * 0.35, 0.9, 0));
-    line = webLine(hand, A, 0.05);
-    scene.add(line);
-    // chase camera, smoothed by averaging recent path samples (deterministic per t,
-    // so stills and video frames agree), kept inside the avenue's open air
-    camPos.set(0, 0, 0);
-    const N = 10;
-    for (let j = 0; j < N; j++) {
-      const p = pathAt(Math.max(0, t - j * 0.04));
-      const want = p.pos.clone().add(new THREE.Vector3(-p.side * 1.8, 2.0, -6.5));
-      want.x = Math.max(street - 3, Math.min(street + 3, want.x));
-      camPos.add(want);
+    const ft = Math.min(TICKS - 2, t * 20);
+    const k = Math.floor(ft), f = ft - k;
+    const a = frames[k], b = frames[k + 1];
+    const pos = a.pos.clone().lerp(b.pos, f);
+    const vel = a.vel.clone().lerp(b.vel, f);
+    spidey.root.position.copy(pos);
+    spidey.root.rotation.y = Math.PI; // facing +z, down the avenue
+    const list = [];
+    const now = ft / 20;
+    let name = '';
+    if (a.sw) {
+      list.push([A[a.sw.hand === 'r' ? 'player.swing_r' : 'player.swing_l'], now - a.attachTick / 20]);
+      list.push([A[a.sw.hand === 'r' ? 'player.thwip_r' : 'player.thwip_l'], now - a.attachTick / 20]);
+      name = a.attachTick === frames[HOLD(frames)].attachTick ? 'HOLD USE: web-swing' : 'still holding: the next web fires by itself';
+    } else if (a.onGround && a.landedAt >= 0) {
+      list.push([A['player.' + a.landPose], now - a.landedAt / 20]);
+      name = a.landPose === 'land_roll' ? 'let go, land running: landing roll' : 'let go, land hard: hero landing';
+    } else if (!a.onGround) {
+      list.push([A['player.' + a.releasePose] ?? A['player.fall'], now - a.releaseTick / 20]);
+      name = 'top of the arc: launch (' + a.releasePose.replace('release_', '') + ' trick)';
+    } else {
+      list.push([vanillaBase(now, 0), now]);
+      name = 'Brand New Day suit + wrist web-shooters';
     }
-    cam.position.copy(camPos.multiplyScalar(1 / N));
-    cam.lookAt(pos.clone().add(new THREE.Vector3(0, 0.6, 5)));
+    spidey.pose(list, { vertical_speed: vel.y * 20, ground_speed: Math.hypot(vel.x, vel.z) * 20, life_time: now });
+    moveLabel.textContent = name;
+    if (line) { scene.remove(line); line = null; }
+    if (a.sw) {
+      line = webLine(handWorld(spidey, a.sw.hand), a.sw.hit, 0.045);
+      scene.add(line);
+    }
+    const c = a.cam.clone().lerp(b.cam, f);
+    cam.position.copy(c);
+    cam.lookAt(pos.clone().add(new THREE.Vector3(0, 1.2, 3)));
     drift(ash, t, -1.5, 1.0, [-90, 0, -90, 90, 90, 90]);
+    renderer.render(scene, cam);
+  };
+};
+function HOLD(frames) { return frames.findIndex((fr) => fr.sw); }
+
+// The combat moves, played from the real animation file on the real suit, against a dummy
+SCENES.moves = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0c0f1c', '#2a0a10');
+  scene.fog = new THREE.Fog(0x1a0c14, 14, 40);
+  const cam = new THREE.PerspectiveCamera(34, W / H, 0.1, 200);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+  const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-3, 6, -6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xff3344, 2.2); rim.position.set(5, 3, 6); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), new THREE.MeshLambertMaterial({ color: 0x17181f }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 2.7, 64), new THREE.MeshBasicMaterial({ color: 0x8a1018 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; scene.add(ring);
+  const A = await anims();
+  const red = await hero('bnd', ['shooters']);
+  const black = await hero('black', []);
+  const thug = await humanoidMob('thug');
+  scene.add(red.root, black.root, thug.root);
+  // heroes face +z (toward the dummy); the camera looks from the side-front
+  const SEQ = [
+    ['Jab', 'player.jab', 0.6, 'attack: combo string 1/4'],
+    ['Hook', 'player.hook', 0.6, 'attack: combo string 2/4'],
+    ['Kick', 'player.kick', 0.7, 'attack: combo string 3/4'],
+    ['Uppercut', 'player.uppercut', 0.8, 'attack: combo finisher 4/4'],
+    ['Air spike', 'player.spin_kick', 0.75, 'attack in the air: every 4th hit spikes'],
+    ['Perfect dodge', 'player.dodge_l', 0.7, 'jump while your spider-sense flashes'],
+    ['Web strike', 'player.web_strike', 0.8, 'sneak + use web-shooters on an enemy'],
+    ['Yank', 'player.yank', 0.8, 'use web-shooters on a webbed-up enemy'],
+    ['Web throw', 'player.throw', 0.8, 'sneak + attack a webbed-up enemy'],
+    ['Takedown', 'player.takedown', 1.5, 'sneak + attack with a full Focus bar'],
+    ['Web blossom', 'player.blossom', 1.1, 'Web Gadgets: sneak + use'],
+    ['Dive slam', 'player.slam', 0.7, 'sneak in the air'],
+    ['Hero landing', 'player.land_hero', 1.1, 'landing from a slam or a big fall'],
+    ['Tendril lash', 'player.tendril_lash', 0.9, 'Symbiote Powers: use'],
+    ['Symbiote surge', 'player.surge', 1.4, 'Symbiote Powers: sneak + use (50 Focus)'],
+  ];
+  const starts = [];
+  let acc = 0.4;
+  for (const s of SEQ) { starts.push(acc); acc += s[2]; }
+  const TOTAL = acc + 0.6;
+  const nameL = label('', W / 2, 24, 32, '#ffffff');
+  const ctrlL = label('', W / 2, 66, 18, '#ffcf6b');
+  label('RENDER · animations played from the add-on\'s animation file', W / 2, H - 40, 15, '#9aa0aa');
+  let line = null;
+  return (t) => {
+    t = Math.min(t, TOTAL - 0.01);
+    let i = SEQ.length - 1;
+    while (i > 0 && t < starts[i]) i--;
+    const [name, anim, , ctrl] = SEQ[i];
+    const lt = t - starts[i];
+    const symb = i >= 13;
+    const h = symb ? black : red;
+    red.root.visible = !symb; black.root.visible = symb;
+    h.root.position.set(0, 0, 0);
+    h.root.rotation.y = Math.PI; // face +z
+    const list = [[vanillaBase(t, 0), t, 0.6], [A[anim], Math.max(0, lt)]];
+    let air = 0;
+    if (anim === 'player.spin_kick') air = 0.8 * Math.sin(Math.min(1, lt / 0.75) * Math.PI);
+    if (anim === 'player.slam') { air = Math.max(0, 1.5 - lt * 5); list.push([A['player.fall'], lt]); }
+    h.root.position.y = air;
+    h.pose(list, { life_time: t, vertical_speed: anim === 'player.slam' ? -30 : 0 });
+    // the dummy reacts to hits
+    const hit = ['player.jab', 'player.hook', 'player.kick', 'player.uppercut', 'player.spin_kick', 'player.takedown', 'player.tendril_lash', 'player.surge', 'player.blossom'].includes(anim);
+    const react = hit ? Math.max(0, Math.sin(Math.min(1, Math.max(0, lt - 0.12) / 0.35) * Math.PI)) : 0;
+    let tz = 2.2 + react * 0.35, ty = 0;
+    if (anim === 'player.uppercut') ty = react * 0.8;
+    if (anim === 'player.yank') tz = 2.2 + 3 - Math.min(3, lt * 7);
+    if (anim === 'player.throw') { ty = Math.sin(Math.min(1, lt / 0.8) * Math.PI) * 1.6; tz = 2.2 - Math.sin(Math.min(1, lt / 0.8) * Math.PI) * 2.0; }
+    if (anim === 'player.surge') tz = 2.2 + Math.min(1.6, lt * 3);
+    thug.root.position.set(0, ty, tz);
+    thug.root.rotation.set(-react * 0.35, 0, 0);
+    poseBone(thug, 'rightArm', [-20 - react * 40, 0, 10]);
+    poseBone(thug, 'leftArm', [-20 - react * 40, 0, -10]);
+    if (line) { scene.remove(line); line = null; }
+    if (['player.web_strike', 'player.yank'].includes(anim) && lt > 0.08 && lt < 0.6) {
+      line = webLine(handWorld(h, 'r'), new THREE.Vector3(0, 1.2 + ty, tz), 0.03);
+      scene.add(line);
+    }
+    nameL.textContent = name.toUpperCase();
+    ctrlL.textContent = ctrl;
+    const a = -0.95 + t * 0.03;
+    cam.position.set(Math.sin(a) * 5.6, 2.0, Math.cos(a) * 5.6 + 1.1);
+    cam.lookAt(0, 1.15, 1.1);
+    renderer.render(scene, cam);
+  };
+};
+
+// Close-ups of the 3D gear: web-shooters around both wrists, adamantium claws from both fists
+SCENES.gear = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0c0f1c', '#24101a');
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 100);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+  const key = new THREE.DirectionalLight(0xffffff, 3.0); key.position.set(-3, 5, -6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xff3344, 1.8); rim.position.set(4, 3, 5); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshLambertMaterial({ color: 0x15161e }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const A = await anims();
+  const a = await hero('bnd', ['shooters']);
+  const b = await hero('classic', ['claws']);
+  a.root.position.set(0.95, 0, 0); b.root.position.set(-0.95, 0, 0);
+  scene.add(a.root, b.root);
+  label('Web-shooters on both wrists', W * 0.31, H * 0.1, 20);
+  label('Adamantium claws from both fists', W * 0.69, H * 0.1, 20, '#cfe3ff');
+  label('RENDER · the add-on\'s gear models (hidden in first person)', W / 2, H - 40, 15, '#9aa0aa');
+  return (t) => {
+    a.root.rotation.y = -1.05 + Math.sin(t * 0.6) * 0.3;
+    b.root.rotation.y = 0.75 - Math.sin(t * 0.6) * 0.3;
+    a.pose([[A['player.thwip_both'], 0.18], [vanillaBase(t), t, 0.5]], { life_time: t });
+    // claws out: fists forward, guard up
+    b.apply({
+      rightArm: { rotation: [-80, -10, 8], position: [0, 0, 0] }, leftArm: { rotation: [-55, 20, -12], position: [0, 0, 0] },
+      body: { rotation: [0, -10, 0], position: [0, 0, 0] }, rightLeg: { rotation: [-14, 0, 4], position: [0, 0, 0] },
+      leftLeg: { rotation: [12, 0, -4], position: [0, 0, 0] }, head: { rotation: [6, 8, 0], position: [0, 0, 0] },
+    });
+    cam.position.set(0, 2.0, -5.2);
+    cam.lookAt(0, 1.2, 0);
+    renderer.render(scene, cam);
+  };
+};
+
+// The saga-2 cutscenes: the meteor falls (camera path as in src/cinema.ts meteorScene/meteorImpact),
+// then the symbiote bonds (bondScene). Overworld stand-in: a grass field at dusk.
+SCENES.meteor = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#16223f', '#d8703f', true);
+  scene.fog = new THREE.Fog(0x8a4a3a, 40, 160);
+  const cam = new THREE.PerspectiveCamera(55, W / H, 0.05, 600);
+  scene.add(new THREE.AmbientLight(0xffe0d0, 1.0));
+  const sun = new THREE.DirectionalLight(0xffb27a, 2.0); sun.position.set(-30, 25, 40); scene.add(sun);
+  // grass field + a few blocky trees
+  const gcv = document.createElement('canvas'); gcv.width = gcv.height = 16;
+  const gx = gcv.getContext('2d');
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+    gx.fillStyle = `rgb(${70 + n * 30 | 0},${118 + n * 40 | 0},${48 + n * 20 | 0})`; gx.fillRect(x, y, 1, 1);
+  }
+  const gt = new THREE.CanvasTexture(gcv); gt.magFilter = THREE.NearestFilter; gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
+  gt.repeat.set(300, 300); gt.colorSpace = THREE.SRGBColorSpace;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ map: gt }));
+  ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const trunkM = new THREE.MeshLambertMaterial({ color: 0x6b4a2b }), leafM = new THREE.MeshLambertMaterial({ color: 0x3f6e2a });
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 60; i++) {
+    const x = (rnd() - 0.5) * 160, z = (rnd() - 0.2) * 160;
+    if (Math.hypot(x, z - 14) < 22) continue;
+    const h = 4 + Math.floor(rnd() * 3);
+    const trunk = new THREE.Mesh(new THREE.BoxGeometry(1, h, 1), trunkM); trunk.position.set(Math.round(x) + 0.5, h / 2, Math.round(z) + 0.5);
+    const leaves = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 5), leafM); leaves.position.set(trunk.position.x, h + 0.5, trunk.position.z);
+    scene.add(trunk, leaves);
+  }
+  const A = await anims();
+  const red = await hero('classic', ['shooters']);
+  const black = await hero('black', []);
+  scene.add(red.root, black.root);
+  const meteor = await model('meteor', 'textures/spidey/entity/meteor.png', { emissive: true });
+  meteor.root.scale.setScalar(1.5 / 16); scene.add(meteor.root);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff8a3a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.scale.setScalar(7); scene.add(glow);
+  const sym = await model('symbiote', 'textures/spidey/entity/symbiote.png');
+  sym.root.scale.setScalar(1.6 / 16); scene.add(sym.root);
+  // the fall: from high on the player's side to a spot ahead (src/story.ts startMeteor), 1.6 blocks per tick
+  const target = new THREE.Vector3(2, 0, 16);
+  const startM = target.clone().add(new THREE.Vector3(-34, 64, -10));
+  const FALL = startM.distanceTo(target) / (1.6 * 20);
+  const T0 = 0.6, IMPACT = T0 + FALL;
+  const meteorAt = (t) => startM.clone().lerp(target, Math.min(1, Math.max(0, (t - T0) / FALL)));
+  const sprite = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
+    const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+  const mkPoints = (n, size, blending) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    const p = new THREE.Points(g, new THREE.PointsMaterial({ size, map: sprite, vertexColors: true, transparent: true, depthWrite: false, blending }));
+    p.frustumCulled = false; // positions are rewritten every frame
+    scene.add(p); return p;
+  };
+  const embers = mkPoints(160, 1.6, THREE.AdditiveBlending);
+  const smoke = mkPoints(220, 3.2, THREE.NormalBlending);
+  const goo = mkPoints(120, 0.35, THREE.NormalBlending);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 64), new THREE.MeshBasicMaterial({ color: 0xffb36b, transparent: true, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.copy(target).add(new THREE.Vector3(0, 0.05, 0)); scene.add(ring);
+  const crater = new THREE.Group();
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2, r = 2 + (i % 3) * 0.8;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1, 0.4 + (i % 2) * 0.4, 1), new THREE.MeshLambertMaterial({ color: i % 5 === 0 ? 0xb5461a : 0x2c2830, emissive: i % 5 === 0 ? 0x7a2a08 : 0 }));
+    b.position.set(target.x + Math.cos(a) * r, 0.2, target.z + Math.sin(a) * r); crater.add(b);
+  }
+  const pit = new THREE.Mesh(new THREE.CircleGeometry(2.2, 24), new THREE.MeshLambertMaterial({ color: 0x1a1216 }));
+  pit.rotation.x = -Math.PI / 2; pit.position.copy(target).add(new THREE.Vector3(0, 0.03, 0)); crater.add(pit);
+  scene.add(crater);
+  const flash = document.createElement('div');
+  Object.assign(flash.style, { position: 'fixed', inset: '0', background: '#ffd8a8', opacity: '0', pointerEvents: 'none' });
+  document.body.appendChild(flash);
+  const caption = label('', W / 2, 28, 26, '#ffffff');
+  label('RENDER · cutscene camera paths follow the add-on code (grass field stands in for your world)', W / 2, H - 40, 15, '#d9dbe0');
+  const BOND = IMPACT + 4.2, SWAP = BOND + 1.8;
+  const eye = new THREE.Vector3(0, 1.62, 0);
+  const shoulder = eye.clone().add(new THREE.Vector3(0.9, 0.6, -2.2));
+  const ease = (x) => x * x * (3 - 2 * x);
+  window.SPIDEY.length = BOND + 5.4;
+  return (t) => {
+    const m = meteorAt(t);
+    const fallen = t >= IMPACT;
+    meteor.root.visible = t >= T0 && !fallen;
+    meteor.root.position.copy(m);
+    meteor.root.rotation.set(t * 3, t * 2, 0);
+    glow.visible = meteor.root.visible;
+    glow.position.copy(m);
+    if (!glow.material.map) glow.material.map = sprite, glow.material.needsUpdate = true;
+    const ep = embers.geometry.attributes.position.array, ec = embers.geometry.attributes.color.array;
+    for (let i = 0; i < 160; i++) {
+      const age = (i / 160) * 0.9, tt = t - age;
+      const vis = tt > T0 && tt < IMPACT && t >= T0;
+      const p = meteorAt(tt);
+      const j = Math.sin(i * 91.7) * 0.6, k = Math.cos(i * 53.1) * 0.6;
+      ep[i * 3] = vis ? p.x + j * age * 3 : 0; ep[i * 3 + 1] = vis ? p.y + k * age * 2 : -999; ep[i * 3 + 2] = vis ? p.z + k * age * 3 : 0;
+      const f = 1 - age / 0.9;
+      ec[i * 3] = f; ec[i * 3 + 1] = 0.45 * f; ec[i * 3 + 2] = 0.12 * f;
+    }
+    embers.geometry.attributes.position.needsUpdate = true; embers.geometry.attributes.color.needsUpdate = true;
+    const sp = smoke.geometry.attributes.position.array, sc = smoke.geometry.attributes.color.array;
+    for (let i = 0; i < 220; i++) {
+      let x = 0, y = -999, z = 0, c = 0.3;
+      if (i < 110 && t >= T0 && !fallen) {
+        const age = (i / 110) * 2.2, tt = t - age;
+        if (tt > T0) { const p = meteorAt(tt); x = p.x + Math.sin(i) * age; y = p.y + age * 1.2; z = p.z + Math.cos(i) * age; c = 0.25 + age * 0.1; }
+      } else if (i >= 110 && fallen) {
+        const life = (t - IMPACT) - ((i - 110) / 110) * 2.5;
+        if (life > 0) { const a = i * 2.4; x = target.x + Math.cos(a) * (0.5 + life * 0.9); y = 0.5 + life * 3.2; z = target.z + Math.sin(a) * (0.5 + life * 0.9); c = 0.18 + Math.min(0.2, life * 0.05); }
+      }
+      sp[i * 3] = x; sp[i * 3 + 1] = y; sp[i * 3 + 2] = z; sc[i * 3] = c; sc[i * 3 + 1] = c * 0.95; sc[i * 3 + 2] = c * 0.95;
+    }
+    smoke.geometry.attributes.position.needsUpdate = true; smoke.geometry.attributes.color.needsUpdate = true;
+    const since = t - IMPACT;
+    const surge = t - (BOND + 3.6);
+    ring.visible = (fallen && since < 1.2) || (surge > 0 && surge < 1.0);
+    if (fallen && since < 1.2) {
+      ring.position.copy(target).add(new THREE.Vector3(0, 0.05, 0));
+      ring.material.color.set(0xffb36b); ring.scale.setScalar(1 + since * 14); ring.material.opacity = 1 - since / 1.2;
+    } else if (surge > 0 && surge < 1.0) {
+      ring.position.set(0, 0.05, 0);
+      ring.material.color.set(0x3a1d5c); ring.scale.setScalar(0.6 + surge * 6); ring.material.opacity = 1 - surge;
+    }
+    crater.visible = fallen;
+    let fl = fallen && since < 1.1 ? Math.max(0, 1 - since / 1.1) : 0;
+    flash.style.background = '#ffd8a8';
+    sym.root.visible = fallen && since > 1.6 && t < BOND + 1.6;
+    const crawl = Math.min(1, Math.max(0, (t - BOND) / 1.4));
+    sym.root.position.copy(target.clone().lerp(new THREE.Vector3(0, 0, 0.6), ease(crawl)));
+    sym.root.scale.setScalar((1.6 / 16) * (1 - crawl * 0.6));
+    for (let k = 0; k < 6; k++) poseBone(sym, `tendril${k}`, [Math.sin(t * 3 + k) * 25, 0, 0]);
+    const bonding = t >= BOND;
+    red.root.visible = t < SWAP; black.root.visible = t >= SWAP;
+    for (const h of [red, black]) {
+      h.root.position.set(0, 0, 0);
+      h.root.rotation.y = Math.PI;
+      const list = [[vanillaBase(t), t, 0.6]];
+      if (bonding) list.push([A['player.bond'], t - BOND]);
+      h.pose(list, { life_time: t });
+    }
+    const gp = goo.geometry.attributes.position.array, gc = goo.geometry.attributes.color.array;
+    for (let i = 0; i < 120; i++) {
+      const life = (t - BOND - 0.6) - (i / 120) * 1.4;
+      const on = bonding && life > 0 && t < SWAP + 1.2;
+      const a = i * 2.39 + life * 4;
+      gp[i * 3] = on ? Math.cos(a) * 0.45 : 0; gp[i * 3 + 1] = on ? Math.min(2.0, life * 1.3) : -999; gp[i * 3 + 2] = on ? Math.sin(a) * 0.3 : 0;
+      gc[i * 3] = 0.05; gc[i * 3 + 1] = 0.05; gc[i * 3 + 2] = 0.08;
+    }
+    goo.geometry.attributes.position.needsUpdate = true; goo.geometry.attributes.color.needsUpdate = true;
+    if (t >= SWAP - 0.3 && t < SWAP + 0.25) { flash.style.background = '#000'; fl = 1 - Math.abs(t - SWAP + 0.025) / 0.3; }
+    flash.style.opacity = String(Math.max(0, fl));
+    if (t < T0 + FALL * 0.35) {
+      cam.position.copy(shoulder).add(new THREE.Vector3(0, 1.5 * ease(Math.min(1, t / 2.2)), 0));
+      cam.lookAt(m);
+      caption.textContent = 'Saga 2 · LOOK UP';
+    } else if (!fallen) {
+      const towards = target.clone().sub(m).normalize();
+      cam.position.copy(m).addScaledVector(towards, -9).add(new THREE.Vector3(0, 3, 0));
+      cam.lookAt(m);
+      caption.textContent = '';
+    } else if (t < BOND) {
+      const k = ease(Math.min(1, Math.max(0, (since - 0.3) / 2.2)));
+      const wide = target.clone().add(new THREE.Vector3(11, 5, 0)), near = target.clone().add(new THREE.Vector3(4.2, 1.7, 0));
+      cam.position.copy(wide.lerp(near, k));
+      cam.lookAt(target.clone().add(new THREE.Vector3(0, 0.4, 0)));
+      caption.textContent = since > 1.8 ? 'Something moves inside the rock...' : 'IMPACT';
+    } else {
+      const bt = t - BOND;
+      const ang = bt < 1.9 ? -0.7 + bt * 0.9 : 2.6 + (bt - 1.9) * 0.5;
+      const rad = bt < 1.9 ? 3.4 + bt * 0.2 : 3.8 + (bt - 1.9) * 0.35;
+      cam.position.set(Math.sin(ang) * rad, 0.9 + Math.min(0.7, bt * 0.2), Math.cos(ang) * rad);
+      cam.lookAt(0, 1.0, 0);
+      caption.textContent = bt < 1.9 ? 'The symbiote bonds' : 'BACK IN BLACK';
+    }
     renderer.render(scene, cam);
   };
 };

@@ -3,10 +3,21 @@ import { Player, system, world } from '@minecraft/server';
 export interface Settings {
   sense: boolean;      // spider-sense alerts
   skyAnchor: boolean;  // allow swinging with no building in sight
-  music: boolean;      // boss music
+  music: boolean;      // soundtrack
   cling: boolean;      // auto wall-cling
   unlockAll: boolean;  // story skip
   hud: boolean;        // status action bar
+  cinematics: boolean; // story cutscenes
+  tricks: boolean;     // flips when letting go of a web
+}
+
+export type StatKey = 'strength' | 'durability' | 'health' | 'agility' | 'webs' | 'sense';
+
+export interface Hero {
+  level: number;
+  xp: number;
+  points: number;
+  ranks: Record<StatKey, number>;
 }
 
 export interface Stats {
@@ -38,13 +49,16 @@ export interface PData {
   welcomed: boolean;
   home?: Home;
   episodeUntil: number;
+  hero: Hero;
+  seenCine: string[];
+  abilities: string[]; // ability items ever granted (they return if lost)
 }
 
 const KEY = 'spidey:data';
 
 export function defaults(): PData {
   return {
-    v: 1,
+    v: 2,
     powers: false,
     hormone: 0,
     instability: 0,
@@ -56,9 +70,14 @@ export function defaults(): PData {
     done: [],
     echoes: [],
     stats: { swing: 0, webs: 0, zips: 0, kills: 0, bosses: 0, dodges: 0, episodes: 0 },
-    settings: { sense: true, skyAnchor: true, music: true, cling: true, unlockAll: false, hud: true },
+    settings: {
+      sense: true, skyAnchor: true, music: true, cling: true, unlockAll: false, hud: true, cinematics: true, tricks: true,
+    },
     welcomed: false,
     episodeUntil: 0,
+    hero: { level: 1, xp: 0, points: 2, ranks: { strength: 0, durability: 0, health: 0, agility: 0, webs: 0, sense: 0 } },
+    seenCine: [],
+    abilities: [],
   };
 }
 
@@ -78,7 +97,15 @@ export function data(p: Player): PData {
         ...parsed,
         stats: { ...d.stats, ...(parsed.stats ?? {}) },
         settings: { ...d.settings, ...(parsed.settings ?? {}) },
+        hero: {
+          ...d.hero,
+          ...(parsed.hero ?? {}),
+          ranks: { ...d.hero.ranks, ...(parsed.hero?.ranks ?? {}) },
+        },
+        seenCine: Array.isArray(parsed.seenCine) ? parsed.seenCine : [],
+        abilities: Array.isArray(parsed.abilities) ? parsed.abilities : [],
       };
+      d.v = 2;
     }
   } catch {
     /* corrupt data: start fresh */
