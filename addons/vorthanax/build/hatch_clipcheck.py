@@ -3,7 +3,9 @@ big head is scaled up), like py_clipcheck.py. Every cube is sampled on a ~2 px g
 tested against every other cube of a bone that is not itself or its direct parent/child (joints may overlap
 where they hinge). Tiny detail cubes (teeth, eyes, nostrils, the mouth lining, magma veins) are skipped as
 sources; cubes thinner than 2 px are skipped as targets. It also checks the ground: with the feet planted on
-y 0, nothing but the feet may dip more than GROUND_TOL px below it (the swim is in open water: skipped).
+y 0, nothing but the feet may dip more than GROUND_TOL px below it (the swim is in open water: skipped); the
+Wither Lord's pup has no feet - it floats, so nothing of it may touch the ground at all, flying included.
+The flight pose (the Wither Lord's pup carrying a rider) is tested alone and under every action.
 Usage: python3 hatch_clipcheck.py [key ...]   (exit code 1 when anything clips)"""
 import sys, os, math, collections, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -108,10 +110,15 @@ def tests(key, n=13):
     if key == 'cinderwake':
         for t in np.linspace(0, hatch_anims.SWIM_LEN, n):
             T.append(([('swim', t)], f'swim@{t:.2f}'))
+    if key == 'witherlord':
+        for t in np.linspace(0, hatch_anims.FLY_LEN, n):
+            T.append(([('fly', t)], f'fly@{t:.2f}'))
     for act, L in hatch_anims.TESTS[key]:
         for t in np.linspace(0, L, max(n, int(L * 10))):
             T.append(([(act, t), ('idle', t)], f'{act}+idle@{t:.2f}'))
             T.append(([(act, t), ('walk', t)], f'{act}+walk@{t:.2f}'))
+            if key == 'witherlord':
+                T.append(([(act, t), ('fly', t)], f'{act}+fly@{t:.2f}'))
     return T
 
 

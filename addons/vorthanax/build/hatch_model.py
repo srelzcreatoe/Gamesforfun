@@ -1,5 +1,5 @@
-"""BOSS HATCHLINGS - the pups that hatch from the eggs Pyrathrax, Gorgauth, Cinderwake and Skarnox leave
-behind. Each is a chibi, vanilla-style rigid box model of its parent: a big head on a stubby body, the
+"""BOSS HATCHLINGS - the pups that hatch from the eggs Pyrathrax, Gorgauth, Cinderwake, Skarnox and the Wither
+Lord leave behind. Each is a chibi, vanilla-style rigid box model of its parent: a big head on a stubby body, the
 parent's silhouette features kept and simplified, painted with the parent's own painter (the cube
 materials are the parent's material names) so the scales, plates and glow read the same.
 
@@ -15,8 +15,15 @@ materials are the parent's material names) so the scales, plates and glow read t
                short three-clawed arms, digitigrade legs and a thick club tail, with green fission
                crystals bursting from the shoulders, back and tail (each cluster its own bone, so the
                charge glow climbs tail to head).
+  witherlord - a floating little soul-fire monarch: a big crowned bone skull (five gilded spires, cyan eye
+               fire, a hinged jaw) flanked by two small ram-horned skulls on stubby bone necks, a gold-trimmed
+               breastplate with the soul-fire heart behind its ribs, a short robe of tassets over a violet
+               tabard, a soul-fire wisp instead of legs, stubby gauntleted arms (the right one holding a tiny
+               scepter with a caged soul orb), a fan of four bone spires behind the shoulders and a short cape.
+               It never touches the ground ('base' lifts the 'hover' bone 1.5 px; the bone tips it forward to fly).
 
-Bedrock model space: front = -Z, up = +Y, entity's left = +X, units = pixels, the soles on y 0.
+Bedrock model space: front = -Z, up = +Y, entity's left = +X, units = pixels, the soles on y 0 (the Wither Lord's
+pup floats above it).
 Rotation conventions (geo.py): +x pitches the front of a bone DOWN (a hanging limb swings BACK, a
 backward-pointing bone's end goes UP); +y turns the front toward the entity's right; +z drops the
 entity's left side (an up-pointing column on the left leans further out).
@@ -356,11 +363,136 @@ def skarnox():
     return M
 
 
+# ===================================================================== WITHER LORD PUP
+def witherlord():
+    """the parent's materials (wl_paint): bone, blackbone, iron, gild, cloth, ash, horn, void, soul, eye, rune
+    (box sizes are whole pixels - geo.Cube rounds them - origins may sit on half pixels)"""
+    M = Model('geometry.vorthanax.pet_witherlord')
+    M.bone('root', None, (0, 0, 0))
+    M.bone('hover', 'root', (0, 12, 0))                       # bobs it in the air; tips it forward to fly
+    p = M.bone('pelvis', 'hover', (0, 12, 0))
+    p.box((-5.5, 11, -3.5), (11, 2, 7), 'iron')                 # war belt
+    p.box((-1.5, 11, -4.5), (3, 2, 1), 'gild')                  # its buckle
+    p.box((-4.5, 5, -3), (9, 6, 6), 'ash', grad=('y', 11, 5))   # the dark under-robe
+    p.box((-4.5, 5, 3), (9, 6, 1), 'ash')                       # its back
+    for s, sx in SIDES:
+        x0 = 1 if sx > 0 else -5
+        p.box((x0, 5, -4), (4, 6, 1), 'iron')                   # front tassets
+        p.box((x0, 4.5, -4.5), (4, 1, 2), 'gild')               # gilded hems
+        xs = 4.5 if sx > 0 else -6.5
+        p.box((xs, 6, -2.5), (2, 5, 5), 'iron')                 # side tassets
+        p.box((xs, 5.5, -3), (2, 1, 6), 'gild')
+    p.box((-1, 4, -4), (2, 7, 1), 'cloth')                      # the violet tabard hanging between them
+    w = M.bone('wisp', 'pelvis', (0, 5, 0))                     # soul fire instead of legs
+    w.box((-3, 2.5, -2.5), (6, 4, 5), 'soul', grad=('y', 6.5, 2.5))
+    w.box((-2, 1, -1.5), (4, 2, 3), 'soul', grad=('y', 3, 1))
+    w.box((-1, 0, -0.5), (2, 1, 1), 'soul', grad=('y', 1, 0))   # its flickering tip ('base' lifts the pup 1.5 px)
+    w.locators['wisp'] = [0, 0.5, 0]
+    cp = M.bone('cape', 'pelvis', (0, 12.5, 4))                 # a short violet train from the belt
+    cp.box((-4.5, 5.5, 3.5), (9, 7, 1), 'cloth')
+    cp.box((-5, 12, 3.5), (10, 1, 1), 'gild')                   # its clasp bar
+    # the torso: bare ribs at the waist, a gold-trimmed breastplate cut open over the soul-fire heart
+    c = M.bone('chest', 'pelvis', (0, 13, 0))
+    c.box((-3, 13, -2), (6, 2, 4), 'blackbone')
+    c.box((-5.5, 15, -3.5), (11, 6, 7), 'iron')
+    c.box((-6, 14.5, -4), (12, 1, 8), 'gild')                   # lower rim
+    c.box((-2, 16, -4), (4, 4, 1), 'void')                      # the rib window ...
+    c.box((-1.5, 16.5, -4.25), (3, 3, 1), 'soul')               # ... the heart in it
+    c.box((-0.5, 16, -4.6), (1, 4, 1), 'blackbone')             # the sternum across it
+    c.box((-4, 20.5, -2), (8, 1, 6), 'gild')                    # gorget
+    for s, sx in SIDES:
+        c.box((2.5 if sx > 0 else -4.5, 18, -3.8), (2, 1, 1), 'rune')
+        x0 = 5.5 if sx > 0 else -9.5
+        c.box((x0, 18, -3.5), (4, 4, 7), 'iron')                # pauldrons ...
+        c.box((x0, 17.5, -4), (4, 1, 8), 'gild')                # ... gilded rims ...
+        c.box((x0 + 0.5, 22, -3), (3, 1, 6), 'iron')            # ... and a smaller tier on top
+    c.locators['heart'] = [0, 18, -4.6]
+    # the crowned skull: big (a baby's head), its crown's band and five spires gilded
+    n = M.bone('neck', 'chest', (0, 21, 0))
+    n.box((-1.5, 21, -1.5), (3, 3, 3), 'blackbone')
+    hd = M.bone('head', 'neck', (0, 24, 0))
+    hd.box((-5, 24, -5.5), (10, 8, 9), 'bone')
+    hd.box((-5.5, 25, 3.5), (11, 6, 1), 'iron')                 # the helm's back plate
+    for s, sx in SIDES:
+        hd.box((0.5 if sx > 0 else -3.5, 27, -6), (3, 3, 1), 'void')       # eye sockets
+        hd.box((1 if sx > 0 else -3, 28, -6.3), (2, 1, 1), 'eye')          # and their soul fire
+    hd.box((-0.5, 25, -6), (1, 2, 1), 'void')                   # nasal cavity
+    hd.box((-5.5, 31, -6), (11, 2, 10), 'gild')                 # the crown's band ...
+    hd.box((-1, 33, -6), (2, 4, 2), 'gild', grad=('y', 33, 37))     # ... and its five spires
+    hd.box((-4.5, 33, -6), (2, 3, 2), 'gild', grad=('y', 33, 36))
+    hd.box((2.5, 33, -6), (2, 3, 2), 'gild', grad=('y', 33, 36))
+    hd.box((-5.5, 33, -2), (2, 2, 2), 'gild')
+    hd.box((3.5, 33, -2), (2, 2, 2), 'gild')
+    hd.box((-0.5, 33.5, -6.5), (1, 1, 1), 'soul')               # the crown jewel
+    hd.locators['mouth'] = [0, 23.5, -5.5]
+    hd.locators['crown'] = [0, 37, -5]
+    jw = M.bone('jaw', 'head', (0, 24, -2.5))                   # hinged at its back, under the skull
+    jw.box((-3.5, 22.5, -5.5), (7, 2, 3), 'bone')
+    jw.box((-3, 24.5, -5.5), (6, 1, 1), 'bone')                 # its teeth
+    # the two lesser skulls: ram horns, little iron circlets, on stubby bone necks behind the pauldrons
+    for s, sx in SIDES:
+        x0 = 7.5 if sx > 0 else -11.5
+        sn = M.bone(f'sneck_{s}', 'chest', (8.5 * sx, 22, 2.5))
+        sn.box((7.5 if sx > 0 else -9.5, 21, 1.5), (2, 3, 2), 'blackbone')
+        sn.box((8.5 if sx > 0 else -10.5, 23, 1.5), (2, 3, 2), 'blackbone')
+        sh = M.bone(f'shead_{s}', f'sneck_{s}', (9.5 * sx, 25, 1))
+        sh.box((x0, 25, -1.5), (4, 4, 5), 'bone')
+        sh.box((x0 + 0.5, 27, -2), (1, 1, 1), 'eye')
+        sh.box((x0 + 2.5, 27, -2), (1, 1, 1), 'eye')
+        hx = 11.5 if sx > 0 else -13.5
+        sh.box((hx, 26, 0), (2, 3, 3), 'horn', grad=('z', 3, 0))  # the ram horn ...
+        sh.box((hx, 25, -1.5), (2, 2, 2), 'horn')               # ... curling forward
+        sh.box((x0 + 1, 29, 0), (2, 1, 2), 'iron')              # a little circlet
+        sh.locators[f'mouth_{s}'] = [9.5 * sx, 25, -1.5]
+        sj = M.bone(f'sjaw_{s}', f'shead_{s}', (9.5 * sx, 25, 0.5))
+        sj.box((x0 + 0.5, 24, -1.5), (3, 1, 2), 'bone')
+    # stubby arms: bone upper arms, gilded-cuff gauntlets; the right hand grips a tiny scepter
+    for s, sx in SIDES:
+        a = M.bone(f'arm_{s}', 'chest', (8 * sx, 19, 0))
+        a.box((6.5 if sx > 0 else -9.5, 14, -1.5), (3, 5, 3), 'blackbone')
+        f = M.bone(f'forearm_{s}', f'arm_{s}', (8.5 * sx, 14, 0))
+        f.box((6.5 if sx > 0 else -10.5, 10, -2), (4, 4, 4), 'iron')
+        f.box((6 if sx > 0 else -11, 13.5, -2.5), (5, 1, 5), 'gild')
+        h = M.bone(f'hand_{s}', f'forearm_{s}', (8.5 * sx, 10, 0))
+        h.box((7 if sx > 0 else -10, 8, -1.5), (3, 2, 3), 'blackbone')
+        if sx > 0:
+            h.box((7, 7, -1.5), (1, 1, 1), 'bone')              # little claws
+            h.box((9, 7, -1.5), (1, 1, 1), 'bone')
+            h.locators['palm'] = [8.5, 7.5, -1]
+        else:
+            h.box((-10, 8, -5.5), (3, 2, 2), 'blackbone')       # the fingers round the shaft
+            sc = M.bone('scepter', 'hand_r', (-8.25, 9, -5))
+            sc.box((-8.75, 3.5, -5.5), (1, 10, 1), 'blackbone')  # shaft
+            sc.box((-8.75, 2.5, -5.5), (1, 1, 1), 'gild')        # butt spike
+            sc.box((-9.75, 13.5, -6.5), (3, 1, 3), 'gild')       # the cage ...
+            sc.box((-9.75, 14.5, -6.5), (1, 2, 1), 'gild')
+            sc.box((-7.75, 14.5, -4.5), (1, 2, 1), 'gild')
+            sc.box((-9.25, 14.5, -6), (2, 2, 2), 'soul')         # ... its soul orb
+            sc.box((-9.75, 16.5, -6.5), (3, 1, 3), 'gild')
+            sc.box((-8.75, 17.5, -5.5), (1, 2, 1), 'gild', grad=('y', 17.5, 19.5))   # finial
+            sc.locators['orb'] = [-8.25, 15.5, -5]
+    # the mantle: four bone spires fanned out behind the shoulders (an open throne-back round the saddle)
+    mt = M.bone('mantle', 'chest', (0, 20, 7))
+    for s, sx in SIDES:
+        for x, hgt, ang in ((4, 7, 22), (6.5, 5, 52)):
+            mt.box((sx * x - 1, 20, 6), (2, hgt, 2), 'blackbone', rot=(-8, 0, ang * sx), pivot=(sx * x, 20, 7),
+                   grad=('y', 20, 20 + hgt))
+    # the saddle: a seat ledge on the upper back, between the spires
+    sd = M.bone('saddle', 'chest', (0, 21, 5.5))
+    sd.box((-3, 16.5, 3.5), (6, 4, 1), 'strap')                 # a pad down the back
+    sd.box((-3, 20.5, 3.5), (6, 1, 4), 'saddle')                # the seat
+    sd.box((-3, 21.5, 6.5), (6, 1, 1), 'saddle')                # its cantle
+    sd.locators['seat'] = [0, 21.5, 5.5]
+    return M
+
+
 # render scale (model px -> blocks are /16): base + growth * k; a hatchling is about knee high, an adult a
 # horse-sized mount (Gorgauth's pup the bulkiest, Cinderwake's the longest)
-SCALE = {'pyrathrax': (0.5, 1.15), 'gorgauth': (0.5, 1.1), 'cinderwake': (0.5, 1.1), 'skarnox': (0.55, 1.05)}
+SCALE = {'pyrathrax': (0.5, 1.15), 'gorgauth': (0.5, 1.1), 'cinderwake': (0.5, 1.1), 'skarnox': (0.55, 1.05),
+         'witherlord': (0.45, 0.9)}
 
-BUILDERS = {'pyrathrax': pyrathrax, 'gorgauth': gorgauth, 'cinderwake': cinderwake, 'skarnox': skarnox}
+BUILDERS = {'pyrathrax': pyrathrax, 'gorgauth': gorgauth, 'cinderwake': cinderwake, 'skarnox': skarnox,
+            'witherlord': witherlord}
 
 
 def build(key):

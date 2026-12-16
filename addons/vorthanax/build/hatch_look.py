@@ -15,7 +15,7 @@ from molang import pose_from_anims
 from render import Renderer, model_mesh, world_matrix
 from py_look import combine, plain_ground, sheet
 
-KEYS = ['pyrathrax', 'gorgauth', 'cinderwake', 'skarnox']
+KEYS = ['pyrathrax', 'gorgauth', 'cinderwake', 'skarnox', 'witherlord']
 
 
 def growth_scale(key, g):
@@ -119,7 +119,7 @@ def poses(key, out):
     L = Look(key, 480, 320, True)
     imgs = []
     for nm, t, g, ch, props in hatch_anims.SHEET[key]:
-        eye, tgt = (-2.6, 1.6, -2.6), (0, 0.6, 0)
+        eye, tgt = ((-3.2, 2.0, -3.2), (0, 1.1, 0)) if key == 'witherlord' else ((-2.6, 1.6, -2.6), (0, 0.6, 0))
         imgs.append(L.shot([(nm, t)], eye, tgt, lt=t, growth=g, charge=ch, scale=1.0, props=props,
                            label=f'{nm} {t:.2f}s  growth {g}  charge {ch}'))
     return sheet(imgs, 4, out)

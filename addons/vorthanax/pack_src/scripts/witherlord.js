@@ -33,6 +33,7 @@ import { registerCodexPage } from "./codex.js";
 import { registerArena, tagSummon } from "./arena_guard.js";
 import { registerBossWaypoint } from "./waypoints.js";
 import { WELLS, warded, onSoulPlaced } from "./soulspire.js";
+import { dropHatchEgg } from "./pet.js";
 
 export const WL = `${NS}:witherlord`;
 const PART_ID = `${NS}:witherlord_part`;
@@ -803,6 +804,7 @@ function dropLoot(dim, at) {
     safe(() => new ItemStack("minecraft:enchanted_golden_apple", 1)),
   ];
   lootFountain(dim, at, items, 150000, FX.rise);
+  safe(() => dropHatchEgg(dim, at, `${NS}:soul_egg`));   // the Wither Lord hatchling's egg (every kill)
   markSlain("witherlord");
   for (const p of safe(() => dim.getPlayers({ location: at, maxDistance: 96 })) ?? []) {
     safe(() => p.sendMessage("§3§oHis court's souls rise free... Dread Plate forges the Wither Lord armor. "

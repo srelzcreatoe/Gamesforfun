@@ -1,6 +1,6 @@
 """Textures for the boss hatchlings: each pup is painted by its parent's own painter (stage I look), so the
 scales, plates, crystals and glow match the boss it hatched from; only the riding gear (saddle, strap,
-gilded buckle) is painted here. Skarnox's pup also gets a crystal charge overlay (gen_kaiju-style glow
+gilded buckle) is painted here (the Wither Lord's pup keeps its parent's tarnished gold for its trim and buckle). Skarnox's pup also gets a crystal charge overlay (gen_kaiju-style glow
 model whose leaf bones light up cluster by cluster, tail to shoulders, as its fission spit charges).
 
 paint(key, M) -> RGBA image;  glow(key, M) -> (G, img, leaves) or None"""
@@ -8,23 +8,35 @@ import numpy as np
 from PIL import Image
 from geo import Model, FACES, face_texel_points
 from paint import shade, hexs
-import py_paint, titan_paint, cw_paint, sk_paint
+import py_paint, titan_paint, cw_paint, sk_paint, wl_paint
 
-PAINTERS = {'pyrathrax': py_paint, 'gorgauth': titan_paint, 'cinderwake': cw_paint, 'skarnox': sk_paint}
+
+class _WL:
+    """wl_paint.paint_face takes the soul-fire stage where the kaiju painters take a phase"""
+    @staticmethod
+    def paint_face(c, fname, ph, P, n3, fw, fh):
+        return wl_paint.paint_face(c, fname, P, n3, fw, fh, stage=ph)
+
+
+PAINTERS = {'pyrathrax': py_paint, 'gorgauth': titan_paint, 'cinderwake': cw_paint, 'skarnox': sk_paint,
+            'witherlord': _WL}
 LEATHER = hexs('#24140c', '#311c10', '#3f2515', '#4e2f1b', '#5e3a22', '#6e462b', '#7f5334')
 GOLD = hexs('#4a3008', '#6b460c', '#8c6012', '#b0801c', '#d4a42a', '#ecc444', '#fbe27a')
 STRAP = {'pyrathrax': hexs('#1a0d0a', '#2a140e', '#3c1d12', '#4f2817'),
          'gorgauth': hexs('#120f16', '#1d1824', '#2a2334', '#3a3046'),
          'cinderwake': hexs('#0b1820', '#12252f', '#1b3441', '#264555'),
-         'skarnox': hexs('#0e120c', '#171d13', '#22291b', '#2e3824')}
+         'skarnox': hexs('#0e120c', '#171d13', '#22291b', '#2e3824'),
+         'witherlord': hexs('#0e0814', '#170d20', '#22132e', '#2e1a3e')}
 OWN = {'saddle', 'strap', 'gild'}
+OWN_KEY = {'witherlord': {'saddle', 'strap'}}     # its gold is the parent's (wl_paint 'gild')
 # the Ember Abyss light makes Gorgauth's basalt read warm brown; in daylight the raw palette is too pale for a pup
 TINT = {'gorgauth': ({'basalt', 'skull', 'snout', 'jaw', 'brow', 'rib'}, (0.78, 0.7, 0.66))}
 # the parent painters work in the parent's (much bigger) model space: map the pup's points into a matching
 # range so cracks, spots and shading bands land at the same density and on the same body regions
-PHASE = {'pyrathrax': 1, 'gorgauth': 1, 'cinderwake': 2, 'skarnox': 1}
+PHASE = {'pyrathrax': 1, 'gorgauth': 1, 'cinderwake': 2, 'skarnox': 1, 'witherlord': 2}
+# (wl_paint shades in texel space and reads cube.grad in the model's own coordinates: no remap for the Wither Lord's pup)
 PMAP = {'pyrathrax': (1.4, (0, 0, 0)), 'gorgauth': (1.1, (0, 70, 0)), 'cinderwake': (2.5, (0, 40, 0)),
-        'skarnox': (2.5, (0, 60, 0))}
+        'skarnox': (2.5, (0, 60, 0)), 'witherlord': (1.0, (0, 0, 0))}
 
 
 def _rnd(i, j, seed):
@@ -56,19 +68,20 @@ def paint(key, M):
     pf = PAINTERS[key].paint_face
     ph = PHASE[key]
     k, off = PMAP[key]
+    own = OWN_KEY.get(key, OWN)
     img = np.zeros((M.tex_h, M.tex_w, 4))
     done = set()
     for c in M.cubes():
-        k = c.uvkey if c.uvkey is not None else id(c)
-        if k in done:
+        uk = c.uvkey if c.uvkey is not None else id(c)
+        if uk in done:
             continue
-        done.add(k)
+        done.add(uk)
         for fname in FACES:
             r = face_texel_points(c, fname)
             if r is None:
                 continue
             (fx, fy, fw, fh), P, n3, s, t = r
-            if c.mat in OWN:
+            if c.mat in own:
                 rgb, a = own_face(key, c, fname, n3, fw, fh)
             else:
                 rgb, a = pf(c, fname, ph, P * k + np.array(off, float), n3, fw, fh)

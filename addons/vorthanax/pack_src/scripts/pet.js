@@ -104,6 +104,10 @@ function bar(p, text) { safe(() => p.onScreenDisplay.setActionBar(text)); }
  *   registerHatchling({ key: "<boss>", type: `${NS}:pet_<boss>`, egg: `${NS}:<boss>_egg`,
  *     name: "<Boss> Pup", noun: "<Boss>", tameItem: `${NS}:<boss>_scale`, scale: [0.5, 1.1],
  *     ride: "walk", ability: { name: "Skull Spit", cooldown: 60, range: 14, use(pet, ctx) { ...; return true; } } });
+ * ride: "walk", "swim" (fast in water), "fly" (hovers: flies where the rider looks, jump rises, looking down sinks;
+ * the hydra's own flight is the one with the lasers and rift travel) or "none"; a "fly" entity drops its gravity
+ * while mounted (its mounted / dismounted events swap a no-gravity physics group in and out). immune: effect ids (that
+ * are also damage causes, like "wither") that never touch the pet or its rider.
  * The entity needs the pet events (vorthanax:to_baby/to_juvenile/to_adult, on_tame, mounted, dismounted, stay,
  * follow), the int properties vorthanax:growth (float) / mode / action, minecraft:tameable, a rideable adult group
  * and the family "vorthanax_pet"; the egg block needs the vorthanax:crack state and the vorthanax:hydra_egg
@@ -111,9 +115,10 @@ function bar(p, text) { safe(() => p.onScreenDisplay.setActionBar(text)); }
  * when it fired; pet.js handles the cooldown, the foe picking and the "never hurt a friend" guard.
  * @typedef {{ key: string, type: string, egg?: string, variant: number, name: string, noun: string, color: string,
  *   stages: string[], icon: string, ride: string, scale: number[], tameItem: string, tameName: string,
- *   acts: { roar: number, bite: number, ability?: number }, modes: { idle: number, walk: number, swim?: number },
+ *   acts: { roar: number, bite: number, ability?: number },
  *   fx: { spark: string, burst: string, rift: string }, sounds: { chirp: string, growl: string, egg?: string },
- *   walkSpeed: number, swimSpeed: number, fireBite: boolean, adultTicks: number, parent: string,
+ *   walkSpeed: number, swimSpeed: number, flySpeed: number, fireBite: boolean, adultTicks: number, parent: string,
+ *   immune: string[], modes: { idle: number, walk: number, swim?: number, fly?: number },
  *   hatchTitle: string, hatchMessage: string, blurb: string,
  *   ability?: { name: string, cooldown: number, range: number, use: (pet: any, ctx: any) => boolean, about?: string, length?: number },
  *   tick?: (pet: any, kind: any) => void, onHatch?: (pet: any, dim: any, at: any) => void,
@@ -136,7 +141,7 @@ export function registerHatchling(def) {
     variant: 0, name: noun, color: "§d", stages: ["Hatchling", `Young ${noun}`, `Adult ${noun}`], icon: "egg",
     ride: "walk", scale: [0.5, 1], tameItem: SCALE_ITEM, tameName: "its scales", parent: noun,
     acts: { roar: 1, bite: 3, ability: 2 }, modes: { idle: 0, walk: 1, swim: 2 },
-    walkSpeed: 0.3, swimSpeed: 0.4, fireBite: false, adultTicks: ADULT_TICKS,
+    walkSpeed: 0.3, swimSpeed: 0.4, flySpeed: 0.5, fireBite: false, adultTicks: ADULT_TICKS, immune: [],
     hatchTitle: `§l${noun.toUpperCase()} HATCHLING`, blurb: "",
     hatchMessage: `§l» Your ${noun} hatched!§r Feed it §dRiftfruit§r or ${def.tameName ?? "its scales"} to help it grow.`,
     ...def,
@@ -472,12 +477,14 @@ function startRide(pet, rider) {
   riding.set(uid, R);
   safe(() => rider.setDynamicProperty("vtxp:active", uid));
   chirp(pet, 1.3);
-  if (kind.ride !== "fly") {
+  if (!isHydra(kind)) {
     R.air = false;
     const tip = `vtxp:tip_${kind.key}`;
     if (!safe(() => rider.getDynamicProperty(tip))) {
       safe(() => rider.setDynamicProperty(tip, true));
-      msg(rider, `${kind.color}§l» Riding your ${kind.noun}§r\n§7• §fMove§7 to walk where you look, §fjump§7 to leap`
+      msg(rider, `${kind.color}§l» Riding your ${kind.noun}§r\n`
+        + (kind.ride === "fly" ? "§7• §fMove§7 to fly where you look, §fjump§7 to rise, look down to sink\n§7• Let go to hover in place"
+          : "§7• §fMove§7 to walk where you look, §fjump§7 to leap")
         + (kind.ride === "swim" ? "\n§7• In water it §fswims fast§7 where you look: look down to dive, jump to rise" : "")
         + (kind.ability ? `\n§7• Use the §dBond Horn§7 for its §f${kind.ability.name}§7 (aim with your view)` : "")
         + "\n§7• Sneak to climb off");
@@ -499,7 +506,7 @@ function endRide(R) {
     safe(() => pet.setDynamicProperty("vtxp:ridden", false));
     if (safe(() => pet.getDynamicProperty("vtxp:stay"))) safe(() => pet.triggerEvent(`${NS}:stay`));
     safe(() => pet.clearVelocity());
-    if (R.kind && R.kind.ride !== "fly") setProp(pet, P_MODE, R.kind.modes.idle);
+    if (R.kind && !isHydra(R.kind)) setProp(pet, P_MODE, R.kind.modes.idle);
     else setProp(pet, P_MODE, safe(() => pet.isOnGround) ? MODE.GROUND : MODE.HOVER);
   }
   if (valid(rider) && R.air) safe(() => rider.addEffect("slow_falling", 160, { amplifier: 0, showParticles: false }));
@@ -524,7 +531,11 @@ function rideTick(R) {
   const view = safe(() => rider.getViewDirection()) ?? dirFromYaw(R.yaw);
   const ry = safe(() => rider.getRotation().y) ?? R.yaw;
   R.yaw = wrapDeg(R.yaw + clamp(wrapDeg(ry - R.yaw), -9, 9));
-  if (R.kind && R.kind.ride !== "fly") { groundRideTick(R, inp, view); return; }
+  if (R.kind && !isHydra(R.kind)) {
+    if (R.kind.ride === "fly") hoverRideTick(R, inp, view); else groundRideTick(R, inp, view);
+    if (R.kind.immune.length) { clearEffects(pet, R.kind.immune); clearEffects(rider, R.kind.immune); }
+    return;
+  }
   const fwd = dirFromYaw(R.yaw);
   const left = V(fwd.z, 0, -fwd.x);
   let want;
@@ -628,6 +639,42 @@ function groundRideTick(R, inp, view) {
   } else setProp(pet, P_MODE, hs > 0.04 ? kind.modes.walk : kind.modes.idle);
 }
 
+const HOVER_MIN = 0.45;            // blocks a hovering mount keeps between itself and the ground
+/** hovering mounts (a "fly" kind other than the hydra - the Wither Lord's pup): it flies where the rider looks, jump
+ *  rises, looking down sinks, letting go holds it hovering in place; it never settles on the ground */
+function hoverRideTick(R, inp, view) {
+  const { pet, kind } = R;
+  const dim = pet.dimension;
+  const sp = kind.flySpeed;
+  const fwd = dirFromYaw(R.yaw);
+  const left = V(fwd.z, 0, -fwd.x);
+  let want = V(0, 0, 0);
+  if (inp.fwd > 0.1) want = mul(view, inp.fwd * sp);                     // look up to climb, down to dive
+  else if (inp.fwd < -0.1) want = mul(fwd, inp.fwd * sp * 0.4);          // back off slowly
+  want = add(want, mul(left, inp.side * sp * 0.5));
+  if (inp.jump) want = V(want.x, Math.max(want.y, sp * 0.7), want.z);   // rise
+  else if (Math.abs(inp.fwd) < 0.1) want = V(want.x, view.y < -0.6 ? -sp * 0.6 : Math.sin(R.t / 12) * 0.03, want.z);
+  const g = groundBelow(dim, pet.location, 8);
+  const above = g ? pet.location.y - g.y : 99;
+  if (above < HOVER_MIN && want.y < 0.1) want = V(want.x, Math.min(0.25, (HOVER_MIN - above) * 0.6 + 0.02), want.z);
+  const top = safe(() => dim.heightRange.max) ?? 320;
+  if (pet.location.y > top - 8 && want.y > 0) want = V(want.x, 0, want.z);
+  R.air = above > 2;                                                     // (climbing off up there: slow falling)
+  R.last = pet.location;
+  R.vel = lerpV(R.vel, want, 0.22);
+  // ease down onto the hover floor: never sink more than half the room left above it in one tick
+  if (R.vel.y < 0 && g) R.vel = V(R.vel.x, Math.max(R.vel.y, -Math.max(0, above - HOVER_MIN) * 0.5), R.vel.z);
+  safe(() => pet.clearVelocity());
+  safe(() => pet.applyImpulse(R.vel));
+  safe(() => pet.setRotation({ x: 0, y: R.yaw }));
+  setProp(pet, P_MODE, kind.modes.fly ?? kind.modes.walk);
+  if (hlen(R.vel) > 0.3 && R.t % 3 === 0) particle(dim, fx(pet, "spark"), pet.location);
+}
+/** a kind's immunities: the effects never stay on the pet (or its rider) */
+function clearEffects(e, ids) {
+  for (const id of ids) if (safe(() => e.getEffect(id))) safe(() => e.removeEffect(id));
+}
+
 // ---------------------------------------------------------------- abilities (hatchlings)
 const abilityReady = new Map();   // pet id -> tick
 /** what the rider is aiming at: the first thing that may be hit, else the block or a point ahead */
@@ -713,6 +760,14 @@ world.beforeEvents?.entityHurt?.subscribe?.((ev) => {
   const src = ev.damageSource?.damagingEntity;
   if (!src || !BY_TYPE.has(safe(() => src.typeId) ?? "")) return;
   if (isFriend(ev.hurtEntity)) ev.cancel = true;
+});
+// a kind's immunities (the Wither Lord's pup: wither) shield the pet and whoever rides it
+world.beforeEvents?.entityHurt?.subscribe?.((ev) => {
+  const cause = ev.damageSource?.cause;
+  if (!cause) return;
+  const t = safe(() => ev.hurtEntity.typeId) ?? "";
+  const kind = BY_TYPE.get(t) ?? (t === "minecraft:player" ? rideOf(ev.hurtEntity)?.kind : undefined);
+  if (kind && kind.immune.includes(cause)) ev.cancel = true;
 });
 
 // ---------------------------------------------------------------- maw lasers
@@ -952,7 +1007,7 @@ function mountPet(player, uid) {
 }
 function travelTo(player, wp) {
   const R = rideOf(player);
-  if (R && R.kind && R.kind.ride !== "fly") { bar(player, `§7Only a flying companion can carry you through the rift.`); return; }
+  if (R && R.kind && !isHydra(R.kind)) { bar(player, `§7Only a hydra can carry you through the rift.`); return; }
   if (R) {
     if (R.pet.dimension.id === wp.d && dist(R.pet.location, V(wp.x, wp.y, wp.z)) < 24) { bar(player, "§7You are already there."); return; }
     beginTravel(R, wp);
@@ -960,7 +1015,7 @@ function travelTo(player, wp) {
   }
   const uid = activeUid(player);
   const pet = findPet(uid);
-  if (!pet || stageOf(growthOf(pet)) < 2 || kindOf(pet).ride !== "fly") {
+  if (!pet || stageOf(growthOf(pet)) < 2 || !isHydra(kindOf(pet))) {
     bar(player, "§7Only a fully grown hydra can carry you through the rift.");
     return;
   }
@@ -1211,6 +1266,7 @@ function nearTick() {
       } else {
         const swim = kind.modes.swim !== undefined && inWater(pet);
         setProp(pet, P_MODE, swim ? kind.modes.swim : hlen(v) > 0.03 ? kind.modes.walk : kind.modes.idle);
+        if (kind.immune.length) clearEffects(pet, kind.immune);
         safe(() => kind.tick?.(pet, kind));
         // defend: a bonded pet uses its ability on a foe in reach
         if (think && kind.ability && uid && (abilityReady.get(pet.id) ?? 0) <= system.currentTick) {

@@ -1,5 +1,5 @@
-// BOSS HATCHLINGS - every boss leaves an egg. The Pyrathrax, Gorgauth, Cinderwake and Skarnox pups are registered
-// here with registerHatchling() (pet.js does the hatching, growth, Bond Horn menu, follow / stay / call, riding,
+// BOSS HATCHLINGS - every boss leaves an egg. The Pyrathrax, Gorgauth, Cinderwake, Skarnox and Wither Lord pups are
+// registered here with registerHatchling() (pet.js does the hatching, growth, Bond Horn menu, follow / stay / call, riding,
 // foe picking and the never-hurt-a-friend guard); this file adds what makes each one its parent's child: its
 // ability, its egg and hatch effects and its codex pages. Stable APIs only (@minecraft/server 2.11.0).
 import { world, system, EntityDamageCause } from "@minecraft/server";
@@ -279,6 +279,81 @@ function fissionSpit(pet, ctx) {
   return true;
 }
 
+// ---------------------------------------------------------------- Wither Lord pup: soul skulls (they home in, and wither)
+const WLD = HATCH_DATA.witherlord;
+const WITHER_TICKS = 100;
+/** one small soul skull from `from`: it curves after the foe (or the rider's aim), bursts on the first foe it
+ *  reaches, at its goal or on a wall - soul-fire damage and Wither on foes, never on a friend */
+function soulSkull(pet, from, ctx, i) {
+  const dim = pet.dimension;
+  const aim0 = aimOf(pet, ctx);
+  let dir = norm(sub(aim0, from));
+  const side = V(dir.z, 0, -dir.x);
+  dir = norm(add(dir, add(mul(side, (i - 1) * 0.45), V(0, 0.3, 0))));      // the volley fans out, then weaves in
+  let p = from;
+  const speed = 0.55 + 0.2 * ctx.power;
+  const pop = (at, foe) => {
+    particle(dim, P("wl_flare_small"), at);
+    particle(dim, P("wl_flame_burst"), at);
+    sound(dim, SND("witherlord.burst"), at, 0.8, 1.0 + rand(-0.1, 0.1));
+    const hit = new Set();
+    for (const e of [...(foe ? [foe] : []), ...foesNear(pet, at, 1.2 + 0.6 * ctx.power)]) {
+      if (hit.has(e.id)) continue;
+      hit.add(e.id);
+      if (hurt(e, 2 + 4 * ctx.power, pet, EntityDamageCause.magic)) {
+        safe(() => e.addEffect("wither", WITHER_TICKS, { amplifier: ctx.power > 0.9 ? 1 : 0 }));
+      }
+    }
+  };
+  flying.add({
+    t: 0, n: 40, step: (t) => {
+      const goal = aimOf(pet, ctx);
+      dir = norm(add(mul(dir, 0.7), mul(norm(sub(goal, p)), 0.3)));
+      const wall = safe(() => dim.getBlockFromRay(p, dir, { maxDistance: speed, includeLiquidBlocks: false, includePassableBlocks: false }));
+      if (wall) { pop(add(wall.block.location, wall.faceLocation ?? V(0.5, 0.5, 0.5))); return false; }
+      p = add(p, mul(dir, speed));
+      particle(dim, P("hatch_soul_skull"), p);
+      if (t % 2 === 0) particle(dim, P("wl_trail"), p);
+      if (t % 4 === 1) particle(dim, P("wl_trail_smoke"), p);
+      const foe = foesNear(pet, p, 0.9)[0];
+      if (foe || dist(p, goal) < speed) { pop(p, foe); return false; }
+      if (t >= 39) pop(p);
+      return true;
+    },
+  });
+}
+/** the crowned skull and its two little skulls rear back as the scepter's orb flares, then spit (a hatchling has
+ *  only the two little ones' worth: two skulls; from young on, three) */
+function soulSkulls(pet, ctx) {
+  const dim = pet.dimension;
+  face(pet, ctx.at);
+  const n = (ctx.growth ?? 1) >= 0.35 ? 3 : 2;
+  run(pet, WLD.lenTicks, (t) => {
+    const M = (ctx.rider ? WLD.mouths_fly : WLD.mouths).map((m) => anchor(pet, WLD, m));
+    if (t < WLD.fireTicks) {
+      if (ctx.target && !ctx.rider) face(pet, ctx.target.location);
+      if (t === 2) sound(dim, SND("witherlord.growl"), pet.location, 0.7, 1.7);
+      if (t % 3 === 0) for (const m of M) particle(dim, P("soul_mote"), m);
+      if (t === 6) particle(dim, P("wl_flare_small"), anchor(pet, WLD, WLD.orb));
+      return;
+    }
+    if (t !== WLD.fireTicks) return;
+    sound(dim, SND("witherlord.skulls"), M[0], 1.2, 1.0 + rand(-0.05, 0.05));
+    const from = n === 3 ? [0, 1, 2] : [1, 2];
+    from.forEach((j) => {
+      particle(dim, P("wl_flare_small"), M[j]);
+      soulSkull(pet, M[j], ctx, j === 0 ? 1 : j === 1 ? 0 : 2);
+    });
+  });
+  return true;
+}
+/** it floats: falls drift down slowly; a little soul fire licks from its wisp */
+function witherlordTick(pet) {
+  const v = safe(() => pet.getVelocity()) ?? V(0, 0, 0);
+  if (v.y < -0.14 && !safe(() => pet.isOnGround)) safe(() => pet.applyImpulse(V(0, Math.min(0.4, -v.y - 0.14), 0)));
+  if (system.currentTick % 8 === 0) particle(pet.dimension, P("wl_trail"), anchor(pet, WLD, WLD.wisp));
+}
+
 // ---------------------------------------------------------------- egg + hatch effects
 function ring(dim, id, c, r, n, y = 0.2) {
   for (let k = 0; k < n; k++) {
@@ -374,22 +449,48 @@ registerHatchling({
   },
 });
 
+registerHatchling({
+  ...COMMON, modes: { idle: 0, walk: 1, fly: WLD.flyMode }, key: "witherlord", type: WLD.entity, egg: WLD.egg,
+  name: "Wither Lord Pup", noun: "Wither Lord", parent: "Wither Lord", color: "§3",
+  stages: ["Wither Lord Hatchling", "Young Wither Lord", "Adult Wither Lord"], icon: "hatch_witherlord", ride: "fly",
+  scale: WLD.scale, tameItem: P("soul_ember"), tameName: "§bSoul Embers", walkSpeed: 0.3, flySpeed: 0.55,
+  immune: ["wither"],
+  fx: { spark: P("soul_mote"), burst: P("wl_flame_burst"), rift: P("wl_rise") },
+  sounds: { chirp: SND("witherlord.chirp"), growl: SND("witherlord.growl"), egg: SND("witherlord.egg") },
+  hatchTitle: "§3§lA WITHER LORD HATCHLING",
+  hatchMessage: "§3§l» A Wither Lord hatchling rose out of the Soul Egg!§r§3 A little crowned skull with two smaller ones "
+    + "beside it, floating on a wisp of soul fire. Feed it §dRiftfruit§3 or §bSoul Embers§3 to help it grow; fully grown it "
+    + "carries you through the air.\n§7Use the §dBond Horn§7 to call it or make it stay. It spits §3soul skulls§7 that wither its foes. "
+    + "Wither never harms it, nor you while you ride it.",
+  blurb: "A floating little soul-fire monarch: a crowned skull, two ram-horned skulls and a tiny scepter.",
+  ability: { name: "Soul Skulls", about: "two or three homing soul skulls that wither what they hit", cooldown: 80, range: 16, length: WLD.lenTicks, use: soulSkulls },
+  tick: witherlordTick,
+  eggFx: (dim, c) => { particle(dim, P("soul_mote"), add(c, V(0, 0.2, 0))); particle(dim, P("wl_embers"), add(c, V(0, 0.4, 0))); },
+  onHatch: (pet, dim, at) => {
+    particle(dim, P("wl_flare"), add(at, V(0, 0.8, 0)));
+    particle(dim, P("wl_rise"), add(at, V(0, 0.2, 0)));
+    ring(dim, P("wl_flame_burst"), at, 1.2, 6, 0.4);
+    sound(dim, SND("witherlord.skulls"), at, 0.9, 1.3);
+  },
+});
+
 // ---------------------------------------------------------------- codex
 registerCodexChapter("pets", { title: "Hatchlings", icon: UICON("egg"), order: 70 });   // was "Hydra Companions"
 registerCodexPage("pets", { id: "pets:hatch", title: "Hatching", icon: UICON("egg"), order: 0, body: () =>
   "§7Every boss you defeat leaves an egg where it falls: Vorthanax a §5Hydra Egg§7, Pyrathrax a §6Cinder Egg§7, "
-  + "Gorgauth a §6Titan Egg§7, Cinderwake a §bLeviathan Egg§7 and Skarnox a §aTyrant Egg§7 (if there is no dry "
-  + "ground the egg lands beside you as an item: place it anywhere).\n\n§7Stay within 8 blocks of an egg: it cracks "
+  + "Gorgauth a §6Titan Egg§7, Cinderwake a §bLeviathan Egg§7, Skarnox a §aTyrant Egg§7 and the Wither Lord a §3Soul "
+  + "Egg§7 (if there is no dry ground the egg lands beside you as an item: place it anywhere).\n\n§7Stay within 8 blocks of an egg: it cracks "
   + "three times, then hatches a hatchling bonded to the nearest player, who also receives a §dBond Horn§7.\n\n"
   + "§7Wild hatchlings (spawn eggs) are tamed with their parent's scales: a §5Hydra Scale§7, §6Ember Scale§7, "
-  + "§6Ember Crystal§7, §bTide Scale§7 or §aTyrant Scale§7.\n\n§d§lBond Horn§r\n" + recipeText(`${NS}:bond_horn`) });
+  + "§6Ember Crystal§7, §bTide Scale§7, §aTyrant Scale§7 or §bSoul Ember§7.\n\n§d§lBond Horn§r\n" + recipeText(`${NS}:bond_horn`) });
 registerCodexPage("pets", { id: "pets:raise", title: "Raising and Riding", icon: UICON("mount"), order: 1, body:
   "§7A hatchling grows while it is loaded: about two in-game days from hatchling to adult. Feed it §dRiftfruit§7 "
   + "(+3%) or its parent's scales (+8%) to speed it up. At 35% it becomes young; fully grown it can be ridden.\n\n"
   + "§7Use the Bond Horn for the §dBond§7 menu: call it to you, ride it, stay or follow, rename it, switch companions.\n\n"
   + "§7A §5hydra§7 flies: jump to take off, move to fly where you look, glide down to land; the horn fires its maw "
-  + "lasers. The §6Pyrathrax§7, §6Gorgauth§7 and §aSkarnox§7 adults walk (jump to leap) and the §bCinderwake§7 adult "
-  + "swims fast where you look. While you ride, the horn uses its ability. Sneak to climb off.\n\n"
+  + "lasers. The §6Pyrathrax§7, §6Gorgauth§7 and §aSkarnox§7 adults walk (jump to leap), the §bCinderwake§7 adult "
+  + "swims fast where you look and the §3Wither Lord§7 adult hovers: move to fly where you look, jump to rise, look "
+  + "down to sink, let go to hover. While you ride, the horn uses its ability. Sneak to climb off.\n\n"
   + "§7Pets never hurt you, other players, villagers, the realm folk or other pets. A fallen one can be called back after 2 minutes." });
 for (const [key, D] of Object.entries(HATCH_DATA)) {
   const pages = {
@@ -410,6 +511,13 @@ for (const [key, D] of Object.entries(HATCH_DATA)) {
       + "tusks, a plated back and green fission crystals along its tail and shoulders.\n\n§a§lFission Spit§r\n§7Its crystals "
       + "light up one by one, tail to shoulders, then its eyes and maw blaze and it spits a fission bolt that bursts "
       + "where it lands.\n\n§7Feed: §dRiftfruit§7, §aTyrant Scales§7. Ride: walks."],
+    witherlord: ["Wither Lord Hatchling", "§3Soul Egg§7 - left by the Wither Lord in the Throne Hall of the Soulspire "
+      + "Expanse, every time he falls (the Hollow Crown calls him back).\n\n§7A floating little monarch: a big crowned "
+      + "skull, two ram-horned skulls on stubby necks, a gold-trimmed breastplate over a soul-fire heart, a short robe on "
+      + "a wisp of soul fire and a tiny scepter.\n\n§3§lSoul Skulls§r\n§7Its scepter's orb flares and its skulls spit "
+      + "small soul skulls that curve after a foe and burst, withering what they hit (two from a hatchling, three once "
+      + "it is young).\n\n§7Wither never harms it - nor you while you ride it. Feed: §dRiftfruit§7, §bSoul Embers§7. "
+      + "Ride: flies (jump to rise, look down to sink)."],
   }[key];
   if (!pages || !D) continue;
   registerCodexPage("pets", { id: `pets:${key}`, title: pages[0], icon: UICON(`hatch_${key}`), order: 3 + Object.keys(HATCH_DATA).indexOf(key), body: pages[1] });
