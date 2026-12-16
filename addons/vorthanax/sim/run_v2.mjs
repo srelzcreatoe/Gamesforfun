@@ -123,7 +123,7 @@ check((STATS.xp || 0) - xp1 === 90000, `90,000 XP dropped (got ${(STATS.xp || 0)
 check((STATS.blocksSet || []).some((b) => b.startsWith('vorthanax:cinder_egg@vorthanax:ember_abyss'))
   || (STATS.items || []).some((i) => i.startsWith('vorthanax:cinder_egg')), 'Cinder Egg placed (or handed to the fighter when only void is below)');
 check((STATS.items || []).some((i) => i.startsWith('vorthanax:ember_heart')), 'Ember Heart dropped (summons the titan)');
-check(STATS.explosions > 0, 'attacks exploded (no block breaking is checked by the explode() flag)');
+// (explosions are checked with the forced kit below: whether a natural fight rolls an exploding attack is luck)
 
 // ------------------------------------------------------------ 4. Vorthanax at its Throne (the Rift arena)
 const { THRONE } = await import('./bp/vx_data.js');
@@ -173,7 +173,7 @@ for (const name of kit) {
     q.teleport({ x: hv.location.x + 1, y: 64, z: hv.location.z + 14 }, { dimension: ow });
     await force('roar');   // (a roar holds it in place, turned to face the tester)
     await tickN(50);
-    const d0 = STATS.damageToPlayers, k0 = STATS.knock, cr0 = ow.getEntities({ type: 'vorthanax:void_crystal' }).length;
+    const d0 = STATS.damageToPlayers, k0 = STATS.knock, x0 = STATS.explosions, cr0 = ow.getEntities({ type: 'vorthanax:void_crystal' }).length;
     STATS.pids = new Set(); q._effects = {};
     const ok = await force(name);
     let beams = 0, jump = 0, lev = false, prev = { ...hv.location };
@@ -183,7 +183,7 @@ for (const name of kit) {
       lev = lev || !!q._effects.levitation;
     });
     seen[name] = { ok, dmg: +(STATS.damageToPlayers - d0).toFixed(0), knock: STATS.knock - k0, beams,
-      moved: +jump.toFixed(0), lev, attempts: attempt + 1,
+      moved: +jump.toFixed(0), lev, boom: STATS.explosions - x0, attempts: attempt + 1,
       crystals: ow.getEntities({ type: 'vorthanax:void_crystal' }).length - cr0, pids: [...STATS.pids].filter((x) => x.includes(':vx_')).length };
     hv._hp = 400;
     if (ok && (name !== 'blink' || seen[name].moved >= 8)) break;
@@ -195,6 +195,8 @@ await tickN(5);
 console.log('   forced kit:', JSON.stringify(seen));
 const pids = (n) => seen[n].pids > 0;
 check(kit.every((n) => seen[n].ok), 'every Vorthanax attack can start in stage III');
+check(STATS.explosions > 0 && seen.void_sweep.boom > 0 && seen.ender_ray.boom > 0,
+  `attacks exploded: the sweep and the ray blast where they land (${seen.void_sweep.boom}, ${seen.ender_ray.boom}; no block breaking is checked by the explode() flag)`);
 check(seen.void_sweep.beams >= 1 && seen.void_sweep.dmg > 0, `void sweep: a beam entity carves through the target (dmg ${seen.void_sweep.dmg})`);
 check(seen.ender_ray.beams === 4, `ender ray: three maw beams + the converged ray (${seen.ender_ray.beams})`);
 check(seen.chain_lightning.dmg > 0 && pids('chain_lightning'), `chain lightning hits (dmg ${seen.chain_lightning.dmg})`);

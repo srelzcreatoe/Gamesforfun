@@ -35,6 +35,7 @@ import "./waypoints.js";   // boss heads on the locator bar: registerBossWaypoin
 import "./realm_time.js";  // each realm holds its own hour while everyone is inside
 import "./arena_guard.js"; // boss arenas stay clear of other mobs
 import "./realm_spawns.js"; // realm mob spawner: registerRealmMob(), registerSafeZone()
+import "./realm4.js";      // Tidewake Sea + Glowscar Wastes v4: towns, spire cities, wrecks, creatures, tides, rads
 import "./hatchlings.js";   // boss hatchlings: registerHatchling() for the Pyrathrax / Gorgauth / Cinderwake / Skarnox pups
 import "./soulspire.js";   // the Soulspire Expanse: the fifth realm, its folk, creatures and soul wells
 import "./witherlord.js";  // the Wither Lord, guardian of the Soulspire (final boss)

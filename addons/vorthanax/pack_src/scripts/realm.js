@@ -30,6 +30,18 @@ const REALM_SITES = {
   [TIDE]: [SITES.tideArrival, ...expand(SITES.reefArena), SITES.sunkenCitadel],
   [SCAR]: [SITES.scarArrival, ...expand(SITES.groundZero), SITES.reactorVault],
 };
+/** another landmark of a realm (a multi-tile site expands into its tiles), placed like the ones above.
+ *  early: queued right after the arrival site (a town that grows round it), not after every other landmark */
+export function registerRealmSite(site, { early = false } = {}) {
+  const list = (REALM_SITES[site.dim] = REALM_SITES[site.dim] ?? []);
+  if (!early) { list.push(...expand(site)); return; }
+  let i = 1;
+  while (i < list.length && list[i].early) i++;
+  list.splice(Math.min(i, list.length), 0, ...expand(site).map((t) => ({ ...t, early: true })));
+}
+/** fn(dim, struct, origin, rot, meta) runs after each realm structure is placed and populated */
+const POPULATE_HOOKS = [];
+export function onRealmPopulate(fn) { POPULATE_HOOKS.push(fn); }
 /** more landmarks for a realm (realm3.js: the Rift's and the Abyss's towns and cities). sites: [{ struct, origin,
  *  near?, at? }] (near: only built once a player is within `near` blocks of `at`); first: queue them right after
  *  the arrival site; sizes: { struct: [x, y, z] } */
@@ -256,6 +268,7 @@ function pump() {
       world.structureManager.place(`${NS}:${job.struct}`, dim, job.origin, { rotation: job.rot ?? StructureRotation.None });
       populate(dim, job.struct, job.origin, job.rot);
       EXTRA.get(job.dim)?.populate?.(dim, job.struct, job.origin, job.rot);
+      for (const fn of POPULATE_HOOKS) safe(() => fn(dim, job.struct, job.origin, job.rot ?? StructureRotation.None, META2[job.struct]));
       for (const f of placedHooks) safe(() => f(dim, job.struct, job.origin, job.rot));
       job.ok && job.ok();
     } catch (e) {
@@ -297,8 +310,10 @@ export function ensureSites(dimId, p, front = false) {
 // ---------------------------------------------------------------- populating towns, ruins and vaults
 const PROFESSIONS = ["farmer", "fisherman", "shepherd", "fletcher", "librarian", "cartographer", "cleric", "armorer",
   "weaponsmith", "toolsmith", "butcher", "leatherworker", "mason"];
-const NPC_NAMES = { harbor_master: "§bHarbor Master Maren", outpost_warden: "§aWarden Kessa Vane" };
-const GUARD_TYPES = { guardian: "minecraft:guardian", drowned: "minecraft:drowned", iron_golem: "minecraft:iron_golem",
+/** named realm folk (META npcs): their name tags and villager trades; other modules add their own */
+export const NPC_NAMES = { harbor_master: "§bHarbor Master Maren", outpost_warden: "§aWarden Kessa Vane" };
+export const NPC_JOBS = { harbor_master: "cartographer", outpost_warden: "armorer" };
+export const GUARD_TYPES = { guardian: "minecraft:guardian", drowned: "minecraft:drowned", iron_golem: "minecraft:iron_golem",
   husk: "minecraft:husk", zombie: "minecraft:zombie", skeleton: "minecraft:skeleton", stray: "minecraft:stray",
   pillager: "minecraft:pillager", vindicator: "minecraft:vindicator", spider: "minecraft:spider" };
 /** structure-local position -> world (structures with META are placed unrotated) */
@@ -334,7 +349,7 @@ function populate(dim, struct, origin, rot) {
   }
   for (const v of M.villagers ?? []) spawnResident(dim, at(origin, v), v[3]);
   for (const n of M.npcs ?? []) {
-    const e = spawnResident(dim, at(origin, n), n[3] === "harbor_master" ? "cartographer" : "armorer");
+    const e = spawnResident(dim, at(origin, n), NPC_JOBS[n[3]] ?? "armorer");
     if (e) {
       safe(() => e.addTag(`vtx_npc:${n[3]}`));
       safe(() => { e.nameTag = NPC_NAMES[n[3]] ?? n[3]; });
@@ -391,9 +406,14 @@ function planCell(dimId, cx, cz) {
       const rot = META2[name] ? StructureRotation.None : ROTS[Math.floor(r() * 4)];
       const s = sizeOf(name, rot);
       const half = CELL / 2;
-      const ox = cx * CELL + i * half + Math.floor(r() * Math.max(1, half - s[0]));
+      // a piece wider than half a cell gets the whole cell to itself
+      if (s[0] > half && i > 0) break;
+      const wide = s[0] > half;
+      const ox = wide ? cx * CELL + Math.floor(r() * Math.max(1, CELL - s[0]))
+        : cx * CELL + i * half + Math.floor(r() * Math.max(1, half - s[0]));
       const oz = cz * CELL + Math.floor(r() * Math.max(1, CELL - s[2]));
       out.push({ struct: name, origin: V(ox, META2[name]?.oy ?? 40, oz), rot });
+      if (wide) break;
     }
   } else {
     if (r() < 0.8) {

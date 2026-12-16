@@ -63,17 +63,17 @@ const NON_MOBS = new Set([...SKIP_TYPES, ...[
   "tripod_camera", "player",
 ].map((n) => `minecraft:${n}`)]);
 const KEEP_TAGS = ["vtx_summon", "vtx_resident", "vtx_guard", "vtxpet"];
-// Hostile realm mobs: Vorthanax entities that carry the family vtx_realm_hostile (the realms' own wandering
-// monsters) are the one kind of our entity an arena does not keep. Bosses, hitbox parts, crystals, corpses and pets
-// never carry that family, so they stay exactly as before.
-const realmHostile = (e) => !!safe(() => e.matches({ families: ["vtx_realm_hostile"] }));
+/** hostile realm creatures carry this family: they are ours but never belong in an arena */
+export const HOSTILE_FAMILY = "vtx_realm_hostile";
+const hostile = (e) => !!safe(() => e.matches({ families: [HOSTILE_FAMILY] }));
 
 /** may this entity stay in arena A? */
 export function belongs(e, A) {
   const t = safe(() => e.typeId);
-  if (!t || NON_MOBS.has(t) || A.boss.includes(t)) return true;
-  if (t.startsWith(`${NS}:`) && !realmHostile(e)) return true;      // hostile realm mobs fall through to the checks below
+  if (!t || NON_MOBS.has(t) || A.boss.includes(t) || (t.startsWith(`${NS}:`) && !hostile(e))) return true;
   const tags = safe(() => e.getTags()) ?? [];
+  // a hostile realm creature never stays (posted guard or not) unless a boss summoned it
+  if (hostile(e)) return tags.some((g) => g === "vtx_summon" || g.startsWith("vtx_summon:"));
   if (tags.some((g) => KEEP_TAGS.includes(g) || g.startsWith("vtx_npc:") || g.startsWith("vtx_summon:"))) return true;
   if (safe(() => e.getComponent("minecraft:tameable")?.isTamed)) return true;
   if (safe(() => e.getComponent("minecraft:tamemount")?.isTamed)) return true;
@@ -102,7 +102,7 @@ world.afterEvents.entitySpawn.subscribe((ev) => {
   if (!valid(e)) return;
   // quick reject before deferring: our own entities and non-mobs never leave
   const t = safe(() => e.typeId);
-  if (!t || NON_MOBS.has(t) || (t.startsWith(`${NS}:`) && !realmHostile(e))) return;
+  if (!t || NON_MOBS.has(t) || (t.startsWith(`${NS}:`) && !hostile(e))) return;
   system.run(() => check(e));   // a tick later: the spawner has tagged its summon by then
 });
 

@@ -37,6 +37,16 @@ export async function setup() {
   const lootDir = path.join(here, '..', 'out', 'Vorthanax_BP', 'loot_tables');
   const walk = (d, pre) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name), `${pre}${e.name}/`) : [`${pre}${e.name.replace(/\.json$/, '')}`]) : [];
   globalThis.__LOOT = walk(lootDir, '');
+  // entity families from the built behavior pack (types the mock does not list itself)
+  const entDir = path.join(here, '..', 'out', 'Vorthanax_BP', 'entities');
+  globalThis.__FAMILIES = {};
+  for (const f of fs.existsSync(entDir) ? fs.readdirSync(entDir) : []) {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(entDir, f), 'utf8'))['minecraft:entity'];
+      const fam = j?.components?.['minecraft:type_family']?.family;
+      if (j && Array.isArray(fam)) globalThis.__FAMILIES[j.description.identifier] = fam;
+    } catch (_) { }
+  }
   globalThis.__STRUCTS = JSON.parse(fs.readFileSync(path.join(DST, 'realm_data.js'), 'utf8').match(/STRUCTS = (\{.*\});/)[1]);
 
   const safeErrs = new Map(); const tickErrs = []; const atks = {};
