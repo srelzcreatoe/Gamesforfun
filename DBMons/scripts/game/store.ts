@@ -41,6 +41,7 @@ export interface StoryData {
   rl: number;               // battles lost against the rival
   day?: number;             // day of the last postgame rival rematch
   seen?: string[];          // journal entries unlocked
+  v?: number;               // quest list version `q` indexes (see V1_IDS in story.ts); missing = 1
 }
 
 const KEY = 'dbm:data';

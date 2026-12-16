@@ -455,6 +455,59 @@ const SEQ: Record<string, (c: C) => Promise<void>> = {
     c.cam.fade('#2a1850', 0.05, 0.15, 0.5);
     impact(c.dim, c.cam, c.F.B, 'lumen', 130, c.ts + 0.5);
   },
+  // Psylith: lifts its hand, the three heartstones swell into boulders orbiting overhead, their gold cracks
+  // blaze, and it drops them one by one onto the foe; the last one splits the ground open.
+  async heartstone_cataclysm(c) {
+    c.cam.fade('#140a24', 0.15, 0.2, 0.5);
+    play(c.u, 'special');
+    cry(c.u, 0.85);
+    const over = up(c.u.location, 2.4 + c.us * 1.4);
+    c.cam.shot(at(c.F.A, c.F, 2.2 + c.us * 1.2, -2 - c.us, -0.2), up(c.F.A, 2 + c.us), 0.5);
+    for (let t = 0; t < 24; t += 2) {
+      const r = 0.6 + t * 0.05 + c.us * 0.3;
+      for (let k = 0; k < 3; k++) {
+        const a = t * 0.4 + (k * Math.PI * 2) / 3;
+        const p = add(over, { x: Math.cos(a) * r, y: Math.sin(t * 0.3 + k) * 0.25, z: Math.sin(a) * r });
+        particle(c.dim, 'dbmon:orb', p, colorVars('#2b2340', 0.5 + t * 0.03));
+        if (t % 4 === 0) particle(c.dim, 'dbmon:orb', p, colorVars('#f5c034', 0.2 + t * 0.012));
+      }
+      if (t % 6 === 0) { particle(c.dim, 'dbmon:charge_spirit', centerOf(c.u), vars({ size: c.us + 0.4 })); c.cam.shake(0.06, 0.2); }
+      await sleep(2);
+    }
+    // the cracks blaze gold
+    setTint(c.u, TINT.flash);
+    particle(c.dim, 'dbmon:flare', over, vars({ size: c.us * 2 + 1 }, '#f5c034'));
+    particle(c.dim, 'dbmon:ring', up(c.u.location, 0.08), colorVars('#b48cff', c.us + 1.6));
+    sound(c.dim, 'beacon.activate', c.u.location, 1, 0.7);
+    await sleep(6);
+    setTint(c.u, TINT.none);
+    // three boulders fall on the foe
+    c.cam.shot(at(c.F.B, c.F, -5 - c.ts * 1.2, 3.5 + c.ts, 2 + c.ts), up(c.F.B, 1.5), 0.5);
+    for (let k = 0; k < 3; k++) {
+      const land = add(c.t.location, { x: c.F.side.x * (k - 1) * (0.5 + c.ts * 0.3), y: 0.3, z: c.F.side.z * (k - 1) * (0.5 + c.ts * 0.3) });
+      const start = add(over, { x: 0, y: 3 + k, z: 0 });
+      for (let i = 1; i <= 6; i++) {
+        const p = lerp3(start, land, i / 6);
+        particle(c.dim, 'dbmon:orb', p, colorVars('#2b2340', 1.1));
+        particle(c.dim, 'dbmon:meteor_trail', p, vars({ size: 0.9 }));
+        await sleep(1);
+      }
+      particle(c.dim, 'dbmon:impact_terra', land, vars({ size: c.ts + 0.6 }));
+      particle(c.dim, 'dbmon:flare', up(land, 0.4), vars({ size: c.ts + 0.8 }, '#f5c034'));
+      particle(c.dim, 'dbmon:dust_ring', up(land, -0.2), vars({ size: c.ts + 1 }));
+      sound(c.dim, 'random.explode', land, 0.5, 1.2 - k * 0.15);
+      c.cam.shake(0.2 + k * 0.08, 0.35);
+      await sleep(3);
+    }
+    // the ground splits
+    c.cam.shot(at(c.F.B, c.F, -2.5 - c.ts, 1.2 + c.ts * 0.5, 0.6), up(c.F.B, 0.6), 0.2, EasingType.OutCubic);
+    particle(c.dim, 'dbmon:pillar_terra', c.t.location, vars({ size: c.ts + 1.2 }));
+    particle(c.dim, 'dbmon:pillar_spirit', c.t.location, vars({ size: c.ts + 0.8 }));
+    particle(c.dim, 'dbmon:shockwave', up(c.t.location, 0.1), vars({ size: c.ts + 3 }, '#b48cff'));
+    particle(c.dim, 'dbmon:scorch', up(c.t.location, 0.05), vars({ size: c.ts + 2 }));
+    c.cam.fade('#f5c034', 0.04, 0.08, 0.4);
+    impact(c.dim, c.cam, c.F.B, 'terra', 150, c.ts + 0.7);
+  },
 };
 
 /** True when a cinematic exists for this key. */

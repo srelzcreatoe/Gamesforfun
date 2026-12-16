@@ -63,7 +63,7 @@ export function validateSpecies(list) {
     if (!Number.isInteger(s.catchRate) || s.catchRate < 3 || s.catchRate > 255) err(w, 'bad catchRate');
     if (!Number.isInteger(s.xp) || s.xp < 20 || s.xp > 400) err(w, 'bad xp');
     for (const f of ['growth', 'rarity', 'time', 'move', 'ride']) if (!E[f].includes(s[f])) err(w, `bad ${f} "${s[f]}"`);
-    if (!Array.isArray(s.habitats) || s.habitats.length < 1 || s.habitats.some((h) => !E.habitats.includes(h))) err(w, `bad habitats ${JSON.stringify(s.habitats)}`);
+    if (!Array.isArray(s.habitats) || (s.habitats.length < 1 && !s.story) || s.habitats.some((h) => !E.habitats.includes(h))) err(w, `bad habitats ${JSON.stringify(s.habitats)}`);
     if (!Array.isArray(s.levels) || s.levels.length !== 2 || !(s.levels[0] >= 1 && s.levels[1] <= 100 && s.levels[0] <= s.levels[1])) err(w, 'bad levels');
     if (typeof s.height !== 'number' || s.height < 0.25 || s.height > 4.5) err(w, 'bad height');
     if (typeof s.weight !== 'number' || s.weight <= 0) err(w, 'bad weight');

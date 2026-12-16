@@ -1,5 +1,6 @@
 // Body plans. Each plan lays out the creature at a design scale, computes k so the final model is
 // `height` blocks tall, then builds bones/cubes with integer pixel sizes.
+import { HERO } from './hero.mjs';
 import { Model, rbox, mir, mirP } from './model.mjs';
 import { makePalette } from './paint.mjs';
 import { buildHead, buildTail, buildBack, buildWings, buildArms } from './parts.mjs';
@@ -102,10 +103,13 @@ export function buildCreature(spec) {
   if (look.pattern === 'mask') S.lidColor = 'detail';
   const m = new Model(spec.key);
   m.bone('root', null, [0, 0, 0]);
-  const meta = PLANS[look.plan](m, S) || {};
-  const mk = dorsalMarking(spec, S);
-  if (mk) S.look = { ...S.look, marking: mk };
-  buildExtras(m, S);
+  const hero = HERO[spec.key];
+  const meta = (hero ? hero(m, S) : PLANS[look.plan](m, S)) || {};
+  if (!hero) {
+    const mk = dorsalMarking(spec, S);
+    if (mk) S.look = { ...S.look, marking: mk };
+    buildExtras(m, S);
+  }
   meta.plan = look.plan;
   meta.k = S.k;
   const { mn, mx } = m.bounds();

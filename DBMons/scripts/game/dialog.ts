@@ -36,6 +36,8 @@ export const SPEAKERS: Record<string, Speaker> = {
   fulminyx: { name: 'Fulminyx', pic: MON_PIC('fulminyx'), faction: 'legend', voice: 1.3 },
   voidmind: { name: 'Voidmind', pic: MON_PIC('voidmind'), faction: 'legend', voice: 0.6 },
   somnara: { name: 'Somnara', pic: MON_PIC('somnara'), faction: 'legend', voice: 1.4 },
+  psylith: { name: 'Psylith', pic: MON_PIC('psylith'), faction: 'legend', voice: 0.8 },
+  log: { name: 'Project Lithos - Lab Log', pic: 'textures/dbm/qt_icon', faction: 'hollow', voice: 1.3 },
   narrator: { name: '...', pic: 'textures/dbm/qt_icon', faction: 'folk', voice: 1 },
 };
 const COLOR: Record<Faction, string> = { hero: '§9', rival: '§c', hollow: '§5', legend: '§6', elder: '§2', league: '§e', ally: '§b', folk: '§7' };

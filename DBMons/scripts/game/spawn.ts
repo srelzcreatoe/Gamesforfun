@@ -47,6 +47,7 @@ function isNight(): boolean { const t = world.getTimeOfDay(); return t >= 13000 
 export function candidates(habitat: string, night: boolean, badges: number, champ: boolean, water: boolean, thunder = false, grove = false): { s: Species; w: number }[] {
   const out: { s: Species; w: number }[] = [];
   for (const s of SPECIES) {
+    if (s.story) continue; // story-only legends are never wild
     if (grove ? !s.types.some((t) => GROVE_TYPES.has(t)) : !s.habitats.includes(habitat)) continue;
     if (s.time === 'day' && night) continue;
     if (s.time === 'night' && !night) continue;

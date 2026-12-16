@@ -37,6 +37,7 @@ Ids 201+ are the extra starter lines and legends made by `tools/data/new-species
   "xp": 62,                      // base XP yield: ~45-70 stage1, ~120-160 stage2, ~220-270 stage3/singles, 300+ legend
   "growth": "medium",            // fast | medium | slow
   "rarity": "starter",           // starter | common | uncommon | rare | very_rare | legendary | mythic
+  "story": true,                 // optional: only met in the story (never wild or on trainer teams); habitats may be []
   "habitats": ["plains", "forest"],
   //   plains forest jungle taiga snow mountain desert badlands savanna swamp beach ocean river cave
   //   mushroom cherry nether end

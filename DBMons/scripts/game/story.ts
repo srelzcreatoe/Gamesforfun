@@ -15,24 +15,38 @@ import { spawnNpc, npcInfo, siteById, spot, gymLocation, leagueLocation, labLoca
 import { allGroves, nearestGrove, elderHollow } from './grove';
 import { spawnWild, setPose, setTint, play, cry, POSE, TINT } from './mons';
 import { hudBanner, hudRefresh, battleHudMode, setQuestProvider } from './hud';
-import { Cam, centerOf } from './fx';
+import { Cam, centerOf, vars } from './fx';
 import { giveItem } from './inventory';
-import { add, sub, mul, norm, dist2, particle, sound, psound, msg, npcAnim, isValid, sleep, errorLog, groundAt, onlinePlayers, colorVars, lerp3 } from './util';
+import { add, sub, mul, norm, dist2, particle, sound, psound, msg, npcAnim, isValid, sleep, errorLog, groundAt, onlinePlayers, colorVars, sizeVars, lerp3 } from './util';
 
 // ------------------------------------------------------------------------------------------ state
 const STARTER_KEYS = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
 export function storyOf(p: Player): StoryData {
   const d = getData(p);
   if (!d.story) {
-    d.story = { q: d.starter ? 1 : 0, on: true, f: [], rs: d.starter ? pickRival(d.starter, p.name) : '', rw: 0, rl: 0 };
+    d.story = { q: d.starter ? 1 : 0, on: true, f: [], rs: d.starter ? pickRival(d.starter, p.name) : '', rw: 0, rl: 0, v: STORY_V };
     // a save from before the story: pick it up where the trainer already is (Champions go straight to the postgame)
     const b = badgeCount(d);
     if (d.champion >= 1) d.story.q = QI('post_elderoot');
     else if (b > 0) d.story.q = QI(`badge${Math.min(8, b)}`) + 1;
     markDirty(p);
   }
-  return d.story;
+  const s = d.story;
+  if ((s.v ?? 1) < STORY_V) {
+    // older saves count quests in an older list: find the same quest in the new one. Finished stories go on
+    // to the new postgame chapter (Psylith); a story past the Outpost skips its new scene (Malvek tells it later).
+    const id = V1_IDS[s.q];
+    const n = id === 'complete' ? QI('post_psylith') : id ? QI(id) : -1;
+    if (n >= 0) s.q = n;
+    s.v = STORY_V;
+    markDirty(p);
+  }
+  return s;
 }
+/** The quest list `q` indexed before Psylith's chapters were added (story version 1). */
+const V1_IDS = ['pro_rival', 'grove1', 'badge1', 'rival2', 'badge2', 'moonwell', 'voltworks', 'badge3', 'ring', 'rival3', 'badge4', 'stormcrest', 'badge5',
+  'rival4', 'badge6', 'badge7', 'out_gate', 'out_vex', 'out_malvek', 'badge8', 'nightfall', 'summit', 'champion', 'post_elderoot', 'post_somnara', 'post_malvek', 'complete'];
+const STORY_V = 2;
 export const storyOn = (p: Player) => !!getData(p).starter && storyOf(p).on;
 /** The prologue was cut short (quit or crash mid-scene): the Professor starts it again. */
 export const needsPrologue = (p: Player) => storyOn(p) && storyOf(p).q === 0;
@@ -145,7 +159,11 @@ class Scene {
     if (this.ownRes) try { p.removeEffect('resistance'); this.ownRes = false; } catch { /* */ }
   }
   begin() { setDialogTag(this.p, `Chapter ${this.q.ch} - ${CHAPTERS[this.q.ch]}`); this.lock(); }
+  private undo: (() => void)[] = [];
+  /** Runs when the scene ends, however it ends (puts back blocks the scene placed). */
+  onEnd(f: () => void) { this.undo.push(f); }
   end() {
+    for (const f of this.undo.splice(0)) try { f(); } catch { /* */ }
     this.unlock();
     if (this.p.isValid) setDialogTag(this.p, '');
     for (const e of this.temps) { try { liveTemps.delete(e.id); } catch { /* */ } if (isValid(e)) try { e.remove(); } catch { /* */ } }
@@ -266,6 +284,61 @@ class Scene {
 }
 const solo = () => onlinePlayers().length <= 1;
 const setNight = () => { if (solo()) try { world.setTimeOfDay(14000); } catch { /* */ } };
+const setStorm = (dim: Dimension, on: boolean) => { if (solo()) try { dim.setWeather(on ? WeatherType.Thunder : WeatherType.Clear, on ? 20 * 240 : 20 * 600); } catch { /* */ } };
+
+// ---- Project Lithos: the stasis pod Psylith wakes in (scene-only blocks, always put back)
+interface PodBlock { at: Vector3; type: string; layer: number; glass: boolean }
+/** A 5x5 pod around `c`: blackstone pillars, glass walls, a lit cap. Only fills air, so nothing of the outpost is lost. */
+function podPlan(c: Vector3): PodBlock[] {
+  const bx = Math.floor(c.x), by = Math.floor(c.y), bz = Math.floor(c.z);
+  const out: PodBlock[] = [];
+  for (let y = 0; y <= 4; y++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2, corner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
+    let type = '';
+    if (y === 4) type = dx === 0 && dz === 0 ? 'minecraft:sea_lantern' : corner ? '' : edge ? 'minecraft:polished_blackstone_bricks' : 'minecraft:purple_stained_glass';
+    else if (corner) type = y === 3 ? 'minecraft:crying_obsidian' : 'minecraft:chiseled_polished_blackstone';
+    else if (edge) type = y === 0 ? 'minecraft:polished_blackstone_bricks' : 'minecraft:glass';
+    if (type) out.push({ at: { x: bx + dx, y: by + y, z: bz + dz }, type, layer: y, glass: type.endsWith('glass') });
+  }
+  return out;
+}
+/** Raises the pod a layer at a time (it slides up out of the floor). Returns the blocks it placed. */
+async function raisePod(sc: Scene, c: Vector3): Promise<PodBlock[]> {
+  const placed: PodBlock[] = [];
+  sc.onEnd(() => clearPod(sc.dim, placed, false));
+  const plan = podPlan(c);
+  for (let layer = 0; layer <= 4; layer++) {
+    for (const b of plan) {
+      if (b.layer !== layer) continue;
+      try { const blk = sc.dim.getBlock(b.at); if (blk?.isAir) { blk.setType(b.type); placed.push(b); } } catch { /* unloaded */ }
+    }
+    sound(sc.dim, 'tile.piston.out', c, 0.9, 0.6 + layer * 0.08);
+    particle(sc.dim, 'dbmon:dust_ring', add(c, { x: 0, y: 0.1, z: 0 }), colorVars('#6a5a8a', 2.6));
+    sc.shake(0.15, 0.3);
+    await sleep(6);
+  }
+  return placed;
+}
+/** Takes the pod away again: glass shatters (no drops), the rest just disappears. */
+function clearPod(dim: Dimension, placed: PodBlock[], shatter: boolean) {
+  for (const b of placed.splice(0)) {
+    try {
+      const blk = dim.getBlock(b.at);
+      if (!blk || blk.typeId !== b.type) continue;            // something else is there now: leave it
+      if (shatter && b.glass) dim.runCommand(`setblock ${b.at.x} ${b.at.y} ${b.at.z} air destroy`);
+      else blk.setType('minecraft:air');
+    } catch { /* */ }
+  }
+}
+/** The three dark stones that orbit Psylith. */
+function heartstones(dim: Dimension, c: Vector3, r: number, t: number) {
+  for (let k = 0; k < 3; k++) {
+    const a = t * 0.35 + (k * Math.PI * 2) / 3;
+    const at = add(c, { x: Math.cos(a) * r, y: Math.sin(t * 0.2 + k) * 0.3, z: Math.sin(a) * r });
+    particle(dim, 'dbmon:orb', at, colorVars('#2b2340', 0.7));
+    particle(dim, 'dbmon:orb', at, colorVars('#f5c034', 0.25));
+  }
+}
 
 // ------------------------------------------------------------------------------------------ quests
 interface Quest {
@@ -293,11 +366,11 @@ const JOURNAL: string[] = [
   'Rook told you about his sister Lyra, lost to the Sleeping Sickness for a year. Everyone who fell asleep lived near a grove Team Hollow had visited.',
   'At Stormcrest Grove, Admin Kestrel\'s Storm Lure called down Fulminyx, a living thunderbolt. You faced the storm itself.',
   'Vesper and Isolde tested you. Rook unveiled his own Mega Evolution and told you where Team Hollow hides: an outpost far to the south-west.',
-  'You stormed the Hollow Outpost with Rook. Vex let you pass, and Malvek told you about his daughter before escaping with the Dream Core.',
+  'You stormed the Hollow Outpost with Rook. Vex let you pass, and Malvek told you about his daughter before escaping with the Dream Core. Beneath the Siphon, a secret project woke up: Psylith, a DBMon grown from the fossil heart of the First Dreamer. It asked whether a thing that was made may choose what it becomes, then vanished into the night.',
   'Bram\'s Bedrock Badge completed your set. Then the sky over Moonwell went dark.',
   'At the Elder Dreamroot the Dream Core shattered and Voidmind was born from twenty years of stolen dreams. The Elderoot awoke and returned every dream, and Lyra woke up.',
   'Rook met you at the League gate for one last battle, just the two of you, like the first day. Then you climbed to the Champion\'s hall.',
-  'You are the Champion. Legends still drift through the groves at night, and Rook comes by the lab for a rematch every day.',
+  'You are the Champion. Legends still drift through the groves at night, and Rook comes by the lab for a rematch every day. On a stormy night Psylith came back to the place it was made, to face its creator, and to test the bond between you and your partners.',
 ];
 
 const G = (i: number) => () => gymLocation(i);
@@ -804,6 +877,103 @@ export const QUESTS: Quest[] = [
       return true;
     },
   },
+  {
+    id: 'out_lab', ch: 8, goal: 'Something stirs beneath the Siphon tower', rec: 49, where: () => outpostLocal(15, 12), r: 9,
+    run: async (p, sc) => {
+      const c = outpostLocal(15, 12);
+      if (!c) return true;
+      const view = outpostLocal(15, 5) ?? p.location;
+      const tower = outpostLocal(15, 21) ?? c;
+      setNight();
+      // the tower groans; the player is moved clear of where the floor opens
+      sc.fade('#000000', 0.3, 0.7, 0.9);
+      await sleep(8);
+      try { p.teleport(ground(sc.dim, view, c.y), { facingLocation: c }); } catch { /* */ }
+      sc.cam.shot(add(tower, { x: 6, y: 3, z: -9 }), add(tower, { x: 0, y: 5, z: 0 }), 0.1);
+      await sleep(14);
+      sc.shake(0.4, 1.2);
+      sound(sc.dim, 'ambient.cave', c, 1, 0.6);
+      await talk(p, [['narrator', 'The Siphon tower groans. Somewhere beneath your feet, machinery wakes up.']]);
+      // alarm, and the pod slides up out of the floor
+      sc.wide(c, 200, 10, 4, 1);
+      for (let i = 0; i < 4; i++) { sound(sc.dim, 'note.bass', c, 1, i % 2 ? 0.5 : 0.7); particle(sc.dim, 'dbmon:flash', add(c, { x: 0, y: 3, z: 0 }), vars({ size: 3 }, '#ff3048')); await sleep(5); }
+      const pod = await raisePod(sc, c);
+      const ps = sc.vision('psylith', c, 70);
+      if (ps) setPose(ps, POSE.sleep);
+      sound(sc.dim, 'beacon.ambient', c, 1, 0.7);
+      for (let t = 0; t < 30; t += 3) { heartstones(sc.dim, add(c, { x: 0, y: 1.6, z: 0 }), 0.9, t); particle(sc.dim, 'dbmon:dream_rise', add(c, { x: 0, y: 0.4, z: 0 }), vars({ size: 1.2 }, '#b48cff')); await sleep(3); }
+      // the lab logs play from a cracked terminal
+      sc.cam.shot(add(c, { x: 2.6, y: 1.4, z: -4.2 }), add(c, { x: 0, y: 1.6, z: 0 }), 1.2);
+      await talk(p, [
+        ['log', '[LOG 1] Project Lithos, day one. The Heartstone arrived today: the fossil heart of the First Dreamer, the DBMon that old songs say dreamed this world awake. It is still warm.'],
+        ['log', '[LOG 23] We feed it the dreams the Siphon collects. It has started to grow a body around them. Not the body we designed.'],
+        ['log', '[LOG 40] Subject L-01 opened its eyes. Three of our instruments rose into the air and would not come down. The Director calls it "the key". I call it frightened.'],
+        ['log', '[LOG 41] It does not sleep any more. It listens. If anyone hears this, do NOT open the po-'],
+      ]);
+      // it wakes
+      sc.cam.shot(add(c, { x: 0, y: 1.1, z: -3.4 }), add(c, { x: 0, y: 1.8, z: 0 }), 0.5);
+      await sleep(10);
+      if (ps) { setPose(ps, POSE.normal); setTint(ps, TINT.flash); }
+      for (let i = 0; i < 3; i++) { sound(sc.dim, 'random.glass', c, 0.7, 1.4 - i * 0.2); particle(sc.dim, 'dbmon:mega_shards', add(c, { x: 0, y: 1.5, z: 0 }), sizeVars(1 + i * 0.4)); sc.shake(0.2 + i * 0.15, 0.4); await sleep(8); }
+      sc.fade('#ffffff', 0.05, 0.35, 0.9);
+      await sleep(2);
+      clearPod(sc.dim, pod, true);
+      particle(sc.dim, 'dbmon:shockwave', add(c, { x: 0, y: 0.2, z: 0 }), vars({ size: 4 }, '#b48cff'));
+      particle(sc.dim, 'dbmon:flare', add(c, { x: 0, y: 1.6, z: 0 }), vars({ size: 3 }, '#f5c034'));
+      sc.shake(1.1, 1.2);
+      if (ps) { setTint(ps, TINT.none); setPose(ps, POSE.battle); play(ps, 'roar'); cry(ps, 0.8); }
+      sc.cam.shot(add(c, { x: 0.8, y: 0.5, z: -2.8 }), add(c, { x: 0, y: 2.1, z: 0 }), 0.6, EasingType.OutCubic);
+      hudBanner(p, '§5§lPSYLITH\n§fThe One Who Was Made', 80);
+      for (let t = 0; t < 24; t += 3) { heartstones(sc.dim, add(c, { x: 0, y: 2.4, z: 0 }), 1.1, t); await sleep(3); }
+      // it speaks without speaking
+      sc.close(ps, p, 3.2, 0.6, 1);
+      let pick = 0;
+      await talk(p, [
+        ['psylith', '§o...Light. Noise. So much noise.'],
+        ['psylith', '§oYou are not one of them. Your mind is warm. Your partner\'s mind is warm too.'],
+        ['psylith', '§oThey called me L-01. The key. They filled me with dreams that were never mine and called it a gift.'],
+        { who: 'psylith', text: '§oTell me, human. Is a thing that was made allowed to choose what it becomes?', choices: ['Yes. Nobody gets to choose for you.', 'You\'re already choosing. Right now.'], on: (i) => { pick = i; } },
+      ]);
+      await talk(p, [
+        ['psylith', pick === 0 ? '§oNobody... Then I will not be anyone\'s key.' : '§oRight now... Yes. I can feel it. The choosing.'],
+        ['psylith', '§oI do not know what I am yet. When I do, I will find you. Be ready, {p}.'],
+      ]);
+      setFlag(p, pick === 0 ? 'psy_free' : 'psy_now');
+      // it rises into the night and is gone
+      if (ps) {
+        const from = ps.location;
+        sc.cam.shot(add(from, { x: 3, y: 0.4, z: -5 }), add(from, { x: 0, y: 5, z: 0 }), 1.2);
+        sound(sc.dim, 'mob.endermen.portal', from, 1, 0.5);
+        for (let i = 1; i <= 16; i++) {
+          if (!isValid(ps)) break;
+          try { ps.teleport(add(from, { x: 0, y: i * 0.45, z: 0 }), { facingLocation: p.location }); } catch { break; }
+          if (i % 3 === 0) { particle(sc.dim, 'dbmon:vortex_spirit', ps.location, vars({ size: 1.4 })); heartstones(sc.dim, add(ps.location, { x: 0, y: 1.2, z: 0 }), 1.2, i); }
+          await sleep(2);
+        }
+        if (isValid(ps)) { particle(sc.dim, 'dbmon:flash', add(ps.location, { x: 0, y: 1, z: 0 }), vars({ size: 3 }, '#b48cff')); particle(sc.dim, 'dbmon:portal', ps.location); sc.poof(ps); }
+        sc.fade('#1a0a2e', 0.05, 0.2, 0.6);
+      }
+      await sleep(16);
+      // Rook and Elm come running back
+      const rook = sc.npc('rival', 'Rook', add(p.location, { x: -5, y: 0, z: -3 }), p.location);
+      const elm = sc.npc('warden_elm', 'Warden Elm', add(p.location, { x: 5, y: 0, z: -3 }), p.location);
+      void sc.walk(elm, add(p.location, { x: 1.8, y: 0, z: -1.4 }), 18);
+      await sc.walk(rook, add(p.location, { x: -1.8, y: 0, z: -1.4 }), 18);
+      sc.close(rook, p);
+      npcAnim(rook, 'surprised');
+      await talk(p, [
+        ['rook', 'What was THAT?! The whole outpost just lit up purple!'],
+        ['elm', '...A DBMon grown from the Heartstone. I believed that fossil was only a story we told children.'],
+        ['elm', 'Malvek did not only steal dreams. He tried to build a living key to force the Dreamroot open. And it woke up with a will of its own.'],
+        ['rook', 'Great. One more thing to worry about. ...It looked scared, though. Didn\'t it?'],
+        ['elm', 'Everything is scared on the day it is born. Let us hope it finds kindness before it finds Malvek again.'],
+      ], { rook, elm });
+      setFlag(p, 'psy_wake');
+      void sc.leave(rook, p.location);
+      await sc.leave(elm, p.location);
+      return true;
+    },
+  },
   // ============================================================================ CHAPTER 9
   {
     id: 'badge8', ch: 9, goal: 'Earn the Bedrock Badge from Bram', rec: 51, where: G(7), done: (d) => badgeCount(d) >= 8,
@@ -1012,7 +1182,105 @@ export const QUESTS: Quest[] = [
       await talk(p, [['malvek', res === 'win' ? 'Ha... ha ha! I had forgotten. Thank you. Take this - you have earned every one.' : 'You held nothing back. Neither did I. Thank you, Champion.']], { malvek: mal });
       if (res === 'win') { giveItem(p, 'apex_capsule', 5); getData(p).coins += 10000; }
       sc.heal('Vex healed your');
+      sc.close(kes, p);
+      await talk(p, [
+        ['kestrel', 'One more thing, Champion. On stormy nights the Siphon\'s sensors pick up a psychic signal. Huge. Coming from right above us.'],
+        ['malvek', '...It is looking for me. Come back when the sky turns, {p}. I would rather not face it alone.'],
+      ], { kestrel: kes, malvek: mal });
       return true;
+    },
+  },
+  {
+    id: 'post_psylith', ch: 12, goal: 'A psychic storm gathers over the Dreamwatch Sanctuary', rec: 75, where: () => outpostLocal(15, 12), r: 10,
+    ready: () => { const t = world.getTimeOfDay(); return t >= 13000 && t < 23000; }, wait: 'A psychic storm gathers over the Dreamwatch Sanctuary (wait for nightfall)',
+    cast: [{ key: 'malvek', npc: 'boss_malvek', name: 'Malvek', off: [-2, -4] }],
+    run: async (p, sc) => {
+      const c = outpostLocal(15, 12) ?? p.location;
+      const mal = sc.cast('malvek');
+      setStorm(sc.dim, true);
+      if (!flag(p, 'psy_intro')) {
+        // the sky over the sanctuary turns
+        sc.wide(c, 160, 16, 12, 1.6);
+        for (let i = 0; i < 6; i++) {
+          particle(sc.dim, 'dbmon:vortex_spirit', add(c, { x: 0, y: 12, z: 0 }), vars({ size: 3 + i * 0.4 }));
+          if (i % 2 === 0) { particle(sc.dim, 'dbmon:skybolt', add(c, { x: (i - 3) * 3, y: 0, z: 6 })); sound(sc.dim, 'ambient.weather.thunder', c, 0.8, 1.1); sc.shake(0.3, 0.5); }
+          await sleep(8);
+        }
+        sc.close(mal, p, 2.6, 0.6, 1);
+        const saw = flag(p, 'psy_wake');
+        await talk(p, [
+          ['malvek', 'You came. Then you feel it too. This storm is not weather, {p}. It is a mind.'],
+          ...(saw ? [
+            ['malvek', 'Psylith. The one you saw wake beneath my tower. I named it L-01. I named it a key. I never once asked it what it wanted.'],
+          ] as [string, string][] : [
+            ['malvek', 'There is something I never told you. Beneath the Siphon, we kept a second project. Project Lithos.'],
+            ['malvek', 'We took the Heartstone, the fossil heart of the First Dreamer, and fed it stolen dreams until it grew a body. A living key for the Elder Dreamroot.'],
+            ['malvek', 'The night you stormed the outpost, it woke. And it left.'],
+          ] as [string, string][]),
+          ['malvek', 'It has come back to the place it was made. To me, I think. I will not run from what I made. Not again.'],
+        ], { malvek: mal });
+        setFlag(p, 'psy_intro');
+      }
+      // it descends out of the storm
+      const ps = sc.legend('psylith', 75, add(c, { x: 0, y: 0, z: 2 }));
+      if (!ps) { setStorm(sc.dim, false); return true; }
+      const land = ps.location;
+      try { ps.teleport(add(land, { x: 0, y: 9, z: 0 }), { facingLocation: p.location }); } catch { /* */ }
+      sc.cam.shot(add(land, { x: 1.5, y: 0.3, z: -5.5 }), add(land, { x: 0, y: 6, z: 0 }), 0.8);
+      sound(sc.dim, 'beacon.activate', land, 1, 0.6);
+      for (let i = 1; i <= 18; i++) {
+        if (!isValid(ps)) return false;
+        try { ps.teleport(add(land, { x: 0, y: 9 * (1 - i / 18) ** 1.6, z: 0 }), { facingLocation: p.location }); } catch { break; }
+        if (i % 3 === 0) { heartstones(sc.dim, add(ps.location, { x: 0, y: 2.6, z: 0 }), 1.2, i); particle(sc.dim, 'dbmon:dream_rise', ps.location, vars({ size: 1.6 }, '#b48cff')); }
+        await sleep(2);
+      }
+      if (!isValid(ps)) return false;
+      particle(sc.dim, 'dbmon:shockwave', add(land, { x: 0, y: 0.1, z: 0 }), vars({ size: 5 }, '#b48cff'));
+      particle(sc.dim, 'dbmon:skybolt', add(land, { x: 0, y: 0, z: 3 }));
+      sound(sc.dim, 'ambient.weather.thunder', land, 1.2, 0.9);
+      sc.fade('#ffffff', 0.03, 0.15, 0.6);
+      sc.shake(1, 1);
+      setPose(ps, POSE.battle);
+      play(ps, 'roar');
+      cry(ps, 0.8);
+      sc.cam.shot(add(land, { x: 0.6, y: 0.4, z: -3.4 }), add(land, { x: 0, y: 2.2, z: 0 }), 0.3, EasingType.OutCubic);
+      hudBanner(p, '§5§lPSYLITH\n§fThe One Who Was Made', 80);
+      for (let t = 0; t < 30; t += 3) { heartstones(sc.dim, add(land, { x: 0, y: 2.6, z: 0 }), 1.2, t); await sleep(3); }
+      sc.close(ps, mal, 3.4, 0.7, 1);
+      await talk(p, [
+        ['psylith', '§oCreator.'],
+        ['malvek', 'Psylith. I... I am sorry. I made you to be a key. You deserved to be a child.'],
+        ['psylith', '§oI have flown over every grove in this land. I watched trainers and their partners. I watched them laugh, and lose, and stand back up together.'],
+        ['psylith', '§oThe First Dreamer dreamed this world because it was alive. I carry its heart. So I am alive too. Not a key. Not a weapon. Me.'],
+        ['malvek', '...Yes. You are.'],
+      ], { malvek: mal });
+      npcAnim(mal, 'defeat');
+      sc.close(ps, p, 3.2, 0.6, 0.8);
+      await talk(p, [
+        ['psylith', flag(p, 'psy_now') ? '§o{p}. You told me I was already choosing. You were right. I chose to come back.' : '§o{p}. You told me nobody chooses for me. So I chose this. I chose to come back.'],
+        ['psylith', '§oI want to know the bond I saw between you and {lead}. Whether it is real, or only another dream.'],
+        { who: 'psylith', text: '§oShow me. Battle me with everything you are. If your bond is real, I will walk beside you.', choices: ['Then let\'s show you!', 'Everything we have.'] },
+      ]);
+      sc.over(ps);
+      const res = await sc.battle({ wild: ps, music: LEGEND_MUSIC });
+      if (res === 'capture') {
+        setFlag(p, 'psylith_caught');
+        setStorm(sc.dim, false);
+        particle(sc.dim, 'dbmon:dream_rise', land, vars({ size: 3 }, '#ffe8a8'));
+        sc.close(mal, p);
+        await talk(p, [
+          ['narrator', 'Psylith joined you! Above the sanctuary the storm breaks apart, and for the first time in years the stars come out over the old outpost.'],
+          ['malvek', 'Take care of it, Champion. Better than I ever did.'],
+        ], { malvek: mal });
+        return true;
+      }
+      if (isValid(ps)) { particle(sc.dim, 'dbmon:flash', add(ps.location, { x: 0, y: 1, z: 0 }), vars({ size: 3 }, '#b48cff')); sc.poof(ps); }
+      setStorm(sc.dim, false);
+      if (res === 'win') {
+        setFlag(p, 'psylith_met');
+        await talk(p, [['psylith', '§oYour bond is strong. Stronger than any dream. ...I am not ready to stop asking yet. Come back when the storm calls, {p}, and ask me again.'], ['narrator', 'Psylith rose into the clouds. It will return on another night.']]);
+      } else await talk(p, [['narrator', 'Psylith rose back into the storm. It will be waiting on another night.']]);
+      return false;
     },
   },
   { id: 'complete', ch: 12, goal: 'Complete your DBDex - Rook rematches daily at the lab' },
@@ -1149,7 +1417,8 @@ export function storyTick(p: Player) {
     }
     return;
   }
-  if (q.id === 'complete') { rematchTick(p); return; }
+  if (rematchOpen(p)) rematchTick(p);
+  if (q.id === 'complete') return;
   const at = q.where?.(p);
   if (!at) return;
   const dd = dist2(p.location, at);
@@ -1187,7 +1456,7 @@ export function storyCleanup() {
       if (e.hasTag('dbmon_inbattle')) continue;
       const n = npcInfo(e);
       const qid = n?.site.startsWith('story:') ? n.site.slice(6) : '';
-      const wanted = ps.some((p) => dist2(p.location, e.location) < 90 && (running.has(p.id) || current(p)?.id === qid));
+      const wanted = ps.some((p) => dist2(p.location, e.location) < 90 && (running.has(p.id) || current(p)?.id === qid || (qid === 'complete' && rematchOpen(p))));
       if (!wanted) try { e.remove(); } catch { /* */ }
     }
     for (const e of dim.getEntities({ tags: [TEMP_TAG] })) if (!liveTemps.has(e.id)) try { e.remove(); } catch { /* */ }
@@ -1201,7 +1470,7 @@ export async function onStoryNpc(p: Player, e: Entity) {
   const qid = n.site.startsWith('story:') ? n.site.slice(6) : '';
   const q = current(p);
   if (storyOn(p) && q && q.run && q.id === qid && (!q.ready || q.ready(getData(p), p))) { void trigger(p, q); return; }
-  if (n.id === 'rival' && q?.id === 'complete') { await rematch(p, e); return; }
+  if (n.id === 'rival' && qid === 'complete' && rematchOpen(p)) { await rematch(p, e); return; }
   const idle: Record<string, string> = { rival: 'rook', hollow_m: 'grunt', hollow_f: 'gruntf', admin_vex: 'vex', admin_kestrel: 'kestrel', boss_malvek: 'malvek', warden_elm: 'elm', sister_lyra: 'lyra' };
   const lines: Record<string, string> = { rival: 'Don\'t you have somewhere to be, {p}?', hollow_m: 'Move along. Nothing to see here.', hollow_f: 'Team Hollow business. Scram!', admin_vex: '...', admin_kestrel: 'Busy. Go away.', boss_malvek: 'Not now.', warden_elm: 'The groves are listening, {p}.', sister_lyra: 'My brother talks about you all the time, you know.' };
   await say(p, idle[n.id] ?? 'narrator', lines[n.id] ?? '...', undefined, e);
@@ -1209,6 +1478,8 @@ export async function onStoryNpc(p: Player, e: Entity) {
 
 // ------------------------------------------------------------------------------------------ postgame rematches
 const today = () => { try { return world.getDay(); } catch { return 0; } };
+/** Rook's daily rematches start with the postgame's last chapter (Psylith) and never end. */
+function rematchOpen(p: Player): boolean { const id = current(p)?.id; return id === 'complete' || id === 'post_psylith'; }
 function rematchTick(p: Player) {
   const s = storyOf(p);
   if (s.day === today()) return;
@@ -1286,7 +1557,7 @@ export async function journal(p: Player) {
     if (done || c === reached) lines.push(`§7${JOURNAL[c]}`);
   }
   lines.push('', `§lRival record: §ayou ${s.rw}§f - §cRook ${s.rl}`);
-  const legends = [['fulminyx_caught', 'Fulminyx (caught)'], ['fulminyx_met', 'Fulminyx (encountered)'], ['voidmind_caught', 'Voidmind (caught)'], ['voidmind_beaten', 'Voidmind (defeated)'], ['elderoot_caught', 'Elderoot (caught)'], ['somnara_caught', 'Somnara (caught)']].filter(([f]) => s.f.includes(f)).map(([, t]) => t);
+  const legends = [['fulminyx_caught', 'Fulminyx (caught)'], ['fulminyx_met', 'Fulminyx (encountered)'], ['voidmind_caught', 'Voidmind (caught)'], ['voidmind_beaten', 'Voidmind (defeated)'], ['elderoot_caught', 'Elderoot (caught)'], ['somnara_caught', 'Somnara (caught)'], ['psylith_caught', 'Psylith (caught)'], ['psylith_met', 'Psylith (encountered)']].filter(([f]) => s.f.includes(f)).map(([, t]) => t);
   if (legends.length) lines.push(`§lLegends: §d${legends.join(', ')}`);
   const c = await choose(p, '§l§6Journal', lines.join('\n'), [{ text: s.on ? '§lStory mode: ON\n§r§8Tap to turn off' : '§lStory mode: OFF\n§r§8Tap to turn on' }, { text: '§7Close' }]);
   if (c === 0) {

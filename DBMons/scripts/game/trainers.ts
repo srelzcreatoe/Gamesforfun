@@ -29,7 +29,7 @@ export const CHAMPION = LEAGUE.champion;
 
 /** final-ish species of a type sorted by stat total, filtered by a max stage */
 function pool(type: string | null, minStage: number, maxStage: number, allowLegend = false): Species[] {
-  return SPECIES.filter((s) => (!type || s.types.includes(type as any)) && s.stage >= minStage && s.stage <= maxStage && (allowLegend || (s.rarity !== 'legendary' && s.rarity !== 'mythic')));
+  return SPECIES.filter((s) => (!type || s.types.includes(type as any)) && s.stage >= minStage && s.stage <= maxStage && !s.story && (allowLegend || (s.rarity !== 'legendary' && s.rarity !== 'mythic')));
 }
 const bst = (s: Species) => s.stats.hp + s.stats.atk + s.stats.def + s.stats.sat + s.stats.sdf + s.stats.spd;
 

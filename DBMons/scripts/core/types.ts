@@ -21,6 +21,8 @@ export interface Species {
   xp: number;
   growth: 'fast' | 'medium' | 'slow';
   rarity: 'starter' | 'common' | 'uncommon' | 'rare' | 'very_rare' | 'legendary' | 'mythic';
+  /** only met in the story (never wild, never on a trainer's team) */
+  story?: boolean;
   habitats: string[];
   time: 'any' | 'day' | 'night';
   levels: [number, number];
