@@ -22,7 +22,13 @@ const args = process.argv.slice(2);
 const only = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
 const noAudio = args.includes('--no-audio');
 
-export const VERSION = [1, 0, 0];
+// Pack version: major.minor from package.json, patch = number of commits so far + 1 (the build is
+// committed with the next commit). Every release must have a new version, or Minecraft rejects the
+// import with "Duplicate pack detected" when an older build is already installed.
+const commitCount = () => { try { return Number(execFileSync('git', ['rev-list', '--count', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()) || 0; } catch { return 0; } };
+const [MAJ, MIN] = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version.split('.').map(Number);
+export const VERSION = [MAJ, MIN, commitCount() + 1];
+const VERSION_TEXT = VERSION.join('.');
 export const MIN_ENGINE = [1, 21, 130];
 const uuid = (s) => {
   const h = crypto.createHash('sha1').update('dbmons:' + s).digest('hex');
@@ -295,9 +301,11 @@ L('action.interact.dbmon.talk', 'Talk');
 L('tile.dbmon:healing_station.name', 'Healing Station');
 L('tile.dbmon:pc_terminal.name', 'PC Terminal');
 L('tile.dbmon:league_tile.name', 'League Tile');
-const packTexts = ['pack.name=DBMon', `pack.description=Catch, train and battle ${species.length} original DBMon. Mega Evolution, Gyms, Elite Council & Champion!`];
+const packTexts = ['pack.name=DBMon', `pack.description=v${VERSION_TEXT} - Catch, train and battle ${species.length} original DBMon. Story, Mega Evolution, Gyms, Elite Council & Champion!`];
 writeText(path.join(RP, 'texts/en_US.lang'), [...packTexts, ...lang].join('\n') + '\n');
 writeText(path.join(BP, 'texts/en_US.lang'), packTexts.join('\n') + '\n');
+// pack icon (shown in the pack list and on import)
+for (const d of [BP, RP]) fs.copyFileSync(path.join(ROOT, 'tools/assets/pack_icon.png'), path.join(d, 'pack_icon.png'));
 for (const d of [BP, RP]) writeJSON(path.join(d, 'texts/languages.json'), ['en_US']);
 // hand-written static pack files (UI, fonts, ...)
 for (const [src, dst] of [[path.join(ROOT, 'packs_static/RP'), RP], [path.join(ROOT, 'packs_static/BP'), BP]]) if (fs.existsSync(src)) fs.cpSync(src, dst, { recursive: true });

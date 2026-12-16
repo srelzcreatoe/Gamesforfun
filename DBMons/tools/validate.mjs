@@ -22,6 +22,7 @@ const texExists = (t) => ['.png', '.tga', '.jpg'].some((ext) => fs.existsSync(pa
 const mb = json.get(path.join(BP, 'manifest.json')), mr = json.get(path.join(RP, 'manifest.json'));
 const uuids = [mb.header.uuid, ...mb.modules.map((m) => m.uuid), mr.header.uuid, ...mr.modules.map((m) => m.uuid)];
 if (new Set(uuids).size !== uuids.length) err('manifest: duplicate uuids');
+for (const d of [BP, RP]) if (!fs.existsSync(path.join(d, 'pack_icon.png'))) err(`manifest: ${path.basename(d)} has no pack_icon.png`);
 if (!mb.dependencies.some((d) => d.uuid === mr.header.uuid)) err('BP manifest does not depend on the RP');
 const depMods = new Set(mb.dependencies.filter((d) => d.module_name).map((d) => d.module_name));
 for (const d of mb.dependencies.filter((d) => d.module_name)) if (/beta|alpha/.test(d.version)) err(`BP depends on non-stable ${d.module_name}@${d.version} (needs experimental toggles)`);

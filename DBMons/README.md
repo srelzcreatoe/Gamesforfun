@@ -58,6 +58,12 @@ Previews: [story dialogue](docs/preview/update/story_dialogue.png) · [title ban
    No experimental toggles are required.
 3. Requires Minecraft Bedrock **1.21.130 or newer** (Script API `@minecraft/server` 2.4.0, `@minecraft/server-ui` 2.0.0).
 
+**Updating.** Every release has a higher pack version (shown at the start of the pack description, for
+example `v1.1.27`), so a new download imports over the old one. Builds made before v1.1 were all
+version 1.0.0. If Minecraft still says *Duplicate pack detected*, delete the old DBMon packs under
+*Settings > Storage* and open the new `.mcaddon` again. Then check that your world's behavior and
+resource packs show the new version.
+
 ## How to play
 
 * **Start:** you get a **DBMon Pad** when you join. Visit **Professor Ada Quill** at the lab next to world spawn

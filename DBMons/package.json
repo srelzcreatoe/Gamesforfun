@@ -1,6 +1,6 @@
 {
   "name": "dbmon-addon",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "DBMon - a creature-collecting add-on for Minecraft Bedrock (non-experimental)",
   "type": "module",
