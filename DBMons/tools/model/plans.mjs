@@ -63,7 +63,11 @@ function snoutKind(S) {
   const L = S.look;
   if (L.snout) return L.snout === 'none' ? null : L.snout;
   if (['beak', 'mandibles'].includes(L.mouth) || ['visor', 'compound'].includes(L.eyes)) return null;
-  if (S.plan === 'quad') return ['fang', 'tusks'].includes(L.mouth) || S.stage >= 2 ? 'long' : 'short';
+  if (S.plan === 'quad') {
+    // floppy-eared grazers (calves, bison, yaks, boars) get a broad flat muzzle instead of a dog's snout
+    if (L.ears === 'floppy' && L.mouth !== 'fang') return 'flat';
+    return ['fang', 'tusks'].includes(L.mouth) || S.stage >= 2 ? 'long' : 'short';
+  }
   if (S.plan === 'dragon' || S.plan === 'serpent') return 'long';
   if (S.plan === 'biped') return S.mature || ['fang', 'tusks', 'open'].includes(L.mouth) ? 'short' : null;
   if (S.plan === 'ape' || S.plan === 'monkey') return 'flat';

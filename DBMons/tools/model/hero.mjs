@@ -397,4 +397,68 @@ function psylith(m, S) {
   return { seatY: legH + 11, legH, stride: 7, kind: 'biped' };
 }
 
-export const HERO = { monklet, tuskape, haloback, psylith };
+
+// =====================================================================================================
+// Rhinorush: a low, armoured brawler rhino. Barrel body with plated shoulders and hips, a long broad
+// muzzle carrying a big forward-curved nose horn (and a second smaller one), small fierce eyes under a
+// heavy brow, little cupped ears, thick pillar legs with wrapped fighting tape and three-toed feet.
+function rhinorush(m, S) {
+  S.k = 1;
+  const legH = 7, bw = 13, bh = 11, bl = 22, y0 = legH - 1;
+  const PLATE = 'secondary';
+  m.bone('body', 'root', [0, legH + bh / 2, 0]);
+  const hide = (extra = {}) => ({ mat: 'skin', zone: 'body', pattern: false, smooth: false, belly: (p, n, f) => f === 'down', bellyColor: 'secondary', ...extra });
+  // chest (front, taller with a shoulder hump) and hips (rear, a bit narrower)
+  rbox(m, 'body', [-bw / 2, y0, -bl / 2], [bw, bh, 13], hide(), { bevel: 1 });
+  rbox(m, 'body', [-(bw - 1) / 2, y0 + 0.5, 1.5], [bw - 1, bh - 1, bl / 2 - 1.5], hide(), { bevel: 1 });
+  rbox(m, 'body', [-4.5, y0 + bh - 1, -bl / 2 + 2], [9, 3, 8], hide(), { bevel: 1, uvKey: 'hump' });
+  // armour plates: shoulder saddle and hip saddle in a lighter, rocky tone with a dark seam
+  const plate = { mat: 'rock', color: PLATE, pattern: false };
+  rbox(m, 'body', [-bw / 2 - 0.6, y0 + 3, -bl / 2 + 1.5], [bw + 1.2, bh - 1.5, 6], plate, { bevel: 1, uvKey: 'splate' });
+  rbox(m, 'body', [-(bw - 1) / 2 - 0.6, y0 + 3.5, bl / 2 - 6.5], [bw - 1 + 1.2, bh - 2.5, 5.5], plate, { bevel: 1, uvKey: 'hplate' });
+  // three red dorsal studs down the spine
+  for (const [i, z] of [[0, -6], [1, -1], [2, 4]]) m.cube('body', { from: [-1, y0 + bh + (i === 0 ? 2 : 0) - 0.2, z], size: [2, 2 - i * 0.4, 2.4], paint: { mat: 'rock', color: 'accent', pattern: false }, uvKey: `stud${i}` });
+  // legs: thick pillars, red fighting tape on the front pair, three toes
+  for (const [fb, z] of [['f', -bl / 2 + 4], ['b', bl / 2 - 4]]) m.pair((sd, sx) => {
+    const n = `leg_${fb}${sd}`, lx = bw / 2 - 2.6, lw = 4.6;
+    m.bone(n, 'body', mirP(sx, [lx, legH + 1, z]));
+    rbox(m, n, mir(sx, { from: [lx - lw / 2, 0, z - lw / 2], size: [lw, legH + 2, lw] }).from, [lw, legH + 2, lw], hide({ zone: 'limb' }), { bevel: 1, flatBottom: true, uvKey: 'leg' });
+    if (fb === 'f') for (const y of [2.2, 4]) m.cube(n, mir(sx, { from: [lx - lw / 2 - 0.25, y, z - lw / 2 - 0.25], size: [lw + 0.5, 1.1, lw + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false }, faces: ['north', 'east', 'west', 'south'], uvKey: 'tape' }));
+    for (const dx of [-1.4, 0, 1.4]) m.cube(n, mir(sx, { from: [lx + dx - 0.6, 0, z - lw / 2 - 0.7], size: [1.2, 1.1, 1.2], paint: { mat: 'ivory', color: 'detail' }, uvKey: 'toe' }));
+  });
+  // head: big, low and long, angled slightly down
+  const hw = 9, hh = 8, hd = 8, hz = -bl / 2 - hd + 2, hy = y0 + 3;
+  const look = S.look;
+  S.look = { ...look, ears: 'none', head_extra: 'none', eyes: 'fierce', mouth: 'neutral', cheeks: false, pattern: 'plain' };
+  S.muzzleColor = 'primary';
+  const { hb } = buildHead(m, S, { parent: 'body', pivot: [0, hy + hh * 0.6, hz + hd], w: hw, h: hh, d: hd, y0: hy, z0: hz, snout: true, snoutKind: 'flat', snoutLen: 1.2 });
+  S.look = look;
+  m.byName.get('head').rotation = [10, 0, 0];
+  // the muzzle is wide and deep: a broad upper lip block in front of the face (rhino "beak")
+  const sz = hz - 5.2;
+  rbox(m, 'head', [-3.6, hy, sz - 1.5], [7.2, 4.6, 3], hide({ belly: (p, n, f) => f === 'down' }), { bevel: 1, uvKey: 'lip' });
+  for (const sx of [-1, 1]) m.cube('head', { from: [sx > 0 ? 1.2 : -2.2, hy + 2.6, sz - 1.7], size: [1, 0.8, 0.3], paint: { mat: 'skin', color: 'nose', pattern: false }, faces: ['north'], uvKey: 'nostril' });
+  // nose horn: three stacked, shrinking blocks curving forward-up; a second smaller horn behind
+  m.bone('horn', 'head', [0, hy + 4.4, sz]);
+  const horn = (i) => ({ mat: 'ivory', color: i === 2 ? [255, 236, 220] : 'accent', pattern: false });
+  [[3.4, 3.2, 0], [2.6, 3, -16], [1.6, 2.8, -30]].reduce((y, [w, h, rx], i) => {
+    m.cube('horn', { from: [-w / 2, y, sz - 0.4 - w / 2 + i * 0.6], size: [w, h, w], rot: [rx, 0, 0], pivot: [0, y, sz], paint: horn(i), uvKey: `horn${i}` });
+    return y + h * 0.82;
+  }, hy + 4.4);
+  m.cube('head', { from: [-1.1, hy + hh - 0.4, hz + 1.2], size: [2.2, 2.4, 2.2], rot: [-12, 0, 0], pivot: [0, hy + hh, hz + 2], paint: { mat: 'ivory', color: 'accent', pattern: false }, uvKey: 'horn2' });
+  // heavy brow plate over the eyes and little cupped ears on top
+  m.cube('head', { from: [-hw / 2 - 0.3, hy + hh - 2.4, hz - 0.6], size: [hw + 0.6, 1.2, 1.4], paint: { mat: 'rock', color: PLATE, pattern: false }, uvKey: 'brow' });
+  m.pair((sd, sx) => {
+    const n = `ear_${sd}`;
+    m.bone(n, 'head', mirP(sx, [hw / 2 - 1, hy + hh, hz + hd - 2.5]), mirR(sx, [0, 0, -20]));
+    m.cube(n, mir(sx, { from: [hw / 2 - 2.2, hy + hh - 0.3, hz + hd - 3.3], size: [2.4, 3, 1.6], paint: hide(), uvKey: 'ear' }));
+    m.cube(n, mir(sx, { from: [hw / 2 - 1.8, hy + hh + 0.4, hz + hd - 3.45], size: [1.6, 2, 0.2], paint: { mat: 'skin', color: 'accent', pattern: false }, faces: ['north'], uvKey: 'earin' }));
+  });
+  // short tail with a dark tuft
+  m.bone('tail', 'body', [0, y0 + bh - 2.5, bl / 2], [30, 0, 0]);
+  m.cube('tail', { from: [-0.7, y0 + bh - 6, bl / 2 - 0.4], size: [1.4, 4, 1.4], paint: hide(), uvKey: 'tail' });
+  m.cube('tail', { from: [-1.1, y0 + bh - 8, bl / 2 - 0.8], size: [2.2, 2.4, 2.2], paint: { mat: 'skin', color: 'detail', pattern: false }, uvKey: 'tuft' });
+  return { seatY: y0 + bh, bodyLen: bl, legH, stride: legH, kind: 'quad' };
+}
+
+export const HERO = { monklet, tuskape, haloback, psylith, rhinorush };
