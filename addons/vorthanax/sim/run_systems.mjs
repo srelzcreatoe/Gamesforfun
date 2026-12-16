@@ -63,8 +63,15 @@ check(kitCmd?.def.permissionLevel === mc.CommandPermissionLevel.GameDirectors &&
   && kitCmd?.def.optionalParameters?.[0]?.type === mc.CustomCommandParamType.PlayerSelector, 'operators only, cheats on, an optional player target');
 const fn = path.join(OUT, 'Vorthanax_BP', 'functions', 'vorthanax', 'kit.mcfunction');
 check(fs.existsSync(fn) && /^scriptevent vorthanax:kit$/m.test(fs.readFileSync(fn, 'utf8')), '/function vorthanax/kit runs scriptevent vorthanax:kit');
-check(spawns.realmMobs().every((m) => m.typeId.startsWith('vorthanax:') && (globalThis.__FAMILIES?.[m.typeId] ?? []).includes('vtx_realm_hostile')),
-  `the pack registers only its own realm creatures, all of the vtx_realm_hostile family (${spawns.realmMobs().length})`);
+// the pack's own realm creatures (rift_life.js, abyss_life.js, realm4.js, ...) are add-on entities in the add-on's
+// realms only, and every one carries the vtx_realm_hostile family (the arena guard clears that family)
+const ownMobs = spawns.realmMobs();
+check(ownMobs.every((m) => m.typeId.startsWith('vorthanax:') && String(m.dim).startsWith('vorthanax:')),
+  `the pack registers realm mobs only in its own realms (${ownMobs.length})`);
+check(ownMobs.every((m) => (globalThis.__FAMILIES?.[m.typeId] ?? []).includes('vtx_realm_hostile')),
+  'every registered realm creature is of the vtx_realm_hostile family');
+for (const [dim, n] of [['vorthanax:tidewake_sea', 4], ['vorthanax:glowscar_wastes', 4]])
+  check(ownMobs.filter((m) => m.dim === dim).length >= n, `${dim.split(':')[1]} registers its own ${n}+ creatures`);
 await tickN(10);
 
 // ------------------------------------------------------------ 1. the Vorthanax Codex

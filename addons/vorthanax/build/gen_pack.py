@@ -929,6 +929,7 @@ def pack_icon_placeholder(path, tex):
 MY_ITEMS = ['abyssal_egg', 'hydra_scale', 'void_heart', 'rift_shard', 'ember_crystal', 'ember_scale', 'ember_heart',
             'rift_key', 'cinder_key', 'riftfruit']
 SLICES = ['gen_gear', 'gen_pet', 'gen_titan', 'gen_cinderwake', 'gen_skarnox', 'gen_realms2', 'gen_weapons2', 'gen_pyrathrax']     # generators for the gear / pet / titan parts of the add-on
+SLICES.append('gen_realm3')    # the Rift's and the Abyss's overhaul: bigger lands, towns, landmarks, mobs, folk
 SLICES.append('gen_realms4')   # the Tidewake Sea / Glowscar Wastes creatures, items, effects and weather
 SLICES.append('gen_systems')   # always last: codex / kit data is read from every item and recipe the others wrote
 

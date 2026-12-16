@@ -2,7 +2,7 @@
 // five arenas (the Throne, the Caldera, the Colossus Pit, the Leviathan Reef, Ground Zero) is cleared away with a
 // puff of dust: on spawn (world.afterEvents.entitySpawn) and by a sweep every two seconds while a player is near.
 // Never touched: players, every Vorthanax entity (bosses, their hitbox parts, crystals, corpses, pet hydras) except
-// the hostile realm creatures (family vtx_realm_hostile),
+// the hostile realm mobs (family vtx_realm_hostile), which are cleared like any other mob,
 // item / xp / projectile / vehicle entities, the realm folk (vtx_npc:*, vtx_resident, vtx_guard), tamed or
 // player-ridden animals, and summons a boss tags with tagSummon(). An arena is the whole column over the
 // structure's footprint. registerArena() adds more.

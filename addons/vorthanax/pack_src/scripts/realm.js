@@ -42,6 +42,19 @@ export function registerRealmSite(site, { early = false } = {}) {
 /** fn(dim, struct, origin, rot, meta) runs after each realm structure is placed and populated */
 const POPULATE_HOOKS = [];
 export function onRealmPopulate(fn) { POPULATE_HOOKS.push(fn); }
+/** more landmarks for a realm (realm3.js: the Rift's and the Abyss's towns and cities). sites: [{ struct, origin,
+ *  near?, at? }] (near: only built once a player is within `near` blocks of `at`); first: queue them right after
+ *  the arrival site; sizes: { struct: [x, y, z] } */
+export function registerRealmSites(dimId, sites, sizes = {}, first = false) {
+  Object.assign(SIZES, sizes);
+  const list = REALM_SITES[dimId] ?? (REALM_SITES[dimId] = []);
+  const extra = sites.map((s) => ({ dim: dimId, ...s }));
+  if (first) list.splice(1, 0, ...extra);
+  else list.push(...extra);
+}
+/** called after every structure is placed: fn(dim, struct, origin, rotation) */
+const placedHooks = [];
+export function onStructurePlaced(fn) { placedHooks.push(fn); }
 export const ARRIVAL = { [RIFT]: SITES.riftArrival, [ABYSS]: SITES.abyssArrival, [TIDE]: SITES.tideArrival, [SCAR]: SITES.scarArrival };
 export const LOOK = {
   [RIFT]: { title: "§d§lTHE SHATTERED RIFT", sub: "§7Where the Ender Hydra was born", fx: "rift", vortex: "vortex",
@@ -204,9 +217,10 @@ function boxOf(name, origin, rot) {
   const s = sizeOf(name, rot);
   return { from: origin, to: V(origin.x + s[0] - 1, origin.y + s[1] - 1, origin.z + s[2] - 1) };
 }
-function queue(job) {
-  if (jobs.some((j) => j.id === job.id)) return;
-  jobs.push(job);
+function queue(job, front = false) {
+  const i = jobs.findIndex((j) => j.id === job.id);
+  if (i >= 0) { if (front && i > 0) jobs.unshift(...jobs.splice(i, 1)); return; }
+  if (front) jobs.unshift(job); else jobs.push(job);
 }
 function pump() {
   if (busy || jobs.length === 0) return;
@@ -229,6 +243,7 @@ function pump() {
       world.structureManager.place(`${NS}:${job.struct}`, dim, job.origin, { rotation: job.rot ?? StructureRotation.None });
       populate(dim, job.struct, job.origin, job.rot);
       for (const fn of POPULATE_HOOKS) safe(() => fn(dim, job.struct, job.origin, job.rot ?? StructureRotation.None, META2[job.struct]));
+      for (const f of placedHooks) safe(() => f(dim, job.struct, job.origin, job.rot));
       job.ok && job.ok();
     } catch (e) {
       job.tries = (job.tries ?? 0) + 1;
@@ -252,13 +267,17 @@ function pump() {
   later(() => { if (!finished) { finished = true; jobs.push(job); done(); } }, 200);
 }
 
-export function ensureSites(dimId) {
+/** queue the sites `p` (a player, or anything with a location) is near; front: ahead of everything else waiting
+ *  (realm3.js: a ride is carrying someone there) */
+export function ensureSites(dimId, p, front = false) {
   for (const site of REALM_SITES[dimId] ?? []) {
     if (sitePlaced(site)) continue;
+    // a far landmark (site.near: blocks) is only built once an explorer comes within that distance of it
+    if (site.near && !(p && site.at && hdist(p.location, site.at) < site.near)) continue;
     const oy = META2[site.struct]?.oy;
     const origin = oy !== undefined ? V(site.origin.x, oy, site.origin.z) : site.origin;
     queue({ id: `site_${site.struct}`, dim: dimId, struct: site.struct, origin,
-      ok: () => { placedSites.add(site.struct); safe(() => world.setDynamicProperty(siteKey(site), true)); } });
+      ok: () => { placedSites.add(site.struct); safe(() => world.setDynamicProperty(siteKey(site), true)); } }, front);
   }
 }
 
@@ -614,7 +633,7 @@ function realmTick() {
     }
     // (the gateways back out are watched by portals.js)
     const now = system.currentTick;
-    ensureSites(dimId);
+    ensureSites(dimId, p);
     scatter(p);
     if (GROUND[dimId]) explorers.push(p);
     // ambience
