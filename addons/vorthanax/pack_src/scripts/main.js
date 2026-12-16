@@ -43,6 +43,9 @@ import {
   VoidBeam, clearBeams, bolt, arc, impact, groundArcs, skyStrike, shardFx, shatter, portalFx, dirVars, THRONE, THRONE_C, atThrone,
 } from "./vx_fx.js";     // Vorthanax's own effects: forked lightning, the void-beam entity, rift portals
 import "./vx_codex.js";    // Vorthanax's Codex page, written for the void moveset
+import "./realm3.js";      // the Rift's and the Abyss's bigger lands: towns, cities, ships, folk (realm3_data.js)
+import "./rift_life.js";   // the Rift's creatures, ender currents, updrafts and drift fields
+import "./abyss_life.js";  // the Abyss's creatures, geysers, obsidian bridges, ash storms and heat
 
 // ---------------------------------------------------------------- constants
 const HYDRA = `${NS}:ender_hydra`;

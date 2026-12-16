@@ -63,7 +63,10 @@ check(kitCmd?.def.permissionLevel === mc.CommandPermissionLevel.GameDirectors &&
   && kitCmd?.def.optionalParameters?.[0]?.type === mc.CustomCommandParamType.PlayerSelector, 'operators only, cheats on, an optional player target');
 const fn = path.join(OUT, 'Vorthanax_BP', 'functions', 'vorthanax', 'kit.mcfunction');
 check(fs.existsSync(fn) && /^scriptevent vorthanax:kit$/m.test(fs.readFileSync(fn, 'utf8')), '/function vorthanax/kit runs scriptevent vorthanax:kit');
-check(spawns.realmMobs().length === 4 && spawns.realmMobs().every((m) => m.dim === 'vorthanax:soulspire_expanse'), 'the pack registers only the Soulspire Expanse\'s own four creatures');
+// the pack's own realm creatures (rift_life.js, abyss_life.js, ...) are add-on entities in the add-on's realms only
+const ownMobs = spawns.realmMobs();
+check(ownMobs.every((m) => m.typeId.startsWith('vorthanax:') && String(m.dim).startsWith('vorthanax:')),
+  `the pack registers realm mobs only in its own realms (${ownMobs.length})`);
 await tickN(10);
 
 // ------------------------------------------------------------ 1. the Vorthanax Codex
