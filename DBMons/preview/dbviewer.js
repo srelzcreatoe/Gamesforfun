@@ -171,7 +171,10 @@ export function applyAnims(rig, list, Q) {
     if (anim.loop === true && len > 0) t = time % len;
     else if (len > 0) t = Math.min(time, len);
     const QQ = { ...Q, anim_time: t };
-    const V = new Proxy({}, { get: (o, k) => (k in o ? o[k] : 0) });
+    // v.seed staggers the idle fidgets per creature in game; previews use a seed at which no fidget
+    // (head turn, preen, wing stretch ...) and no blink is running in the first ~0.6 s, so stills
+    // and portraits show the creature at rest
+    const V = new Proxy({ seed: 52.1 }, { get: (o, k) => (k in o ? o[k] : 0) });
     for (const [bn, chs] of Object.entries(anim.bones || {})) {
       const a = acc[bn];
       if (!a) continue;

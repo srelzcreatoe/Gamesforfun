@@ -546,7 +546,10 @@ const PLANS = {
     if (K.brow) {
       // a heavy brow ridge gives raptors their fierce look
       const hb = S.headBox;
-      m.cube('head', { from: [-hs / 2 + 0.3, y0 + Math.round(hs * 0.66), z0 - 0.7], size: [hs - 0.6, Math.max(0.8, R(0.7)), 1.4], paint: { mat: S.skinMat, color: 'detail', pattern: false }, uvKey: 'brow' });
+      // it rests on top of the eyes (overlapping only their lash line), never across them
+      const browH = Math.max(0.8, R(0.7));
+      const browY = S.eyeTop !== undefined ? Math.min(y0 + hs - browH, Math.max(y0 + Math.round(hs * 0.66), S.eyeTop - 0.4)) : y0 + Math.round(hs * 0.66);
+      m.cube('head', { from: [-hs / 2 + 0.3, browY, z0 - 0.7], size: [hs - 0.6, browH, 1.4], paint: { mat: S.skinMat, color: 'detail', pattern: false }, uvKey: 'brow' });
       void hb;
     }
     if (S.look.tail !== 'none') buildTail(m, S, 'body', [0, legH + bh * 0.6, bl / 2 - 0.5 - bev], R(1.6 * (K.tailW || 1)), R(6 * (K.tailL || 1)), K.tailLift ?? 5);

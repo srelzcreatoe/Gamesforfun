@@ -97,8 +97,11 @@ export function buildHead(m, S, o) {
     } else snDecals.push({ face: 'north', draw: (g) => mouthDecal(g, S, true) });
   } else if (look.mouth === 'beak') {
     const B = S.beak || { len: 1, wid: 1, hook: false };
-    const bw = Math.max(2, Math.round(w * 0.36 * B.wid)), bh = Math.max(1, Math.round(h * 0.26 * (B.len < 0.6 ? 1.2 : 1))), bd = Math.max(2, Math.round(d * (S.mature ? 0.5 : 0.42) * B.len));
-    const by = P.y0 + Math.round(h * 0.16);
+    const bw = Math.max(2, Math.round(w * 0.36 * B.wid)), bd = Math.max(2, Math.round(d * (S.mature ? 0.5 : 0.42) * B.len));
+    let bh = Math.max(1, Math.round(h * 0.26 * (B.len < 0.6 ? 1.2 : 1)));
+    let by = P.y0 + Math.round(h * 0.16);
+    // the beak sits under the eyes, never over them
+    if (E.eyes.length && by + bh > eyeBottom) { by = Math.max(P.y0, Math.floor(eyeBottom - bh)); if (by + bh > eyeBottom) bh = Math.max(1, Math.floor(eyeBottom - by)); }
     m.bone('beak', 'head', [0, by, z0]);
     m.cube('beak', { from: [-bw / 2, by, z0 - bd], size: [bw, bh, bd + HB.bevel + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false, smooth: true, tip: { axis: 'z', from: z0, to: z0 - bd, color: 'accentDark', start: 0.75 } } });
     if (bd >= 2) m.cube('beak', { from: [-bw / 2 + 0.5, by - 1, z0 - bd + 1], size: [Math.max(1, bw - 1), 1, bd - 1 + HB.bevel + 0.5], paint: { mat: 'skin', color: 'accent', pattern: false, smooth: true } });
@@ -118,6 +121,7 @@ export function buildHead(m, S, o) {
   headPaint.maskH = E.eh * 0.5 + 1;
   for (const e of E.eyes) buildEye(m, S, e, z0);
   S.eyeY = E.y;
+  S.eyeTop = E.eyes.length ? E.y + E.eh / 2 : undefined;
   if (simian && E.eyes.length === 2) {
     // heart-shaped bare face: a ring around each eye merging into a wide muzzle area below
     const er = Math.max(E.ew, E.eh) / 2 + Math.max(1, Math.round(P.w * 0.09));

@@ -1,8 +1,8 @@
 # DBMon — a creature-collecting add-on for Minecraft Bedrock
 
 **DBMon** brings a full monster-catching adventure to Minecraft Bedrock, in the spirit of mods like
-Cobblemon and Pixelmon. It ships **243 original creatures** with blocky, Minecraft-style rigged models.
-There is a long story campaign, **The Dreamroot Saga**, with a rival, a villain team, cutscenes and four
+Cobblemon and Pixelmon. It ships **244 original creatures** with blocky, Minecraft-style rigged models.
+There is a long story campaign, **The Dreamroot Saga**, with a rival, a villain team, cutscenes and five
 story legendaries. There are also turn-based battles with cinematic moves, **Mega Evolution**, capsules
 for catching, a party and PC, a Dex, trainers on the routes, 8 gyms, an Elite Council and a Champion,
 plus a custom biome, the **Dreamroot Grove**. Everything uses **stable APIs only**, so no experimental toggles are needed.
@@ -20,6 +20,35 @@ plus a custom biome, the **Dreamroot Grove**. Everything uses **stable APIs only
 The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previews/dex_sheet_2.jpg) · [#101–150](docs/previews/dex_sheet_3.jpg) · [#151–200](docs/previews/dex_sheet_4.jpg) · [#201–241](docs/previews/dex_sheet_5.jpg)
 
 ![UI screens](docs/previews/ui_sheet.jpg)
+
+## New: Remodel update
+
+Previews: [before and after, part 1](docs/preview/models/before_after_1.jpg) · [part 2](docs/preview/models/before_after_2.jpg) · [new eyes](docs/preview/models/new_eyes.jpg) · [whole roster #1-60](docs/preview/models/roster_1.jpg), [#61-120](docs/preview/models/roster_2.jpg), [#121-180](docs/preview/models/roster_3.jpg), [#181-240](docs/preview/models/roster_4.jpg), [#241-244](docs/preview/models/roster_5.jpg) · [town, dry even in a swamp](docs/preview/models/town_dry.jpg)
+
+- **Every DBMon remodelled.** 216 species got new designs, and every evolution line was reworked so each
+  stage has its own silhouette. First stages are compact and round. Middle stages gain new features.
+  Final forms stand taller and get their signature manes, horns, crests, armour and tails. Look-alikes
+  across the roster were separated: for example, the kangaroo line now boxes with red gloves and no longer
+  looks like the rabbits or Rhinorush. On top of that, every species has its own proportions (legs, body,
+  head, snout, ears, tail and neck), so no two share the same body shape.
+- **New eyes.** Every eye has a white, a coloured iris, a pupil and shine highlights, painted at twice the
+  texture detail. Cute eyes are big and glossy, and fierce eyes are sharper with a slit pupil. Beaks and
+  brows sit around the eyes, never over them.
+- **Every joint moves.** Brows, antennae, mandibles, folded wings, tail tips, feet, crystals, sprouts,
+  necks and ears all have their own gentle motion. The motion is small and never moves the whole body, so
+  nothing jitters or slides. Brows frown in battle, birds stretch their wings now and then, and bugs clack
+  their mandibles.
+- **The monkey starters, rebuilt from concept art.** Monklet sits on a pebble, Tuskape rides a cloud with
+  its staff slung across its back, and Haloback stands on a golden cloud holding a red staff. Rhinorush has
+  its own rhino model.
+- **Psylith, a story-only legendary.** Psylith was engineered in a Team Hollow lab and never appears in the
+  wild. Chapter 8 frees it from its pod in a cutscene. In the postgame it waits for you on a stormy night.
+- **Capsule throws with camera work.** The camera follows the capsule, the DBMon faces you, and the
+  capsule's front faces you while it shakes. Trainers throw their DBMon out at the start of a battle, and
+  big hits flash, shake and send out shockwaves.
+- **The town never floods.** The lab, DBMon Center, the new DBMon Mart and the town houses sit on raised
+  foundations with grassy banks, so a swamp or river spawn can no longer cover them with water. The town is
+  bigger, with three more houses, a fountain square and boardwalks over water.
 
 ## New: Town, capsules and Pad update
 
