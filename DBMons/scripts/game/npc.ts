@@ -72,8 +72,9 @@ async function professor(p: Player) {
         const f = starterForm(STARTERS, sel, themeOf(p));
         const c = await choose(p, f.title, '', f.buttons);
         if (c < 0 || c === FORMS.starter.close) return;
-        if (c < STARTERS.length) { sel = c; psound(p, 'random.click'); continue; }
-        if (c !== FORMS.starter.go) continue;
+        // tap a starter to look at it; tap the highlighted one again (or I CHOOSE YOU!) to pick it
+        if (c < STARTERS.length && c !== sel) { sel = c; psound(p, 'random.click'); continue; }
+        if (c !== sel && c !== FORMS.starter.go) continue;
         i = sel;
       } else {
         i = await choose(p, '§lChoose your partner', 'Pick the DBMon that will start your adventure.', STARTERS.map((k) => {

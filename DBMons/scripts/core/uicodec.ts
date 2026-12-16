@@ -306,6 +306,10 @@ export function dialogForm(v: DialogView): { title: string; buttons: Btn[] } {
 }
 
 // ------------------------------------------------------------------------------------ DBMon Pad menus
+/** Screens that already have their own layout (battle, party, summary, starter, dialogue and the Pad menus
+ *  themselves): their title starts with "dbm.", and they must be shown exactly as built, never re-wrapped
+ *  into a Pad menu page (that would scramble the layout and the button indices). */
+export const isCustomScreen = (title: string) => title.startsWith('dbm.');
 /** Slots per layout of the generic menu screen (tools/gen/uiscreens.mjs MENU_LAYOUTS). */
 export const MENU_SLOTS = { a: 10, b: 6 } as const;
 export type MenuLayout = keyof typeof MENU_SLOTS;

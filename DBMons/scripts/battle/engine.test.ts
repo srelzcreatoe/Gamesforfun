@@ -15,7 +15,7 @@ import {
 } from './engine';
 import type { Action, BattleEvent, Side, SideInit, BattleOpts } from './engine';
 import HUDL from '../../data/hud_layout.json';
-import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, overflow, FORMS, moveTooltip, bannerField, titleRecord } from '../core/uicodec';
+import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, overflow, FORMS, moveTooltip, bannerField, titleRecord, isCustomScreen, dialogForm, menuPage, BATTLE_FORM_TITLE } from '../core/uicodec';
 
 // ================================================================================================
 // Mini test harness
@@ -331,6 +331,14 @@ function testUI(): void {
   const starters = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
   const sf = starterForm(starters, 0, 'l');
   check(starters.length <= FORMS.starter.ntiles && sf.buttons.length === FORMS.starter.count, 'starters fit the grid', starters.length);
+  // custom-layout screens must never be re-wrapped as Pad menu pages (that broke the starter pick in 1.1.28)
+  const custom = [sf.title, partyForm([], { theme: 'l', header: 'Party' }).title, summaryForm(tmon(starters[0], 5, []), { theme: 'l', tab: 'info', actions: [], canPrev: false, canNext: false }).title,
+    dialogForm({ name: 'Rook', pic: 'x', faction: 'rival' }).title, BATTLE_FORM_TITLE('menu'), BATTLE_FORM_TITLE('moves'), menuPage('a', 'Pad', [{ text: 'x' }], 0).title];
+  for (const t of custom) check(isCustomScreen(t), 'custom screen passes through unchanged', t);
+  check(!isCustomScreen('§lChoose your partner') && !isCustomScreen('DBMon Pad'), 'plain menus get the Pad look');
+  // the starter loop: tapping a tile selects it, GO confirms, X closes
+  for (let i = 0; i < starters.length; i++) check(i < FORMS.starter.go && i !== FORMS.starter.close, 'starter tile index is a tile', i);
+  check(FORMS.starter.go === FORMS.starter.ntiles && FORMS.starter.close !== FORMS.starter.go, 'starter GO and close are separate buttons');
   check(MOVES.every((m) => moveTooltip({ key: m.key, pp: m.pp, eff: 1 }).split('\n').length <= 10), 'tooltips fit');
 }
 

@@ -2,7 +2,7 @@
 import { Player } from '@minecraft/server';
 import { ActionFormData, MessageFormData, ModalFormData, FormCancelationReason, ActionFormResponse, ModalFormResponse } from '@minecraft/server-ui';
 import { sleep } from './util';
-import { menuLayout, menuPage } from '../core/uicodec';
+import { menuLayout, menuPage, isCustomScreen } from '../core/uicodec';
 
 export interface Btn { text: string; icon?: string }
 
@@ -20,9 +20,10 @@ async function showRetry<T extends { canceled: boolean; cancelationReason?: Form
 let fancy: (p: Player) => boolean = () => true;
 export function setMenuStyle(fn: (p: Player) => boolean) { fancy = fn; }
 
-/** Returns the chosen button index, or -1 if closed. */
+/** Returns the chosen button index, or -1 if closed. Plain menus get the DBMon Pad look; screens with their
+ *  own layout (starter, party, summary, battle, dialogue) are shown exactly as built. */
 export async function choose(p: Player, title: string, body: string, buttons: Btn[]): Promise<number> {
-  if (fancy(p)) return choosePad(p, title, body, buttons);
+  if (fancy(p) && !isCustomScreen(title)) return choosePad(p, title, body, buttons);
   const f = new ActionFormData().title(title).body(body);
   for (const b of buttons) (b.icon ? f.button(b.text, b.icon) : f.button(b.text));
   const r = await showRetry<ActionFormResponse>(p, () => f.show(p));
