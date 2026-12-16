@@ -138,6 +138,36 @@ const sd = json.get(path.join(RP, 'sounds/sound_definitions.json'))?.sound_defin
 let soundFiles = 0;
 for (const [k, v] of Object.entries(sd)) for (const s of v.sounds ?? []) { const n = typeof s === 'string' ? s : s.name; soundFiles++; if (!['.ogg', '.wav', '.fsb'].some((x) => fs.existsSync(path.join(RP, n + x)))) err(`sound ${k}: file ${n} missing`); }
 
+
+// ---------------------------------------------------------------- HUD (in-game rules learned the hard way)
+// The in-game HUD does not draw images whose texture comes from a binding, and aliased global bindings
+// ("binding_name_override") did not hide panels: every HUD image must have a static texture that exists, shown by
+// a token test on #hud_title_text_string.
+{
+  const hf = path.join(RP, 'ui/hud_screen.json');
+  if (!fs.existsSync(hf)) err('ui/hud_screen.json missing');
+  else {
+    const hud = JSON.parse(fs.readFileSync(hf, 'utf8'));
+    let imgs = 0;
+    const visit = (n, where) => {
+      if (Array.isArray(n)) { n.forEach((x) => visit(x, where)); return; }
+      if (!n || typeof n !== 'object') return;
+      for (const b of n.bindings ?? []) {
+        if (b.binding_name_override) err(`hud ${where}: binding_name_override is not allowed on the HUD`);
+        if (b.target_property_name === '#texture') err(`hud ${where}: dynamic #texture binding is not allowed on the HUD`);
+      }
+      if (n.type === 'image') {
+        imgs++;
+        if (typeof n.texture !== 'string' || n.texture.startsWith('#')) err(`hud ${where}: image without a static texture`);
+        else if (!texExists(n.texture)) err(`hud ${where}: missing texture ${n.texture}`);
+      }
+      for (const [k, v] of Object.entries(n)) if (v && typeof v === 'object') visit(v, k);
+    };
+    visit(hud, 'root');
+    if (imgs < 100) err(`hud: only ${imgs} images (expected the token image stacks)`);
+  }
+}
+
 // ---------------------------------------------------------------- scripts
 const main = path.join(BP, 'scripts/main.js');
 if (!fs.existsSync(main)) err('scripts/main.js missing (run npm run bundle)');

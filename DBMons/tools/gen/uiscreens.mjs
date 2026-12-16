@@ -1,14 +1,14 @@
 // JSON UI for the Cobblemon-style DBMon interface.
 //
-//  * hud_screen.json  - left party column (title channel, record "dbq|"), battle cards + turn counter + log
-//                       (subtitle channel, record "dbc|"), big banner text (title remainder). The classic text
-//                       panels ("dbp:" / "dbb:") stay available for the Classic UI setting.
+//  * hud_screen.json  - one record in the HUD TITLE channel (data/hud_layout.json "hud"): left party column,
+//                       quest tracker, banner, battle cards + turn pill + log. Text fields are fixed-width slices;
+//                       every image has a static texture shown by a "|token|" test. The classic text panels
+//                       ("dbp:" / "dbb:") stay available for the Classic UI setting.
 //  * server_form.json - a router replaces the long-form factory: forms whose title contains "dbm.<screen>"
 //                       get a custom layout, every other form keeps the vanilla look. Screens: battle (menu /
 //                       moves phase), party, summary (info / moves / stats tabs), starter.
 //
-// Data protocol (see data/hud_layout.json): HUD fields are fixed-width ASCII slices of the title/subtitle;
-// form fields are buttons pinned with collection_index - their text feeds labels and their icon path feeds
+// Form fields are buttons pinned with collection_index - their text feeds labels and their icon path feeds
 // images, so frames, bars, pills and portraits are all chosen by the script and the JSON stays theme-free.
 // Generated fully expanded (no $variables) so tools/ui-preview.mjs can render it for previews.
 import path from 'node:path';
@@ -19,7 +19,6 @@ const L = JSON.parse(fs.readFileSync(new URL('../../data/hud_layout.json', impor
 
 // ------------------------------------------------------------------------------------ binding helpers
 const view = (expr, target) => ({ binding_type: 'view', source_property_name: expr, target_property_name: target });
-const glob = (g) => ({ binding_name: g, binding_name_override: '#raw', binding_type: 'global' });
 const has = (src, tok) => `(not ((${src} - '${tok}') = ${src}))`;
 const COLL = { binding_type: 'collection_details', binding_collection_name: 'form_buttons' };
 const CTEXT = { binding_name: '#form_button_text', binding_type: 'collection', binding_collection_name: 'form_buttons' };
@@ -31,34 +30,12 @@ function offsets(prefix, groups) {
   for (const [g, fields] of groups) for (const [k, w] of fields) { o[g + k] = [at, w]; at += w; }
   return { o, end: at };
 }
-const PARTY = offsets(L.party.prefix, [['', L.party.head], ...Array.from({ length: L.party.slots }, (_, i) => [`s${i}.`, L.party.slot])]);
-const BATTLE = offsets(L.battle.prefix, [['', L.battle.head], ...Array.from({ length: L.battle.sides }, (_, i) => [`b${i}.`, L.battle.side])]);
-const sliceExpr = ([off, len]) => `(('%.${len}s' * (#raw - ('%.${off}s' * #raw))) - '~')`;
 
 let uid = 0;
 const key = (p) => `${p}${uid++}`;
 const pos = (rect, anchor = 'top_left') => ({ size: [rect[2], rect[3]], offset: [rect[0], rect[1]], anchor_from: anchor, anchor_to: anchor });
 
 // ------------------------------------------------------------------------------------ data sources
-/** HUD source: fields sliced out of a global string. `gate` = extra visibility condition (theme). */
-function hudSource(global, table, prefix) {
-  const f = (k) => { const v = table.o[prefix + k]; if (!v) throw new Error('hud field ' + prefix + k); return sliceExpr(v); };
-  return {
-    img(k, rect, extra = {}) {
-      const s = f(k);
-      return { [key('i')]: { type: 'image', ...pos(rect), layer: extra.layer ?? 2, visible: false, keep_ratio: false, ...(extra.props ?? {}),
-        bindings: [glob(global), view(s, '#texture'), view(`(not (${s} = ''))`, '#visible')] } };
-    },
-    label(k, rect, o = {}) {
-      const s = f(k);
-      const mk = (color, shadow, cond) => ({ [key('t')]: { type: 'label', ...pos(rect), layer: o.layer ?? 4, text: '#text', color, shadow, font_scale_factor: o.scale ?? 1, text_alignment: o.align ?? 'left', localize: false, visible: false,
-        bindings: [glob(global), view(s, '#text'), view(cond, '#visible')] } });
-      if (o.color) return [mk(o.color, o.shadow ?? true, `(not (${s} = ''))`)];
-      const th = sliceExpr(table.o.theme);
-      return [mk([0.95, 0.95, 0.98], true, `((not (${s} = '')) and (${th} = 'd'))`), mk([0.17, 0.16, 0.22], false, `((not (${s} = '')) and (not (${th} = 'd')))`)];
-    },
-  };
-}
 /** Form source: field k of a side lives in data button base + index of k in the side layout. */
 function formSource(fieldIndex) {
   return {
@@ -101,69 +78,104 @@ function cardControls(src, foe) {
 const cardPanel = (name, controls, foe) => ({ [name]: { type: 'panel', size: [CARD_W, 60], offset: [foe ? -4 : 4, 4], anchor_from: foe ? 'top_right' : 'top_left', anchor_to: foe ? 'top_right' : 'top_left', controls } });
 
 // ------------------------------------------------------------------------------------ HUD
+// One record in the TITLE channel (data/hud_layout.json "hud"): prefix, fixed-width text fields, then a token
+// list "|D|P|p0=monklet|h0=17|...|". Labels slice the text fields; every image has a STATIC texture and is
+// shown by a token test. Every binding names #hud_title_text_string directly (no alias, no #texture binding):
+// the pattern that is known to work on the in-game HUD.
+const S = '#hud_title_text_string';
+const G = { binding_name: S, binding_type: 'global' };
+const tokHas = (t) => `(not ((${S} - '|${t}|') = ${S}))`;
+const tokNot = (t) => `((${S} - '|${t}|') = ${S})`;
+const all = (...c) => (c.length === 1 ? c[0] : `(${c.join(' and ')})`);
+const HT = offsets(L.hud.prefix, [['', L.hud.text]]);
+const hslice = (k) => { const v = HT.o[k]; if (!v) throw new Error('hud text field ' + k); return `(('%.${v[1]}s' * (${S} - ('%.${v[0]}s' * ${S}))) - '~')`; };
+const SPECIES_KEYS = JSON.parse(fs.readFileSync(new URL('../../data/species.json', import.meta.url), 'utf8')).map((s) => s.key);
+const STATUSES = ['fnt', 'brn', 'psn', 'tox', 'par', 'slp', 'frz'];
+const HP_STEPS = Array.from({ length: 21 }, (_, i) => String(i).padStart(2, '0'));
+const INK_D = [0.95, 0.95, 0.98], INK_L = [0.17, 0.16, 0.22];
+
+/** static image shown while `cond` holds */
+const timg = (tex, rect, cond, layer = 2, extra = {}) => ({ [key('i')]: { type: 'image', texture: tex, ...pos(rect, extra.anchor), layer, keep_ratio: false, visible: false, ...(extra.props ?? {}),
+  bindings: [G, view(cond, '#visible')] } });
+/** a stack of static images in one rect: [texture, condition][] */
+const tstack = (rect, items, layer = 2) => ({ [key('g')]: { type: 'panel', ...pos(rect), layer, controls: items.map(([tex, cond]) => timg(tex, [0, 0, rect[2], rect[3]], cond, 0)) } });
+/** label showing text field k; theme = two labels (dark/light ink) unless a colour is given */
+function tlabel(k, rect, o = {}) {
+  const mk = (color, shadow, cond) => ({ [key('t')]: { type: 'label', size: [rect[2], 'default'], offset: [rect[0], rect[1]], anchor_from: o.anchor ?? 'top_left', anchor_to: o.anchor ?? 'top_left',
+    layer: o.layer ?? 4, text: '#text', color, shadow, font_scale_factor: o.scale ?? 1, text_alignment: o.align ?? 'left', localize: false, ...(o.font ? { font_type: o.font } : {}),
+    ...(cond ? { visible: false } : {}), bindings: [G, view(o.expr ?? hslice(k), '#text'), ...(cond ? [view(cond, '#visible')] : [])] } });
+  if (o.color) return [mk(o.color, o.shadow ?? true, o.cond)];
+  return [mk(INK_D, true, all(...[o.cond, tokHas('D')].filter(Boolean))), mk(INK_L, false, all(...[o.cond, tokNot('D')].filter(Boolean)))];
+}
+/** HUD side of a battle card (s = 'a' ally / 'f' foe) in the shape cardControls() expects */
+function hudSide(s) {
+  return {
+    img(k, rect, extra = {}) {
+      const layer = extra.layer ?? 2;
+      const t = TX_DBM;
+      if (k === 'frame') return tstack(rect, [[`${t}bc_${s}_l`, tokNot('D')], [`${t}bc_${s}_d`, tokHas('D')]], layer);
+      if (k === 'pic') return tstack(rect, SPECIES_KEYS.map((sp) => [`${t}p/${sp}`, tokHas(`${s}p=${sp}`)]), layer);
+      if (k === 'hp') return tstack(rect, HP_STEPS.map((h) => [`${t}hp${h}`, tokHas(`${s}h=${h}`)]), layer);
+      if (k === 'st') return tstack(rect, STATUSES.map((x) => [`${t}st_${x}`, tokHas(`${s}s=${x}`)]), layer);
+      if (k === 'gender') return tstack(rect, [[`${t}g_m`, tokHas(`${s}g=m`)], [`${t}g_f`, tokHas(`${s}g=f`)]], layer);
+      if (k === 'shiny') return timg(`${t}shiny`, rect, tokHas(`${s}x`), layer);
+      if (k === 'mega') return timg(`${t}mega`, rect, tokHas(`${s}m`), layer);
+      const d = /^d(\d)$/.exec(k);
+      if (d) return tstack(rect, ['o', 'x', 's', 'e'].map((v) => [`${t}d_${v}`, tokHas(`${s}d${d[1]}=${v}`)]), layer);
+      throw new Error('hud side image ' + k);
+    },
+    label(k, rect, o = {}) {
+      const f = { name: `${s}n`, lv: `${s}l`, hptxt: `${s}hp`, stages: `${s}st` }[k];
+      if (!f) throw new Error('hud side label ' + k);
+      return tlabel(f, rect, { ...o, ...(k === 'stages' ? { color: [1, 0.8, 0.3] } : {}) });
+    },
+  };
+}
+const TX_DBM = 'textures/dbm/';
+
 function hudScreen() {
-  // party column
-  // party column: the party record travels in the subtitle (see scripts/game/hud.ts)
-  const PSRC = '#hud_subtitle_text_string';
+  const t = TX_DBM;
+  // ---- party column (left): frame, portrait, name, level, status pill, HP bar, shiny star
   const slots = [];
-  for (let i = 0; i < L.party.slots; i++) {
-    const s = hudSource(PSRC, PARTY, `s${i}.`);
-    slots.push({ [`slot${i}`]: { type: 'panel', size: [84, 26], offset: [0, i * 28], anchor_from: 'top_left', anchor_to: 'top_left', controls: [
-      s.img('frame', [0, 0, 84, 26], { layer: 1 }),
-      s.img('pic', [2, 2, 22, 22], { layer: 3 }),
-      ...s.label('name', [28, 4, 36, 8], { scale: 0.6 }),
-      ...s.label('lv', [58, 4, 23, 8], { scale: 0.55, align: 'right' }),
-      s.img('st', [28, 11, 15, 5], { layer: 3 }),
-      s.img('hp', [28, 17, 52, 4], { layer: 3 }),
-      s.img('shiny', [17, 17, 7, 7], { layer: 4 }),
-    ] } });
+  for (let i = 0; i < L.hud.slots; i++) {
+    const frames = [];
+    for (const st of ['n', 'a', 'f']) for (const th of ['l', 'd']) frames.push([`${t}ps_${st}_${th}`, all(tokHas(`f${i}=${st}`), th === 'd' ? tokHas('D') : tokNot('D'))]);
+    slots.push({ [`slot${i}`]: { type: 'panel', size: [84, 26], offset: [0, i * 28], anchor_from: 'top_left', anchor_to: 'top_left', visible: false,
+      bindings: [G, view(tokHas(`o${i}`), '#visible')], controls: [
+        tstack([0, 0, 84, 26], frames, 1),
+        tstack([2, 2, 22, 22], SPECIES_KEYS.map((sp) => [`${t}p/${sp}`, tokHas(`p${i}=${sp}`)]), 3),
+        ...tlabel(`n${i}`, [27, 3, 38, 8], { scale: 0.6 }),
+        ...tlabel(`l${i}`, [57, 3, 24, 8], { scale: 0.55, align: 'right' }),
+        tstack([27, 11, 15, 5], STATUSES.map((x) => [`${t}st_${x}`, tokHas(`s${i}=${x}`)]), 3),
+        tstack([28, 17, 52, 4], HP_STEPS.map((h) => [`${t}hp${h}`, tokHas(`h${i}=${h}`)]), 3),
+        timg(`${t}shiny`, [17, 17, 7, 7], tokHas(`x${i}`), 4),
+      ] } });
   }
-  const pShow = `((not ((#raw - '${L.party.prefix}') = #raw)) and (${sliceExpr(PARTY.o.show)} = 'v'))`;
   const partyCol = { type: 'panel', size: [84, 168], offset: [2, -2], anchor_from: 'left_middle', anchor_to: 'left_middle', layer: 20, visible: false,
-    bindings: [glob(PSRC), view(pShow, '#visible')], controls: slots };
-  // story quest tracker (top right): chapter title + current goal
-  const qt = hudSource(PSRC, PARTY, '');
-  const qVis = `((not ((#raw - '${L.party.prefix}') = #raw)) and (not (${sliceExpr(PARTY.o.qt)} = '')))`;
+    bindings: [G, view(tokHas('P'), '#visible')], controls: slots };
+
+  // ---- story quest tracker (top right): chapter title + current goal
   const quest = { type: 'panel', size: [196, 30], offset: [-4, 4], anchor_from: 'top_right', anchor_to: 'top_right', layer: 20, visible: false,
-    bindings: [glob(PSRC), view(qVis, '#visible')], controls: [
-      { bg: { type: 'image', texture: 'textures/dbm/qt_bg', size: [196, 30], layer: 1 } },
-      { ic: { type: 'image', texture: 'textures/dbm/qt_icon', size: [9, 9], offset: [8, 4], anchor_from: 'top_left', anchor_to: 'top_left', layer: 2 } },
-      ...qt.label('qt', [20, 5, 172, 9], { scale: 0.78, color: [1, 0.84, 0.42] }),
-      ...qt.label('qg', [9, 17, 184, 9], { scale: 0.7, color: [0.96, 0.96, 1] }),
+    bindings: [G, view(tokHas('Q'), '#visible')], controls: [
+      timg(`${t}qt_bg`, [0, 0, 196, 30], tokHas('Q'), 1),
+      timg(`${t}qt_icon`, [8, 4, 9, 9], tokHas('Q'), 2),
+      ...tlabel('qt', [20, 5, 172, 9], { scale: 0.78, color: [1, 0.84, 0.42] }),
+      ...tlabel('qg', [9, 17, 184, 9], { scale: 0.7, color: [0.96, 0.96, 1] }),
     ] };
-  // banner (after the party record): title in the big title font on a gold-trimmed plate, subtitle below, and a
-  // light streak sweeping across. Fields: ASCII title padded to L.banner.title, a colour letter, the subtitle.
-  const BT = L.banner.title;
-  const TP = L.title.prefix;
-  const rem = `(#raw - ('%.${TP.length}s' * #raw))`;
-  const bTitle = `(('%.${BT}s' * ${rem}) - '~')`;
-  const bCol = `('%.1s' * (${rem} - ('%.${BT}s' * ${rem})))`;
-  const bSub = `(${rem} - ('%.${BT + 1}s' * ${rem}))`;
-  const bLabel = (text, extra) => ({ type: 'label', anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 4, text: '#t', color: [1, 1, 1], shadow: true,
-    text_alignment: 'center', localize: false, ...extra, bindings: [glob('#hud_title_text_string'), view(text, '#t')] });
+
+  // ---- banner: big title on a coloured plate (token bp=<colour>), subtitle below, a light streak sweeping across
+  const PLATES = ['gold', 'red', 'blue', 'purple', 'green', 'grey'];
   const banner = { type: 'panel', size: [300, 50], offset: [0, 64], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 40, visible: false,
-    bindings: [glob('#hud_title_text_string'), view(`((not ((#raw - '${TP}') = #raw)) and (not (${rem} = '')))`, '#visible')], controls: [
-      // the plate colour follows the banner's colour code: red for crits/K.O., blue, purple, green, grey, else gold
-      ...bannerPlates(),
-      { burst: { type: 'image', texture: 'textures/dbm/ban_burst', size: [180, 70], offset: [0, -10], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 0, alpha: 0.75, anims: ['@hud.dbm_ban_pulse'] } },
+    bindings: [G, view(tokHas('N'), '#visible')], controls: [
+      ...PLATES.map((c) => timg(c === 'gold' ? `${t}ban_plate` : `${t}ban_plate_${c}`, [0, 2, 300, 46], all(tokHas('N'), tokHas(`bp=${c}`)), 1, { anchor: 'top_middle' })),
+      timg(`${t}ban_burst`, [0, -10, 180, 70], tokHas('N'), 0, { anchor: 'top_middle', props: { alpha: 0.75, anims: ['@hud.dbm_ban_pulse'] } }),
       { shine: { type: 'panel', size: [236, 32], offset: [0, 9], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 2, clips_children: true, controls: [
-        { s: { type: 'image', texture: 'textures/dbm/ban_shine', size: [48, 32], layer: 2, anims: ['@hud.dbm_ban_shine'] } }] } },
-      { wl: { type: 'image', texture: 'textures/dbm/ban_wing_l', size: [20, 16], offset: [14, 12], anchor_from: 'top_left', anchor_to: 'top_left', layer: 3 } },
-      { wr: { type: 'image', texture: 'textures/dbm/ban_wing_r', size: [20, 16], offset: [-14, 12], anchor_from: 'top_right', anchor_to: 'top_right', layer: 3 } },
-      { title: bLabel(`('§' + ${bCol} + ${bTitle})`, { size: [232, 'default'], offset: [0, 11], font_type: 'MinecraftTen', font_scale_factor: 1.3 }) },
-      { sub: bLabel(bSub, { size: [260, 'default'], offset: [0, 31], font_scale_factor: 0.78, color: [0.93, 0.93, 1] }) },
+        timg(`${t}ban_shine`, [0, 0, 48, 32], tokHas('N'), 0, { props: { anims: ['@hud.dbm_ban_shine'] } })] } },
+      timg(`${t}ban_wing_l`, [14, 12, 20, 16], tokHas('N'), 3),
+      timg(`${t}ban_wing_r`, [-14, 12, 20, 16], tokHas('N'), 3, { anchor: 'top_right' }),
+      ...tlabel('bt', [0, 11, 232, 0], { anchor: 'top_middle', align: 'center', color: [1, 1, 1], scale: 1.3, font: 'MinecraftTen', expr: `('§' + ${hslice('bc')} + ${hslice('bt')})` }),
+      ...tlabel('bs', [0, 31, 260, 0], { anchor: 'top_middle', align: 'center', color: [0.93, 0.93, 1], scale: 0.78 }),
     ] };
-  function bannerPlates() {
-    const THEME = { red: ['c', '4'], blue: ['b', '3', '9', '1'], purple: ['d', '5'], green: ['a', '2'], grey: ['7', '8', '0'] };
-    const all = Object.values(THEME).flat();
-    const isAny = (cs) => cs.map((c) => `(${bCol} = '${c}')`).join(' or ');
-    const plate = (name, tex, cond) => ({ [name]: { type: 'image', texture: tex, size: [300, 46], offset: [0, 2], anchor_from: 'top_middle', anchor_to: 'top_middle', layer: 1, visible: false,
-      bindings: [glob('#hud_title_text_string'), view(`(${cond})`, '#visible')] } });
-    return [
-      plate('plate', 'textures/dbm/ban_plate', `not (${isAny(all)})`),
-      ...Object.entries(THEME).map(([t, cs]) => plate(`plate_${t}`, `textures/dbm/ban_plate_${t}`, isAny(cs))),
-    ];
-  }
   const bannerAnims = {
     dbm_ban_pulse: { anim_type: 'alpha', easing: 'in_out_sine', from: 0.45, to: 0.85, duration: 0.6, next: '@hud.dbm_ban_pulse_back' },
     dbm_ban_pulse_back: { anim_type: 'alpha', easing: 'in_out_sine', from: 0.85, to: 0.45, duration: 0.6, next: '@hud.dbm_ban_pulse' },
@@ -171,39 +183,34 @@ function hudScreen() {
     dbm_ban_shine_wait: { anim_type: 'wait', duration: 1.4, next: '@hud.dbm_ban_shine' },
   };
 
-  // battle overlay
-  const bShow = `((not ((#raw - '${L.battle.prefix}') = #raw)) and (${sliceExpr(BATTLE.o.show)} = 'v'))`;
-  const th = sliceExpr(BATTLE.o.theme);
-  const hb = hudSource('#hud_subtitle_text_string', BATTLE, '');
-  const logText = `(#raw - ('%.${BATTLE.end}s' * #raw))`;
+  // ---- battle overlay (while no battle form is open): both cards, turn pill, trainer name, battle log
+  const logLines = [];
+  for (let i = 0; i < 5; i++) logLines.push(...tlabel(`g${i}`, [0, i * 8, 146, 0], { scale: 0.6, color: [1, 1, 1], expr: `('§' + (${hslice(`g${i}`)}))`, cond: `(not (${hslice(`g${i}`)} = ''))` }));
   const battle = { type: 'panel', size: ['100%', '100%'], layer: 20, visible: false,
-    bindings: [glob('#hud_subtitle_text_string'), view(bShow, '#visible')], controls: [
-      cardPanel('ally', cardControls(hudSource('#hud_subtitle_text_string', BATTLE, 'b0.'), false), false),
-      cardPanel('foe', cardControls(hudSource('#hud_subtitle_text_string', BATTLE, 'b1.'), true), true),
+    bindings: [G, view(tokHas('B'), '#visible')], controls: [
+      cardPanel('ally', cardControls(hudSide('a'), false), false),
+      cardPanel('foe', cardControls(hudSide('f'), true), true),
       { turn: { type: 'panel', size: [46, 13], offset: [0, 6], anchor_from: 'top_middle', anchor_to: 'top_middle', controls: [
-        { bg_l: { type: 'image', texture: 'textures/dbm/turn_l', size: [46, 13], layer: 1, visible: false, bindings: [glob('#hud_subtitle_text_string'), view(`(not (${th} = 'd'))`, '#visible')] } },
-        { bg_d: { type: 'image', texture: 'textures/dbm/turn_d', size: [46, 13], layer: 1, visible: false, bindings: [glob('#hud_subtitle_text_string'), view(`(${th} = 'd')`, '#visible')] } },
-        ...hb.label('turn', [0, 3, 46, 8], { scale: 0.7, align: 'center' }),
+        timg(`${t}turn_l`, [0, 0, 46, 13], all(tokHas('B'), tokNot('D')), 1),
+        timg(`${t}turn_d`, [0, 0, 46, 13], all(tokHas('B'), tokHas('D')), 1),
+        ...tlabel('turn', [0, 3, 46, 8], { scale: 0.7, align: 'center' }),
       ] } },
-      { trainer: { type: 'panel', size: [150, 10], offset: [0, 21], anchor_from: 'top_middle', anchor_to: 'top_middle', controls: hb.label('trainer', [0, 0, 150, 10], { scale: 0.65, align: 'center', color: [1, 0.85, 0.4] }) } },
-      { log: { type: 'panel', size: [152, 48], offset: [-4, -4], anchor_from: 'bottom_right', anchor_to: 'bottom_right', controls: [
-        { bg_l: { type: 'image', texture: 'textures/dbm/log_l', size: [152, 48], layer: 1, visible: false, bindings: [glob('#hud_subtitle_text_string'), view(`((not (${th} = 'd')) and (not (${logText} = '')))`, '#visible')] } },
-        { bg_d: { type: 'image', texture: 'textures/dbm/log_d', size: [152, 48], layer: 1, visible: false, bindings: [glob('#hud_subtitle_text_string'), view(`((${th} = 'd') and (not (${logText} = '')))`, '#visible')] } },
-        { clip: { type: 'panel', size: [144, 42], offset: [4, 3], anchor_from: 'top_left', anchor_to: 'top_left', clips_children: true, layer: 3, controls: [
-          { text: { type: 'label', size: [144, 'default'], anchor_from: 'bottom_left', anchor_to: 'bottom_left', layer: 3, text: '#text', color: [1, 1, 1], shadow: true, font_scale_factor: 0.62, localize: false,
-            bindings: [glob('#hud_subtitle_text_string'), view(logText, '#text')] } },
-        ] } },
+      { trainer: { type: 'panel', size: [150, 10], offset: [0, 21], anchor_from: 'top_middle', anchor_to: 'top_middle', controls: tlabel('trainer', [0, 0, 150, 10], { scale: 0.65, align: 'center', color: [1, 0.85, 0.4] }) } },
+      { log: { type: 'panel', size: [152, 48], offset: [-4, -4], anchor_from: 'bottom_right', anchor_to: 'bottom_right', visible: false, bindings: [G, view(tokHas('L'), '#visible')], controls: [
+        // the log is always the dark panel: white text stays readable on either theme
+        timg(`${t}log_d`, [0, 0, 152, 48], tokHas('L'), 1),
+        { lines: { type: 'panel', size: [146, 42], offset: [4, 4], anchor_from: 'top_left', anchor_to: 'top_left', layer: 3, controls: logLines } },
       ] } },
     ] };
 
-  // classic text panels (Classic UI setting)
+  // ---- classic text panels (Classic UI setting) - plain text, no images
   const panel = (prefix, source) => ({
-    type: 'image', texture: 'textures/ui/dbmon/hud_panel', size: ['100%c + 10px', '100%c + 8px'], alpha: 0.9, layer: 30,
-    bindings: [glob(source), view(`((not ((#raw - '${prefix}') = #raw)) and (not ((#raw - '${prefix}') = '')))`, '#visible')],
+    type: 'image', texture: 'textures/ui/dbmon/hud_panel', size: ['100%c + 10px', '100%c + 8px'], alpha: 0.9, layer: 30, visible: false,
+    bindings: [{ binding_name: source, binding_type: 'global' }, view(`((not ((${source} - '${prefix}') = ${source})) and (not ((${source} - '${prefix}') = '')))`, '#visible')],
     controls: [{ text: { type: 'label', size: ['default', 'default'], max_size: [240, 'default'], text: '#text', color: [1, 1, 1], shadow: true, layer: 31, offset: [0, 0.5],
-      bindings: [glob(source), view(`(#raw - '${prefix}')`, '#text')] } }],
+      bindings: [{ binding_name: source, binding_type: 'global' }, view(`(${source} - '${prefix}')`, '#text')] } }],
   });
-  const hideVanilla = `(((#hud_title_text_string - 'dbp:') = #hud_title_text_string) and ((#hud_title_text_string - '${L.party.prefix}') = #hud_title_text_string) and ((#hud_title_text_string - '${L.title.prefix}') = #hud_title_text_string))`;
+  const hideVanilla = `(((${S} - 'dbp:') = ${S}) and ((${S} - '${L.hud.prefix}') = ${S}))`;
   return {
     namespace: 'hud',
     root_panel: { modifications: [{ array_name: 'controls', operation: 'insert_back', value: [
@@ -215,11 +222,12 @@ function hudScreen() {
     dbm_banner: banner,
     ...bannerAnims,
     dbm_battle_overlay: battle,
-    dbm_party_panel: { ...panel('dbp:', '#hud_title_text_string'), anchor_from: 'left_middle', anchor_to: 'left_middle', offset: [3, -10] },
+    dbm_party_panel: { ...panel('dbp:', S), anchor_from: 'left_middle', anchor_to: 'left_middle', offset: [3, -10] },
     dbm_battle_panel: { ...panel('dbb:', '#hud_subtitle_text_string'), anchor_from: 'top_middle', anchor_to: 'top_middle', offset: [0, 3] },
-    hud_title_text: { bindings: [{ binding_name: '#hud_title_text_string' }, view(hideVanilla, '#visible')] },
+    hud_title_text: { bindings: [{ binding_name: S, binding_type: 'global' }, view(hideVanilla, '#visible')] },
   };
 }
+
 
 // ------------------------------------------------------------------------------------ form buttons
 /**
@@ -480,6 +488,6 @@ export function buildUIScreens({ RP }) {
   };
   writeJSON(path.join(RP, 'ui/server_form.json'), sf, false);
   const kb = (f) => (fs.statSync(path.join(RP, 'ui', f)).size / 1024).toFixed(0);
-  console.log(`[ui] hud_screen.json ${kb('hud_screen.json')} KB, server_form.json ${kb('server_form.json')} KB (party record ${PARTY.end} B, battle record ${BATTLE.end} B)`);
+  console.log(`[ui] hud_screen.json ${kb('hud_screen.json')} KB, server_form.json ${kb('server_form.json')} KB (HUD record text ${HT.end} B)`);
 }
-export const RECORDS = { PARTY, BATTLE };
+

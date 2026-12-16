@@ -15,7 +15,7 @@ import {
 } from './engine';
 import type { Action, BattleEvent, Side, SideInit, BattleOpts } from './engine';
 import HUDL from '../../data/hud_layout.json';
-import { partyRecord, battleRecord, battleForm, partyForm, summaryForm, starterForm, overflow, FORMS, moveTooltip, bannerField, titleRecord, isCustomScreen, dialogForm, menuPage, BATTLE_FORM_TITLE } from '../core/uicodec';
+import { hudRecord, plateOf, battleForm, partyForm, summaryForm, starterForm, FORMS, moveTooltip, isCustomScreen, dialogForm, menuPage, BATTLE_FORM_TITLE } from '../core/uicodec';
 
 // ================================================================================================
 // Mini test harness
@@ -287,8 +287,16 @@ function learnableDamaging(sp: string, lv: number): number {
 
 function testUI(): void {
   const width = (defs: (string | number)[][]) => defs.reduce((a, d) => a + Number(d[1]), 0);
-  const partyLen = HUDL.party.prefix.length + width(HUDL.party.head) + HUDL.party.slots * width(HUDL.party.slot);
-  const battleLen = HUDL.battle.prefix.length + width(HUDL.battle.head) + HUDL.battle.sides * width(HUDL.battle.side);
+  const textLen = HUDL.hud.prefix.length + width(HUDL.hud.text);
+  const offs: Record<string, [number, number]> = {};
+  { let at = HUDL.hud.prefix.length; for (const [k, w] of HUDL.hud.text as [string, number][]) { offs[k] = [at, w]; at += w; } }
+  /** what a HUD label shows: the field slice without its '~' padding (as the JSON UI expression does) */
+  const field = (rec: string, k: string) => rec.slice(offs[k][0], offs[k][0] + offs[k][1]).split('~').join('');
+  const speciesKeys = new Set(SPECIES.map((s) => s.key));
+  /** every token must be one the generated HUD has a static image (or panel) for */
+  const tokenOk = (t: string) => /^(D|P|Q|B|L|N|bp=(gold|red|blue|purple|green|grey)|o[0-5]|x[0-5]|[af]x|[af]m|f[0-5]=[naf]|[af]g=[mf]|[af]d[0-5]=[oxse])$/.test(t)
+    || (/^(p[0-5]|[af]p)=(.+)$/.test(t) && speciesKeys.has(t.split('=')[1]))
+    || /^(h[0-5]|[af]h)=(0\d|1\d|20)$/.test(t) || /^(s[0-5]|[af]s)=(fnt|brn|psn|tox|par|slp|frz)$/.test(t);
   const sts: Status[] = ['', 'brn', 'psn', 'tox', 'par', 'slp', 'frz'];
   const rng = mulberry32(99);
   const all = SPECIES.map((sp) => {
@@ -300,22 +308,30 @@ function testUI(): void {
     if (sp.id % 4 === 0) m.nick = 'Ünïcode~|§cNick';
     return m;
   });
-  overflow.length = 0;
   for (let i = 0; i < all.length; i += 6) {
     const team = all.slice(i, i + 6);
     for (const theme of ['l', 'd'] as const) {
-      const pr = partyRecord(team, team[0].uid, { theme, show: true });
-      check(pr.startsWith(HUDL.party.prefix) && pr.length === partyLen && /^[\x20-\x7e]*$/.test(pr), 'party record fixed ASCII', pr.slice(0, 80));
-      const tr = titleRecord('§lBanner ✦');
-      check(tr === HUDL.title.prefix + bannerField('§lBanner ✦') && tr.slice(HUDL.title.prefix.length).startsWith('Banner~') && tr.charAt(HUDL.title.prefix.length + HUDL.banner.title) === 'f', 'title record banner', tr);
-      check(titleRecord() === HUDL.title.prefix, 'empty title record');
-      const bf = bannerField('§d§lMega Dracolossus\n§eMega Evolution!');
-      check(bf.length === HUDL.banner.title + 1 + '§eMega Evolution!'.length && bf.charAt(HUDL.banner.title) === 'd' && bf.endsWith('§eMega Evolution!'), 'banner fields', bf);
+      const pr = hudRecord({ theme, party: { mons: team, outUid: team[0].uid, quest: { title: 'Ch.1 Whispers | ~ in the Grove', goal: 'Talk to Professor Quill  38m N' } } });
+      const toks = pr.slice(textLen + 1, -1).split('|');
+      check(pr.startsWith(HUDL.hud.prefix) && pr.charAt(textLen) === '|' && pr.endsWith('|') && /^[\x20-\x7e]*$/.test(pr), 'HUD record fixed ASCII + token list', pr.slice(0, 80));
+      check(toks.every(tokenOk), 'party tokens all have an image', toks.filter((t) => !tokenOk(t)));
+      check(toks.includes('P') && toks.includes('Q') && !toks.includes('B') && (theme === 'd') === toks.includes('D'), 'party mode tokens', toks.slice(0, 4));
+      check(team.every((m, k) => toks.includes(`p${k}=${m.sp}`) && toks.includes(`o${k}`)), 'party portraits by token');
+      check(field(pr, 'n0').length > 0 && field(pr, 'l0') === `Lv.${team[0].lv}` && field(pr, 'qt') === 'Ch.1 Whispers   in the Grove', 'party text fields', [field(pr, 'n0'), field(pr, 'qt')]);
+      check(!/\|[^|]*[~§][^|]*\|/.test(pr.slice(textLen)), 'no padding / colour codes in tokens');
+      const bn = hudRecord({ theme, banner: '§d§lMega Dracolossus\n§eMega Evolution!' });
+      check(field(bn, 'bt') === 'Mega Dracolossus' && field(bn, 'bc') === 'd' && field(bn, 'bs') === 'Mega Evolution!' && bn.includes('|N|') && bn.includes('|bp=purple|'), 'banner fields', bn.slice(0, 120));
+      check(plateOf('6') === 'gold' && plateOf('c') === 'red', 'banner plates');
+      const empty = hudRecord({ theme: 'l' });
+      check(empty.length === textLen + 2 && !empty.includes('|N|') && !empty.includes('|P|'), 'empty record keeps the prefix only', empty.length);
       const a = { mon: team[0], team, stages: { atk: 6, def: -6, sat: 2, sdf: -1, spd: 3, acc: -2, eva: 1 }, foe: false, wild: false };
       const f = { mon: team[team.length - 1], team, foe: true, wild: i % 12 === 0 };
-      const br = battleRecord(a, f, { theme, show: true, turn: 123, trainer: 'Elite Council Member With A Long Name', log: ['§fLine 1', 'Line 2 ✦'] });
-      check(br.slice(0, battleLen).length === battleLen && /^[\x20-\x7e]*$/.test(br.slice(0, battleLen)), 'battle record fixed ASCII', br.slice(0, 80));
-      check(br.slice(battleLen) === '§fLine 1\nLine 2 ✦', 'battle log after record');
+      const br = hudRecord({ theme, party: { mons: team, outUid: team[0].uid }, battle: { ally: a, foe: f, turn: 123, trainer: 'Elite Council Member With A Long Name', log: ['§fLine 1', '§6Line 2 ✦', 'L3', 'L4', 'L5', '§cLine 6'] } });
+      const bt = br.slice(textLen + 1, -1).split('|');
+      check(/^[\x20-\x7e]*$/.test(br) && bt.every(tokenOk), 'battle tokens all have an image', bt.filter((t) => !tokenOk(t)));
+      check(bt.includes('B') && bt.includes('L') && !bt.includes('P') && bt.includes(`ap=${a.mon.sp}`) && bt.includes(`fp=${f.mon.sp}`), 'battle mode tokens (party column hidden)', bt.slice(0, 6));
+      check(field(br, 'g4') === 'cLine 6' && field(br, 'g0') === '6Line 2' && field(br, 'turn') === 'Turn 123', 'battle log lines (colour + text)', [field(br, 'g0'), field(br, 'g4')]);
+      check(f.wild === !bt.some((t) => t.startsWith('fd')), 'team dots only for trainers');
       const fm = battleForm({ theme, ally: a, foe: f, turn: 3, log: [], prompt: 'x', phase: 'moves', trainerBattle: true, moves: team[0].mv.map((x) => ({ key: x.k, pp: x.pp, eff: 2, dmg: [10, 12] as [number, number] })), mega: 'on' });
       check(fm.buttons.length === FORMS.battle.count && fm.title === 'dbm.battle.moves', 'battle form size/title');
       check(fm.buttons.slice(0, team[0].mv.length).every((b) => !!b.icon && b.text.length > 0), 'move buttons have card + text');
@@ -327,7 +343,6 @@ function testUI(): void {
       }
     }
   }
-  check(overflow.length === 0, 'no texture path cut by a field width', overflow.slice(0, 5));
   const starters = SPECIES.filter((s) => s.rarity === 'starter' && s.stage === 1).map((s) => s.key);
   const sf = starterForm(starters, 0, 'l');
   check(starters.length <= FORMS.starter.ntiles && sf.buttons.length === FORMS.starter.count, 'starters fit the grid', starters.length);

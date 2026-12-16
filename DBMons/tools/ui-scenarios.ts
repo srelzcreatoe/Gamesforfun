@@ -1,6 +1,6 @@
 // Sample UI states for tools/ui-preview.mjs, built with the real encoders (scripts/core/uicodec.ts).
 import { makeMon } from '../scripts/core/mon';
-import { partyRecord, battleRecord, titleRecord, battleForm, partyForm, summaryForm, starterForm, dialogForm, menuPage, menuLayout, type Theme, type SideView } from '../scripts/core/uicodec';
+import { hudRecord, battleForm, partyForm, summaryForm, starterForm, dialogForm, menuPage, menuLayout, type Theme, type SideView } from '../scripts/core/uicodec';
 import { SPECIES } from '../scripts/core/data';
 import type { MonData } from '../scripts/core/types';
 
@@ -30,8 +30,8 @@ export interface Scenario { name: string; hud?: { title: string; subtitle: strin
 const out: Scenario[] = [];
 for (const theme of ['l', 'd'] as Theme[]) {
   const T = theme === 'l' ? 'light' : 'dark';
-  out.push({ name: `hud_party_${T}`, bg: 'field', hud: { title: titleRecord(), subtitle: partyRecord(party, party[0].uid, { theme, show: true }) } });
-  out.push({ name: `hud_battle_${T}`, bg: 'battle', hud: { title: titleRecord('§d§lMega Dracolossus\n§eMega Evolution!'), subtitle: battleRecord(ally, foe, { theme, show: true, turn: 4, trainer: 'Champion Valen', log }) } });
+  out.push({ name: `hud_party_${T}`, bg: 'field', hud: { title: hudRecord({ theme, party: { mons: party, outUid: party[0].uid } }), subtitle: '' } });
+  out.push({ name: `hud_battle_${T}`, bg: 'battle', hud: { title: hudRecord({ theme, banner: '§d§lMega Dracolossus\n§eMega Evolution!', battle: { ally, foe, turn: 4, trainer: 'Champion Valen', log } }), subtitle: '' } });
   const base = { theme, ally, foe, turn: 4, trainer: 'Champion Valen', log, trainerBattle: true } as const;
   const fm = battleForm({ ...base, phase: 'menu', prompt: 'What will Kong do?' });
   out.push({ name: `battle_menu_${T}`, bg: 'battle', form: { ...fm, hover: 0 } });
@@ -50,10 +50,13 @@ for (const theme of ['l', 'd'] as Theme[]) {
   out.push({ name: `starter_${T}`, bg: 'lab', form: { title: st.title, body: '', buttons: st.buttons, hover: 9 } });
 }
 // title banners
-out.push({ name: 'hud_banner_chapter', bg: 'field', hud: { title: titleRecord('§6§lCHAPTER 3\n§fMoonwell Shadows'), subtitle: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.3 Moonwell Shadows', goal: 'Find Team Hollow at Moonwell Grove  212m NE' } }) } });
-out.push({ name: 'hud_banner_legend', bg: 'battle', hud: { title: titleRecord('§5§lVOIDMIND\n§fBorn of Stolen Dreams'), subtitle: '' } });
+out.push({ name: 'hud_banner_chapter', bg: 'field', hud: { title: hudRecord({ theme: 'd', banner: '§6§lCHAPTER 3\n§fMoonwell Shadows', party: { mons: party, outUid: party[0].uid, quest: { title: 'Ch.3 Moonwell Shadows', goal: 'Find Team Hollow at Moonwell Grove  212m NE' } } }), subtitle: '' } });
+out.push({ name: 'hud_banner_legend', bg: 'battle', hud: { title: hudRecord({ theme: 'd', banner: '§5§lVOIDMIND\n§fBorn of Stolen Dreams' }), subtitle: '' } });
+// capture in progress: battle cards stay drawn while the menu is closed (no stray text)
+const wildFoe: SideView = { mon: mon('rhinorush', 19), team: [], foe: true, wild: true };
+out.push({ name: 'hud_capture', bg: 'battle', hud: { title: hudRecord({ theme: 'l', banner: '§e§lGotcha!\n§fRhinorush was caught!', battle: { ally, foe: wildFoe, turn: 4, log: ['§fYou threw a §bCapsule§f!', '§f...', '§f...', '§aGotcha! Rhinorush was caught!'] } }), subtitle: '' } });
 // story: quest tracker + dialogue boxes
-out.push({ name: 'hud_quest', bg: 'field', hud: { title: titleRecord(), subtitle: partyRecord(party, party[0].uid, { theme: 'd', show: true, quest: { title: 'Ch.5 Moonwell Shadows', goal: 'Stop Team Hollow at the Moonwell  212m NE' } }) } });
+out.push({ name: 'hud_quest', bg: 'field', hud: { title: hudRecord({ theme: 'd', party: { mons: party, outUid: party[0].uid, quest: { title: 'Ch.1 Whispers in the Grove', goal: 'Talk to Professor Quill at the lab  38m N' } } }), subtitle: '' } });
 const dr = dialogForm({ name: 'Rook', pic: 'textures/dbm/portrait/rival', faction: 'rival', tag: 'Chapter 3' });
 out.push({ name: 'dialog_rival', bg: 'field', form: { title: dr.title, body: "§fYou again? Good. I've been training nonstop since the grove. §eLet's see if you kept up§f!", buttons: dr.buttons } });
 const dc = dialogForm({ name: 'Malvek', pic: 'textures/dbm/portrait/boss_malvek', faction: 'hollow', tag: 'Hollow Outpost', choices: ['I will stop you.', 'Why steal dreams?', 'Step aside.'] });

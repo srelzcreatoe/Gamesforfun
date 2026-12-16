@@ -1,14 +1,12 @@
-// HUD controller. The resource pack's ui/hud_screen.json reads two channels:
-//   title    - party column record "dbq|..." (+ banner text after the record)   [Cobblemon-style]
-//              or "dbp:<text>" for the classic text panel                         [Classic]
-//   subtitle - battle card record "dbc|..." (+ battle log after the record)       [Cobblemon-style]
-//              or "dbb:<text>"                                                    [Classic]
+// HUD controller. The resource pack's ui/hud_screen.json reads the title channel:
+//   "dbh|<text fields>|<tokens>|"  party column, quest tracker, banner and battle cards  [Cobblemon-style]
+//   "dbp:<text>" (+ subtitle "dbb:<text>")  classic text panels                          [Classic]
 // Every title we send carries one of these prefixes, so the vanilla title display stays hidden for them.
 import { Player, system, HudElement, HudVisibility } from '@minecraft/server';
 import { SPECIES_BY_KEY } from '../core/data';
 import { maxHp, displayName, xpForLevel } from '../core/mon';
 import { speciesGlyph, hpBar, statusGlyph, icon, xpBar } from '../core/glyphs';
-import { partyRecord, battleRecord, titleRecord, type SideView, type Theme } from '../core/uicodec';
+import { hudRecord, type SideView, type Theme } from '../core/uicodec';
 import { getData, badgeCount } from './store';
 import type { MonData } from '../core/types';
 
@@ -95,13 +93,11 @@ function push(p: Player, force = false) {
   let title = '', subtitle = '';
   if (cobbleUI(p)) {
     const theme = themeOf(p);
-    const show = d.hud && d.party.length > 0 && !s.battle;
+    const showParty = d.hud && d.party.length > 0 && !s.battle;
     const banner = now < s.bannerUntil ? s.banner : '';
-    // the title carries only the banner; party column + quest (or the battle cards) ride in the subtitle,
-    // the channel whose texture fields are known to resolve reliably in game
-    if (show || banner || s.battle) title = titleRecord(banner);
-    if (s.battle) subtitle = battleRecord(s.battle.ally, s.battle.foe, { theme, show: !s.battle.formOpen, turn: s.battle.turn, trainer: s.battle.trainer, log: s.battle.log });
-    else if (show) subtitle = partyRecord(d.party, d.out, { theme, show, quest: questSafe(p) });
+    // one record in the title: the battle cards only while no battle menu is open (the menu draws its own)
+    const b = s.battle && !s.battle.formOpen ? { ally: s.battle.ally, foe: s.battle.foe, turn: s.battle.turn, trainer: s.battle.trainer, log: s.battle.log } : undefined;
+    if (showParty || banner || s.battle) title = hudRecord({ theme, banner, party: showParty ? { mons: d.party, outUid: d.out, quest: questSafe(p) } : undefined, battle: b });
   } else {
     const party = partyText(p);
     if (party || s.battle) { title = 'dbp:' + party; subtitle = 'dbb:' + (s.battle?.classic ?? ''); }

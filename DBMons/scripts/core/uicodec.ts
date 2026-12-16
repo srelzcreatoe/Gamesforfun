@@ -14,19 +14,6 @@ type Field = [string, number];
 // ------------------------------------------------------------------------------------ primitives
 /** printable ASCII without the record's own padding/delimiter characters */
 export function ascii(s: string): string { return s.replace(/§./g, '').replace(/[^\x20-\x7d]/g, '').replace(/[~|]/g, ''); }
-/** fields whose value had to be cut (texture paths must never be cut; checked by the tests) */
-export const overflow: string[] = [];
-const CUTTABLE = new Set(['name', 'trainer', 'stages', 'turn', 'qt', 'qg']);
-function fields(defs: Field[], vals: Record<string, string>): string {
-  let s = '';
-  for (const [k, w] of defs) {
-    const full = ascii(vals[k] ?? '');
-    if (full.length > w && !CUTTABLE.has(k)) overflow.push(`${k}=${full}`);
-    const v = full.slice(0, w);
-    s += v + '~'.repeat(w - v.length);
-  }
-  return s;
-}
 export const hpBucket = (hp: number, max: number) => (hp <= 0 || max <= 0 ? 0 : Math.max(1, Math.min(20, Math.ceil((hp / max) * 20))));
 const b2 = (n: number) => String(n).padStart(2, '0');
 export const barTex = (kind: 'hp' | 'xp' | 'sb', ratio: number) => `${TX}${kind}${b2(kind === 'hp' ? Math.round(ratio) : Math.max(0, Math.min(20, Math.round(ratio * 20))))}`;
@@ -37,32 +24,82 @@ const inkFor = (t: Theme) => (t === 'd' ? '§f' : '§0');
 const subFor = (t: Theme) => (t === 'd' ? '§7' : '§8');
 export const typeName = (t: string) => (TYPES as Record<string, { name: string }>)[t]?.name ?? t;
 
-// ------------------------------------------------------------------------------------ HUD: party column
-export interface PartyHudOpts { theme: Theme; show: boolean; quest?: { title: string; goal: string } }
-/** Title channel record: prefix + banner field (empty banner = just the prefix, which keeps the subtitle on screen). */
-export function titleRecord(banner?: string): string { return L.title.prefix + bannerField(banner); }
-export function partyRecord(party: MonData[], outUid: string, o: PartyHudOpts): string {
-  let s = L.party.prefix + fields(L.party.head as Field[], { theme: o.theme, show: o.show ? 'v' : 'h', qt: o.show ? o.quest?.title ?? '' : '', qg: o.show ? o.quest?.goal ?? '' : '' });
-  for (let i = 0; i < L.party.slots; i++) {
-    const m = party[i];
-    if (!m) { s += fields(L.party.slot as Field[], {}); continue; }
-    const state = m.hp <= 0 ? 'f' : m.uid === outUid ? 'a' : 'n';
-    s += fields(L.party.slot as Field[], {
-      name: m.nick ? m.nick : formName(m), pic: portrait(m.sp), frame: `${TX}ps_${state}_${o.theme}`, hp: hpTex(m.hp, maxHp(m)), st: statusTex(m),
-      lv: `Lv.${m.lv}`, shiny: m.shiny ? `${TX}shiny` : '',
-    });
+// ------------------------------------------------------------------------------------ HUD record
+// One string in the HUD title channel: prefix + fixed-width text fields (data/hud_layout.json "hud") + a token
+// list "|D|P|o0|p0=monklet|h0=17|...|". Text is sliced by the labels; every image is static and shown by its token.
+export interface PartyHudOpts { mons: MonData[]; outUid: string; quest?: { title: string; goal: string } }
+export interface BattleHudOpts { ally: SideView; foe: SideView; turn: number; trainer?: string; log: string[] }
+export interface HudOpts { theme: Theme; banner?: string; party?: PartyHudOpts; battle?: BattleHudOpts }
+/** banner colour code -> plate */
+export function plateOf(col: string): string {
+  if ('c4'.includes(col)) return 'red';
+  if ('b391'.includes(col)) return 'blue';
+  if ('d5'.includes(col)) return 'purple';
+  if ('a2'.includes(col)) return 'green';
+  if ('780'.includes(col)) return 'grey';
+  return 'gold';
+}
+/** leading colour of a line ('f' when none) */
+const lead = (s: string) => /^(?:§[lonmkr])*§([0-9a-g])/.exec(s)?.[1] ?? 'f';
+function textFields(vals: Record<string, string>): string {
+  let s = '';
+  for (const [k, w] of L.hud.text as Field[]) {
+    const v = ascii(vals[k] ?? '').slice(0, w);
+    s += v + '~'.repeat(w - v.length);
   }
   return s;
 }
-/** Banner text after the party record: the ASCII title padded to a fixed width, its colour letter, then the subtitle.
- *  (The HUD shows the title in the big title font on a trimmed plate, the subtitle below it.) */
-export function bannerField(text?: string): string {
-  if (!text) return '';
-  const [t, ...rest] = text.split('\n');
-  const W = L.banner.title;
-  const col = /§([0-9a-g])/.exec(t)?.[1] ?? 'f';
-  const title = ascii(t).trim().slice(0, W);
-  return title + '~'.repeat(W - title.length) + col + rest.join(' ');
+const hb = (hp: number, max: number) => b2(hpBucket(hp, max));
+const stTok = (m: MonData) => (m.hp <= 0 ? 'fnt' : m.st || '');
+export function hudRecord(o: HudOpts): string {
+  const v: Record<string, string> = {};
+  const tok: string[] = [];
+  if (o.theme === 'd') tok.push('D');
+  if (o.banner) {
+    const [t, ...rest] = o.banner.split('\n');
+    v.bc = /§([0-9a-g])/.exec(t)?.[1] ?? 'f';
+    v.bt = ascii(t).trim();
+    v.bs = ascii(rest.join(' ')).trim();
+    tok.push('N', `bp=${plateOf(v.bc)}`);
+  }
+  if (o.party && !o.battle) {
+    tok.push('P');
+    if (o.party.quest) { v.qt = o.party.quest.title; v.qg = o.party.quest.goal; tok.push('Q'); }
+    for (let i = 0; i < L.hud.slots; i++) {
+      const m = o.party.mons[i];
+      if (!m) continue;
+      v[`n${i}`] = m.nick ? m.nick : formName(m);
+      v[`l${i}`] = `Lv.${m.lv}`;
+      tok.push(`o${i}`, `p${i}=${m.sp}`, `f${i}=${m.hp <= 0 ? 'f' : m.uid === o.party.outUid ? 'a' : 'n'}`, `h${i}=${hb(m.hp, maxHp(m))}`);
+      const st = stTok(m);
+      if (st) tok.push(`s${i}=${st}`);
+      if (m.shiny) tok.push(`x${i}`);
+    }
+  }
+  if (o.battle) {
+    const b = o.battle;
+    tok.push('B');
+    v.turn = b.turn > 0 ? `Turn ${b.turn}` : 'Battle!';
+    v.trainer = b.trainer ?? '';
+    for (const [s, side] of [['a', b.ally], ['f', b.foe]] as const) {
+      const m = side.mon, mh = maxHp(m);
+      v[`${s}n`] = side.foe ? formName(m) : (m.nick ? m.nick : formName(m));
+      v[`${s}l`] = `Lv.${m.lv}`;
+      v[`${s}hp`] = side.foe ? `${Math.max(0, Math.ceil((m.hp / mh) * 100))}%` : `${m.hp}/${mh}`;
+      v[`${s}st`] = stageText(side.stages);
+      tok.push(`${s}p=${m.sp}`, `${s}h=${hb(m.hp, mh)}`);
+      const st = stTok(m);
+      if (st) tok.push(`${s}s=${st}`);
+      if (m.g === 0) tok.push(`${s}g=m`); else if (m.g === 1) tok.push(`${s}g=f`);
+      if (m.shiny) tok.push(`${s}x`);
+      if (m.fm) tok.push(`${s}m`);
+      if (!side.wild) for (let i = 0; i < 6; i++) { const t = side.team[i]; tok.push(`${s}d${i}=${!t ? 'e' : t.hp <= 0 ? 'x' : t.st ? 's' : 'o'}`); }
+    }
+    const lines = b.log.slice(-5);
+    lines.forEach((ln, i) => { v[`g${5 - lines.length + i}`] = lead(ln) + ascii(ln).trim(); });
+    if (lines.length) tok.push('L');
+  }
+  return L.hud.prefix + textFields(v) + '|' + tok.join('|') + '|';
 }
 
 // ------------------------------------------------------------------------------------ battle cards
@@ -90,14 +127,6 @@ export function sideValues(v: SideView, theme: Theme): Record<string, string> {
   }
   return vals;
 }
-export interface BattleHudOpts { theme: Theme; show: boolean; turn: number; trainer?: string; log: string[] }
-export function battleRecord(ally: SideView, foe: SideView, o: BattleHudOpts): string {
-  let s = L.battle.prefix + fields(L.battle.head as Field[], { theme: o.theme, show: o.show ? 'v' : 'h', turn: o.turn > 0 ? `Turn ${o.turn}` : 'Battle!', trainer: o.trainer ?? '' });
-  s += fields(L.battle.side as Field[], sideValues(ally, o.theme));
-  s += fields(L.battle.side as Field[], sideValues(foe, o.theme));
-  return s + o.log.slice(-5).join('\n');
-}
-
 // ------------------------------------------------------------------------------------ forms
 const FB = L.forms.battle, FP = L.forms.party, FS = L.forms.summary, FT = L.forms.starter;
 const FD = L.forms.dialog;
