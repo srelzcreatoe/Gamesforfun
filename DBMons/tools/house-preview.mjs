@@ -3,6 +3,7 @@
 //     and every cottage that got placed is checked for water, slopes and cliffs around it;
 //  2. renders the starter town and close-ups of each cottage style with three.js in headless Chromium.
 //   node tools/house-preview.mjs   -> build/house-preview/*.png
+//   SWAMP=1 node tools/house-preview.mjs   -> the spawn is a swamp (water pockets level with the land): town_swamp_*.png
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -46,6 +47,7 @@ const vnoise = (x, z, f, s) => {          // smooth value noise
   return (a + (b - a) * sm(tx)) * (1 - sm(tz)) + (c + (d - c) * sm(tx)) * sm(tz);
 };
 const SEA = 62;
+const SWAMP = !!process.env.SWAMP;
 const hcache = new Map();
 /** Near spawn: gentle meadow (the town). Further out: ocean, a river, mountains with cliffs, forest and plains. */
 function height(x, z) {
@@ -60,7 +62,7 @@ function height(x, z) {
   if (base < 0.3) h = 44 + base * 50;                        // ocean basins
   const river = Math.abs(vnoise(x, z, 120, 6) - 0.5);
   if (river < 0.02) h = Math.min(h, 58);                     // a winding river
-  if (Math.hypot(x, z) < 110) h = 64 + Math.round(vnoise(x, z, 30, 7) * 2);   // spawn meadow
+  if (Math.hypot(x, z) < 110) h = SWAMP ? SEA - 1 + Math.round(vnoise(x, z, 9, 7) * 3.2) : 64 + Math.round(vnoise(x, z, 30, 7) * 2);   // spawn meadow (or swamp)
   h = Math.round(h);
   hcache.set(k, h);
   return h;
@@ -112,12 +114,13 @@ globalThis.__DIM__ = {
   isChunkLoaded: () => true,
   getEntities: () => [],
   spawnEntity: () => fakeEntity(),
-  fillBlocks(v, type) {
+  fillBlocks(v, type, opts) {
     const id = typeof type === 'string' ? type : type.type.id, st = typeof type === 'string' ? undefined : type.states;
+    const only = opts?.blockFilter?.includeTypes;
     const [x0, x1] = [Math.floor(Math.min(v.from.x, v.to.x)), Math.floor(Math.max(v.from.x, v.to.x))];
     const [y0, y1] = [Math.floor(Math.min(v.from.y, v.to.y)), Math.floor(Math.max(v.from.y, v.to.y))];
     const [z0, z1] = [Math.floor(Math.min(v.from.z, v.to.z)), Math.floor(Math.max(v.from.z, v.to.z))];
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) put(x, y, z, id, st);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (!only || only.includes(get(x, y, z))) put(x, y, z, id, st);
   },
 };
 const player = { location: { x: 0, y: 65, z: 0 }, dimension: { id: 'minecraft:overworld' }, sendMessage: () => {} };
@@ -130,6 +133,16 @@ const tick = (n = 6) => { for (let i = 0; i < n; i++) Wd.worldTick(); };
 tick(); tick(4);
 const town = Wd.allSites().filter((s) => s.id.startsWith('th'));
 console.log('town houses:', town.map((s) => `${s.id}:${s.theme}${s.skip ? ' (skipped)' : s.built ? '' : ' (not built)'}`).join(', '));
+// every town building must be dry: no water on its floor, plaza or just above, and the floor above the water around it
+for (const s of Wd.allSites().filter((x) => ['lab', 'center_0', 'mart_0'].includes(x.id) || x.id.startsWith('th'))) {
+  if (s.skip || !s.built) { console.log(`  ${s.id}: ${s.skip ? 'skipped' : 'NOT BUILT'}`); continue; }
+  let wet = 0;
+  for (let lx = -2; lx <= s.W + 1; lx++) for (let lz = s.kind === 'lab' ? -12 : -5; lz <= s.D + 1; lz++) for (let ly = 0; ly <= 2; ly++) {
+    const p = Wd.local(s, lx, ly, lz);
+    if (get(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z)).includes('water')) wet++;
+  }
+  console.log(`  ${s.id}: floor y=${s.gy} (sea ${SEA})${wet ? `  WATER ON IT: ${wet} blocks` : '  dry'}`);
+}
 
 // ------------------------------------------------------------------------------------ 2. placement audit
 const R = 1400, STEP = 40;
@@ -194,7 +207,7 @@ function exportScene(name, cx, cz, rad, y0) {
   return blocks.length;
 }
 const lab = Wd.allSites().find((s) => s.id === 'lab');
-exportScene('town', 2, 4, 44, 52);
+exportScene('town', 2, 4, 50, 50);
 // one close-up per style: pick a placed cottage of each style (or the town ones)
 const shots = [];
 for (const v of ['oak', 'birch', 'spruce', 'desert', 'snowy']) {
@@ -221,7 +234,9 @@ try {
     }
   };
   const ly = (lab?.gy ?? 64);
-  await render('town', [['town_overview.png', { cx: 2, cz: 4, ty: ly + 2, yaw: 0.6, pitch: 0.62, dist: 92 }], ['town_street.png', { cx: 2, cz: -10, ty: ly + 3, yaw: 0.25, pitch: 0.22, dist: 46 }]]);
+  const tn = SWAMP ? 'town_swamp' : 'town';
+  await render('town', [[`${tn}_overview.png`, { cx: 2, cz: 4, ty: ly + 2, yaw: 0.6, pitch: 0.62, dist: 92 }], [`${tn}_street.png`, { cx: 2, cz: -10, ty: ly + 3, yaw: 0.25, pitch: 0.22, dist: 46 }]]);
+  if (SWAMP) { console.log('renders ->', path.relative(ROOT, OUT)); process.exit(0); }
   for (const { v, s } of shots) {
     const fy = Math.atan2(s.fx, s.fz);                         // look at the front door
     const g = (s.gy ?? 64) + 3;

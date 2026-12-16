@@ -7,7 +7,7 @@ import NPC_IDS from '../../build/gen/npcs.json';
 import { worldGet, worldSet } from './store';
 import { overworld, onlinePlayers, dist2, errorLog, isValid } from './util';
 
-export type SiteKind = 'lab' | 'center' | 'gym' | 'elite' | 'champion' | 'outpost' | 'house';
+export type SiteKind = 'lab' | 'center' | 'gym' | 'elite' | 'champion' | 'outpost' | 'house' | 'mart';
 export interface Site {
   id: string; kind: SiteKind; cx: number; cz: number;
   fx: number; fz: number;               // unit cardinal vector pointing out of the front door
@@ -17,6 +17,7 @@ export interface Site {
   npcs: { id: string; role: string; name: string; at: [number, number, number]; wander?: boolean }[];
   index?: number;                        // gym / elite index
   skip?: boolean;                        // a house whose spot turned out unsuitable (water, slope...): never built
+  fixGy?: number;                        // rebuild at this ground level (a flooded town building is lifted out of the water)
 }
 
 interface Theme { wall: string; trim: string; floor: string; accent: string; glass: string; roof: string }
@@ -35,6 +36,7 @@ const THEMES: Record<string, Theme> = {
   wyrm: { wall: 'minecraft:deepslate_tiles', trim: 'minecraft:gold_block', floor: 'minecraft:blue_concrete', accent: 'minecraft:shroomlight', glass: 'minecraft:blue_stained_glass', roof: 'minecraft:blue_concrete' },
   lumen: { wall: 'minecraft:smooth_quartz', trim: 'minecraft:gold_block', floor: 'minecraft:quartz_block', accent: 'minecraft:glowstone', glass: 'minecraft:yellow_stained_glass', roof: 'minecraft:white_concrete' },
   center: { wall: 'minecraft:white_concrete', trim: 'minecraft:red_concrete', floor: 'minecraft:smooth_stone', accent: 'minecraft:sea_lantern', glass: 'minecraft:glass', roof: 'minecraft:red_concrete' },
+  mart: { wall: 'minecraft:white_concrete', trim: 'minecraft:blue_concrete', floor: 'minecraft:smooth_stone', accent: 'minecraft:sea_lantern', glass: 'minecraft:glass', roof: 'minecraft:blue_concrete' },
   lab: { wall: 'minecraft:white_concrete', trim: 'minecraft:light_blue_concrete', floor: 'minecraft:birch_planks', accent: 'minecraft:sea_lantern', glass: 'minecraft:glass', roof: 'minecraft:blue_concrete' },
 };
 
@@ -76,6 +78,15 @@ export function initSites() {
     sites.push(...loadHouses());
     // worlds from before the town update get the little town around the lab
     if (!sites.some((s) => s.id.startsWith('th'))) { sites.push(...townHouses(S)); saveSites(); }
+    // worlds from before the neighbourhood update get the Mart, three more cottages and the new streets
+    if (!sites.some((s) => s.id === 'mart_0')) {
+      sites.push(...townExtras(S));
+      // town cottages skipped for being on wet ground are now built (lifted onto a foundation)
+      for (const h of sites) if (h.id.startsWith('th') && h.skip) { h.skip = false; h.built = false; }
+      saveSites();
+      decorDone = false;
+      worldSet(DECOR_KEY, false);
+    }
     return;
   }
   const list: Site[] = [];
@@ -109,6 +120,7 @@ export function initSites() {
   list.push(gymSite('champion', 'champion', at(46, 0), at(-30, 0), 'lumen', 'champion', 'champion', LEAGUE.champion.name, 0, true));
   list.push(outpostSite(S));
   list.push(...townHouses(S));
+  list.push(...townExtras(S));
   sites = list;
   saveSites();
 }
@@ -200,6 +212,23 @@ function areaLoaded(dim: Dimension, s: Site) {
   try { return pts.every((p) => dim.isChunkLoaded({ x: p.x, y: 64, z: p.z })); } catch { return false; }
 }
 
+/** Highest water surface on and around a site (a ring `m` blocks wide around its plaza), or undefined if dry. */
+function waterTopNear(dim: Dimension, s: Site, m = 4): number | undefined {
+  const z0 = s.kind === 'lab' ? -12 : -5;
+  let top: number | undefined;
+  for (let lx = -2 - m; lx <= s.W + 1 + m; lx++) for (let lz = z0 - m; lz <= s.D + 1 + m; lz++) {
+    const p = local({ ...s, gy: 0 }, lx, 0, lz);
+    const x = Math.floor(p.x), z = Math.floor(p.z);
+    const y = surfaceY(dim, x, z);
+    if (y === undefined) continue;
+    try { const b = dim.getBlock({ x, y, z }); if (b?.isLiquid && b.typeId.includes('water')) top = Math.max(top ?? -999, y); } catch { /* unloaded */ }
+  }
+  return top;
+}
+/** Town sites stand on dry land: the floor goes at least one block above any water on or around them. */
+const LIFTED: SiteKind[] = ['lab', 'center', 'mart', 'gym', 'elite', 'champion'];
+const lifted = (s: Site) => LIFTED.includes(s.kind) || s.id.startsWith('th');
+
 function groundFor(dim: Dimension, s: Site): number | undefined {
   const ys: number[] = [];
   for (const [lx, lz] of [[0, 0], [s.W - 1, 0], [0, s.D - 1], [s.W - 1, s.D - 1], [(s.W - 1) / 2, (s.D - 1) / 2], [(s.W - 1) / 2, -3], [0, (s.D - 1) / 2], [s.W - 1, (s.D - 1) / 2]]) {
@@ -213,7 +242,22 @@ function groundFor(dim: Dimension, s: Site): number | undefined {
 }
 
 // ------------------------------------------------------------------------------- building
-type Op = [number, number, number, number, number, number, string];
+type Op = [number, number, number, number, number, number, string, (1 | undefined)?];
+/** Fill only where there is air, water or a plant: foundations and banks never cut into real terrain. */
+const SOFT = ['minecraft:air', 'minecraft:water', 'minecraft:flowing_water', 'minecraft:short_grass', 'minecraft:tall_grass', 'minecraft:fern', 'minecraft:large_fern',
+  'minecraft:seagrass', 'minecraft:tall_seagrass', 'minecraft:kelp', 'minecraft:waterlily', 'minecraft:vine', 'minecraft:dead_bush', 'minecraft:snow_layer', 'minecraft:deadbush'];
+function soft(ops: Op[], x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b: string) { ops.push([x0, y0, z0, x1, y1, z1, b, 1]); }
+/** A raised site sits on a stone foundation that goes down into the ground, with stepped grassy banks around it. */
+function groundworks(s: Site): Op[] {
+  const ops: Op[] = [];
+  const z0 = s.kind === 'lab' ? -12 : -5, x0 = -2, x1 = s.W + 1, z1 = s.D + 1;
+  soft(ops, x0, -14, z0, x1, -1, z1, s.kind === 'house' ? 'minecraft:dirt' : 'minecraft:stone_bricks');
+  for (let r = 6; r >= 1; r--) {
+    soft(ops, x0 - r, -14, z0 - r, x1 + r, -r - 1, z1 + r, 'minecraft:dirt');
+    soft(ops, x0 - r, -r, z0 - r, x1 + r, -r, z1 + r, s.theme === 'desert' ? 'minecraft:sand' : 'minecraft:grass_block');
+  }
+  return ops;
+}
 function box(ops: Op[], x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, b: string) { ops.push([x0, y0, z0, x1, y1, z1, b]); }
 function walls(ops: Op[], W: number, D: number, y0: number, y1: number, b: string) {
   box(ops, 0, y0, 0, W - 1, y1, 0, b); box(ops, 0, y0, D - 1, W - 1, y1, D - 1, b);
@@ -292,6 +336,23 @@ function centerOps(s: Site): Op[] {
   box(ops, W - 3, 1, 4, W - 2, 1, 5, 'minecraft:red_wool');
   box(ops, 2, 0, 2, W - 3, 0, 5, 'minecraft:white_concrete');
   box(ops, mid - 1, s.H + 3, mid - 1, mid + 1, s.H + 3, mid + 1, 'minecraft:red_concrete'); // roof sign
+  box(ops, mid, s.H + 4, mid, mid, s.H + 4, mid, 'minecraft:white_concrete');
+  return ops;
+}
+
+function martOps(s: Site): Op[] {
+  const t = THEMES.mart;
+  const ops = commonShell(s, t);
+  const { W, D } = s;
+  const mid = (W - 1) / 2;
+  box(ops, 1, 2, 0, W - 2, 2, 0, t.trim);                                // blue stripe
+  box(ops, mid - 1, 1, 0, mid + 1, 3, 0, 'minecraft:air');
+  box(ops, 1, 1, D - 3, W - 2, 1, D - 3, 'minecraft:smooth_quartz');      // counter
+  box(ops, mid - 1, 2, D - 3, mid - 1, 2, D - 3, 'minecraft:flower_pot');
+  for (const x of [1, W - 2]) { box(ops, x, 1, 2, x, 3, D - 5, 'minecraft:barrel'); }   // stocked shelves
+  box(ops, 3, 1, 3, 3, 2, 5, 'minecraft:bookshelf'); box(ops, W - 4, 1, 3, W - 4, 2, 5, 'minecraft:bookshelf');
+  box(ops, 2, 0, 1, W - 3, 0, D - 4, 'minecraft:light_blue_concrete');
+  box(ops, mid - 1, s.H + 3, mid - 1, mid + 1, s.H + 3, mid + 1, 'minecraft:blue_concrete'); // roof sign
   box(ops, mid, s.H + 4, mid, mid, s.H + 4, mid, 'minecraft:white_concrete');
   return ops;
 }
@@ -376,17 +437,24 @@ function buildSite(dim: Dimension, s: Site) {
     if (ok === undefined) return;                         // not loaded yet: try again later
     if (!ok) { s.skip = true; s.built = true; saveSites(); return; }
   }
-  const gy = groundFor(dim, s);
+  let gy = s.fixGy ?? groundFor(dim, s);
   if (gy === undefined) return;
+  if (lifted(s)) {
+    if (!areaLoaded(dim, s)) return;
+    const wet = waterTopNear(dim, s, 8);
+    if (wet !== undefined && wet >= gy) gy = Math.min(gy + 8, wet + 1);
+  }
   s.gy = gy;
+  delete s.fixGy;
   building.add(s.id);
-  const ops = s.kind === 'center' ? centerOps(s) : s.kind === 'lab' ? labOps(s) : s.kind === 'outpost' ? outpostOps(s) : s.kind === 'house' ? houseOps(s) : gymOps(s);
+  const ops = s.kind === 'center' ? centerOps(s) : s.kind === 'mart' ? martOps(s) : s.kind === 'lab' ? labOps(s) : s.kind === 'outpost' ? outpostOps(s) : s.kind === 'house' ? houseOps(s) : gymOps(s);
+  if (lifted(s)) ops.unshift(...groundworks(s));
   // the lab has a bigger plaza: clear above it too
   if (s.kind === 'lab') ops.unshift([-2, 1, -12, s.W + 1, 6, -5, 'minecraft:air'], [-2, -3, -12, s.W + 1, -1, -5, 'minecraft:stone_bricks']);
   let failed = 0;
   system.runJob((function* () {
-    for (const [x0, y0, z0, x1, y1, z1, b] of ops) {
-      try { dim.fillBlocks(new BlockVolume(local(s, x0, y0, z0), local(s, x1, y1, z1)), b.includes('[') || b.includes('|') ? perm(b, s) : b, { ignoreChunkBoundErrors: true }); }
+    for (const [x0, y0, z0, x1, y1, z1, b, sf] of ops) {
+      try { dim.fillBlocks(new BlockVolume(local(s, x0, y0, z0), local(s, x1, y1, z1)), b.includes('[') || b.includes('|') ? perm(b, s) : b, sf ? { ignoreChunkBoundErrors: true, blockFilter: { includeTypes: SOFT } } : { ignoreChunkBoundErrors: true }); }
       catch (e) { if (failed++ < 3) errorLog(`build ${s.id} ${b}`, e); }
       yield;
     }
@@ -394,6 +462,13 @@ function buildSite(dim: Dimension, s: Site) {
     building.delete(s.id);
     saveSites();
     if (s.kind === 'house') fillHouseChest(dim, s);
+    // anyone standing in the footprint (a rebuilt, lifted building) is put back on top of the new floor
+    for (const pl of onlinePlayers()) {
+      const a = local({ ...s }, -2, 0, -12), b2 = local({ ...s }, s.W + 1, 0, s.D + 1);
+      const l = pl.location;
+      if (l.x >= Math.min(a.x, b2.x) && l.x <= Math.max(a.x, b2.x) + 1 && l.z >= Math.min(a.z, b2.z) && l.z <= Math.max(a.z, b2.z) + 1 && l.y < gy + 1 && l.y > gy - 12)
+        try { pl.teleport({ x: l.x, y: gy + 1, z: l.z }); } catch { /* */ }
+    }
     spawnSiteNpcs(dim, s);
     if (s.kind !== 'house') for (const p of onlinePlayers()) if (dist2(p.location, { x: s.cx, y: 0, z: s.cz }) < 96) p.sendMessage(`§7[DBMon] §f${siteTitle(s)}§7 appeared nearby!`);
   })());
@@ -402,6 +477,7 @@ function buildSite(dim: Dimension, s: Site) {
 export function siteTitle(s: Site): string {
   if (s.kind === 'lab') return "Professor Quill's Lab";
   if (s.kind === 'center') return 'DBMon Center';
+  if (s.kind === 'mart') return 'DBMon Mart';
   if (s.kind === 'gym') return LEAGUE.gyms[s.index ?? 0].gym;
   if (s.kind === 'elite') return `Elite Hall of ${LEAGUE.elite[s.index ?? 0].name}`;
   if (s.kind === 'outpost') return 'Team Hollow Outpost';
@@ -433,7 +509,12 @@ function spawnSiteNpcs(dim: Dimension, s: Site) {
   for (const n of s.npcs) {
     const at = spot(s, n.at[0], n.at[1], n.at[2]);
     const exists = dim.getEntities({ type: 'dbmon:npc', tags: [`dbm_npcid:${s.id}:${n.id}`], location: at, maxDistance: 48 });
-    if (exists.length) { for (const extra of exists.slice(1)) try { extra.remove(); } catch { /* */ } continue; }
+    if (exists.length) {
+      for (const extra of exists.slice(1)) try { extra.remove(); } catch { /* */ }
+      if (!n.wander && dist2(exists[0].location, at) > 2.25) try { exists[0].teleport(at); } catch { /* */ }
+      else if (exists[0].location.y < at.y - 0.5) try { exists[0].teleport({ ...exists[0].location, y: at.y }); } catch { /* */ }
+      continue;
+    }
     spawnNpc(dim, at, { id: n.id, role: n.role, site: s.id, name: n.name }, spot(s, (s.W - 1) / 2, 1, -2), n.wander);
   }
   if (s.kind === 'lab') {
@@ -477,6 +558,15 @@ function townHouses(S: { x: number; z: number }): Site[] {
   return spots.map(([dx, dz], i) => houseSite(`th${i}`, { x: S.x + dx, z: S.z + dz }, ['oak', 'birch', 'spruce', 'birch', 'oak'][i], { x: S.x + dx, z: S.z }));
 }
 
+/** The neighbourhood grows: a DBMon Mart on the south street and three more cottages at the ends of the streets. */
+function townExtras(S: { x: number; z: number }): Site[] {
+  const mc = { x: S.x - 24, z: S.z + 30 };
+  const mart: Site = { id: 'mart_0', kind: 'mart', cx: mc.x, cz: mc.z, ...cardinalToward(mc, { x: mc.x, z: S.z }), W: 11, D: 9, H: 5, theme: 'mart',
+    npcs: [{ id: 'clerk', role: 'clerk', name: 'Clerk Pia', at: [5, 1, 7] }] };
+  const more: [number, number, string][] = [[26, 29, 'spruce'], [-27, -21, 'spruce'], [33, -21, 'birch']];
+  return [mart, ...more.map(([dx, dz, v], i) => houseSite(`th${5 + i}`, { x: S.x + dx, z: S.z + dz }, v, { x: S.x + dx, z: S.z }))];
+}
+
 /** true = good spot, false = unsuitable, undefined = not loaded yet. Every column of the house and its yard is
  *  checked (dry, flat, not a forest), then a ring further out (no cliff, ravine or mountain side next to it).
  *  Columns inside another site (a neighbour's house in the town, the lab...) are ignored. */
@@ -494,17 +584,19 @@ function houseSpotOk(dim: Dimension, s: Site): boolean | undefined {
     try { top = dim.getTopmostBlock({ x, z }); } catch { return undefined; }
     if (!top) return undefined;
     const id = top.typeId;
-    if (top.isLiquid || /water|lava|ice|kelp|seagrass|bubble/.test(id)) return false;
+    const town = s.id.startsWith('th');
+    if (/lava/.test(id)) return false;
+    if (!town && (top.isLiquid || /water|ice|kelp|seagrass|bubble/.test(id))) return false;
     if (/leaves|log/.test(id)) trees++;
     const y = surfaceY(dim, x, z);
     if (y === undefined) return undefined;
     // the ground itself must be dry, too (no shallow water under lily pads or plants)
-    try { const g = dim.getBlock({ x, y, z }); if (!g || g.isLiquid || g.typeId.includes('water')) return false; } catch { return undefined; }
+    try { const g = dim.getBlock({ x, y, z }); if (!g) return undefined; if (!town && (g.isLiquid || g.typeId.includes('water'))) return false; } catch { return undefined; }
     ys.push(y); n++;
   }
   if (n < 40) return false;
   const spread = Math.max(...ys) - Math.min(...ys);
-  if (spread > (s.id.startsWith('th') ? 4 : 2) || trees / n > 0.22) return false;
+  if (spread > (s.id.startsWith('th') ? 6 : 2) || (!s.id.startsWith('th') && trees / n > 0.22)) return false;
   const med = [...ys].sort((a, b) => a - b)[Math.floor(ys.length / 2)];
   for (let lx = -9; lx <= s.W + 8; lx++) for (let lz = -12; lz <= s.D + 8; lz++) {
     if (lx >= -3 && lx <= s.W + 2 && lz >= -6 && lz <= s.D + 2) continue;    // inside: already checked
@@ -514,7 +606,7 @@ function houseSpotOk(dim: Dimension, s: Site): boolean | undefined {
     let y;
     try { if (!dim.isChunkLoaded({ x, y: 64, z })) return undefined; y = surfaceY(dim, x, z); } catch { return undefined; }
     if (y === undefined) return undefined;
-    if (Math.abs(y - med) > 5) return false;
+    if (Math.abs(y - med) > (s.id.startsWith('th') ? 9 : 5)) return false;
   }
   return true;
 }
@@ -716,7 +808,7 @@ function townDecor(dim: Dimension, S: { x: number; z: number }) {
   const path = resolveAny(['minecraft:dirt_path', 'minecraft:grass_path', 'minecraft:gravel']);
   const gravel = resolveAny(['minecraft:gravel']);
   const air = resolveAny(['minecraft:air']);
-  const town = sites.filter((h) => h.id.startsWith('th') && !h.skip);
+  const town = sites.filter((h) => (h.id.startsWith('th') || h.id === 'mart_0') && !h.skip);
   const inBuilding = (x: number, z: number) => sites.some((o) => {
     if (Math.abs(o.cx - x) > 20 || Math.abs(o.cz - z) > 20) return false;
     const a = local({ ...o, gy: 0 }, -1, 0, -1), b = local({ ...o, gy: 0 }, o.W, 0, o.D);
@@ -727,9 +819,11 @@ function townDecor(dim: Dimension, S: { x: number; z: number }) {
     for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) cols.set(`${x},${z}`, [x, z]);
   };
   // two streets in front of the cottage rows, and a cross street through the plaza between the lab and the Center
-  strip(S.x - 20, S.z - 11, S.x + 24, S.z - 10);
-  strip(S.x - 12, S.z + 19, S.x + 16, S.z + 20);
+  strip(S.x - 32, S.z - 11, S.x + 38, S.z - 10);
+  strip(S.x - 30, S.z + 19, S.x + 32, S.z + 20);
   strip(S.x - 1, S.z - 10, S.x + 1, S.z + 19);
+  // a ring path around the fountain in the middle of the cross street
+  strip(S.x - 4, S.z - 8, S.x + 4, S.z - 2);
   // each cottage's front path joins its street
   for (const h of town) {
     const a = local({ ...h, gy: 0 }, (h.W - 1) / 2, 0, -4);
@@ -737,8 +831,9 @@ function townDecor(dim: Dimension, S: { x: number; z: number }) {
     strip(Math.floor(a.x), Math.floor(a.z), Math.floor(a.x), street);
   }
   const lamps: [number, number][] = [];
-  for (let x = S.x - 16; x <= S.x + 22; x += 10) lamps.push([x, S.z - 8]);
-  for (let x = S.x - 10; x <= S.x + 14; x += 10) lamps.push([x, S.z + 17]);
+  for (let x = S.x - 28; x <= S.x + 34; x += 10) lamps.push([x, S.z - 8]);
+  for (let x = S.x - 26; x <= S.x + 30; x += 10) lamps.push([x, S.z + 17]);
+  const planks = resolveAny(['minecraft:spruce_planks']);
   system.runJob((function* () {
     let n = 0;
     for (const [x, z] of cols.values()) {
@@ -747,7 +842,10 @@ function townDecor(dim: Dimension, S: { x: number; z: number }) {
         const y = surfaceY(dim, x, z);
         if (y === undefined) continue;
         const b = dim.getBlock({ x, y, z });
-        if (!b || !PAVEABLE.test(b.typeId)) continue;
+        if (!b) continue;
+        // shallow water on the way (a swamp, a pond): a plank boardwalk instead of a gap
+        if (b.typeId === 'minecraft:water' && planks) { b.setPermutation(planks); continue; }
+        if (!PAVEABLE.test(b.typeId)) continue;
         const above = dim.getBlock({ x, y: y + 1, z });
         if (above && PLANT.test(above.typeId) && air) above.setPermutation(air);
         const p = /sand/.test(b.typeId) ? gravel : path;
@@ -770,10 +868,35 @@ function townDecor(dim: Dimension, S: { x: number; z: number }) {
       } catch { /* unloaded */ }
       yield;
     }
+    fountain(dim, S.x, S.z - 5);
+    yield;
     decorDone = true;
     decorBusy = false;
     worldSet(DECOR_KEY, true);
   })());
+}
+
+/** A small stone fountain in the town square (only on dry, flat ground). */
+function fountain(dim: Dimension, cx: number, cz: number) {
+  try {
+    const ys: number[] = [];
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      const y = surfaceY(dim, cx + dx, cz + dz);
+      const b = y === undefined ? undefined : dim.getBlock({ x: cx + dx, y, z: cz + dz });
+      if (y === undefined || !b || b.isLiquid) return;
+      ys.push(y);
+    }
+    if (Math.max(...ys) - Math.min(...ys) > 1) return;
+    const y = Math.max(...ys);
+    const put = (x: number, yy: number, z: number, id: string) => { const p = resolveAny([id]); const t = dim.getBlock({ x, y: yy, z }); if (p && t) t.setPermutation(p); };
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      const rim = Math.abs(dx) === 2 || Math.abs(dz) === 2;
+      for (let yy = y - 1; yy <= y + 3; yy++) if (yy > y || !rim) put(cx + dx, yy, cz + dz, 'minecraft:air');
+      if (rim) { put(cx + dx, y, cz + dz, 'minecraft:stone_bricks'); put(cx + dx, y + 1, cz + dz, 'minecraft:stone_brick_slab'); }
+      else { put(cx + dx, y - 1, cz + dz, 'minecraft:stone_bricks'); if (dx || dz) put(cx + dx, y, cz + dz, 'minecraft:water'); }
+    }
+    put(cx, y, cz, 'minecraft:chiseled_stone_bricks'); put(cx, y + 1, cz, 'minecraft:stone_brick_wall'); put(cx, y + 2, cz, 'minecraft:sea_lantern');
+  } catch { /* unloaded */ }
 }
 
 let tickNo = 0;
@@ -797,8 +920,30 @@ export function worldTick() {
     const near = players.some((p) => dist2(p.location, { x: s.cx, y: 0, z: s.cz }) < (s.kind === 'house' ? 64 : 80));
     if (!near) continue;
     if (!s.built) { if (areaLoaded(dim, s)) buildSite(dim, s); continue; }
+    if (lifted(s) && !building.has(s.id) && areaLoaded(dim, s) && !floodChecked.has(s.id)) { floodChecked.add(s.id); if (floodRepair(dim, s)) continue; }
     if (tickNo % 3 === 0 && areaLoaded(dim, s)) spawnSiteNpcs(dim, s);
   }
+}
+
+/** A town building built before the water fix may stand in water: water on its floor, its plaza or just above. Then
+ *  it is rebuilt one block above the water, on a foundation (the old one stays buried underneath). Checked once per
+ *  session per building; true if a rebuild started. */
+const floodChecked = new Set<string>();
+function floodRepair(dim: Dimension, s: Site): boolean {
+  if (s.gy === undefined) return false;
+  const z0 = s.kind === 'lab' ? -12 : -5;
+  let wet = -999;
+  for (let lx = -2; lx <= s.W + 1; lx++) for (let lz = z0; lz <= s.D + 1; lz++) for (let ly = 0; ly <= 2; ly++) {
+    const p = local(s, lx, ly, lz);
+    try { const b = dim.getBlock(p); if (b && (b.isLiquid || b.typeId.includes('water')) && b.typeId.includes('water')) wet = Math.max(wet, p.y); } catch { return false; }
+  }
+  if (wet === -999) return false;
+  const around = waterTopNear(dim, s, 3);
+  s.fixGy = Math.min(s.gy + 8, Math.max(wet, around ?? -999) + 1);
+  s.built = false;
+  saveSites();
+  buildSite(dim, s);
+  return true;
 }
 
 /** Nearest site of a kind to a location (for respawn points / map). */
