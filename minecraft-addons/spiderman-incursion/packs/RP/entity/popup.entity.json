@@ -1,0 +1,20 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:popup",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/empty"
+      },
+      "geometry": {
+        "default": "geometry.spidey.empty"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ]
+    }
+  }
+}

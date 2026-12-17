@@ -9,9 +9,10 @@ export interface Settings {
   hud: boolean;        // status action bar
   cinematics: boolean; // story cutscenes
   tricks: boolean;     // flips when letting go of a web
+  crimes: boolean;     // random street crimes near you
 }
 
-export type StatKey = 'strength' | 'durability' | 'health' | 'agility' | 'webs' | 'sense';
+export type StatKey = 'strength' | 'durability' | 'health' | 'speed' | 'webs' | 'sense';
 
 export interface Hero {
   level: number;
@@ -28,6 +29,7 @@ export interface Stats {
   bosses: number;
   dodges: number;
   episodes: number;
+  crimes: number;
 }
 
 export interface Home { x: number; y: number; z: number; dim: string }
@@ -51,7 +53,12 @@ export interface PData {
   episodeUntil: number;
   hero: Hero;
   seenCine: string[];
-  abilities: string[]; // ability items ever granted (they return if lost)
+  abilities: string[]; // abilities ever granted (their items return if lost)
+  hiddenAbilities: string[]; // optional abilities switched off in Spider Wheel > Abilities
+  gadget: string;      // selected gadget
+  symPower: string;    // selected symbiote power
+  mods: string[];      // equipped suit mods (2 slots)
+  skills: string[];    // unlocked skills
 }
 
 const KEY = 'spidey:data';
@@ -69,15 +76,21 @@ export function defaults(): PData {
     prog: 0,
     done: [],
     echoes: [],
-    stats: { swing: 0, webs: 0, zips: 0, kills: 0, bosses: 0, dodges: 0, episodes: 0 },
+    stats: { swing: 0, webs: 0, zips: 0, kills: 0, bosses: 0, dodges: 0, episodes: 0, crimes: 0 },
     settings: {
       sense: true, skyAnchor: true, music: true, cling: true, unlockAll: false, hud: true, cinematics: true, tricks: true,
+      crimes: true,
     },
     welcomed: false,
     episodeUntil: 0,
-    hero: { level: 1, xp: 0, points: 2, ranks: { strength: 0, durability: 0, health: 0, agility: 0, webs: 0, sense: 0 } },
+    hero: { level: 1, xp: 0, points: 5, ranks: { strength: 0, durability: 0, health: 0, speed: 0, webs: 0, sense: 0 } },
     seenCine: [],
     abilities: [],
+    hiddenAbilities: [],
+    gadget: 'bomb',
+    symPower: 'lash',
+    mods: [],
+    skills: [],
   };
 }
 
@@ -104,6 +117,9 @@ export function data(p: Player): PData {
         },
         seenCine: Array.isArray(parsed.seenCine) ? parsed.seenCine : [],
         abilities: Array.isArray(parsed.abilities) ? parsed.abilities : [],
+        hiddenAbilities: Array.isArray(parsed.hiddenAbilities) ? parsed.hiddenAbilities : [],
+        mods: Array.isArray(parsed.mods) ? parsed.mods : [],
+        skills: Array.isArray(parsed.skills) ? parsed.skills : [],
       };
       d.v = 2;
     }

@@ -336,6 +336,45 @@ def build():
                            'leftLeg': {'rotation': [f'-35 * {cr} - 5 * {bl}', 0, f'-22 * {bl}']},
                            'head': {'rotation': [f'20 * {cr} - 30 * {bl}', 0, 0]}}, 1.0, cancel=False)
 
+    # ------------------------------------------------------------------ fighting stance
+    # Holding Spider Strike near enemies: fists up in a guard, shoulders turned, a light bounce.
+    # Only the arms, body and head are posed, so the vanilla legs keep walking and strafing.
+    bob = 'math.sin(q.life_time * 260.0)'
+    stance = {
+        'rightArm': {'rotation': rot(f'-58 + {bob} * 4', 22, -6)},
+        'leftArm': {'rotation': rot(f'-78 - {bob} * 4', -30, 8)},
+        'body': {'rotation': rot(f'8 + {bob} * 1.5', -16, 0)},
+        'head': {'rotation': rot(-6, 14, 0)},
+    }
+    st = with_cancel(stance)
+    for leg in ('rightLeg', 'leftLeg'):
+        st.pop(leg, None)
+    A['stance'] = {'loop': True, 'animation_length': 600, 'bones': st}
+
+    # focus heal: hands pull in to the chest, then a deep breath with the chest out and arms open
+    a = env(0.12, 0.45, 0.6)
+    b = f'({FP} * math.clamp((q.anim_time - 0.45) / 0.25, 0.0, 1.0) * math.clamp((1.3 - q.anim_time) / 0.4, 0.0, 1.0))'
+    A['breathe'] = one_shot({
+        'rightArm': {'rotation': [f'-70 * {a} - 20 * {b}', f'40 * {a}', f'-10 * {a} + 55 * {b}']},
+        'leftArm': {'rotation': [f'-70 * {a} - 20 * {b}', f'-40 * {a}', f'10 * {a} - 55 * {b}']},
+        'body': {'rotation': [f'10 * {a} - 8 * {b}', 0, 0]},
+        'head': {'rotation': [f'12 * {a} - 22 * {b}', 0, 0]},
+    }, 1.3)
+
+    # venom rage: hunch down, then rear up with the arms thrown wide and the head back
+    a = env(0.15, 0.4, 0.55)
+    b = f'({FP} * math.clamp((q.anim_time - 0.4) / 0.15, 0.0, 1.0) * math.clamp((1.5 - q.anim_time) / 0.5, 0.0, 1.0))'
+    shake = 'math.sin(q.anim_time * 2200.0)'
+    A['roar'] = one_shot({
+        'root': {'position': [0, f'-3 * {a}', 0]},
+        'rightArm': {'rotation': [f'-30 * {a} - 40 * {b} + 4 * {shake} * {b}', f'-20 * {b}', f'-8 * {a} + 105 * {b}']},
+        'leftArm': {'rotation': [f'-30 * {a} - 40 * {b} - 4 * {shake} * {b}', f'20 * {b}', f'8 * {a} - 105 * {b}']},
+        'body': {'rotation': [f'24 * {a} - 14 * {b}', 0, 0]},
+        'head': {'rotation': [f'20 * {a} - 38 * {b} + 3 * {shake} * {b}', 0, 0]},
+        'rightLeg': {'rotation': [f'-28 * {a} - 4 * {b}', 0, f'14 * {b}']},
+        'leftLeg': {'rotation': [f'-28 * {a} - 4 * {b}', 0, f'-14 * {b}']},
+    }, 1.5)
+
     # ------------------------------------------------------------------ cutscene moves
     def win(t0, t1, t2, t3):
         """0 -> 1 between t0..t1, hold, 1 -> 0 between t2..t3 (seconds), first-person safe."""
@@ -376,6 +415,7 @@ def build():
 
 
 POSES = ['swing_r', 'swing_l', 'release_front', 'release_back', 'release_spin', 'release_side', 'fall', 'glide',
-         'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll']
+         'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll', 'stance']
 ACTS = ['thwip_r', 'thwip_l', 'thwip_both', 'jab', 'hook', 'kick', 'uppercut', 'spin_kick', 'slam', 'web_strike',
-        'yank', 'dodge_l', 'dodge_r', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop']
+        'yank', 'dodge_l', 'dodge_r', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop',
+        'breathe', 'roar']

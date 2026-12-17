@@ -61,8 +61,9 @@ def glow(base, m, color, radius=14, strength=1.0):
     return out
 
 
-def finish(img, outline=(14, 12, 20, 255)):
+def finish(img, outline=(14, 12, 20, 255), size=None):
     """Scale down and add a 1px outline around the opaque shape."""
+    OUT = size or globals()['OUT']
     small = img.resize((OUT, OUT), Image.LANCZOS)
     a = small.getchannel('A').point(lambda v: 255 if v > 60 else 0)
     grown = a.filter(ImageFilter.MaxFilter(3))
@@ -287,10 +288,254 @@ def web_shooter():
     return finish(img)
 
 
+# ---------------------------------------------------------------------------- ability badges (64x64)
+BADGE = 64
+
+
+def badge(ring_hi, ring_lo, inner_hi='#2a2436', inner_lo='#07060c'):
+    """Round ability badge: metallic coloured ring, dark glassy disc. Returns (image, inner mask)."""
+    img = layer()
+    outer = mask()
+    ImageDraw.Draw(outer).ellipse([6, 6, 250, 250], fill=255)
+    fill(img, outer, gradient(rgba(ring_hi), rgba(ring_lo), angle=70))
+    # bevel highlight on the ring
+    hl = mask()
+    ImageDraw.Draw(hl).arc([14, 14, 242, 242], 200, 300, fill=180, width=8)
+    fill(img, hl.filter(ImageFilter.GaussianBlur(3)), rgba('#ffffff', 200))
+    inner = mask()
+    ImageDraw.Draw(inner).ellipse([30, 30, 226, 226], fill=255)
+    fill(img, inner, gradient(rgba(inner_hi), rgba(inner_lo), radial=True, center=(0.42, 0.36), radius=0.62))
+    # inner rim shadow
+    rim = mask()
+    ImageDraw.Draw(rim).ellipse([30, 30, 226, 226], outline=255, width=6)
+    fill(img, rim.filter(ImageFilter.GaussianBlur(2)), rgba('#000000', 200))
+    return img, inner
+
+
+def gloss(img, inner):
+    g = mask()
+    ImageDraw.Draw(g).ellipse([52, 40, 204, 132], fill=60)
+    g = ImageChops.multiply(g.filter(ImageFilter.GaussianBlur(10)), inner)
+    fill(img, g, rgba('#ffffff'))
+    return img
+
+
+def ab_swing(organic=False):
+    ring = ('#ff8be0', '#7a1466') if organic else ('#7fd4ff', '#0d3d8a')
+    img, inner = badge(*ring)
+    glyph = layer()
+    # anchor splat top-left, web arc down to a swinging spider emblem bottom-right
+    web = mask()
+    dw = ImageDraw.Draw(web)
+    web_splat(dw, 70, 70, 26, 255, width=5, rings=1, spokes=7, start=0.3)
+    dw.line([(70, 70), (120, 130), (166, 168)], fill=255, width=9, joint='curve')
+    # motion arc
+    dw.arc([40, 60, 220, 240], 20, 75, fill=150, width=6)
+    dw.arc([30, 50, 230, 250], 25, 70, fill=90, width=4)
+    glyph = glow(glyph, web, rgba('#ffd2f4' if organic else '#bff0ff'), radius=8, strength=1.4)
+    fill(glyph, web, rgba('#ffffff'))
+    em = mask()
+    spider_emblem(ImageDraw.Draw(em), 170, 170, 34, 255)
+    glyph = glow(glyph, em, rgba('#ff2a2a'), radius=6, strength=1.2)
+    fill(glyph, em, gradient(rgba('#ff4a4a'), rgba('#a00c12'), angle=90))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def ab_webs(organic=False):
+    ring = ('#ffb3f0', '#8a1a78') if organic else ('#ffffff', '#6a7488')
+    img, inner = badge(*ring)
+    glyph = layer()
+    # a web ball flying left-to-right with speed lines
+    sl = mask()
+    ds = ImageDraw.Draw(sl)
+    for k, (y, ln) in enumerate([(104, 80), (128, 96), (152, 76)]):
+        ds.line([(150 - ln, y), (138, y)], fill=200 - k * 30, width=8)
+    fill(glyph, sl, rgba('#d8f4ff'))
+    ball = mask()
+    db = ImageDraw.Draw(ball)
+    web_splat(db, 166, 128, 46, 255, width=7, rings=2, spokes=9, start=0.2)
+    glyph = glow(glyph, ball, rgba('#ff9ae6' if organic else '#bff0ff'), radius=10, strength=1.5)
+    fill(glyph, ball, rgba('#ffffff'))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def ab_strike():
+    img, inner = badge('#ff6a5a', '#7a0a10')
+    glyph = layer()
+    # impact burst
+    burst = mask()
+    pts = []
+    for k in range(16):
+        r = 92 if k % 2 == 0 else 48
+        a = k * math.pi / 8 + 0.2
+        pts.append((150 + math.cos(a) * r, 112 + math.sin(a) * r))
+    ImageDraw.Draw(burst).polygon(pts, fill=255)
+    fill(glyph, burst, gradient(rgba('#ffe36a'), rgba('#ff7a1a'), radial=True, center=(0.58, 0.44), radius=0.35))
+    # gloved fist punching up-right
+    fist = mask()
+    df = ImageDraw.Draw(fist)
+    df.line([(60, 220), (110, 166)], fill=255, width=58)
+    df.rounded_rectangle([88, 92, 176, 176], radius=22, fill=255)
+    fist = fist.rotate(18, resample=Image.BICUBIC, center=(128, 140))
+    fill(glyph, fist, gradient(rgba('#ff4040'), rgba('#7a060c'), angle=60))
+    kn = mask()
+    dk = ImageDraw.Draw(kn)
+    for k in range(3):
+        dk.line([(104 + k * 22, 102), (104 + k * 22, 128)], fill=255, width=5)
+    kn = ImageChops.multiply(kn.rotate(18, resample=Image.BICUBIC, center=(128, 140)), fist)
+    fill(glyph, kn, rgba('#3c0306', 220))
+    cuff = mask()
+    ImageDraw.Draw(cuff).line([(52, 232), (78, 204)], fill=255, width=60)
+    cuff = ImageChops.multiply(cuff.rotate(18, resample=Image.BICUBIC, center=(128, 140)), fist)
+    fill(glyph, cuff, gradient(rgba('#3a74ff'), rgba('#0d2470'), angle=60))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def ab_gadgets():
+    img, inner = badge('#ffe26a', '#8a5a06')
+    glyph = layer()
+    web = mask()
+    web_splat(ImageDraw.Draw(web), 128, 128, 92, 255, width=6, rings=2, spokes=10, start=0.15)
+    glyph = glow(glyph, web, rgba('#c8f0ff'), radius=8, strength=1.2)
+    fill(glyph, web, rgba('#f4fbff'))
+    bomb = mask()
+    ImageDraw.Draw(bomb).ellipse([90, 90, 166, 166], fill=255)
+    fill(glyph, bomb, gradient(rgba('#8a94a8'), rgba('#1a1e28'), radial=True, center=(0.44, 0.42), radius=0.18))
+    core = mask()
+    ImageDraw.Draw(core).ellipse([114, 114, 142, 142], fill=255)
+    glyph = glow(glyph, core, rgba('#ff2a2a'), radius=8, strength=1.6)
+    fill(glyph, core, gradient(rgba('#ffd0d0'), rgba('#ff2020'), radial=True, center=(0.5, 0.5), radius=0.06))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def ab_sense():
+    img, inner = badge('#ffb84a', '#8a3a06', '#3a1408', '#0a0302')
+    glyph = layer()
+    # tingle: wavy lines radiating from a head silhouette
+    waves = mask()
+    dw = ImageDraw.Draw(waves)
+    for k in range(9):
+        a = -math.pi + k * math.pi / 8
+        pts = []
+        for j in range(9):
+            t = j / 8
+            r = 58 + t * 52
+            off = math.sin(t * math.pi * 3) * 0.09
+            pts.append((128 + math.cos(a + off) * r, 140 + math.sin(a + off) * r))
+        dw.line(pts, fill=255, width=7, joint='curve')
+    glyph = glow(glyph, waves, rgba('#ffde6a'), radius=8, strength=1.4)
+    fill(glyph, waves, rgba('#fff2b0'))
+    head = mask()
+    dh = ImageDraw.Draw(head)
+    dh.ellipse([86, 84, 170, 184], fill=255)
+    dh.rectangle([96, 160, 160, 210], fill=255)
+    fill(glyph, head, gradient(rgba('#ff4a4a'), rgba('#7a0a10'), angle=90))
+    eyes = mask()
+    de = ImageDraw.Draw(eyes)
+    de.polygon([(96, 122), (122, 128), (118, 146), (100, 140)], fill=255)
+    de.polygon([(160, 122), (134, 128), (138, 146), (156, 140)], fill=255)
+    fill(glyph, eyes, rgba('#f4f8ff'))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def ab_symbiote():
+    img, inner = badge('#9a6aff', '#20063a', '#16121e', '#000000')
+    glyph = Image.open(_tmp_symbiote()).convert('RGBA') if False else symbiote_art()
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def symbiote_art():
+    img = layer()
+    body = mask()
+    d = ImageDraw.Draw(body)
+    for a, ln, bend in [(-150, 100, 0.5), (-100, 104, -0.4), (-40, 102, 0.45), (15, 96, -0.5), (70, 100, 0.4),
+                        (120, 96, -0.45), (170, 90, 0.5)]:
+        r = math.radians(a)
+        pts = []
+        for k in range(14):
+            t = k / 13
+            ang = r + math.sin(t * math.pi * 1.3) * bend
+            pts.append((128 + math.cos(ang) * ln * t, 128 + math.sin(ang) * ln * t))
+        for k in range(13):
+            w = int(24 * (1 - k / 13) + 4)
+            d.line([pts[k], pts[k + 1]], fill=255, width=w)
+    d.ellipse([78, 78, 178, 178], fill=255)
+    img = glow(img, body, rgba('#7a3cff'), radius=7, strength=1.0)
+    fill(img, body, gradient(rgba('#34344a'), rgba('#020205'), radial=True, center=(0.42, 0.38), radius=0.4))
+    em = mask()
+    spider_emblem(ImageDraw.Draw(em), 128, 128, 42, 255)
+    fill(img, em, gradient(rgba('#ffffff'), rgba('#c9cfe0'), angle=90))
+    return img
+
+
+def spider_wheel():
+    img, inner = badge('#ff5a4a', '#5a0408', '#2a0a10', '#060104')
+    glyph = layer()
+    # the wheel: eight segments around a hub, like a gear
+    wheel = mask()
+    dw = ImageDraw.Draw(wheel)
+    for k in range(8):
+        a0 = k * 45 - 90 + 4
+        dw.pieslice([46, 46, 210, 210], a0, a0 + 37, fill=255)
+    dw.ellipse([86, 86, 170, 170], fill=0)
+    seg = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    fill(seg, wheel, gradient(rgba('#ff6a6a'), rgba('#8a0c14'), angle=80))
+    # highlight the top segment like a selection
+    sel = mask()
+    ImageDraw.Draw(sel).pieslice([46, 46, 210, 210], -90 - 18.5 + 4, -90 + 18.5, fill=255)
+    sel = ImageChops.multiply(sel, wheel)
+    glyph.alpha_composite(seg)
+    glyph = glow(glyph, sel, rgba('#ffe06a'), radius=8, strength=1.3)
+    fill(glyph, sel, gradient(rgba('#fff2a0'), rgba('#ffb020'), angle=90))
+    hub = mask()
+    ImageDraw.Draw(hub).ellipse([96, 96, 160, 160], fill=255)
+    fill(glyph, hub, gradient(rgba('#f0f2f8'), rgba('#7a8294'), angle=80))
+    em = mask()
+    spider_emblem(ImageDraw.Draw(em), 128, 126, 20, 255)
+    fill(glyph, em, rgba('#b00c14'))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def ab_power():
+    """Suit Power: a gold ring around a bursting red spider emblem."""
+    img, inner = badge('#ffe27a', '#8a5a06', '#2a0a0e', '#070103')
+    glyph = layer()
+    rays = mask()
+    dr = ImageDraw.Draw(rays)
+    for k in range(12):
+        a = k * math.pi / 6
+        w = 0.09 if k % 2 else 0.14
+        r0, r1 = 46, 104 if k % 2 else 112
+        dr.polygon([(128 + math.cos(a - w) * r0, 128 + math.sin(a - w) * r0),
+                    (128 + math.cos(a) * r1, 128 + math.sin(a) * r1),
+                    (128 + math.cos(a + w) * r0, 128 + math.sin(a + w) * r0)], fill=255)
+    glyph = glow(glyph, rays, rgba('#ffcc40'), radius=10, strength=1.3)
+    fill(glyph, rays, gradient(rgba('#fff6c0'), rgba('#ffb020'), radial=True, center=(0.5, 0.5), radius=0.5))
+    em = mask()
+    spider_emblem(ImageDraw.Draw(em), 128, 128, 50, 255)
+    glyph = glow(glyph, em, rgba('#ff2020'), radius=8, strength=1.4)
+    fill(glyph, em, gradient(rgba('#ff5a50'), rgba('#9a0810'), angle=90))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
 ICONS = {
-    'organic_webs': organic_webs,
-    'web_gadgets': web_gadgets,
-    'symbiote_powers': symbiote_powers,
-    'spider_phone': spider_phone,
     'web_shooter': web_shooter,
+    'ab_power': ab_power,
+    'ab_swing': ab_swing,
+    'ab_swing_organic': lambda: ab_swing(True),
+    'ab_webs': ab_webs,
+    'ab_webs_organic': lambda: ab_webs(True),
+    'ab_strike': ab_strike,
+    'ab_gadgets': ab_gadgets,
+    'ab_sense': ab_sense,
+    'ab_symbiote': ab_symbiote,
+    'spider_wheel': spider_wheel,
 }

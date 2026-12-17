@@ -65,20 +65,38 @@
     "spidey_web_shooter": {
       "textures": "textures/spidey/items/web_shooter"
     },
-    "spidey_organic_webs": {
-      "textures": "textures/spidey/items/organic_webs"
+    "spidey_ab_swing": {
+      "textures": "textures/spidey/items/ab_swing"
     },
-    "spidey_web_gadgets": {
-      "textures": "textures/spidey/items/web_gadgets"
+    "spidey_ab_swing_organic": {
+      "textures": "textures/spidey/items/ab_swing_organic"
     },
-    "spidey_symbiote_powers": {
-      "textures": "textures/spidey/items/symbiote_powers"
+    "spidey_ab_webs": {
+      "textures": "textures/spidey/items/ab_webs"
+    },
+    "spidey_ab_webs_organic": {
+      "textures": "textures/spidey/items/ab_webs_organic"
+    },
+    "spidey_ab_strike": {
+      "textures": "textures/spidey/items/ab_strike"
+    },
+    "spidey_ab_gadgets": {
+      "textures": "textures/spidey/items/ab_gadgets"
+    },
+    "spidey_ab_sense": {
+      "textures": "textures/spidey/items/ab_sense"
+    },
+    "spidey_ab_symbiote": {
+      "textures": "textures/spidey/items/ab_symbiote"
+    },
+    "spidey_ab_power": {
+      "textures": "textures/spidey/items/ab_power"
+    },
+    "spidey_spider_wheel": {
+      "textures": "textures/spidey/items/spider_wheel"
     },
     "spidey_web_fluid": {
       "textures": "textures/spidey/items/web_fluid"
-    },
-    "spidey_spider_phone": {
-      "textures": "textures/spidey/items/spider_phone"
     },
     "spidey_arachnid_hormone": {
       "textures": "textures/spidey/items/arachnid_hormone"

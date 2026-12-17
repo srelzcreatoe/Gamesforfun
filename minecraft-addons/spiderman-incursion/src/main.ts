@@ -1,30 +1,38 @@
 import {
   ButtonState, Entity, InputButton, ItemStack, Player, ScriptEventSource, system, Vector3, world,
 } from '@minecraft/server';
-import { ensureAbilities } from './abilities';
+import { abilityOf, ABILITIES, ABILITY_ITEMS, ensureAbilities } from './abilities';
 import { onBossDeath, onBossHurt, forgetBrain, tickBosses } from './bosses';
 import { progress } from './bus';
 import { abort as abortCinematic, biteScene, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
-import { dropCombat, killXp, onMeleeHit, useSymbiotePower } from './combat';
+import { dropBuffs } from './buffs';
+import { dropCombat, killXp, onMeleeHit, strikePress } from './combat';
+import { activeCrime, dropCrime, startCrime, tickCrimes } from './crimes';
+import { dropHud, tickHud } from './hud';
+import {
+  absorbHit, onKitDeath, ammo, cooldown, dropKit, focusHeal, resetCooldowns, selectedGadget, selectedSym, selectGadget, shieldState,
+  tickKit, useGadget, useSuitPower, useSymbiote, webShotAbility,
+} from './kit';
+import { sweepProps } from './lines';
 import { forgetEffects } from './effects';
 import { dropMusic, noteSwing, tickMusic } from './music';
 import { dropPose } from './pose';
-import { addXp } from './stats';
-import { data, flush, forget, save, wdata, wsave } from './data';
+import { addXp, spend } from './stats';
+import { data, flush, forget, save, StatKey, wdata, wsave } from './data';
 import {
   buildCity, enterCity, ensureCityEntities, exitCity, inCity, onCityDeath, removeFog, tickCityPlayer, tickRifts,
   toWorld, ORIGIN,
 } from './incursion';
 import {
-  bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, statusLine, tickMutation,
+  bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, tickMutation,
 } from './mutation';
 import {
-  dropState, onButton, onPlayerHurt, onWebBallHit, release, setVelocity, state, tickPowers, useGadget, useWebTool,
-  WEB_TOOLS, webPress, webRelease,
+  dropState, onButton, onPlayerHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
+  useWebTool, WEB_TOOLS, webPress, webRelease,
 } from './powers';
 import { checkState, completeAll, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
 import { giveSuit, SuitId, worn } from './suits';
-import { openHome } from './ui';
+import { openHome, openWheel } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid } from './util';
 
 const NOT_ENEMIES = new Set(['spidey:altered_spider', 'spidey:web_ball', 'spidey:bullet', 'spidey:incursion_rift',
@@ -34,7 +42,10 @@ const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minec
 // ------------------------------------------------------------------ item use
 const lastUse = new Map<string, number>();
 
-const HUD_ITEMS = [...WEB_TOOLS, 'spidey:spider_phone', 'spidey:web_gadgets', 'spidey:symbiote_powers'];
+/** Shown in chat when you join: if you don't see it, the world is running an older copy of the add-on. */
+export const ADDON_VERSION = '2.0.0';
+
+const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS])];
 
 function handleUse(p: Player, item: ItemStack | undefined, source: 'use' | 'block' = 'use') {
   if (!item) return;
@@ -47,10 +58,19 @@ function handleUse(p: Player, item: ItemStack | undefined, source: 'use' | 'bloc
   const key = p.id + item.typeId;
   if ((lastUse.get(key) ?? -9) >= t - 2) return;
   lastUse.set(key, t);
-  if (item.typeId === 'spidey:spider_phone') openHome(p);
-  else if (item.typeId === 'spidey:altered_spider_jar') useJar(p);
-  else if (item.typeId === 'spidey:web_gadgets') useGadget(p);
-  else if (item.typeId === 'spidey:symbiote_powers') useSymbiotePower(p);
+  if (item.typeId === 'spidey:altered_spider_jar') {
+    useJar(p);
+    return;
+  }
+  switch (abilityOf(item.typeId)?.key) {
+    case 'webs': return webShotAbility(p, item);
+    case 'strike': return strikePress(p);
+    case 'gadgets': return useGadget(p);
+    case 'sense': return p.isSneaking ? focusHeal(p) : sensePulse(p);
+    case 'symbiote': return useSymbiote(p);
+    case 'power': return useSuitPower(p);
+    case 'wheel': return p.isSneaking ? openHome(p) : openWheel(p);
+  }
 }
 
 world.afterEvents.itemUse.subscribe((ev) => handleUse(ev.source, ev.itemStack));
@@ -170,6 +190,7 @@ world.afterEvents.entityHurt.subscribe((ev) => {
         actionbar(p, '§8The goo recoils from you. It wants someone... special.');
       }
     }
+    if (absorbHit(p, ev.damage, src.cause)) return;
     onPlayerHurt(p, src.cause, ev.damage, attacker);
     return;
   }
@@ -188,6 +209,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const where: Vector3 = safe(() => dead.location) ?? V.zero();
   const dim = safe(() => dead.dimension);
   forgetBrain(safe(() => dead.id) ?? '');
+  if (type === 'minecraft:player') onKitDeath(safe(() => dead.id) ?? '');
   if (dim) {
     if (type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool') onBossDeath(type, where, dim);
     if (type === 'spidey:venom') {
@@ -239,10 +261,20 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
     system.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p);
-      title(p, '§c§lSPIDER-MAN§r §6§lINCURSION', '§7Unofficial fan add-on · use the Spider-Phone', 90);
-      tell(p, '§fWelcome! You got a §eSpider-Phone§f. Use it to open §cSpider-OS§f: start the sagas, or hit ' +
-        '§eQuick Start§f to swing right away.');
+      title(p, '§c§lSPIDER-MAN§r §6§lINCURSION', `§7v${ADDON_VERSION} · unofficial fan add-on`, 90);
+      tell(p, '§fWelcome! The §cSpider Wheel§f in your hotbar is your menu: start the sagas, or pick ' +
+        '§eQuick Start§f to get your powers and every ability right away.');
     }, 60);
+  }
+  if (ev.initialSpawn) {
+    system.runTimeout(() => {
+      if (!valid(p)) return;
+      ensureAbilities(p, false);
+      sweepProps(p.dimension, p.location);
+      p.sendMessage(`§c§lSpider-Man: Incursion §r§ev${ADDON_VERSION}§a loaded.§7 Abilities: hotbar slots 1-7 · menu: Spider Wheel (slot 9).`);
+    }, 40);
+  } else {
+    system.runTimeout(() => valid(p) && ensureAbilities(p, false), 5);
   }
 });
 
@@ -253,6 +285,10 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
     dropState(id);
     dropPose(id);
     dropCombat(id);
+    dropKit(id);
+    dropBuffs(id);
+    dropHud(id);
+    dropCrime(id);
     dropMusic(id);
     forgetEffects(id);
     forget(id);
@@ -265,6 +301,7 @@ system.runInterval(() => {
   for (const p of players()) {
     try {
       tickPowers(p);
+      tickKit(p);
       if (state(p).swing) noteSwing(p);
       tickCityPlayer(p);
       if (t % 20 === 0) tickMutation(p);
@@ -273,7 +310,8 @@ system.runInterval(() => {
         music(p);
         ensureAbilities(p);
       }
-      if (t % 10 === 0) hud(p);
+      if (t % 4 === 0) tickHud(p);
+      if (t % 20 === 0) tickCrimes(p);
     } catch (e) {
       console.warn(`[spidey] player tick: ${e}`);
     }
@@ -291,15 +329,6 @@ function music(p: Player) {
   const boss = [...near, ...venom].some((e) => e.typeId !== 'spidey:incursion_core' ||
     safe(() => e.getProperty('spidey:shield')) === false);
   tickMusic(p, { boss, city: inCity(p), symbiote: d.bonded || worn(p).full === 'black', saga: d.saga });
-}
-
-function hud(p: Player) {
-  const d = data(p);
-  if (!d.settings.hud || inCinematic(p)) return;
-  const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
-  if (!held || !HUD_ITEMS.includes(held)) return;
-  if (system.currentTick - state(p).lastAlert < 50) return;
-  actionbar(p, statusLine(p));
 }
 
 // ------------------------------------------------------------------ debug / test commands
@@ -381,9 +410,9 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       return;
     }
     case 'items': {
-      const ids = ['web_shooter', 'organic_webs', 'web_fluid', 'spider_phone', 'arachnid_hormone', 'hormone_suppressant',
+      const ids = ['web_shooter', 'web_fluid', 'arachnid_hormone', 'hormone_suppressant',
         'spider_dna', 'wheat_cakes', 'symbiote_sample', 'adamantium_claws', 'katana', 'incursion_shard', 'echo_fragment',
-        'altered_spider_jar', 'web_gadgets', 'symbiote_powers'];
+        'altered_spider_jar', ...ABILITY_ITEMS.map((i) => i.slice(7))];
       for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
       let ok = 0;
       for (const id of ids) {
@@ -432,6 +461,41 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'form':
       if (p) openHome(p);
       return log('form opened');
+    case 'wheel':
+      if (p) openWheel(p);
+      return log('wheel opened');
+    case 'abilities':
+      if (p) ensureAbilities(p, true);
+      return log('abilities placed');
+    case 'spend':
+      // spend <stat> [n]
+      if (p) {
+        const n = spend(p, (args[0] ?? 'strength') as StatKey, Number(args[1] ?? 1));
+        log(`spent ${n} on ${args[0]}: ranks=${JSON.stringify(data(p).hero.ranks)} points=${data(p).hero.points}`);
+      }
+      return;
+    case 'learn':
+      if (p) {
+        const d = data(p);
+        if (!d.skills.includes(args[0])) d.skills.push(args[0]);
+        save(p);
+        log(`skills=${d.skills.join(',')}`);
+      }
+      return;
+    case 'mod':
+      if (p) {
+        const d = data(p);
+        d.mods = args.slice(0, 2);
+        save(p);
+        log(`mods=${d.mods.join(',')}`);
+      }
+      return;
+    case 'hp':
+      if (p) {
+        const h = p.getComponent('minecraft:health');
+        log(`hp ${h?.currentValue}/${h?.effectiveMax} effects=${p.getEffects().map((e) => `${e.typeId}:${e.amplifier}`).join(',')}`);
+      }
+      return;
     case 'kbmode': {
       wdata().kbMode = args[0] ?? '';
       wsave();
@@ -442,8 +506,55 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       if (p) grantPowers(p, 'skip');
       return log('powers granted');
     case 'complete_all':
-      if (p) completeAll(p);
+      if (p) {
+        completeAll(p);
+        resetCooldowns(p);
+      }
       return log('all sagas complete');
+    case 'crime':
+      if (p) log(`crime started: ${startCrime(p)}`);
+      return;
+    case 'use': {
+      // use an ability by key: use webs|strike|gadgets|sense|symbiote|power [sneak]
+      if (!p) return;
+      const a = ABILITIES.find((x) => x.key === args[0]);
+      if (!a) return log(`no ability ${args[0]}`);
+      const id = a.variant(data(p));
+      lastUse.delete(p.id + id);
+      handleUse(p, new ItemStack(id, 1));
+      return log(`used ${a.key} (${id})`);
+    }
+    case 'gadget':
+      if (p) {
+        selectGadget(p, args[0] ?? 'bomb');
+        log(`gadget ${selectedGadget(data(p)).id}`);
+      }
+      return;
+    case 'sym':
+      if (p) {
+        data(p).symPower = args[0] ?? 'lash';
+        save(p);
+        log(`symbiote power ${selectedSym(data(p)).id}`);
+      }
+      return;
+    case 'focusheal':
+      if (p) {
+        state(p).focus = Number(args[0] ?? 100);
+        const h = p.getComponent('minecraft:health');
+        const before = h?.currentValue;
+        focusHeal(p);
+        log(`focus heal: hp ${before} -> ${h?.currentValue}, focus now ${state(p).focus}`);
+      }
+      return;
+    case 'cdreset':
+      if (p) resetCooldowns(p);
+      return log('cooldowns reset');
+    case 'kit':
+      if (p) {
+        const a = ammo(p);
+        log(`ammo ${a.cur}/${a.max} gadget=${selectedGadget(data(p)).id} cd=${JSON.stringify(cooldown(p, 'g:' + selectedGadget(data(p)).id))} shield=${JSON.stringify(shieldState(p))} crime=${JSON.stringify(activeCrime(p))}`);
+      }
+      return;
     case 'xp':
       if (p) addXp(p, Number(args[0] ?? 100), 'debug');
       return log(`level ${p ? data(p).hero.level : '?'} points ${p ? data(p).hero.points : '?'}`);
@@ -460,7 +571,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'press':
       // simulate pressing/holding use with web shooters: press | hold | let
       if (p) {
-        const it = new ItemStack('spidey:web_shooter', 1);
+        const it = new ItemStack('spidey:ab_swing', 1);
         if (args[0] === 'let') webRelease(p);
         else webPress(p, it, args[0] === 'hold' ? 'start' : 'use');
         log(`swinging=${!!state(p).swing} held=${state(p).swing?.held} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
@@ -505,7 +616,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       return log('exit city');
     case 'swing':
       if (p) {
-        const it = new ItemStack('spidey:web_shooter', 1);
+        const it = new ItemStack('spidey:ab_swing', 1);
         useWebTool(p, it);
         log(`swinging=${!!state(p).swing} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
       }
@@ -533,5 +644,5 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
   }
 }
 
-console.warn('[spidey] Spider-Man: Incursion scripts loaded');
+console.warn(`[spidey] Spider-Man: Incursion v${ADDON_VERSION} scripts loaded`);
 void psound;

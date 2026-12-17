@@ -1,12 +1,12 @@
 import { Block, Entity, ItemStack, Player, system, Vector3 } from '@minecraft/server';
 import { progress } from './bus';
 import { data, PData, save } from './data';
-import { grantAbility } from './abilities';
+import { ensureAbilities } from './abilities';
 import { biteScene, bondScene } from './cinema';
 import { syncEffects } from './effects';
 import { markAlert, state } from './powers';
-import { rank, resistAmp, strengthAmp } from './stats';
-import { forceWear, stripSuit, SUIT_BY_ID, worn } from './suits';
+import { extraHearts, rank, regenLevel, resistAmp, speedAmp, strengthAmp } from './stats';
+import { forceWear, giveSuit, ownedSuits, stripSuit, SUIT_BY_ID, worn } from './suits';
 import {
   actionbar, bar, clamp, effect, particle, pick, psound, rand, safe, sound, tell, title, V, valid,
 } from './util';
@@ -21,14 +21,16 @@ export function grantPowers(p: Player, source: 'bite' | 'hormone' | 'skip') {
   d.hormone = Math.max(d.hormone, 1);
   save(p);
   progress(p, 'bitten');
+  if (!ownedSuits(p).length) giveSuit(p, 'homemade');
   const reveal = () => {
     if (!valid(p)) return;
     title(p, '§c§lPOWERS AWAKENED', source === 'bite'
       ? '§fThe spider\'s venom rewrites your DNA'
       : source === 'hormone' ? '§fArachnid hormones flood your system' : '§fWith great power...', 80);
-    tell(p, '§fYou can §ecrawl walls§f, feel §espider-sense§f, survive big falls and hit hard. ' +
-      'Craft §eWeb Shooters§f (iron, redstone, web fluid) to swing! Level up and spend stat points in ' +
-      '§eSpider-OS > Upgrades§f.');
+    ensureAbilities(p);
+    tell(p, '§fYour abilities are in your hotbar now: §bhold Web Swing§f to swing, §cSpider Strike§f to fight. ' +
+      `You can §ecrawl walls§f, feel §espider-sense§f and survive any fall. You have §e${data(p).hero.points} stat points§f: ` +
+      'spend them in §cSpider Wheel > Upgrades§f.');
   };
   if (source === 'skip') {
     psound(p, 'spidey.sense', 1, 0.8);
@@ -64,8 +66,9 @@ export function drinkHormone(p: Player) {
   progress(p, 'hormone');
 }
 
+/** Stage 2: the web abilities switch to their organic versions (no wrist shooters). */
 export function giveOrganicWebs(p: Player) {
-  grantAbility(p, 'spidey:organic_webs');
+  ensureAbilities(p);
 }
 
 export function drinkSuppressant(p: Player) {
@@ -141,7 +144,7 @@ export function bondSymbiote(p: Player, sym?: Entity) {
   const wear = () => {
     if (!valid(p)) return;
     forceWear(p, 'black');
-    grantAbility(p, 'spidey:symbiote_powers');
+    ensureAbilities(p);
     particle(p.dimension, 'spidey:goo', V.add(p.location, { x: 0, y: 1, z: 0 }));
   };
   const done = () => {
@@ -238,16 +241,14 @@ export function wantedEffects(d: PData, full: string | undefined): Record<string
   if (!d.powers && !suit) return want;
   const sym = d.powers && (d.bonded || full === 'black');
   const r = (k: Parameters<typeof rank>[1]) => (d.powers ? rank(d, k, sym) : 0);
-  const agi = r('agility');
-  want.speed = Math.max(d.powers ? 0 : -1, suit?.speed ?? -1, agi >= 8 ? 2 : agi >= 4 ? 1 : -1);
-  want.jump_boost = Math.max(d.powers ? 1 : -1, suit?.jump ?? -1, agi >= 6 ? 2 : -1);
-  // spider powers alone already mean super strength (Strength I); ranks, mutation and suits stack higher
-  want.strength = Math.max(strengthAmp(r('strength')), suit?.strength ?? -1, d.powers ? 0 : -1, d.powers && d.hormone >= 3 ? 1 : -1,
+  want.speed = Math.max(speedAmp(d, sym), suit?.speed ?? -1);
+  want.jump_boost = Math.max(d.powers ? 1 : -1, suit?.jump ?? -1, r('speed') >= 10 ? 2 : -1);
+  // spider powers alone already mean super strength; the add-on adds its own damage per Strength point
+  want.strength = Math.max(strengthAmp(d, sym), suit?.strength ?? -1, d.powers && d.hormone >= 3 ? 1 : -1,
     d.bonded && d.corruption >= 100 ? 4 : -1);
-  want.resistance = Math.min(3, Math.max(resistAmp(r('durability')), suit?.resist ?? -1));
-  const hp = r('health');
-  want.health_boost = Math.floor(hp / 2) - 1;
-  want.regeneration = sym ? (hp >= 7 ? 1 : 0) : hp >= 7 ? 0 : -1;
+  want.resistance = Math.min(3, Math.max(resistAmp(d, sym), suit?.resist ?? -1));
+  want.health_boost = extraHearts(d, sym) / 2 - 1;
+  want.regeneration = Math.max(regenLevel(d, sym), sym ? 0 : -1);
   want.night_vision = (d.powers && d.hormone >= 3) || full === 'multiverse' || sym ? 0 : -1;
   for (const k of Object.keys(want)) if (want[k] < 0) delete want[k];
   return want;

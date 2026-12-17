@@ -1,0 +1,31 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:ab_webs_organic",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_ab_webs_organic",
+      "minecraft:display_name": {
+        "value": "Web Shot (Organic)"
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:max_stack_size": 1,
+      "minecraft:interact_button": "Web Shot",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:ability"
+        ]
+      },
+      "minecraft:should_despawn": false,
+      "minecraft:glint": true,
+      "minecraft:cooldown": {
+        "category": "spidey_ab_webs_organic",
+        "duration": 0.25
+      }
+    }
+  }
+}

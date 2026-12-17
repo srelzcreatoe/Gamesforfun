@@ -1,0 +1,28 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:web_shield",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/web_shield"
+      },
+      "geometry": {
+        "default": "geometry.spidey.web_shield"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "spin": "animation.spidey.web_shield.spin"
+      },
+      "scripts": {
+        "animate": [
+          "spin"
+        ]
+      }
+    }
+  }
+}

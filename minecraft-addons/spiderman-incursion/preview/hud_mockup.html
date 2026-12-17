@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+  Browser MOCKUP of the v2 in-game HUD: the ability hotbar (src/abilities.ts: slots 1-7 locked in
+  slot = red marker, Spider Wheel in slot 9 locked in inventory = yellow marker, all kept on death)
+  and the action-bar panel each ability shows while held (src/hud.ts). The panel text below is the
+  exact string format hud.ts builds, drawn with the add-on's real glyph sheet (RP/font/glyph_E6.png).
+  Minecraft's own font is not available in a browser.
+  Render: node preview/ui_mockup.mjs previews/hud_mockup.png hud_mockup.html
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #000; font-family: "DejaVu Sans Mono", monospace; }
+  .bg { position: absolute; inset: 0; background: url(../previews/city.png) center/cover; filter: brightness(.55) saturate(1.1); }
+  h1 { position: absolute; top: 14px; width: 100%; text-align: center; margin: 0; color: #fff; font: bold 26px "Trebuchet MS", sans-serif; text-shadow: 0 3px 0 #000; }
+  .sub { position: absolute; top: 50px; width: 100%; text-align: center; color: #ffcf6b; font: 16px "Trebuchet MS", sans-serif; text-shadow: 0 2px 0 #000; }
+  .grid { position: absolute; top: 84px; left: 40px; right: 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .card { overflow: hidden; background: rgba(10, 18, 24, .86); border: 2px solid #1d5560; padding: 8px 10px; min-height: 128px; }
+  .card .top { display: flex; align-items: center; gap: 10px; }
+  .card img { width: 40px; height: 40px; image-rendering: pixelated; }
+  .card .n { font: bold 16px "Trebuchet MS", sans-serif; }
+  .card .k { font: 12px "Trebuchet MS", sans-serif; color: #8fb6bd; }
+  .card .d { font: 12px "Trebuchet MS", sans-serif; color: #b8c2c6; margin: 5px 0 6px; line-height: 1.35; }
+  .bar { background: rgba(0, 0, 0, .55); padding: 4px 5px; font-size: 11px; line-height: 18px; color: #fff; white-space: pre; text-shadow: 1px 1px 0 #2a2a2a; }
+  .g { display: inline-block; width: 12px; height: 12px; background: url(../packs/RP/font/glyph_E6.png); background-size: 192px 192px; image-rendering: pixelated; vertical-align: -2px; }
+  .live { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); }
+  .live .bar { font-size: 17px; line-height: 25px; padding: 4px 10px; text-align: center; }
+  .live .g { width: 18px; height: 18px; background-size: 288px 288px; vertical-align: -3px; }
+  .hotbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; padding: 3px; background: #1d1d1d; border: 3px solid #000; box-shadow: inset 0 0 0 2px #5a5a5a; }
+  .slot { position: relative; width: 60px; height: 60px; margin: 2px; background: #8b8b8b; box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #ffffff; }
+  .slot img { position: absolute; left: 8px; top: 8px; width: 44px; height: 44px; image-rendering: pixelated; }
+  .slot.sel { outline: 4px solid #fff; outline-offset: 1px; z-index: 2; }
+  .lock { position: absolute; left: 3px; top: 3px; width: 0; height: 0; border-top: 14px solid; border-right: 14px solid transparent; }
+  .lock.r { border-top-color: #e0201b; }
+  .lock.y { border-top-color: #f2c11d; }
+  .num { position: absolute; right: 4px; bottom: 1px; color: #fff; font-size: 12px; text-shadow: 1px 1px 0 #3f3f3f; }
+  .foot { position: absolute; bottom: 2px; left: 0; right: 0; text-align: center; color: #9aa0aa; font: 11px "Trebuchet MS", sans-serif; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<h1>v2 HUD: your abilities are always in the hotbar</h1>
+<div class="sub">slots 1-7 locked in place (red marker) &middot; Spider Wheel in slot 9 (yellow) &middot; never dropped, kept when you die &middot; each one shows its own panel while held</div>
+<div class="grid" id="grid"></div>
+<div class="live"><div class="bar" id="live"></div></div>
+<div class="hotbar" id="hotbar"></div>
+<div class="foot">MOCKUP drawn in a browser &middot; real item icons and the real HUD glyph sheet; text strings match src/hud.ts &middot; Minecraft's font and exact layout will differ in-game</div>
+<script>
+  // § colour codes as Bedrock draws them
+  const C = { 0: '#000', 1: '#00a', 2: '#0a0', 3: '#0aa', 4: '#a00', 5: '#a0a', 6: '#fa0', 7: '#aaa', 8: '#555', 9: '#55f',
+    a: '#5f5', b: '#5ff', c: '#f55', d: '#f5f', e: '#ff5', f: '#fff' };
+  const G = { green: '\uE600', red: '\uE601', gold: '\uE602', cyan: '\uE603', purple: '\uE604', empty: '\uE606',
+    swing: '\uE610', webs: '\uE611', strike: '\uE612', gadgets: '\uE613', sense: '\uE614', symbiote: '\uE615', power: '\uE616',
+    organic: '\uE617', wheel: '\uE618', shield: '\uE621', dot: '\uE625', arrow: '\uE627', crime: '\uE629' };
+  const seg = (frac, on, n = 10) => '§f' + on.repeat(Math.round(frac * n)) + G.empty.repeat(n - Math.round(frac * n));
+  function render(s) {
+    let html = '', color = '#fff', bold = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '§') {
+        const c = s[++i];
+        if (c === 'l') bold = true; else if (c === 'r') { bold = false; color = '#fff'; } else if (C[c]) color = C[c];
+        continue;
+      }
+      const code = ch.charCodeAt(0);
+      if (code >= 0xE600 && code <= 0xE6FF) {
+        const idx = code - 0xE600;
+        html += `<span class="g" data-i="${idx}"></span>`;
+        continue;
+      }
+      if (ch === '\n') { html += '\n'; continue; }
+      html += `<span style="color:${color};${bold ? 'font-weight:bold' : ''}">${ch.replace('<', '&lt;')}</span>`;
+    }
+    return html;
+  }
+  function placeGlyphs(root) {
+    root.querySelectorAll('.g').forEach((g) => {
+      const i = +g.dataset.i, cell = g.getBoundingClientRect().width;
+      g.style.backgroundPosition = `-${(i % 16) * cell}px -${Math.floor(i / 16) * cell}px`;
+    });
+  }
+  const focus = (f, combo) => `§cFOCUS §f${f}/100 ${seg(f / 100, G.red)}${combo >= 2 ? `  §6§l${combo}x` : ''}`;
+  const I = '../packs/RP/textures/spidey/items/';
+  const AB = [
+    ['ab_swing', '§bWeb Swing', 'slot 1', 'Hold: swing & chain. Let go: flip. Sneak: web zip. Shows the swing point.',
+      `§f${G.dot} §aWeb Connected §7· §f18m\n${focus(40, 0)}`],
+    ['ab_webs', '§fWeb Shot', 'slot 2', '3 hits webs an enemy up. Use again on a webbed foe to yank.',
+      `§f${G.webs} §aWeb Cartridge §f17/20\n${seg(17 / 20, G.green)}`],
+    ['ab_strike', '§cSpider Strike', 'slot 3', 'Dash to the nearest enemy. Keep using for the full combo; fills Focus.',
+      `§f${G.strike} ${focus(65, 6)}`],
+    ['ab_gadgets', '§eWeb Gadgets', 'slot 4', '9 gadgets: bomb, electric, impact, burst, trap, drones, shield, gravity, blast.',
+      `§f${G.gadgets} §eWeb Bomb §7Lv.3 §r§aReady  §f${G.shield} §b8/10\n${seg(1, G.cyan)}`],
+    ['ab_sense', '§6Spider-Sense', 'slot 5', 'Pulse: reveals and slows every enemy. Sneak + use: Focus Heal.',
+      `§f${G.sense} §6Spider-Sense §r§aReady  §7sneak: §fFocus Heal\n${focus(80, 0)}`],
+    ['ab_symbiote', '§7Symbiote', 'slot 6', 'Tendril Lash, Yank, Symbiote Explosion, Venom Rage.',
+      `§f${G.symbiote} §5Symbiote Explosion §r§f12s\n${seg(0.6, G.purple)}`],
+    ['ab_power', '§6Suit Power', 'slot 7', 'The special move of the complete suit you wear.',
+      `§f${G.power} §6Arachnid Instinct §r§aReady\n${seg(1, G.gold)}`],
+    ['spider_wheel', '§cSpider Wheel', 'slot 9', 'Stats, skill tree, suits & mods, gadgets, sagas, crimes, settings.',
+      `§7Tap: Spider Wheel\n§7Sneak + tap: SPIDER-OS menu`],
+  ];
+  const grid = document.getElementById('grid');
+  for (const [icon, name, slot, desc, hud] of AB) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `<div class="top"><img src="${I}${icon}.png"><div><div class="n">${render(name)}</div><div class="k">${slot} &middot; locked &middot; kept on death</div></div></div>
+      <div class="d">${desc}</div><div class="bar">${render(hud)}</div>`;
+    grid.appendChild(el);
+  }
+  document.getElementById('live').innerHTML = render(`§f${G.crime} §cCRIME §7Mugging §f26m SE §7(4/4)\n§f${G.gadgets} §eWeb Bomb §7Lv.3 §r§aReady  §f${G.shield} §b8/10\n${seg(1, G.cyan)}`);
+  const bar = document.getElementById('hotbar');
+  const slots = ['ab_swing', 'ab_webs', 'ab_strike', 'ab_gadgets', 'ab_sense', 'ab_symbiote', 'ab_power', '', 'spider_wheel'];
+  slots.forEach((s, i) => {
+    const el = document.createElement('div');
+    el.className = 'slot' + (i === 3 ? ' sel' : '');
+    el.innerHTML = s ? `<img src="${I}${s}.png"><span class="lock ${i === 8 ? 'y' : 'r'}"></span>` : '';
+    bar.appendChild(el);
+  });
+  Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))).then(() => {
+    placeGlyphs(document.body);
+    window.READY = true;
+  });
+</script>
+</body>
+</html>

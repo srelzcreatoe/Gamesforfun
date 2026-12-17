@@ -1,0 +1,89 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "spidey:spider_drone",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "properties": {
+        "spidey:fx": {
+          "type": "float",
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "spidey:fz": {
+          "type": "float",
+          "range": [
+            -1.0,
+            1.0
+          ],
+          "default": 0.0,
+          "client_sync": true
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "spider_drone",
+          "inanimate",
+          "spidey_prop"
+        ]
+      },
+      "minecraft:health": {
+        "value": 1000,
+        "max": 1000
+      },
+      "minecraft:collision_box": {
+        "width": 0.4,
+        "height": 0.4
+      },
+      "minecraft:physics": {
+        "has_gravity": false,
+        "has_collision": false
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:timer": {
+        "looping": false,
+        "time": 45,
+        "time_down_event": {
+          "event": "spidey:expire"
+        }
+      }
+    },
+    "component_groups": {
+      "expire": {
+        "minecraft:instant_despawn": {}
+      }
+    },
+    "events": {
+      "spidey:expire": {
+        "add": {
+          "component_groups": [
+            "expire"
+          ]
+        }
+      }
+    }
+  }
+}

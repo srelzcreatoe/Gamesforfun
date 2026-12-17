@@ -1,0 +1,30 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:ab_sense",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_ab_sense",
+      "minecraft:display_name": {
+        "value": "Spider-Sense"
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:max_stack_size": 1,
+      "minecraft:interact_button": "Sense",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:ability"
+        ]
+      },
+      "minecraft:should_despawn": false,
+      "minecraft:cooldown": {
+        "category": "spidey_ab_sense",
+        "duration": 0.5
+      }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:ab_symbiote",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_ab_symbiote",
+      "minecraft:display_name": {
+        "value": "Symbiote"
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:max_stack_size": 1,
+      "minecraft:interact_button": "Tendril Lash",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:ability"
+        ]
+      },
+      "minecraft:should_despawn": false,
+      "minecraft:glint": true,
+      "minecraft:cooldown": {
+        "category": "spidey_ab_symbiote",
+        "duration": 0.4
+      }
+    }
+  }
+}

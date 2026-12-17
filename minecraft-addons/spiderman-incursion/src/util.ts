@@ -92,11 +92,31 @@ export function tell(p: Player, msg: string) {
   safe(() => p.sendMessage(PREFIX + msg));
 }
 
+/** Invisible marker: while a title carries it, the resource pack draws cinematic letterbox bars. */
+export const LETTERBOX = '\u00a70\u00a71\u00a72\u00a7r';
+/** Players in a cutscene: every title they get carries the letterbox marker. */
+export const boxed = new Set<string>();
+
 export function title(p: Player, t: string, sub = '', stay = 60) {
-  safe(() => p.onScreenDisplay.setTitle(t, { subtitle: sub, fadeInDuration: 8, stayDuration: stay, fadeOutDuration: 16 }));
+  const text = boxed.has(p.id) ? LETTERBOX + (t || ' ') : t;
+  safe(() => p.onScreenDisplay.setTitle(text, { subtitle: sub, fadeInDuration: 8, stayDuration: stay, fadeOutDuration: 16 }));
 }
 
+const notes = new Map<string, number>();
+
+/** A message in the action bar. The HUD panel stays out of the way for two seconds after it. */
 export function actionbar(p: Player, t: string) {
+  notes.set(p.id, system.currentTick);
+  safe(() => p.onScreenDisplay.setActionBar(t));
+}
+
+/** Ticks since the last action bar message (the HUD waits for messages to be read). */
+export function noteAge(p: Player): number {
+  return system.currentTick - (notes.get(p.id) ?? -9999);
+}
+
+/** The HUD panel itself (does not count as a message). */
+export function hudBar(p: Player, t: string) {
   safe(() => p.onScreenDisplay.setActionBar(t));
 }
 

@@ -12,6 +12,27 @@
         "Texture.default"
       ]
     },
+    "controller.render.spidey.web_line": {
+      "arrays": {
+        "textures": {
+          "Array.kinds": [
+            "Texture.web",
+            "Texture.dark",
+            "Texture.tendril",
+            "Texture.zap"
+          ]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Array.kinds[q.property('spidey:kind')]"
+      ]
+    },
     "controller.render.spidey.gear": {
       "geometry": "Geometry.default",
       "materials": [

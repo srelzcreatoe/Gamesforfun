@@ -1,0 +1,107 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "spidey:web_line",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "properties": {
+        "spidey:dx": {
+          "type": "float",
+          "range": [
+            -128.0,
+            128.0
+          ],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "spidey:dy": {
+          "type": "float",
+          "range": [
+            -128.0,
+            128.0
+          ],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "spidey:dz": {
+          "type": "float",
+          "range": [
+            -128.0,
+            128.0
+          ],
+          "default": 0.0,
+          "client_sync": true
+        },
+        "spidey:kind": {
+          "type": "int",
+          "range": [
+            0,
+            3
+          ],
+          "default": 0,
+          "client_sync": true
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "web_line",
+          "inanimate",
+          "spidey_prop"
+        ]
+      },
+      "minecraft:health": {
+        "value": 1000,
+        "max": 1000
+      },
+      "minecraft:collision_box": {
+        "width": 0.01,
+        "height": 0.01
+      },
+      "minecraft:physics": {
+        "has_gravity": false,
+        "has_collision": false
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:timer": {
+        "looping": false,
+        "time": 30,
+        "time_down_event": {
+          "event": "spidey:expire"
+        }
+      }
+    },
+    "component_groups": {
+      "expire": {
+        "minecraft:instant_despawn": {}
+      }
+    },
+    "events": {
+      "spidey:expire": {
+        "add": {
+          "component_groups": [
+            "expire"
+          ]
+        }
+      }
+    }
+  }
+}

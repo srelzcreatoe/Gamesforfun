@@ -1,0 +1,179 @@
+<!doctype html>
+<!--
+  Browser MOCKUP of the v2 SPIDER-OS menu: the same layout, sizes, nineslice textures, icons and
+  text as the JSON UI (tools/build_packs.py ui()) and src/ui.ts, drawn at 2.5x GUI scale. The hero in
+  the middle is a render of the add-on's model (in-game it is the live player renderer, i.e. you).
+  Minecraft's fonts are not available here, so a similar sans-serif is used.
+  ?screen=gadgets | skills | stats | suits
+  Render: node preview/ui_mockup.mjs previews/menu_gadgets.png "ps_menu_mockup.html?screen=gadgets"
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #000; font-family: "DejaVu Sans", "Noto Sans", sans-serif; }
+  .bg { position: absolute; inset: 0; background: url(../previews/city.png) center/cover; filter: blur(2px) brightness(.5); }
+  .shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .62); }
+  .form { position: absolute; left: 40px; top: 20px; width: 1200px; height: 680px; box-sizing: border-box;
+    border: 20px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_panel.png) 8 fill / 20px stretch; image-rendering: pixelated; }
+  .inner { position: absolute; left: -20px; top: -20px; width: 1200px; height: 680px; }
+  .header { position: absolute; left: 0; top: 0; width: 1200px; height: 60px; box-sizing: border-box;
+    border: 10px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_header.png) 4 fill / 10px stretch; }
+  .logo { position: absolute; left: 12px; top: 8px; width: 40px; height: 40px; image-rendering: pixelated; }
+  .os { position: absolute; left: 62px; top: 17px; color: #2edde8; font-size: 18px; font-weight: bold; letter-spacing: 1px; }
+  .tab { position: absolute; left: 195px; top: 9px; height: 45px; padding: 0 18px; box-sizing: border-box; display: flex; align-items: center;
+    border: 7px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_tab.png) 3 fill / 7px stretch;
+    color: #fff; font-weight: bold; font-size: 22px; letter-spacing: 2px; text-shadow: 3px 3px 0 #1a3a40; }
+  .close { position: absolute; right: 16px; top: 12px; width: 36px; height: 36px; color: #2edde8; font-size: 28px; line-height: 34px; text-align: center; font-weight: bold; }
+  .body { position: absolute; left: 12px; top: 70px; width: 1175px; height: 600px; display: flex; }
+  .list { width: 42%; height: 100%; overflow: hidden; position: relative; }
+  .scroll { position: absolute; right: 0; top: 0; width: 10px; height: 100%; background: rgba(46, 221, 232, .12); }
+  .scroll i { position: absolute; left: 0; top: 0; width: 10px; height: 52%; background: #2edde8; opacity: .7; }
+  .tile { position: relative; width: calc(100% - 22px); height: 75px; margin: 0 0 5px 2px; box-sizing: border-box;
+    border: 10px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_tile.png) 4 fill / 10px stretch; image-rendering: pixelated; }
+  .tile.hover { border-image-source: url(../packs/RP/textures/spidey/ui/ps_tile_hover.png); }
+  .tile.sel { border-image-source: url(../packs/RP/textures/spidey/ui/ps_tile_pressed.png); }
+  .tile.sel .t, .tile.sel .t span { color: #05141a !important; }
+  .tile img { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); width: 45px; height: 45px; image-rendering: pixelated; }
+  .tile .t { position: absolute; left: 57px; right: 4px; top: 50%; transform: translateY(-50%); color: #fff; font-size: 15.5px; line-height: 18.5px; max-height: 56px; overflow: hidden; }
+  .head { color: #2edde8; font-weight: bold; font-size: 19px; padding: 6px 8px 4px; border-bottom: 2px solid rgba(46, 221, 232, .55); margin: 2px 20px 8px 2px; }
+  .stage { width: 24%; height: 100%; position: relative; }
+  .glow { position: absolute; left: -10%; top: 0; width: 120%; height: 90%; background: url(../packs/RP/textures/spidey/ui/ps_glow.png) center/100% 100%; }
+  .floor { position: absolute; left: 2.5%; bottom: 25px; width: 95%; height: 35px; background: url(../packs/RP/textures/spidey/ui/ps_floor.png) center/100% 100%; image-rendering: pixelated; }
+  .hero { position: absolute; left: 50%; bottom: 40px; height: 360px; transform: translateX(-50%); }
+  .card { flex: 1; height: 100%; position: relative; box-sizing: border-box;
+    border-style: solid; border-color: transparent; border-width: 45px 15px 15px 15px;
+    border-image: url(../packs/RP/textures/spidey/ui/ps_card.png) 18 6 6 6 fill / 45px 15px 15px 15px stretch; image-rendering: pixelated; }
+  .band { position: absolute; left: 0; top: -38px; color: #05141a; font-weight: bold; font-size: 17px; letter-spacing: 1px; }
+  .info { position: absolute; left: -5px; top: 5px; right: -5px; color: #e6f2f7; font-size: 16.5px; line-height: 23px; white-space: pre-wrap; }
+  .g { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background-image: url(../packs/RP/font/glyph_E6.png); background-size: 320px 320px; image-rendering: pixelated; }
+  .foot { position: absolute; bottom: 2px; width: 100%; text-align: center; color: #9aa0aa; font-size: 13px; letter-spacing: .5px; text-shadow: 0 1px 0 #000; }
+</style>
+</head>
+<body>
+<div class="bg"></div><div class="shade"></div>
+<div class="form"><div class="inner">
+  <div class="header">
+    <img class="logo" src="../packs/RP/textures/spidey/ui/logo.png">
+    <div class="os">SPIDER-OS</div>
+    <div class="tab" id="tab"></div>
+    <div class="close">&#x2715;</div>
+  </div>
+  <div class="body">
+    <div class="list" id="list"><div class="scroll"><i></i></div></div>
+    <div class="stage"><div class="glow"></div><div class="floor"></div><img class="hero" src="portrait_bnd.png"></div>
+    <div class="card"><div class="band" id="band"></div><div class="info" id="info"></div></div>
+  </div>
+</div></div>
+<div class="foot">MOCKUP &middot; drawn in a browser from the add-on's real menu textures, icons and text &middot; in-game the hero in the middle is you (live player view)</div>
+<script>
+const C = { 0: '#000000', 1: '#0000AA', 2: '#00AA00', 3: '#00AAAA', 4: '#AA0000', 5: '#AA00AA', 6: '#FFAA00', 7: '#AAAAAA', 8: '#555555', 9: '#5555FF', a: '#55FF55', b: '#55FFFF', c: '#FF5555', d: '#FF55FF', e: '#FFFF55', f: '#FFFFFF' };
+const MENU = '../packs/RP/textures/spidey/ui/menu/', ICON = '../packs/RP/textures/spidey/ui/icons/', ITEM = '../packs/RP/textures/spidey/items/';
+function glyph(code) {
+  const n = code - 0xE600; const col = n % 16, row = Math.floor(n / 16);
+  return `<span class="g" style="background-position:-${col * 20}px -${row * 20}px"></span>`;
+}
+function fmt(s, base = '#ffffff') {
+  let out = '', color = base, bold = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '§') { const k = s[++i]; if (k === 'l') bold = true; else if (k === 'r') { color = base; bold = false; } else if (C[k]) { color = C[k]; } continue; }
+    const cp = ch.codePointAt(0);
+    if (cp >= 0xE600 && cp <= 0xE6FF) { out += glyph(cp); continue; }
+    if (ch === '\n') { out += '<br>'; continue; }
+    out += `<span style="color:${color}${bold ? ';font-weight:bold' : ''}">${ch.replace('<', '&lt;')}</span>`;
+  }
+  return out;
+}
+function brief(text, max = 62) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 12)).replace(/[ ,:;.]+$/, '') + '...';
+}
+const FULL = {
+  g_bomb: 'A thrown web grenade that webs everyone it bursts on.',
+  g_electric: 'A shocking web: stuns its target and jumps to enemies close by.',
+  g_impact: 'A heavy web that knocks an enemy away and pins them to walls.',
+  g_burst: 'Leap up and web every enemy around you.',
+  g_trap: 'A web mine. When an enemy walks close, everyone near is webbed and pulled in.',
+  g_drones: 'Robot spiders fly with you for 20 seconds and zap your enemies.',
+  g_shield: 'A dome of webbing around you that soaks up 10 hits.',
+  g_gravity: 'Lifts every enemy around you helplessly into the air.',
+  g_blast: 'Compressed air that throws back every enemy in front of you.',
+};
+const badge = '§b§lLV 12§r  §e\uE623 3 stat points  §a\uE622 4 skill points';
+const SCREENS = {
+  gadgets: {
+    tab: 'GADGETS',
+    body: [badge, '', '§eSelected: §f§lWeb Bomb§r', '§7A thrown web grenade that webs everyone it bursts on.', '',
+      '§7Use §fWeb Gadgets§7 (slot 4) to fire the selected gadget. §fSneak + use§7 cycles through them.', '§7Web Power stat makes gadgets recharge faster.'],
+    buttons: [
+      ['§lWeb Bomb§r  §aSELECTED\n§7' + brief(FULL.g_bomb), MENU + 'g_bomb', 'sel'],
+      ['§lElectric Web§r  §fREADY\n§7' + brief(FULL.g_electric), MENU + 'g_electric', 'hover'],
+      ['§lImpact Web§r  §74s\n§7' + brief(FULL.g_impact), MENU + 'g_impact'],
+      ['§lWeb Burst§r  §fREADY\n§7' + brief(FULL.g_burst), MENU + 'g_burst'],
+      ['§lWeb Trap§r  §fREADY\n§7' + brief(FULL.g_trap), MENU + 'g_trap'],
+      ['§lSpider-Drones§r  §fREADY\n§7' + brief(FULL.g_drones), MENU + 'g_drones'],
+      ['§lWeb Shield§r  §fREADY\n§7' + brief(FULL.g_shield), MENU + 'g_shield'],
+      ['§lGravity Web§r  §8LOCKED · LV 15\n§7' + brief(FULL.g_gravity), ICON + 'lock'],
+      ['§lAir Blast§r  §8LOCKED · LV 18\n§7' + brief(FULL.g_blast), ICON + 'lock'],
+    ],
+  },
+  skills: {
+    tab: 'FIGHTER SKILLS',
+    body: [badge, '', '§c§lFIGHTER TREE', '§7Combos, launchers and takedowns.', '',
+      '§a\u2714 §fCombo Master§7 - Combos last 50% longer between hits.', '§e\u25B6 §fBigger Launcher§7 - Launchers deal +4 damage and go higher.',
+      '§8\u25CB §fQuick Takedown§7 - Takedowns need only 75% Focus.', '§8\u25CB §fSecond Wind§7 - Every takedown heals 6 health.'],
+    buttons: [
+      ['§lCombo Master§r  §aLEARNED\n§7Combos last 50% longer between hits.', MENU + 'b_fighter', 'sel'],
+      ['§lBigger Launcher§r  §eLEARN · 1 point\n§7Launchers deal +4 damage and go higher.', MENU + 'b_fighter', 'hover'],
+      ['§lQuick Takedown§r  §8LOCKED\n§7Takedowns need only 75% Focus.', ICON + 'lock'],
+      ['§lSecond Wind§r  §8LOCKED\n§7Every takedown heals 6 health.', ICON + 'lock'],
+      ['Back', ICON + 'back'],
+    ],
+  },
+  stats: {
+    tab: 'STATS',
+    body: ['§6§lLEVEL 12§r §7/ 60   §e||||||||§8||||||||§r §7410/760 XP', '§e§l3 POINTS TO SPEND§r §7- tap a stat to add a point'],
+    buttons: [
+      ['§c§lStrength§r §f8§7/20  §c||||§8||||||\n§7+6 damage per hit · 148% knockback', MENU + 'st_strength', 'hover'],
+      ['§6§lDurability§r §f5§7/20  §6||§8||||||||\n§7-13% damage taken', MENU + 'st_durability'],
+      ['§a§lHealth§r §f6§7/20  §a|||§8|||||||\n§7+6 hearts · regen at 10', MENU + 'st_health'],
+      ['§b§lSpeed§r §f4§7/20  §b||§8||||||||\n§7Speed 1 · 110% swing speed', MENU + 'st_speed'],
+      ['§e§lSpider-Sense§r §f3§7/20  §e||§8||||||||\n§712.3 block range · 7% auto-dodge', MENU + 'st_sense'],
+      ['§f§lWeb Power§r §f2§7/20  §f|§8|||||||||\n§730 block webs · 1.5 dmg · -6% gadget time', MENU + 'st_webs'],
+      ['Reset points\n§7Get every point back to spend again', ICON + 'close'],
+    ],
+  },
+  suits: {
+    tab: 'SUITS',
+    body: [badge, '', '§7EQUIPPED: §9§lBrand New Day Suit', '§fA hand-made street suit: bold black web lines, a huge chest spider and deeper blues.',
+      '§7Perks: §aSpeed II§7, §aJump Boost II§7, §aResistance I§7, §a+15% swing speed§7, §aBetter dodge',
+      '§6Suit Power: §fArachnid Instinct§7 - 15 seconds where the hormone takes over: you dodge every hit and move faster.', '',
+      '§bSuit mods (2/2): §fHeavy Hitter, Focus Booster'],
+    buttons: [
+      ['§bSuit Mods§r  §f2§7/2\n§7Two passive perks for any suit', MENU + 'm_heavy', 'hover'],
+      ['§6Suit Powers\n§7The special move of each suit', ITEM + 'ab_power'],
+      ['§c§lHomemade Suit§r  §fREADY\n§7Speed I', ITEM + 'homemade_mask'],
+      ['§c§lClassic Suit§r  §fREADY\n§7Speed I, Jump Boost II', ITEM + 'classic_mask'],
+      ['§9§lBrand New Day Suit§r  §aEQUIPPED\n§7Speed II, Jump Boost II', ITEM + 'bnd_mask', 'sel'],
+      ['§7§lSymbiote Suit§r  §fREADY\n§7Strength IV, Resistance III', ITEM + 'black_mask'],
+      ['§8§lMultiverse Suit§r  §8LOCKED\n§7Reward for Saga 4: Incursion.', ICON + 'lock'],
+    ],
+  },
+};
+const screen = SCREENS[new URLSearchParams(location.search).get('screen') || 'gadgets'];
+document.getElementById('tab').textContent = screen.tab;
+document.getElementById('band').textContent = screen.tab;
+document.getElementById('info').innerHTML = fmt(screen.body.join('\n'), '#e6f2f7');
+const list = document.getElementById('list');
+for (const [text, icon, state] of screen.buttons) {
+  const d = document.createElement('div');
+  d.className = 'tile' + (state ? ' ' + state : '');
+  d.innerHTML = `<img src="${icon}.png"><div class="t">${fmt(text)}</div>`;
+  list.appendChild(d);
+}
+window.READY = true;
+</script>
+</body>
+</html>

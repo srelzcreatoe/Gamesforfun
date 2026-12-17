@@ -2,15 +2,18 @@ import {
   ButtonState, Dimension, Entity, EntityDamageCause, GameMode, InputButton, ItemStack, Player, system, Vector3,
 } from '@minecraft/server';
 import { progress } from './bus';
+import { hasMod, hasSkill } from './perks';
+import { aimLine, flashLine, killLine, LINE_DARK, LINE_WEB, spawnLine } from './lines';
 import { data, PData, save, wdata, wsave } from './data';
 import { act, clearPose, landed, pose, poseAge, poseName, repose } from './pose';
-import { addXp, rank } from './stats';
+import {
+  addXp, autoDodge, damageReduction, knockScale, meleeBonus, rank, senseRange, swingBoost, webRange,
+} from './stats';
 import { SUIT_BY_ID, worn } from './suits';
 import {
   actionbar, clamp, cmd, effect, isSolid, line, particle, pick, psound, rand, safe, sound, V, valid, yawDir,
 } from './util';
 
-export const WEB_TOOLS = ['spidey:web_shooter', 'spidey:organic_webs'];
 
 type Hand = 'r' | 'l';
 
@@ -50,6 +53,7 @@ interface State {
   wallRun: boolean;
   glide: boolean;
   slam: boolean;
+  stance: boolean;
   lastUse: number;
   pressTick: number;
   holdMode: boolean;
@@ -72,6 +76,7 @@ interface State {
   chainOrganic: boolean;
   markTick: number;
   sneakSince: number;
+  pulseReady: number;
 }
 
 const states = new Map<string, State>();
@@ -80,9 +85,9 @@ export function state(p: Player): State {
   let s = states.get(p.id);
   if (!s) {
     s = {
-      crawl: false, wallRun: false, glide: false, slam: false, lastUse: -10, pressTick: -10, holdMode: false,
+      crawl: false, wallRun: false, glide: false, slam: false, stance: false, lastUse: -10, pressTick: -10, holdMode: false,
       nextHand: 'r', senseCooldown: 0, lastAlert: -100, dodgeUntil: -1, invulnUntil: -1, fallSpeed: 0, airborne: 0,
-      lastVel: V.zero(), focus: 0, bombReady: 0, blossomReady: 0, glideSound: 0, glideVel: V.zero(), holding: false, chainAt: 0, chainOrganic: false, markTick: 0, sneakSince: -1,
+      lastVel: V.zero(), focus: 0, bombReady: 0, blossomReady: 0, glideSound: 0, glideVel: V.zero(), holding: false, chainAt: 0, chainOrganic: false, markTick: 0, sneakSince: -1, pulseReady: 0,
     };
     states.set(p.id, s);
   }
@@ -91,6 +96,7 @@ export function state(p: Player): State {
 
 export function dropState(id: string) {
   states.delete(id);
+  clearRope(id);
 }
 
 export function isSwinging(p: Player) {
@@ -103,6 +109,7 @@ export function markAlert(p: Player) {
 
 export function addFocus(p: Player, n: number) {
   const s = state(p);
+  if (n > 0 && hasMod(data(p), 'focus')) n *= 1.5;
   const before = s.focus;
   s.focus = clamp(s.focus + n, 0, 100);
   if (before < 100 && s.focus >= 100) {
@@ -115,6 +122,40 @@ export function addFocus(p: Player, n: number) {
 
 function symbiote(p: Player, d: PData) {
   return d.bonded || worn(p).full === 'black';
+}
+
+// ------------------------------------------------------------------ the 3D web rope
+// One rope per player (the swing or zip web). It sits at the anchor and points at the hand,
+// a little ahead along the player's motion so it meets the hand you see on screen.
+const ropes = new Map<string, Entity>();
+const LEAD = 1.5;
+
+function ropeKind(p: Player) {
+  return symbiote(p, data(p)) ? LINE_DARK : LINE_WEB;
+}
+
+function setRope(p: Player, anchor: Vector3, hand: Vector3) {
+  clearRope(p);
+  const e = spawnLine(p.dimension, anchor, hand, ropeKind(p));
+  if (e) ropes.set(p.id, e);
+}
+
+function aimRope(p: Player, anchor: Vector3, hand: Vector3, vel: Vector3) {
+  const e = ropes.get(p.id);
+  if (e) aimLine(e, anchor, V.add(hand, V.mul(vel, LEAD)));
+}
+
+export function clearRope(p: Player | string) {
+  const id = typeof p === 'string' ? p : p.id;
+  killLine(ropes.get(id));
+  ropes.delete(id);
+}
+
+/** A short-lived web between the hand and a moving target. */
+function webTether(p: Player, target: Entity, ticks: number) {
+  flashLine(p.dimension, ticks, ropeKind(p), () => valid(p) && valid(target)
+    ? { at: handPos(p, 'r'), to: V.add(target.location, { x: 0, y: 1, z: 0 }) }
+    : undefined);
 }
 
 // ------------------------------------------------------------------ velocity control
@@ -166,7 +207,7 @@ function webParticle(p: Player) {
 
 function canUseWebs(p: Player, d: PData): boolean {
   if (d.powers) return true;
-  actionbar(p, '§cYour arms can\'t take the strain! §7Get your powers first (Spider-Phone > Sagas).');
+  actionbar(p, '§cYour arms can\'t take the strain! §7Get your powers first (Spider Wheel > Sagas, or Quick Start).');
   return false;
 }
 
@@ -186,7 +227,7 @@ function spendWeb(p: Player, organic: boolean, d: PData) {
   const dur = it.getComponent('minecraft:durability');
   if (!dur) return;
   // web mastery: chance to save fluid
-  if (Math.random() < rank(d, 'webs') * 0.05) return;
+  if (Math.random() < rank(d, 'webs') * 0.025) return;
   if (dur.damage + 1 >= dur.maxDurability) {
     inv.setItem(slot, undefined);
     psound(p, 'random.break');
@@ -198,9 +239,16 @@ function spendWeb(p: Player, organic: boolean, d: PData) {
 }
 
 // ------------------------------------------------------------------ web tool input
+export const SWING_TOOLS = ['spidey:ab_swing', 'spidey:ab_swing_organic', 'spidey:web_shooter'];
+export const SHOT_TOOLS = ['spidey:ab_webs', 'spidey:ab_webs_organic'];
+/** Items that can be held down (USE held = web attached). */
+export const WEB_TOOLS = [...SWING_TOOLS];
+
+const isOrganic = (item: ItemStack) => item.typeId.endsWith('_organic');
+
 /**
- * A press of USE with a web tool. Web tools can be held: holding keeps the web attached and letting go
- * releases (like a swing trigger). A quick tap also works: tap to attach, tap again to let go.
+ * A press of USE with Web Swing (or the crafted Web Shooters). Holding keeps the web attached and
+ * letting go releases (like a swing trigger); a quick tap gives one swing. Sneak + use: point launch.
  * `source` is the event that reported the press; the same press can arrive as several events.
  */
 export function webPress(p: Player, item: ItemStack, source: 'use' | 'start' | 'block') {
@@ -216,23 +264,58 @@ export function webPress(p: Player, item: ItemStack, source: 'use' | 'start' | '
   s.pressTick = now;
   const d = data(p);
   if (!canUseWebs(p, d)) return;
-  const organic = item.typeId === 'spidey:organic_webs';
+  const organic = isOrganic(item);
   if (s.swing) {
     release(p, true);
     return;
   }
-  const target = lookTarget(p, 26 + rank(d, 'webs') * 2);
   if (p.isSneaking) {
-    if (target) webStrike(p, target, organic, d);
-    else zip(p, organic, d);
-    return;
-  }
-  if (target) {
-    if (webbedLevel(target) >= 3) yank(p, target, organic, d);
-    else webShot(p, target, organic, d);
+    zip(p, organic, d);
     return;
   }
   attach(p, organic, d, source === 'start' || s.holdMode);
+}
+
+/** Nearest enemy roughly where the player looks (aim assist for touch screens). */
+export function aimTarget(p: Player, range: number, cone = 0.82): Entity | undefined {
+  const direct = lookTarget(p, range);
+  if (direct) return direct;
+  const head = p.getHeadLocation();
+  const look = p.getViewDirection();
+  let best: Entity | undefined;
+  let bestScore = -1;
+  for (const e of hostilesNear(p, p.location, range)) {
+    const to = V.sub(V.add(e.location, { x: 0, y: 1, z: 0 }), head);
+    const dist = V.len(to);
+    const dot = V.dot(V.mul(to, 1 / (dist || 1)), look);
+    if (dot < cone) continue;
+    const score = dot * 2 - dist / range;
+    if (score > bestScore) {
+      bestScore = score;
+      best = e;
+    }
+  }
+  return best;
+}
+
+/** Web Shot ability: web shot / yank, sneak = web strike. True if a web was fired. */
+export function shotPress(p: Player, item: ItemStack): boolean {
+  const s = state(p);
+  const now = system.currentTick;
+  if (now - s.pressTick <= 3) return false;
+  s.pressTick = now;
+  const d = data(p);
+  if (!canUseWebs(p, d)) return false;
+  const organic = isOrganic(item);
+  const target = aimTarget(p, webRange(d));
+  if (!target) {
+    actionbar(p, '§7No enemy in sight. §fWeb Shot§7 aims at the enemy closest to where you look.');
+    return false;
+  }
+  if (p.isSneaking) webStrike(p, target, organic, d);
+  else if (webbedLevel(target) >= 3) yank(p, target, organic, d);
+  else webShot(p, target, organic, d);
+  return true;
 }
 
 /** USE was let go. */
@@ -318,7 +401,7 @@ function webShot(p: Player, target: Entity, organic: boolean, d: PData) {
   const proj = safe(() => ball.getComponent('minecraft:projectile'));
   if (proj) {
     proj.owner = p;
-    proj.shoot(V.mul(aim, 2.6 + rank(d, 'webs') * 0.08), { uncertainty: 0 });
+    proj.shoot(V.mul(aim, 2.6 + rank(d, 'webs') * 0.04), { uncertainty: 0 });
   }
   sound(p.dimension, 'spidey.thwip', from, 0.9, rand(1.1, 1.3));
   act(p, h === 'r' ? 'thwip_r' : 'thwip_l');
@@ -340,8 +423,7 @@ export function onWebBallHit(ballId: string, owner: Entity | undefined, dim: Dim
 }
 
 function yank(p: Player, target: Entity, organic: boolean, d: PData) {
-  const from = handPos(p, 'r');
-  line(p.dimension, webParticle(p), from, V.add(target.location, { x: 0, y: 1, z: 0 }), 0.4, 60);
+  webTether(p, target, 9);
   act(p, 'yank');
   sound(p.dimension, 'spidey.zip', p.location, 1, 1.3);
   const to = V.norm(V.sub(p.location, target.location));
@@ -350,7 +432,7 @@ function yank(p: Player, target: Entity, organic: boolean, d: PData) {
   spendWeb(p, organic, d);
   system.runTimeout(() => {
     if (!valid(target) || !valid(p)) return;
-    const dmg = 6 + rank(d, 'strength') * 0.8 + (symbiote(p, d) ? 6 : 0);
+    const dmg = 4 + meleeBonus(d, symbiote(p, d));
     safe(() => target.applyKnockback({ x: 0, z: 0 }, -1.4));
     safe(() => target.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
     particle(target.dimension, 'spidey:shockwave', target.location);
@@ -367,7 +449,7 @@ function webStrike(p: Player, target: Entity, organic: boolean, d: PData) {
   s.swing = undefined;
   s.glide = false;
   s.crawl = false;
-  line(p.dimension, webParticle(p), handPos(p, 'r'), s.zip.target, 0.45, 80);
+  setRope(p, s.zip.target, handPos(p, 'r'));
   particle(p.dimension, 'spidey:web_splat', s.zip.target);
   sound(p.dimension, 'spidey.zip', p.location, 1, rand(1.1, 1.25));
   act(p, 'thwip_both');
@@ -386,7 +468,7 @@ function findAnchor(p: Player, d: PData, h: Hand): { pos: Vector3; pivot: Vector
   const look = yawDir(yaw);
   const fwd = V.len(hv) > 0.25 ? V.norm(V.add(V.mul(look, 0.65), V.mul(V.norm(hv), 0.35))) : look;
   const side = V.mul(rightOf(yaw), h === 'r' ? 1 : -1);
-  const range = 44 + rank(d, 'webs') * 2;
+  const range = 16 + webRange(d);
   const ray = (dir: Vector3) => safe(() => p.dimension.getBlockFromRay(head, dir, {
     maxDistance: range, includeLiquidBlocks: false, includePassableBlocks: false,
   }));
@@ -436,6 +518,23 @@ function findAnchor(p: Player, d: PData, h: Hand): { pos: Vector3; pivot: Vector
   return { pos: sky, pivot: sky, sky: true };
 }
 
+/** For the HUD: the swing point a press would use right now, and how far the web can reach. */
+export function swingPreview(p: Player): { dist: number; sky: boolean } | undefined {
+  const a = findAnchor(p, data(p), state(p).nextHand);
+  return a ? { dist: Math.round(V.dist(p.getHeadLocation(), a.pos)), sky: a.sky } : undefined;
+}
+
+export function swingRange(p: Player): number {
+  return Math.round(16 + webRange(data(p)));
+}
+
+/** For the HUD: distance to the web point while swinging or zipping. */
+export function webLength(p: Player): number | undefined {
+  const s = state(p);
+  const to = s.swing?.hit ?? s.zip?.target;
+  return to ? Math.round(V.dist(p.location, to)) : undefined;
+}
+
 function attach(p: Player, organic: boolean, d: PData, held: boolean) {
   const s = state(p);
   const h = s.nextHand;
@@ -477,7 +576,8 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
   s.crawl = false;
   s.glide = false;
   s.slam = false;
-  line(p.dimension, webParticle(p), handPos(p, h), a.pos, 0.5, 100);
+  line(p.dimension, webParticle(p), handPos(p, h), a.pos, 0.9, 40);
+  setRope(p, a.pos, handPos(p, h));
   if (!a.sky) particle(p.dimension, 'spidey:web_splat', a.pos);
   sound(p.dimension, 'spidey.thwip', p.location, 1, rand(0.9, 1.1));
   sound(p.dimension, 'spidey.swing', p.location, 0.6, rand(0.9, 1.1));
@@ -494,6 +594,7 @@ export function release(p: Player, fling: boolean, chain = false) {
   const sw = s.swing;
   if (!sw) return;
   s.swing = undefined;
+  clearRope(p);
   // still holding USE at the end of an arc: the next web fires on its own, like a real swing chain
   if (chain && s.holding) {
     s.chainAt = system.currentTick + 5;
@@ -504,7 +605,7 @@ export function release(p: Player, fling: boolean, chain = false) {
     const v = sw.vel;
     const hs = Math.hypot(v.x, v.z);
     const h = hs > 0.01 ? { x: v.x / hs, y: 0, z: v.z / hs } : yawDir(p.getRotation().y);
-    const up = 0.36 + rank(d, 'agility') * 0.015;
+    const up = 0.36 + rank(d, 'speed') * 0.0075;
     const nv = V.clampLen({ x: v.x + h.x * 0.22, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * 0.22 }, 2.0);
     setVelocity(p, nv);
     sound(p.dimension, 'spidey.whoosh', p.location, 0.7, rand(0.9, 1.2));
@@ -540,7 +641,8 @@ function tickSwing(p: Player, s: State, d: PData) {
   sw.traveled += Math.hypot(measured.x, measured.z);
   calibrate(sw, measured);
   const suit = SUIT_BY_ID[worn(p).full ?? ''];
-  const boost = (suit?.swing ?? 1) * (1 + rank(d, 'agility', symbiote(p, d)) * 0.04) * (d.hormone >= 3 ? 1.05 : 1);
+  const boost = (suit?.swing ?? 1) * swingBoost(d, symbiote(p, d)) * (d.hormone >= 3 ? 1.05 : 1) *
+    (hasSkill(d, 'swing_boost') ? 1.1 : 1);
 
   let v = { ...sw.vel };
   v.y -= GRAVITY;
@@ -591,8 +693,8 @@ function tickSwing(p: Player, s: State, d: PData) {
   sw.lastCmd = v;
   setVelocity(p, v);
 
-  // the web line, every tick, from the swinging hand
-  line(p.dimension, webParticle(p), handPos(p, sw.hand), sw.hit, 0.6, 70);
+  // the 3D web rope follows the swinging hand
+  aimRope(p, sw.hit, handPos(p, sw.hand), v);
   if (sw.ticks % 3 === 0 && V.len(v) > 1.0) particle(p.dimension, 'spidey:trail', handPos(p, sw.hand === 'r' ? 'l' : 'r'));
 
   // pinned against a wall: let go and cling to it instead of bobbing on the rope
@@ -665,7 +767,7 @@ function calibrate(sw: Swing, measured: Vector3) {
 function zip(p: Player, organic: boolean, d: PData) {
   const head = p.getHeadLocation();
   const hit = safe(() => p.dimension.getBlockFromRay(head, p.getViewDirection(), {
-    maxDistance: 44 + rank(d, 'webs') * 2, includeLiquidBlocks: false, includePassableBlocks: false,
+    maxDistance: 16 + webRange(d), includeLiquidBlocks: false, includePassableBlocks: false,
   }));
   if (!hit) {
     actionbar(p, '§7Web-zip needs a surface to stick to.');
@@ -677,7 +779,7 @@ function zip(p: Player, organic: boolean, d: PData) {
   s.swing = undefined;
   s.glide = false;
   s.crawl = false;
-  line(p.dimension, webParticle(p), handPos(p, 'r'), target, 0.5, 100);
+  setRope(p, target, handPos(p, 'r'));
   particle(p.dimension, 'spidey:web_splat', target);
   sound(p.dimension, 'spidey.zip', p.location, 1, rand(0.95, 1.1));
   act(p, 'thwip_both');
@@ -703,7 +805,7 @@ function tickZip(p: Player, s: State, d: PData) {
   const pos = V.add(p.location, { x: 0, y: 0.9, z: 0 });
   const to = V.sub(z.target, pos);
   const dist = V.len(to);
-  line(p.dimension, webParticle(p), handPos(p, 'r'), z.target, 0.6, 70);
+  aimRope(p, z.target, handPos(p, 'r'), safe(() => p.getVelocity(), V.zero()) ?? V.zero());
   const look = yawDir(p.getRotation().y);
   if (strikeTarget && dist < 2.4) {
     s.zip = undefined;
@@ -714,7 +816,8 @@ function tickZip(p: Player, s: State, d: PData) {
     s.zip = undefined;
     if (z.strike || p.isInWater) return;
     // point launch: spring off the web point, high and forward
-    setVelocity(p, { x: look.x * 0.38, y: 0.95 + rank(d, 'agility') * 0.02, z: look.z * 0.38 });
+    const plus = hasSkill(d, 'launch_plus') ? 1.2 : 1;
+    setVelocity(p, { x: look.x * 0.38 * plus, y: (0.95 + rank(d, 'speed') * 0.01) * plus, z: look.z * 0.38 * plus });
     sound(p.dimension, 'spidey.whoosh', p.location, 0.8, 1.1);
     repose(p, d.settings.tricks ? pick(['release_front', 'release_spin']) : 'release_front');
     return;
@@ -725,8 +828,8 @@ function tickZip(p: Player, s: State, d: PData) {
 
 function strikeHit(p: Player, target: Entity, d: PData, dir: Vector3) {
   const sym = symbiote(p, d);
-  const dmg = 5 + rank(d, 'strength', sym) * 0.8 + (sym ? 4 : 0);
-  const kb = 1.2 * (1 + rank(d, 'strength', sym) * 0.12);
+  const dmg = 3 + meleeBonus(d, sym);
+  const kb = 1.2 * knockScale(d, sym);
   act(p, 'web_strike');
   safe(() => target.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
   safe(() => target.applyKnockback({ x: dir.x * kb, z: dir.z * kb }, 0.45));
@@ -737,31 +840,15 @@ function strikeHit(p: Player, target: Entity, d: PData, dir: Vector3) {
   addXp(p, 3);
 }
 
-// ------------------------------------------------------------------ web gadgets (Web Gadgets item)
-export function useGadget(p: Player) {
+// ------------------------------------------------------------------ web gadgets (used by kit.ts)
+/** Throw a Web Bomb along the view. False if it could not be thrown. */
+export function throwWebBomb(p: Player): boolean {
   const d = data(p);
-  if (!canUseWebs(p, d)) return;
-  const s = state(p);
-  const now = system.currentTick;
-  const cdScale = 1 - rank(d, 'webs') * 0.06;
-  if (p.isSneaking) {
-    if (now < s.blossomReady) {
-      actionbar(p, `§7Web Blossom recharging: §f${Math.ceil((s.blossomReady - now) / 20)}s`);
-      return;
-    }
-    s.blossomReady = now + Math.round(240 * cdScale);
-    blossom(p, d);
-    return;
-  }
-  if (now < s.bombReady) {
-    actionbar(p, `§7Web Bomb recharging: §f${Math.ceil((s.bombReady - now) / 20)}s`);
-    return;
-  }
-  s.bombReady = now + Math.round(100 * cdScale);
+  if (!canUseWebs(p, d)) return false;
   const from = handPos(p, 'r');
   const aim = p.getViewDirection();
   const ball = safe(() => p.dimension.spawnEntity('spidey:web_ball', V.add(from, V.mul(aim, 0.8))));
-  if (!ball) return;
+  if (!ball) return false;
   bombs.add(ball.id);
   if (bombs.size > 64) bombs.delete(bombs.values().next().value as string);
   const proj = safe(() => ball.getComponent('minecraft:projectile'));
@@ -771,6 +858,15 @@ export function useGadget(p: Player) {
   }
   act(p, 'throw');
   sound(p.dimension, 'spidey.thwip', from, 1, 0.7);
+  return true;
+}
+
+/** Web Burst: hop up and web every enemy around you. */
+export function webBurst(p: Player): boolean {
+  const d = data(p);
+  if (!canUseWebs(p, d)) return false;
+  blossom(p, d);
+  return true;
 }
 
 const NOT_TARGETS = new Set([
@@ -804,8 +900,8 @@ function blossom(p: Player, d: PData) {
     if (!valid(p)) return;
     const c = V.add(p.location, { x: 0, y: 1, z: 0 });
     particle(p.dimension, 'spidey:web_burst', c);
-    for (const e of hostilesNear(p, c, 8 + rank(d, 'webs') * 0.4)) {
-      line(p.dimension, webParticle(p), c, V.add(e.location, { x: 0, y: 1, z: 0 }), 0.5, 40);
+    for (const e of hostilesNear(p, c, 8 + rank(d, 'webs') * 0.2)) {
+      flashLine(p.dimension, 8, ropeKind(p), () => (valid(e) ? { at: c, to: V.add(e.location, { x: 0, y: 1, z: 0 }) } : undefined));
       webEntity(e, 3, p);
       safe(() => e.applyDamage(4, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
     }
@@ -867,8 +963,9 @@ function tickCrawl(p: Player, s: State, d: PData) {
     const hv = Math.hypot(s.lastVel.x, s.lastVel.z);
     s.wallRun = facing && (hv > 0.2 || p.isSprinting);
   }
-  const agi = rank(d, 'agility', symbiote(p, d));
-  const climb = (s.wallRun ? 0.42 : 0.24) + (d.hormone >= 3 ? 0.06 : 0) + agi * 0.012;
+  const agi = rank(d, 'speed', symbiote(p, d)) / 2;
+  const climb = ((s.wallRun ? 0.42 : 0.24) + (d.hormone >= 3 ? 0.06 : 0) + agi * 0.012) *
+    (hasSkill(d, 'wall_sprint') ? 1.3 : 1);
   const jump = safe(() => p.inputInfo.getButtonState(InputButton.Jump)) === ButtonState.Pressed;
   let vy = 0.0;
   if (facing && mv.y > 0.3) vy = climb;
@@ -927,7 +1024,7 @@ function tickGlide(p: Player, s: State, d: PData) {
   const view = p.getViewDirection();
   const f = yawDir(p.getRotation().y);
   const dive = clamp(-view.y, -0.5, 0.85);
-  const speed = 0.6 + rank(d, 'agility', symbiote(p, d)) * 0.02 + Math.max(0, dive) * 0.55;
+  const speed = 0.6 + rank(d, 'speed', symbiote(p, d)) * 0.01 + Math.max(0, dive) * 0.55;
   // the glide keeps its own velocity (no feedback from the measured one), so it can never run away;
   // walls still stop it because the horizontal part follows what really happened
   const g = s.glideVel;
@@ -947,6 +1044,19 @@ function tickGlide(p: Player, s: State, d: PData) {
   }
 }
 
+/** Spider Strike in the air: crash down (needs some height). */
+export function diveSlam(p: Player): boolean {
+  const s = state(p);
+  if (p.isOnGround || s.crawl || s.zip || s.slam) return false;
+  const below = safe(() => p.dimension.getBlockFromRay(p.location, { x: 0, y: -1, z: 0 }, {
+    maxDistance: 2.5, includePassableBlocks: false,
+  }));
+  if (below) return false;
+  if (s.swing) release(p, false);
+  startSlam(p, s);
+  return true;
+}
+
 function startSlam(p: Player, s: State) {
   s.slam = true;
   s.glide = false;
@@ -958,11 +1068,12 @@ function startSlam(p: Player, s: State) {
 
 function slamImpact(p: Player, d: PData) {
   const sym = symbiote(p, d);
-  const r = 4.5 + (sym ? 1.5 : 0);
+  const dive = hasSkill(d, 'dive_master');
+  const r = (4.5 + (sym ? 1.5 : 0)) * (dive ? 1.5 : 1);
   particle(p.dimension, sym ? 'spidey:shockwave_dark' : 'spidey:shockwave', p.location);
   sound(p.dimension, 'spidey.heavy_impact', p.location, 1.2, 0.9);
   cmd(p, 'camerashake add @s 0.35 0.35 positional');
-  const dmg = 6 + rank(d, 'strength', sym) * 0.7 + (sym ? 5 : 0);
+  const dmg = 4 + meleeBonus(d, sym) * 1.2 + (dive ? 4 : 0);
   for (const e of hostilesNear(p, p.location, r)) {
     const out = V.norm(V.sub(e.location, p.location));
     safe(() => e.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
@@ -1016,7 +1127,7 @@ function superLeap(p: Player, s: State, d: PData) {
   s.sneakSince = -1;
   const sym = symbiote(p, d);
   const f = yawDir(p.getRotation().y);
-  const power = 1.15 + rank(d, 'strength', sym) * 0.025 + rank(d, 'agility', sym) * 0.02;
+  const power = 1.15 + rank(d, 'strength', sym) * 0.0125 + rank(d, 'speed', sym) * 0.01;
   system.runTimeout(() => {
     if (!valid(p)) return;
     setVelocity(p, { x: f.x * 0.55, y: power, z: f.z * 0.55 });
@@ -1062,8 +1173,8 @@ function tickSense(p: Player, s: State, d: PData) {
   if (!d.settings.sense) return;
   const now = system.currentTick;
   const sym = symbiote(p, d);
-  const sr = rank(d, 'sense', sym);
-  const radius = 10 + sr * 1.5 + (d.hormone >= 2 ? 4 : 0);
+  const sr = rank(d, 'sense', sym) / 2;
+  const radius = senseRange(d, sym) + (d.hormone >= 2 ? 4 : 0);
   const near = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: radius }), []) ?? [];
   let danger: Entity | undefined;
   let projectile = false;
@@ -1099,9 +1210,62 @@ function tickSense(p: Player, s: State, d: PData) {
   s.dodgeFrom = danger.location;
   particle(p.dimension, 'spidey:sense_danger', V.add(p.getHeadLocation(), { x: 0, y: 0.25, z: 0 }));
   psound(p, 'spidey.sense', 0.8, rand(0.95, 1.1));
+  // a quick red flash for the big threats (shots, bosses): the tingle you can't miss
+  if (projectile || isBoss(danger)) {
+    safe(() => p.camera.fade({ fadeColor: { red: 0.55, green: 0.02, blue: 0.02 }, fadeTime: { fadeInTime: 0.04, holdTime: 0, fadeOutTime: 0.22 } }));
+  }
   const dist = Math.round(V.dist(danger.location, p.location));
   actionbar(p, `§c§l⚠ SPIDER-SENSE §r§6${direction(p, danger.location)} §7${dist}m §f- JUMP to dodge`);
   s.lastAlert = now;
+}
+
+/**
+ * Spider-Sense ability: a pulse that shows every enemy around you (markers, direction, distance) and
+ * slows them for a moment, like the world going into slow motion. Opens a dodge window too.
+ */
+export function sensePulse(p: Player) {
+  const d = data(p);
+  if (!d.powers) return;
+  const s = state(p);
+  const now = system.currentTick;
+  if (now < s.pulseReady) {
+    actionbar(p, `§6Spider-sense recharging: §f${Math.ceil((s.pulseReady - now) / 20)}s`);
+    return;
+  }
+  const sym = symbiote(p, d);
+  const sr = rank(d, 'sense', sym);
+  s.pulseReady = now + Math.max(80, 200 - sr * 6);
+  const radius = senseRange(d, sym) * 1.8 + 6;
+  const foes = hostilesNear(p, p.location, radius).sort((a, b) => V.dist(a.location, p.location) - V.dist(b.location, p.location));
+  safe(() => p.camera.fade({ fadeColor: { red: 0.6, green: 0.05, blue: 0.02 }, fadeTime: { fadeInTime: 0.06, holdTime: 0.04, fadeOutTime: 0.5 } }));
+  psound(p, 'spidey.sense', 1, 0.75);
+  psound(p, 'spidey.heartbeat', 0.8, 1);
+  particle(p.dimension, 'spidey:sense_danger', V.add(p.getHeadLocation(), { x: 0, y: 0.25, z: 0 }));
+  act(p, 'thwip_both');
+  const slowTicks = 50 + sr * 4;
+  for (const e of foes) {
+    const top = V.add(e.location, { x: 0, y: 2.4, z: 0 });
+    safe(() => p.spawnParticle('spidey:sense_mark', top));
+    safe(() => e.addEffect('slowness', slowTicks, { amplifier: sr >= 10 ? 4 : 3, showParticles: false }));
+    safe(() => e.addEffect('weakness', slowTicks, { amplifier: 0, showParticles: false }));
+  }
+  // keep the markers up for a few seconds
+  for (let k = 1; k <= 6; k++) {
+    system.runTimeout(() => {
+      if (!valid(p)) return;
+      for (const e of foes) if (valid(e)) safe(() => p.spawnParticle('spidey:sense_mark', V.add(e.location, { x: 0, y: 2.4, z: 0 })));
+    }, k * 10);
+  }
+  s.dodgeUntil = now + 30;
+  s.lastAlert = now;
+  addFocus(p, 5);
+  if (!foes.length) {
+    actionbar(p, '§6§lSPIDER-SENSE §r§7All quiet. No enemies within ' + Math.round(radius) + ' blocks.');
+    return;
+  }
+  const list = foes.slice(0, 4).map((e) => `§6${direction(p, e.location)} §7${Math.round(V.dist(e.location, p.location))}m`);
+  actionbar(p, `§c§l⚠ ${foes.length} ENEM${foes.length === 1 ? 'Y' : 'IES'} §r${list.join(' §8| ')} §7· slowed`);
+  addXp(p, 1);
 }
 
 /** Called when a powered player is hurt; may cancel the damage (dodges, no fall damage). */
@@ -1121,9 +1285,13 @@ export function onPlayerHurt(p: Player, cause: string, amount: number, attacker?
     return;
   }
   const sym = symbiote(p, d);
-  if (cause === 'projectile') {
+  const melee = cause === 'entityAttack' && !!attacker;
+  if (cause === 'projectile' || melee) {
     const suit = SUIT_BY_ID[worn(p).full ?? ''];
-    const chance = Math.min(0.9, (suit?.dodge ?? 0.3) + rank(d, 'sense', sym) * 0.04 + (d.hormone >= 3 ? 0.1 : 0));
+    const reflex = hasMod(d, 'reflex') ? 0.15 : 0;
+    const chance = (cause === 'projectile'
+      ? Math.min(0.9, (suit?.dodge ?? 0.3) + rank(d, 'sense', sym) * 0.02 + (d.hormone >= 3 ? 0.1 : 0))
+      : autoDodge(d, sym)) + reflex;
     if (Math.random() < chance) {
       heal(amount);
       const side = V.rotY(yawDir(p.getRotation().y), Math.random() < 0.5 ? 90 : -90);
@@ -1136,9 +1304,10 @@ export function onPlayerHurt(p: Player, cause: string, amount: number, attacker?
       return;
     }
   }
-  // the symbiote hardens on impact and knits you back together
-  if (sym && amount > 0) heal(amount * 0.25);
-  void attacker;
+  // Durability (and the symbiote hardening on impact) undo part of every hit
+  let cut = damageReduction(d, sym);
+  if (hasMod(d, 'shock') && (cause === 'projectile' || cause.includes('xplosion'))) cut = Math.min(0.85, cut + 0.4);
+  if (amount > 0 && cut > 0) heal(amount * cut);
 }
 
 // ------------------------------------------------------------------ landing
@@ -1200,10 +1369,22 @@ function updatePose(p: Player, s: State) {
     landed(p);
     return;
   }
+  if (wantsStance(p, s)) {
+    if (name !== 'stance') pose(p, 'stance', '!q.is_on_ground || q.is_in_water', 0.3);
+    return;
+  }
   if (name) {
     clearPose(p);
     landed(p);
   }
+}
+
+/** Fighting stance: holding Spider Strike with an enemy close by (checked twice a second). */
+function wantsStance(p: Player, s: State): boolean {
+  if (system.currentTick % 10 !== 0) return poseName(p) === 'stance';
+  const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
+  s.stance = held === 'spidey:ab_strike' && hostilesNear(p, p.location, 10).length > 0;
+  return s.stance;
 }
 
 export function tickPowers(p: Player) {
@@ -1211,6 +1392,7 @@ export function tickPowers(p: Player) {
   const s = state(p);
   if (s.swing) tickSwing(p, s, d);
   else if (s.zip) tickZip(p, s, d);
+  if (!s.swing && !s.zip && ropes.has(p.id)) clearRope(p);
   if (!d.powers) return;
   if (s.chainAt && system.currentTick >= s.chainAt) {
     s.chainAt = 0;

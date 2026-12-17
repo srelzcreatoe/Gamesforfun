@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildModel, loadTexture, fetchJSON, poseBone } from './bedrock.js';
 import { buildCity } from './city.js';
-import { Hero, loadAnimations, vanillaBase } from './anim.js';
+import { Hero, loadAnimations, sample, vanillaBase } from './anim.js';
 
 const RP = '/packs/RP/';
 const W = window.innerWidth, H = window.innerHeight;
@@ -527,21 +527,21 @@ SCENES.moves = async () => {
   scene.add(red.root, black.root, thug.root);
   // heroes face +z (toward the dummy); the camera looks from the side-front
   const SEQ = [
-    ['Jab', 'player.jab', 0.6, 'attack: combo string 1/4'],
-    ['Hook', 'player.hook', 0.6, 'attack: combo string 2/4'],
-    ['Kick', 'player.kick', 0.7, 'attack: combo string 3/4'],
-    ['Uppercut', 'player.uppercut', 0.8, 'attack: combo finisher 4/4'],
-    ['Air spike', 'player.spin_kick', 0.75, 'attack in the air: every 4th hit spikes'],
-    ['Perfect dodge', 'player.dodge_l', 0.7, 'jump while your spider-sense flashes'],
-    ['Web strike', 'player.web_strike', 0.8, 'sneak + use web-shooters on an enemy'],
-    ['Yank', 'player.yank', 0.8, 'use web-shooters on a webbed-up enemy'],
+    ['Jab', 'player.jab', 0.6, 'Spider Strike (slot 3): combo 1/4'],
+    ['Hook', 'player.hook', 0.6, 'Spider Strike: combo 2/4'],
+    ['Kick', 'player.kick', 0.7, 'Spider Strike: combo 3/4'],
+    ['Uppercut', 'player.uppercut', 0.8, 'Spider Strike: combo finisher 4/4'],
+    ['Air combo', 'player.spin_kick', 0.75, 'Spider Strike in the air: every 4th hit spikes'],
+    ['Perfect dodge', 'player.dodge_l', 0.7, 'jump while your Spider-Sense flashes'],
+    ['Web strike', 'player.web_strike', 0.8, 'Web Shot (slot 2): sneak + use'],
+    ['Yank', 'player.yank', 0.8, 'Web Shot: use on a webbed-up enemy'],
     ['Web throw', 'player.throw', 0.8, 'sneak + attack a webbed-up enemy'],
-    ['Takedown', 'player.takedown', 1.5, 'sneak + attack with a full Focus bar'],
-    ['Web blossom', 'player.blossom', 1.1, 'Web Gadgets: sneak + use'],
-    ['Dive slam', 'player.slam', 0.7, 'sneak in the air'],
+    ['Takedown', 'player.takedown', 1.5, 'Spider Strike: sneak + use with a full Focus bar'],
+    ['Web burst', 'player.blossom', 1.1, 'Gadgets (slot 4): Web Burst'],
+    ['Dive slam', 'player.slam', 0.7, 'press sneak high in the air'],
     ['Hero landing', 'player.land_hero', 1.1, 'landing from a slam or a big fall'],
-    ['Tendril lash', 'player.tendril_lash', 0.9, 'Symbiote Powers: use'],
-    ['Symbiote surge', 'player.surge', 1.4, 'Symbiote Powers: sneak + use (50 Focus)'],
+    ['Tendril lash', 'player.tendril_lash', 0.9, 'Symbiote (slot 6): Tendril Lash'],
+    ['Symbiote explosion', 'player.surge', 1.4, 'Symbiote: Symbiote Explosion'],
   ];
   const starts = [];
   let acc = 0.4;
@@ -843,6 +843,226 @@ SCENES.origin = async () => {
     drift(sparks, t, 1.2, 0.2, [1.6, 0, 2, 3.2, 3.4, 3]);
     cam.position.set(0.2, 1.4, -6.5);
     cam.lookAt(0, 0.6, 1.2);
+    renderer.render(scene, cam);
+  };
+};
+
+// ---------------------------------------------------------------------------
+// The v2 kit: stance, gadgets, drones, shield, focus heal, Venom Rage and Symbiote Explosion,
+// all driven by the add-on's real models and animation file.
+
+function mobPose(m, list, queries) {
+  const acc = {};
+  for (const [anim, time, w = 1] of list) {
+    if (!anim) continue;
+    for (const [bone, ch] of Object.entries(sample(anim, time, queries))) {
+      acc[bone] ??= { rotation: [0, 0, 0], position: [0, 0, 0] };
+      if (ch.rotation) for (let i = 0; i < 3; i++) acc[bone].rotation[i] += ch.rotation[i] * w;
+      if (ch.position) for (let i = 0; i < 3; i++) acc[bone].position[i] += ch.position[i] * w;
+    }
+  }
+  for (const name of Object.keys(m.bones)) {
+    const a = acc[name];
+    poseBone(m, name, a ? a.rotation : [0, 0, 0], a ? a.position : [0, 0, 0]);
+  }
+}
+
+function zapLine(a, b, seed) {
+  const pts = [];
+  let s = seed * 9301 + 49297;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647) - 0.5;
+  for (let i = 0; i <= 8; i++) {
+    const p = new THREE.Vector3().lerpVectors(a, b, i / 8);
+    if (i > 0 && i < 8) p.add(new THREE.Vector3(r() * 0.35, r() * 0.35, r() * 0.35));
+    pts.push(p);
+  }
+  const g = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const core = webLine(pts[i], pts[i + 1], 0.025);
+    core.material = new THREE.MeshBasicMaterial({ color: 0xe8fbff });
+    const glow = webLine(pts[i], pts[i + 1], 0.07);
+    glow.material = new THREE.MeshBasicMaterial({ color: 0x38c8ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+    g.add(core, glow);
+  }
+  return g;
+}
+
+function tendril(a, b, t, k, width = 0.09) {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
+  const pts = [];
+  for (let i = 0; i <= 10; i++) {
+    const f = i / 10;
+    const p = new THREE.Vector3().lerpVectors(a, b, f);
+    const wave = Math.sin(f * Math.PI) * (0.35 * Math.sin(t * 5 + k * 1.7 + f * 6));
+    p.addScaledVector(side, wave);
+    p.y += Math.sin(f * Math.PI) * 0.25 * Math.cos(t * 4 + k);
+    pts.push(p);
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const geom = new THREE.TubeGeometry(curve, 24, width, 6, false);
+  // taper toward the tip
+  const pos = geom.attributes.position;
+  const center = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const seg = Math.floor(i / 7) / 24;
+    curve.getPointAt(Math.min(1, seg), center);
+    const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).sub(center).multiplyScalar(1 - seg * 0.75).add(center);
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  return new THREE.Mesh(geom, new THREE.MeshLambertMaterial({ color: 0x15121c, emissive: 0x220a33 }));
+}
+
+SCENES.kit = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#081022', '#1a0c22');
+  scene.fog = new THREE.Fog(0x120c1c, 12, 46);
+  const cam = new THREE.PerspectiveCamera(36, W / H, 0.1, 200);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.4));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-3, 7, -6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x3aa0ff, 1.8); rim.position.set(5, 3, 6); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0x23252d }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  // a rooftop edge and a skyline behind
+  for (let k = 0; k < 18; k++) {
+    const h = 6 + ((k * 37) % 11) * 2.2;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(4 + (k % 3), h, 4), new THREE.MeshLambertMaterial({ color: k % 2 ? 0x1b1e2a : 0x222636 }));
+    b.position.set(-30 + k * 3.6, h / 2 - 3, 22 + (k % 4) * 3);
+    scene.add(b);
+  }
+  const A = await anims();
+  const red = await hero('bnd', ['shooters']);
+  const black = await hero('black', []);
+  scene.add(red.root, black.root);
+  const thugs = [await humanoidMob('thug'), await humanoidMob('thug')];
+  for (const th of thugs) scene.add(th.root);
+  const drones = [await model('spider_drone', 'textures/spidey/entity/spider_drone.png', { emissive: true }),
+    await model('spider_drone', 'textures/spidey/entity/spider_drone.png', { emissive: true })];
+  for (const d of drones) scene.add(d.root);
+  const shield = await model('web_shield', 'textures/spidey/entity/web_shield.png', { doubleSide: true });
+  shield.material.transparent = true; shield.material.opacity = 0.85; shield.material.alphaTest = 0.2;
+  scene.add(shield.root);
+  const heal = await particles(scene, 60, [-0.6, 0, -0.6, 0.6, 2.2, 0.6], 4, 0x7aff8a, 0.16);
+  const SEG = [
+    ['FIGHT STANCE', 'hold Spider Strike near enemies', 3.2],
+    ['ELECTRIC WEB', 'Gadgets: use (chains to enemies close by)', 2.4],
+    ['SPIDER-DRONES', 'Gadgets: robot spiders zap your enemies for 20 s', 3.2],
+    ['WEB SHIELD', 'Gadgets: a web dome that soaks up 10 hits', 2.6],
+    ['FOCUS HEAL', 'sneak + use Spider-Sense: half a Focus bar = +8 health', 1.8],
+    ['VENOM RAGE', 'Symbiote: +50% damage, tendrils strike everyone close', 3.6],
+    ['SYMBIOTE EXPLOSION', 'Symbiote: the suit bursts out in every direction', 2.4],
+  ];
+  const starts = [];
+  let acc = 0;
+  for (const sg of SEG) { starts.push(acc); acc += sg[2]; }
+  const TOTAL = acc;
+  const nameL = label('', W / 2, 24, 34, '#ffffff');
+  const ctrlL = label('', W / 2, 70, 18, '#7fe0ff');
+  label('RENDER · the add-on\'s real models and animation file (not an in-game capture)', W / 2, H - 38, 15, '#9aa0aa');
+  let fx = [];
+  const add = (o) => { scene.add(o); fx.push(o); };
+  return (t) => {
+    t = Math.min(t, TOTAL - 0.01);
+    for (const o of fx) scene.remove(o);
+    fx = [];
+    let i = SEG.length - 1;
+    while (i > 0 && t < starts[i]) i--;
+    const lt = t - starts[i];
+    const [nm, ctrl] = SEG[i];
+    nameL.textContent = nm;
+    ctrlL.textContent = ctrl;
+    const symb = i >= 5;
+    const h = symb ? black : red;
+    red.root.visible = !symb; black.root.visible = symb;
+    h.root.position.set(0, 0, 0);
+    h.root.rotation.y = Math.PI;
+    const list = [[vanillaBase(t, 0), t, 0.5]];
+    const q = { life_time: t, vertical_speed: 0 };
+    if (i === 0 || i === 2 || i === 3) list.push([A['player.stance'], lt + 1]);
+    if (i === 1) list.push([A['player.thwip_r'], lt]);
+    if (i === 4) list.push([A['player.breathe'], lt]);
+    if (i === 5) list.push([A['player.roar'], lt]);
+    if (i === 6) list.push([A['player.surge'], lt]);
+    h.pose(list, q);
+    // thugs: walk in during the stance, flinch when hit, fly back from the explosion
+    const hits = [];
+    thugs.forEach((th, k) => {
+      const x = k ? -0.9 : 0.9;
+      let z = 3.0, y = 0, moving = 0, hurt = 0;
+      if (i === 0) { z = 5.5 - Math.min(2.5, lt * 1.1); moving = lt < 2.3 ? 1 : 0; }
+      if (i === 1 && lt > 0.25 && lt < 1.2) hurt = 6 * (1 - (lt - 0.25) / 0.95);
+      if (i === 2 && Math.sin(lt * 6 + k * 2) > 0.85) { hurt = 5; hits.push(k); }
+      if (i === 5 && lt > 1.2 && Math.sin(lt * 5 + k * 1.5) > 0.6) { hurt = 6; hits.push(k); }
+      if (i === 6 && lt > 0.45) { const f = Math.min(1, (lt - 0.45) / 0.6); z = 3.0 + f * 4.5; y = Math.sin(f * Math.PI) * 1.6; hurt = 6; }
+      th.root.position.set(x, y, z);
+      th.root.rotation.y = 0;
+      mobPose(th, [[A['humanoid.look'], t], [A['humanoid.life'], t], [A['humanoid.walk'], t], [A['humanoid.idle'], t]],
+        { life_time: t, modified_distance_moved: t * 2.2, modified_move_speed: moving * 0.55, hurt_time: hurt, target_x_rotation: 0, target_y_rotation: 0 });
+    });
+    const hand = handWorld(h, 'r');
+    const chestP = new THREE.Vector3(0, 1.35, 0.1);
+    if (i === 1 && lt > 0.12 && lt < 1.3) {
+      add(zapLine(hand, new THREE.Vector3(0.9, 1.2, 3.0), Math.floor(t * 20)));
+      if (lt > 0.4) add(zapLine(new THREE.Vector3(0.9, 1.2, 3.0), new THREE.Vector3(-0.9, 1.2, 3.0), Math.floor(t * 20) + 3));
+    }
+    drones.forEach((d, k) => {
+      d.root.visible = i === 2;
+      if (i !== 2) return;
+      const a = lt * 1.6 + k * Math.PI;
+      d.root.position.set(Math.cos(a) * 1.4, 2.3 + Math.sin(lt * 3 + k) * 0.15, Math.sin(a) * 1.4);
+      d.root.rotation.y = -a;
+      d.root.scale.setScalar(1 / 16);
+      mobPose(d, [[A['drone.fly'], lt]], { life_time: t });
+      if (hits.includes(k)) add(zapLine(d.root.position.clone(), new THREE.Vector3(k ? -0.9 : 0.9, 1.2, 3.0), Math.floor(t * 20) + k));
+    });
+    shield.root.visible = i === 3;
+    if (i === 3) {
+      shield.root.position.set(0, 0, 0);
+      shield.root.scale.setScalar((1 / 16) * Math.min(1, lt / 0.3));
+      mobPose(shield, [[A['web_shield.spin'], lt]], { life_time: t });
+    }
+    heal.visible = i === 4;
+    if (i === 4) drift(heal, lt, 1.2, 0.15, [-0.6, 0, -0.6, 0.6, 2.2, 0.6]);
+    if (i === 5 && lt > 0.5) {
+      for (let k = 0; k < 4; k++) {
+        const hit = hits.length && k < 2 && Math.sin(lt * 5 + k * 1.5) > 0.6;
+        const tip = hit ? new THREE.Vector3(k ? -0.9 : 0.9, 1.3, 3.0)
+          : new THREE.Vector3(Math.cos(k * 1.4 + lt) * 1.6, 2.0 + Math.sin(lt * 2 + k) * 0.6, -1.0 + Math.sin(k * 1.4 + lt) * 0.8);
+        add(tendril(chestP, tip, t, k, 0.08));
+      }
+    }
+    if (i === 6 && lt > 0.35 && lt < 1.6) {
+      const f = Math.min(1, (lt - 0.35) / 0.25) * (lt > 1.2 ? (1.6 - lt) / 0.4 : 1);
+      for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6;
+        const tip = chestP.clone().add(new THREE.Vector3(Math.cos(a), 0.25 * Math.sin(k * 2.3), Math.sin(a)).multiplyScalar(0.3 + 3.2 * f));
+        add(tendril(chestP, tip, t, k, 0.1));
+      }
+    }
+    // side-on camera: the hero on the left, the thugs on the right
+    const a = 1.25 + Math.sin(t * 0.25) * 0.12;
+    cam.position.set(Math.sin(a) * 7.0, 2.3, Math.cos(a) * 7.0 + 1.4);
+    cam.lookAt(0, 1.15, 1.5);
+    renderer.render(scene, cam);
+  };
+};
+
+// A full-body hero on a green key background (cut out for the menu mockup)
+SCENES.portrait = async () => {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x00ff00);
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 50);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-3, 5, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x40e0ff, 2.0); rim.position.set(4, 3, -5); scene.add(rim);
+  const A = await anims();
+  const h = await hero(new URLSearchParams(location.search).get('suit') || window.PORTRAIT_SUIT || 'bnd', ['shooters']);
+  scene.add(h.root);
+  return (t) => {
+    h.root.rotation.y = 0.35;
+    h.pose([[vanillaBase(t, 0), t, 0.6], [A['player.stance'], 2]], { life_time: t });
+    cam.position.set(0, 1.0, 5.2);
+    cam.lookAt(0, 0.95, 0);
     renderer.render(scene, cam);
   };
 };

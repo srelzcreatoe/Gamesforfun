@@ -78,6 +78,10 @@ for name, a in anims.items():
 
 # --- client entities
 bp_entities = {load(p)['minecraft:entity']['description']['identifier'] for p in glob.glob(os.path.join(BP, 'entities', '*.json'))}
+# entity properties (script reads/writes them with getProperty/setProperty)
+bp_props = set()
+for _p in glob.glob(os.path.join(BP, 'entities', '*.json')):
+    bp_props.update(load(_p)['minecraft:entity']['description'].get('properties', {}).keys())
 rp_entities = set()
 for path in glob.glob(os.path.join(RP, 'entity', '*.json')):
     d = load(path)['minecraft:client_entity']['description']
@@ -242,7 +246,7 @@ for t in re.findall(r"'([a-z_]+)'", m.group(1) if m else ''):
     if f'spidey.music.{t}' not in sounds:
         errors.append(f'music track spidey.music.{t} has no sound definition')
 for used in set(re.findall(r"['\"](spidey:[a-z_]+)['\"]", src)):
-    if used in KEYS or used in bp_items or used in bp_entities or used in particle_ids:
+    if used in KEYS or used in bp_items or used in bp_entities or used in particle_ids or used in bp_props:
         continue
     errors.append(f'script uses unknown id {used}')
 for fam in set(re.findall(r"families: \[([^\]]+)\]", src)):

@@ -24,7 +24,7 @@ export const SUITS: SuitDef[] = [
     perks: ['Speed I'], speed: 0, jump: -1, strength: -1, resist: -1, swing: 1.0, dodge: 0.35,
   },
   {
-    id: 'classic', name: 'Classic Suit', color: '§4',
+    id: 'classic', name: 'Classic Suit', color: '§c',
     blurb: 'Deep red, royal blue and raised silver webbing: the timeless look of the original wall-crawler.',
     perks: ['Speed I', 'Jump Boost II', '+10% swing speed'], speed: 0, jump: 1, strength: -1, resist: -1,
     swing: 1.1, dodge: 0.45,
@@ -36,11 +36,12 @@ export const SUITS: SuitDef[] = [
     speed: 1, jump: 1, strength: -1, resist: 0, swing: 1.15, dodge: 0.6,
   },
   {
-    id: 'black', name: 'Symbiote Suit', color: '§8',
+    id: 'black', name: 'Symbiote Suit', color: '§7',
     blurb: 'A living alien. Far stronger than anything built on Earth: it heals you, hardens on impact and ' +
       'hits like a truck. It also wants to stay, forever.',
     perks: ['Strength IV', 'Resistance III', 'Regeneration', '+4 Strength/Durability/Health ranks', 'Speed II',
-      'Jump Boost III', '+40% swing speed', 'Tendril Lash & Symbiote Surge', 'Builds symbiote corruption'],
+      'Jump Boost III', '+40% swing speed', 'Symbiote powers: Lash, Yank, Explosion, Venom Rage',
+      'Builds symbiote corruption'],
     speed: 1, jump: 2, strength: 3, resist: 2, swing: 1.4, dodge: 0.75,
   },
   {

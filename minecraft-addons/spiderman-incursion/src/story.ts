@@ -2,10 +2,10 @@ import { Dimension, ItemStack, Player, system, Vector3, world } from '@minecraft
 import { onProgress, progress, Progress } from './bus';
 import { data, PData, save } from './data';
 import { meteorImpact, meteorScene } from './cinema';
-import { grantAbility } from './abilities';
+import { ensureAbilities } from './abilities';
 import { giveItemOnce, giveOrganicWebs, grantPowers } from './mutation';
 import { victoryStinger } from './music';
-import { addXp } from './stats';
+import { addXp, bonusPoints } from './stats';
 import { giveSuit, SuitId, worn } from './suits';
 import {
   cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
@@ -53,20 +53,20 @@ export const SAGAS: Saga[] = [
         start: (p, d) => {
           if (d.powers) return;
           spawnNear(p, 'spidey:altered_spider', 10, 16);
-          tell(p, '§fYour Spider-Phone picks up a lab alert: §c"Specimen 42 escaped."§f It\'s close.');
+          tell(p, '§fYour Spider Wheel picks up a lab alert: §c"Specimen 42 escaped."§f It\'s close.');
         },
       },
       {
-        text: 'Craft Web Shooters', goal: 1, kind: 'have', item: ['spidey:web_shooter', 'spidey:organic_webs'],
-        hint: 'Web Fluid = slime ball + 2 string + glass bottle. Shooters = iron, redstone, web fluid (IRI / IWI).',
+        text: 'Point-launch 3 times', goal: 3, kind: 'zip',
+        hint: 'Your abilities are in your hotbar. Look at a high spot, then SNEAK + use Web Swing to launch there.',
       },
       {
         text: 'Web-swing 150 blocks', goal: 150, kind: 'swing',
-        hint: 'Hold Web Shooters and HOLD use to swing; let go to fling yourself forward. Tap use again or sneak to drop.',
+        hint: 'Select Web Swing and HOLD use: you swing, and keep chaining while you hold. Let go to fling forward.',
       },
       {
         text: 'Stop 5 Variant Thugs', goal: 5, kind: 'thug',
-        hint: 'Thugs glitch in at night. A few just appeared near you.',
+        hint: 'A few just appeared near you. Spider Strike dashes in and hits; keep using it for a full combo.',
         start: (p) => {
           for (let i = 0; i < 3; i++) spawnNear(p, 'spidey:thug', 12, 20);
           tell(p, '§fScanner: §cthree armed thugs§f flickering in from another universe. Go!');
@@ -74,14 +74,14 @@ export const SAGAS: Saga[] = [
       },
       {
         text: 'Suit up: wear a full Homemade or Classic suit', goal: 1, kind: 'wear', suits: ['homemade', 'classic'],
-        hint: 'Homemade suit: red & blue wool, string, glass, leather. Open the Wardrobe in Spider-OS to equip.',
+        hint: 'You got the Homemade Suit when you were bitten. Spider Wheel > Suits puts it on.',
       },
     ],
-    reward: 'Classic Suit, Web Gadgets (web bomb + web blossom), 8 Web Fluid, 4 Wheat Cakes',
+    reward: 'Classic Suit, +3 stat points, Web Shooters, 4 Wheat Cakes',
     give: (p) => {
       giveSuit(p, 'classic');
-      grantAbility(p, 'spidey:web_gadgets');
-      give(p, 'spidey:web_fluid', 8);
+      bonusPoints(p, 3);
+      giveItemOnce(p, 'spidey:web_shooter');
       give(p, 'spidey:wheat_cakes', 4);
     },
   },
@@ -114,10 +114,11 @@ export const SAGAS: Saga[] = [
         hint: 'The symbiote found a new host. Ring the bell again to stun Venom!',
       },
     ],
-    reward: 'Symbiote Suit (keep it!), Symbiote Powers, 3 Symbiote Samples',
+    reward: 'Symbiote Suit (keep it!), the Symbiote ability, +3 stat points, 3 Symbiote Samples',
     give: (p) => {
       giveSuit(p, 'black');
-      grantAbility(p, 'spidey:symbiote_powers');
+      ensureAbilities(p);
+      bonusPoints(p, 3);
       give(p, 'spidey:symbiote_sample', 3);
     },
   },
@@ -134,9 +135,9 @@ export const SAGAS: Saga[] = [
       },
       {
         text: 'Use your Organic Webs 25 times', goal: 25, kind: 'organic_web',
-        hint: 'Swing, zip or web-shoot with the Organic Webs item.',
+        hint: 'Your Web Swing and Web Shot are organic now: swing, launch or shoot 25 times.',
         start: (p, d) => {
-          if (d.hormone >= 2) grantAbility(p, 'spidey:organic_webs');
+          if (d.hormone >= 2) ensureAbilities(p);
         },
       },
       {
@@ -149,7 +150,7 @@ export const SAGAS: Saga[] = [
       },
       {
         text: 'Stabilise: drink a Suppressant Serum', goal: 1, kind: 'suppress',
-        hint: 'Craft it: Spider DNA + honey bottle + golden carrot. (Spider-OS gave you some DNA.)',
+        hint: 'Craft it: Spider DNA + honey bottle + golden carrot. (You were given some DNA.)',
         start: (p) => give(p, 'spidey:spider_dna', 2),
       },
       {
@@ -157,9 +158,10 @@ export const SAGAS: Saga[] = [
         hint: 'Patrol the night. Your city needs you.',
       },
     ],
-    reward: 'Brand New Day Suit, 2 Suppressant Serums',
+    reward: 'Brand New Day Suit, +3 stat points, 2 Suppressant Serums',
     give: (p) => {
       giveSuit(p, 'bnd');
+      bonusPoints(p, 3);
       give(p, 'spidey:hormone_suppressant', 2);
     },
   },
@@ -192,9 +194,10 @@ export const SAGAS: Saga[] = [
         hint: 'With its guardians gone the core\'s shield is down. Hit it!',
       },
     ],
-    reward: 'Multiverse Suit, 4 Incursion Shards, rift travel',
+    reward: 'Multiverse Suit, +5 stat points, 4 Incursion Shards, rift travel',
     give: (p) => {
       giveSuit(p, 'multiverse');
+      bonusPoints(p, 5);
       give(p, 'spidey:incursion_shard', 4);
     },
   },
@@ -275,7 +278,7 @@ function finishSaga(p: Player, s: Saga, d: PData) {
     safe(() => s.give(p));
     safe(() => p.addLevels(s.id * 3));
     addXp(p, replay ? 100 : 300, 'Saga complete');
-    tell(p, `§aSaga complete! §fReward: §e${s.reward}§f. Open Spider-OS to start the next one ` +
+    tell(p, `§aSaga complete! §fReward: §e${s.reward}§f. Open the Spider Wheel to start the next one ` +
       '(you can replay any saga).');
   }, 40);
 }
@@ -481,8 +484,8 @@ export function randomThugNight() {
 /**
  * Finishes every saga at once and hands out everything the stories give: powers, mutation stage 2
  * with organic webs, every saga reward (suits, gadgets, items), all echoes and the Hero XP.
- * The sagas stay replayable from Spider-OS > Sagas.
- * Run it from Spider-OS > Settings, or with /function spidey/complete_all (or /scriptevent spidey:complete_all).
+ * The sagas stay replayable from Spider Wheel > Sagas.
+ * Run it from Spider Wheel > Settings, or with /function spidey/complete_all (or /scriptevent spidey:complete_all).
  */
 export function completeAll(p: Player) {
   const d = data(p);
@@ -490,7 +493,7 @@ export function completeAll(p: Player) {
   d.hormone = Math.max(d.hormone, 2);
   giveOrganicWebs(p);
   giveItemOnce(p, 'spidey:web_shooter');
-  grantAbility(p, 'spidey:web_gadgets');
+  ensureAbilities(p);
   let xp = 0;
   for (const s of SAGAS) {
     if (d.done.includes(s.id)) continue;
@@ -509,9 +512,9 @@ export function completeAll(p: Player) {
   save(p);
   if (xp) addXp(p, xp, 'All sagas');
   victoryStinger(p);
-  title(p, '§6§lALL SAGAS COMPLETE', '§fEvery reward unlocked · replay any saga from Spider-OS', 90);
+  title(p, '§6§lALL SAGAS COMPLETE', '§fEvery reward unlocked · replay any saga from the Spider Wheel', 90);
   particle(p.dimension, 'spidey:gold', p.location);
-  tell(p, '§aEvery saga is marked complete and all rewards are in your inventory §7(Classic, Symbiote, ' +
-    'Brand New Day and Multiverse suits, Web Gadgets, Symbiote Powers, Organic Webs, echoes and more)§a. ' +
-    'Rift travel is unlocked. Open §eSagas§a any time to replay a story.');
+  tell(p, '§aEvery saga is marked complete and all rewards are yours §7(Classic, Symbiote, Brand New Day and ' +
+    'Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)§a. ' +
+    'Rift travel is unlocked. Open §eSpider Wheel > Sagas§a any time to replay a story.');
 }

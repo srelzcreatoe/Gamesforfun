@@ -1,18 +1,22 @@
 import { EntityDamageCause, Entity, Player, system, Vector3 } from '@minecraft/server';
-import { data, PData, save } from './data';
+import { damageMult } from './buffs';
+import { data, PData } from './data';
+import { hasSkill } from './perks';
 import { act } from './pose';
-import { addFocus, hostilesNear, isShootable, setVelocity, state, webbedLevel } from './powers';
-import { addXp, rank } from './stats';
+import { addFocus, aimTarget, diveSlam, hostilesNear, isShootable, setVelocity, state, webbedLevel } from './powers';
+import { addXp, knockScale, meleeBonus } from './stats';
 import { worn } from './suits';
 import { actionbar, cmd, particle, psound, rand, safe, sound, V, valid, yawDir } from './util';
 
 /**
- * Melee: every punch with powers is part of a combo.
+ * Melee. Every punch with powers is part of a combo, and every hit deals extra damage from your
+ * Strength points (shown as a floating number):
  *  - ground string: jab, hook, kick, then a launching uppercut finisher
  *  - sneak + hit: launcher (knocks the enemy into the air, you follow them up)
- *  - in the air: juggling kicks keep you and the enemy up
+ *  - in the air: juggling kicks keep you and the enemy up; every 4th hit spikes them down
  *  - sneak + hit on a fully webbed enemy: spin and throw them
  *  - sneak + hit with a full Focus bar on an enemy under half health: Takedown
+ * The Spider Strike ability does the same moves from a button: it dashes to the nearest enemy.
  */
 interface Combo {
   n: number;
@@ -21,7 +25,14 @@ interface Combo {
 }
 
 const combos = new Map<string, Combo>();
-const COMBO_WINDOW = 36;
+const comboWindow = (d: PData) => (hasSkill(d, 'combo_master') ? 54 : 36);
+
+/** The running combo count (0 once the combo has dropped). */
+export function comboCount(p: Player): number {
+  const c = combos.get(p.id);
+  if (!c) return 0;
+  return system.currentTick - c.last > comboWindow(data(p)) ? 0 : c.n;
+}
 const GROUND = ['jab', 'hook', 'kick', 'uppercut'];
 const AIR = ['kick', 'spin_kick', 'hook', 'kick'];
 
@@ -38,14 +49,39 @@ function isBoss(e: Entity) {
   return safe(() => e.matches({ families: ['spidey_boss'] }), false) === true || e.typeId === 'spidey:venom';
 }
 
-function hurt(p: Player, e: Entity, amount: number) {
-  safe(() => e.applyDamage(amount, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
+/** A floating damage number above whatever was hit. */
+export function popup(e: Entity, amount: number, color = '§f') {
+  const dim = safe(() => e.dimension);
+  const at = safe(() => e.location);
+  if (!dim || !at) return;
+  const h = safe(() => e.getComponent('minecraft:collision_box'));
+  void h;
+  const start = V.add(at, { x: rand(-0.4, 0.4), y: 2.1, z: rand(-0.4, 0.4) });
+  const tag = safe(() => dim.spawnEntity('spidey:popup', start));
+  if (!tag) return;
+  safe(() => (tag.nameTag = `${color}§l${amount >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10}`));
+  let t = 0;
+  const id = system.runInterval(() => {
+    t++;
+    if (!valid(tag) || t > 14) {
+      system.clearRun(id);
+      if (valid(tag)) safe(() => tag.remove());
+      return;
+    }
+    safe(() => tag.teleport(V.add(start, { x: 0, y: t * 0.06, z: 0 })));
+  }, 1);
+}
+
+export function hurt(p: Player, e: Entity, amount: number, color = '§e') {
+  if (amount <= 0) return;
+  const ok = safe(() => e.applyDamage(amount, { cause: EntityDamageCause.entityAttack, damagingEntity: p }), false);
+  if (ok) popup(e, amount, color);
 }
 
 /** Extra damage lands after the target's hit-cooldown, so it is never swallowed by invulnerability frames. */
-function hurtLater(p: Player, e: Entity, amount: number, ticks = 11) {
+function hurtLater(p: Player, e: Entity, amount: number, ticks = 10, color = '§e') {
   system.runTimeout(() => {
-    if (valid(e) && valid(p)) hurt(p, e, amount);
+    if (valid(e) && valid(p)) hurt(p, e, amount, color);
   }, ticks);
 }
 
@@ -55,39 +91,55 @@ function knock(e: Entity, dir: Vector3, h: number, v: number) {
   });
 }
 
-export function onMeleeHit(p: Player, target: Entity) {
+export interface HitOptions {
+  /** the hit came from the Spider Strike button, not a real punch: deal the base damage too */
+  ability?: boolean;
+  /** force the launcher (Spider Strike + sneak) */
+  launcher?: boolean;
+}
+
+export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
   const d = data(p);
   if (!d.powers || !valid(target) || !isShootable(target)) return;
   const s = state(p);
   const now = system.currentTick;
   let c = combos.get(p.id);
-  if (!c || now - c.last > COMBO_WINDOW) c = { n: 0, last: now };
+  if (!c || now - c.last > comboWindow(d)) c = { n: 0, last: now };
   c.n++;
   c.last = now;
   c.target = target.id;
   combos.set(p.id, c);
 
   const sym = symbiote(p, d);
-  const str = rank(d, 'strength', sym);
-  const kbScale = 1 + str * 0.12;
+  const bonus = meleeBonus(d, sym) * damageMult(p, d);
+  const kbScale = knockScale(d, sym);
   const dir = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
   const hp = hpOf(target);
   const boss = isBoss(target);
   const spark = sym ? 'spidey:hit_spark_dark' : 'spidey:hit_spark';
   const hitAt = V.add(target.location, { x: 0, y: 1.1, z: 0 });
+  const color = sym ? '§5' : '§e';
+  // a real punch already dealt the fist damage; the extra lands once the hit cooldown is over
+  const deal = (mult: number, delay = 10) => {
+    const amount = bonus * mult + (o.ability ? 1 : 0);
+    if (o.ability) hurt(p, target, amount, color);
+    else hurtLater(p, target, amount, delay, color);
+  };
+  const sneak = o.launcher ?? p.isSneaking;
 
   // Takedown
-  if (p.isSneaking && s.focus >= 100 && hp && hp.cur <= hp.max * 0.5) {
-    s.focus = 0;
+  const need = hasSkill(d, 'takedown_plus') ? 75 : 100;
+  if (sneak && s.focus >= need && hp && hp.cur <= hp.max * 0.5) {
+    s.focus -= need;
     takedown(p, target, d, boss, dir);
     return;
   }
   // Web throw: grab a webbed-up enemy and hurl them
-  if (p.isSneaking && webbedLevel(target) >= 3 && !boss) {
+  if (sneak && webbedLevel(target) >= 3 && !boss) {
     act(p, 'throw');
     const f = yawDir(p.getRotation().y);
     knock(target, f, 2.4 * kbScale, 0.6);
-    hurtLater(p, target, 6 + str * 0.6, 14);
+    deal(1.6, 14);
     sound(p.dimension, 'spidey.whoosh', p.location, 1, 0.8);
     particle(p.dimension, 'spidey:wrap', hitAt);
     addFocus(p, 10);
@@ -95,9 +147,12 @@ export function onMeleeHit(p: Player, target: Entity) {
     return;
   }
   // Launcher
-  if (p.isSneaking && p.isOnGround) {
+  if (sneak && p.isOnGround) {
     act(p, 'uppercut');
-    knock(target, dir, 0.15, boss ? 0.45 : 1.05);
+    const big = hasSkill(d, 'launcher_plus');
+    knock(target, dir, 0.15, boss ? 0.45 : big ? 1.25 : 1.05);
+    deal(0.8, 4);
+    if (big) hurtLater(p, target, 4, 12, color);
     system.runTimeout(() => {
       if (valid(p)) setVelocity(p, { x: dir.x * 0.25, y: 1.0, z: dir.z * 0.25 });
     }, 2);
@@ -114,10 +169,12 @@ export function onMeleeHit(p: Player, target: Entity) {
     const finisher = c.n % 4 === 0;
     if (finisher) {
       knock(target, dir, 1.4 * kbScale, -0.9);
-      hurtLater(p, target, 3 + str * 0.4);
+      deal(1.5);
       sound(p.dimension, 'spidey.heavy_impact', hitAt, 0.8, 1.3);
+      safe(() => cmd(p, 'camerashake add @s 0.2 0.15 positional'));
     } else {
       knock(target, dir, 0.12, boss ? 0.1 : 0.32);
+      deal(0.8);
       system.run(() => {
         if (valid(p)) setVelocity(p, { x: dir.x * 0.05, y: 0.3, z: dir.z * 0.05 });
       });
@@ -133,15 +190,16 @@ export function onMeleeHit(p: Player, target: Entity) {
   act(p, move);
   if (move === 'uppercut') {
     knock(target, dir, 0.9 * kbScale, boss ? 0.35 : 0.75);
-    hurtLater(p, target, 2 + str * 0.5);
+    deal(1.6);
     particle(p.dimension, spark, hitAt);
     particle(p.dimension, 'spidey:shockwave', target.location);
     sound(p.dimension, 'spidey.heavy_impact', hitAt, 0.8, 1.2);
-    if (str >= 6) safe(() => cmd(p, 'camerashake add @s 0.15 0.2 positional'));
+    safe(() => cmd(p, 'camerashake add @s 0.15 0.2 positional'));
     addFocus(p, 8);
     addXp(p, 1);
   } else {
     knock(target, dir, (move === 'kick' ? 0.75 : 0.4) * kbScale, 0.2);
+    deal(move === 'kick' ? 1.2 : 1);
     particle(p.dimension, spark, hitAt);
     sound(p.dimension, move === 'kick' ? 'spidey.kick_hit' : 'spidey.punch', hitAt, 0.9, rand(0.95, 1.15));
     addFocus(p, 5);
@@ -149,12 +207,59 @@ export function onMeleeHit(p: Player, target: Entity) {
   comboText(p, c.n);
 }
 
+// ------------------------------------------------------------------ Spider Strike ability
+const strikeBusy = new Map<string, number>();
+
+/**
+ * Spider Strike: dash to the enemy nearest to where you look and hit (keep pressing for the whole
+ * combo). Sneak: launcher. In the air with nobody close: dive slam.
+ */
+export function strikePress(p: Player) {
+  const d = data(p);
+  if (!d.powers) return;
+  const now = system.currentTick;
+  if ((strikeBusy.get(p.id) ?? 0) > now) return;
+  strikeBusy.set(p.id, now + 6);
+  const target = aimTarget(p, 11, 0.55) ?? hostilesNear(p, p.location, 4).sort((a, b) =>
+    V.dist(a.location, p.location) - V.dist(b.location, p.location))[0];
+  const sneak = p.isSneaking;
+  if (!target) {
+    if (!p.isOnGround && diveSlam(p)) return;
+    // nobody around: a quick lunge so the button always does something
+    const f = yawDir(p.getRotation().y);
+    if (p.isOnGround) setVelocity(p, { x: f.x * 0.6, y: 0.12, z: f.z * 0.6 });
+    act(p, sneak ? 'uppercut' : 'jab');
+    actionbar(p, '§7No enemy in reach. §cSpider Strike§7 dashes to the enemy nearest to where you look.');
+    return;
+  }
+  const dist = V.dist(target.location, p.location);
+  const hitNow = () => {
+    if (!valid(target) || !valid(p)) return;
+    if (V.dist(target.location, p.location) > 4.2) return;
+    onMeleeHit(p, target, { ability: true, launcher: sneak });
+  };
+  if (dist <= 3.2) {
+    hitNow();
+    return;
+  }
+  // dash in: a flying kick for a far target, a quick step for a near one
+  const to = V.norm(V.sub(target.location, p.location));
+  const speed = Math.min(1.6, 0.7 + dist * 0.09);
+  setVelocity(p, { x: to.x * speed, y: Math.max(0.15, to.y * speed + 0.12), z: to.z * speed });
+  act(p, dist > 6 ? 'web_strike' : 'kick');
+  sound(p.dimension, 'spidey.whoosh', p.location, 0.9, 1.1);
+  particle(p.dimension, 'spidey:trail', V.add(p.location, { x: 0, y: 1, z: 0 }));
+  const ticks = Math.max(3, Math.min(10, Math.round((dist - 2.2) / speed)));
+  strikeBusy.set(p.id, now + ticks + 2);
+  system.runTimeout(hitNow, ticks);
+}
+
 function comboText(p: Player, n: number, move?: string) {
   if (n < 2 && !move) return;
   const s = state(p);
   const color = n >= 15 ? '§6' : n >= 8 ? '§e' : '§f';
   const focus = Math.floor(s.focus / 10);
-  const bar = `§6${'■'.repeat(focus)}§8${'■'.repeat(10 - focus)}`;
+  const bar = '\uE602'.repeat(focus) + '\uE606'.repeat(10 - focus);
   actionbar(p, `${color}§l${n}x COMBO${move ? ` §r§c${move}` : ''} §r§7FOCUS ${bar}`);
   s.lastAlert = system.currentTick;
   if (n > 0 && n % 10 === 0) {
@@ -165,7 +270,7 @@ function comboText(p: Player, n: number, move?: string) {
 
 function takedown(p: Player, target: Entity, d: PData, boss: boolean, dir: Vector3) {
   const sym = symbiote(p, d);
-  const str = rank(d, 'strength', sym);
+  const bonus = meleeBonus(d, sym);
   act(p, 'takedown');
   sound(p.dimension, 'spidey.combo', p.location, 1, 0.8);
   safe(() => p.camera.fade({ fadeColor: { red: 1, green: 1, blue: 1 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.3 } }));
@@ -175,8 +280,8 @@ function takedown(p: Player, target: Entity, d: PData, boss: boolean, dir: Vecto
     if (!valid(target) || !valid(p)) return;
     const at = target.location;
     const hp = hpOf(target);
-    const dmg = boss ? 18 + str * 1.5 + (sym ? 10 : 0) : (hp?.cur ?? 40) + 20;
-    hurt(p, target, dmg);
+    const dmg = boss ? 14 + bonus * 3 : (hp?.cur ?? 40) + 20;
+    hurt(p, target, dmg, '§6');
     safe(() => target.applyKnockback({ x: dir.x * 1.2, z: dir.z * 1.2 }, -1.2));
     particle(p.dimension, sym ? 'spidey:shockwave_dark' : 'spidey:shockwave', at);
     particle(p.dimension, sym ? 'spidey:hit_spark_dark' : 'spidey:hit_spark', V.add(at, { x: 0, y: 1, z: 0 }));
@@ -186,106 +291,17 @@ function takedown(p: Player, target: Entity, d: PData, boss: boolean, dir: Vecto
     actionbar(p, '§6§lTAKEDOWN!');
     state(p).lastAlert = system.currentTick;
     addXp(p, 10, 'Takedown');
+    if (hasSkill(d, 'finisher_heal')) {
+      const php = safe(() => p.getComponent('minecraft:health'));
+      if (php) safe(() => php.setCurrentValue(Math.min(php.effectiveMax, php.currentValue + 6)));
+      particle(p.dimension, 'spidey:focus', p.location);
+    }
   }, 9);
-}
-
-// ------------------------------------------------------------------ symbiote powers
-const symReady = new Map<string, { lash: number; surge: number }>();
-
-export function useSymbiotePower(p: Player) {
-  const d = data(p);
-  if (!d.powers || !symbiote(p, d)) {
-    actionbar(p, '§8Nothing answers. §7(Bond with the symbiote or wear the full Symbiote Suit.)');
-    return;
-  }
-  const s = state(p);
-  const now = system.currentTick;
-  let r = symReady.get(p.id);
-  if (!r) {
-    r = { lash: 0, surge: 0 };
-    symReady.set(p.id, r);
-  }
-  if (p.isSneaking) {
-    if (now < r.surge) {
-      actionbar(p, `§8Symbiote Surge recharging: §f${Math.ceil((r.surge - now) / 20)}s`);
-      return;
-    }
-    if (s.focus < 50) {
-      actionbar(p, '§8Symbiote Surge needs §6half a Focus bar§8. Land some hits first.');
-      return;
-    }
-    s.focus -= 50;
-    r.surge = now + 300;
-    surge(p, d);
-    return;
-  }
-  if (now < r.lash) return;
-  r.lash = now + 24;
-  lash(p, d);
-}
-
-function lash(p: Player, d: PData) {
-  act(p, 'tendril_lash');
-  sound(p.dimension, 'spidey.tendril', p.location, 1, rand(0.9, 1.1));
-  const c = V.add(p.location, { x: 0, y: 1.2, z: 0 });
-  const str = rank(d, 'strength', true);
-  const look = p.getViewDirection();
-  const targets = hostilesNear(p, c, 6).filter((e) => {
-    const to = V.norm(V.sub(e.location, p.location));
-    return V.dot({ x: to.x, y: 0, z: to.z }, { x: look.x, y: 0, z: look.z }) > -0.2;
-  });
-  for (let i = 0; i < 6; i++) {
-    const a = p.getRotation().y + (i - 2.5) * 22;
-    const dir = yawDir(a);
-    particle(p.dimension, 'spidey:tendril', V.add(c, V.mul(dir, 1.5 + (i % 2))));
-  }
-  for (const e of targets) {
-    const to = V.add(e.location, { x: 0, y: 1, z: 0 });
-    particle(p.dimension, 'spidey:tendril', to);
-    particle(p.dimension, 'spidey:hit_spark_dark', to);
-    hurt(p, e, 7 + str * 0.6);
-    const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
-    safe(() => e.applyKnockback({ x: out.x * 1.3, z: out.z * 1.3 }, 0.4));
-  }
-  if (targets.length) {
-    addFocus(p, 4 + targets.length * 2);
-    d.corruption = Math.min(100, d.corruption + 0.5);
-    save(p);
-  }
-}
-
-function surge(p: Player, d: PData) {
-  act(p, 'surge');
-  sound(p.dimension, 'spidey.surge', p.location, 1.3, 1);
-  setVelocity(p, { x: 0, y: 0.45, z: 0 });
-  particle(p.dimension, 'spidey:goo_spiral', p.location);
-  safe(() => p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0.1, holdTime: 0.1, fadeOutTime: 0.4 } }));
-  system.runTimeout(() => {
-    if (!valid(p)) return;
-    const str = rank(d, 'strength', true);
-    particle(p.dimension, 'spidey:shockwave_dark', p.location);
-    particle(p.dimension, 'spidey:shockwave_dark', V.add(p.location, { x: 0, y: 1, z: 0 }));
-    for (let i = 0; i < 10; i++) {
-      const dir = yawDir(i * 36);
-      particle(p.dimension, 'spidey:tendril', V.add(p.location, V.add(V.mul(dir, rand(2, 6)), { x: 0, y: rand(0.3, 2), z: 0 })));
-    }
-    sound(p.dimension, 'spidey.heavy_impact', p.location, 1.5, 0.6);
-    cmd(p, 'camerashake add @s 0.5 0.5 positional');
-    for (const e of hostilesNear(p, p.location, 8 + str * 0.3)) {
-      const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
-      hurt(p, e, 16 + str * 1.2);
-      safe(() => e.applyKnockback({ x: out.x * 2.2, z: out.z * 2.2 }, 0.8));
-      safe(() => e.addEffect('weakness', 100, { amplifier: 1, showParticles: false }));
-    }
-    d.corruption = Math.min(100, d.corruption + 3);
-    save(p);
-    addXp(p, 4);
-  }, 10);
 }
 
 export function dropCombat(id: string) {
   combos.delete(id);
-  symReady.delete(id);
+  strikeBusy.delete(id);
 }
 
 /** Hero XP for defeating an enemy. */

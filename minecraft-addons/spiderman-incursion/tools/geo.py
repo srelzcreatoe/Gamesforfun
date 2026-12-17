@@ -420,6 +420,54 @@ def planet():
     return geo("geometry.spidey.planet", bones, tw=tw, th=th, vb=(64, 64, (0, 0, 0)))
 
 
+# ---------------------------------------------------------------------------
+# Web rope / tendril / zap line: one block long along -Z (the way a model's face points). The client
+# animation turns it toward the far end and stretches it to length.
+def web_line():
+    bones = [bone("rope", [0, 0, 0], [cube([-0.5, -0.5, -16], [1, 1, 16], [0, 0])])]
+    return geo("geometry.spidey.web_line", bones, tw=64, th=32, vb=(170, 170, (0, 0, 0)))
+
+
+def spider_drone():
+    """Palm-sized robot spider that hovers next to you and zaps enemies."""
+    bones = [
+        bone("root", [0, 6, 0]),
+        bone("body", [0, 6, 0], [
+            cube([-3, 4, -1], [6, 4, 7], [0, 0]),          # abdomen
+            cube([-2.5, 4.5, -4], [5, 3, 3], [0, 11]),     # head
+            cube([-1.5, 3, 0], [3, 1, 3], [16, 11]),       # thruster
+            cube([-0.5, 8, 1], [1, 2, 1], [26, 0]),        # antenna
+        ], parent="root"),
+        bone("eyes", [0, 6, -4], [cube([-2, 5.5, -4.2], [4, 1, 0.2], [24, 4])], parent="body"),
+    ]
+    for side, sx in (("l", 1), ("r", -1)):
+        for k in range(4):
+            z = -2.5 + k * 2.2
+            name = f"leg_{side}{k}"
+            bones.append(bone(name, [sx * 3, 6, z], [
+                cube([sx * 3 if sx > 0 else sx * 3 - 5, 5.5, z - 0.5], [5, 1, 1], [0, 20]),
+            ], parent="body", rotation=[0, (k - 1.5) * 14 * sx, sx * 28]))
+    return geo("geometry.spidey.spider_drone", bones, tw=32, th=32, vb=(1, 1, (0, 0.4, 0)))
+
+
+def web_shield():
+    """A dome of webbing around the player: three rings of twelve panels curving in, and a cap."""
+    face = lambda: {"north": {"uv": [0, 0], "uv_size": [32, 32]}, "south": {"uv": [0, 0], "uv_size": [32, 32]}}
+    cap = lambda: {"up": {"uv": [0, 0], "uv_size": [32, 32]}, "down": {"uv": [0, 0], "uv_size": [32, 32]}}
+    bones = [bone("root", [0, 0, 0])]
+    # ring 0 upright, ring 1 and 2 lean inward (a negative x rotation tips a front panel's top toward the centre)
+    rings = [(0.0, -26.0, 14.0, 22.0, 0.0), (22.0, -26.0, 12.0, 14.0, -40.0), (32.72, -17.0, 8.0, 13.0, -72.0)]
+    for k in range(12):
+        cubes = []
+        for (y, z, w, h, tilt) in rings:
+            c = cube([-w / 2, y, z], [w, h, 0], face(), rotation=[tilt, 0, 0] if tilt else None,
+                     pivot=[0, y, z] if tilt else None)
+            cubes.append(c)
+        bones.append(bone(f"panel{k}", [0, 0, 0], cubes, parent="root", rotation=[0, k * 30, 0] if k else None))
+    bones.append(bone("cap", [0, 36.74, 0], [cube([-5, 36.74, -5], [10, 0, 10], cap())], parent="root"))
+    return geo("geometry.spidey.web_shield", bones, tw=32, th=32, vb=(4, 4, (0, 1.6, 0)))
+
+
 ALL = {
     "suit_head": lambda: suit_piece("head"),
     "suit_chest": lambda: suit_piece("chest"),
@@ -443,6 +491,9 @@ ALL = {
     "katana": katana,
     "phone": phone,
     "empty": empty,
+    "web_line": web_line,
+    "spider_drone": spider_drone,
+    "web_shield": web_shield,
 }
 
 

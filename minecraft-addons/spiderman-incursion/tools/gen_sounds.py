@@ -384,6 +384,29 @@ def wrap():
     return lowpass(noise(d), 2500) * (0.5 + 0.5 * np.sin(2 * np.pi * 14 * tt)) * np.exp(-tt / 0.2)
 
 
+def zap():
+    d = 0.7
+    tt = t(d)
+    # crackling arcs: bursts of filtered noise gated by a random square, over a buzzing saw
+    gate = (rng.uniform(0, 1, int(d * 90)) > 0.45).astype(float)
+    gate = np.repeat(gate, int(np.ceil(len(tt) / len(gate))))[: len(tt)]
+    crack = highpass(noise(d), 1800) * gate
+    buzz = np.sign(np.sin(2 * np.pi * 120 * tt)) * 0.25 + np.sin(2 * np.pi * 240 * tt) * 0.2
+    return (crack + buzz) * np.minimum(1, tt / 0.01) * np.exp(-tt / 0.35)
+
+
+def drone():
+    d = 0.9
+    tt = t(d)
+    # small rotor whine with a chirp: the Spider-Drone launching
+    whine = np.sin(2 * np.pi * (420 + 160 * np.sin(2 * np.pi * 3 * tt)) * tt) * 0.5
+    rotor = lowpass(noise(d), 900) * (0.6 + 0.4 * np.sin(2 * np.pi * 38 * tt))
+    chirp = sweep(900, 1800, 0.18) * np.exp(-t(0.18) / 0.08)
+    x = (whine + rotor) * np.minimum(1, tt / 0.08) * np.minimum(1, (d - tt) / 0.3)
+    x[: len(chirp)] += chirp * 0.7
+    return x
+
+
 SOUNDS = {
     'thwip': thwip, 'swing': swing, 'zip': zip_, 'sense': sense, 'bite': bite, 'hormone': hormone,
     'symbiote': symbiote, 'bond': bond, 'rift': rift, 'rumble': rumble, 'snikt': snikt, 'slash': slash,
@@ -391,6 +414,7 @@ SOUNDS = {
     'chapter': chapter, 'boss_music': boss_music, 'punch': punch, 'kick_hit': kick_hit, 'whoosh': whoosh,
     'combo': combo, 'heavy_impact': heavy_impact, 'web_bomb': web_bomb, 'blossom': blossom, 'tendril': tendril,
     'surge': surge, 'glide': glide, 'heartbeat': heartbeat, 'levelup': levelup, 'dodge': dodge, 'wrap': wrap,
+    'zap': zap, 'drone': drone,
 }
 
 if __name__ == '__main__':

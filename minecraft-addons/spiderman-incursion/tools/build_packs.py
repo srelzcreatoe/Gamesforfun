@@ -4,6 +4,7 @@ Run after build_assets.py (textures/models) and gen_sounds.py (sounds).
 All identifiers live in the `spidey:` namespace.
 """
 import json
+import math
 import os
 import sys
 import uuid
@@ -16,18 +17,30 @@ ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [1, 1, 0]
+VERSION = [2, 0, 0]
+VERSION_TEXT = '.'.join(map(str, VERSION))
 MIN_ENGINE = [1, 21, 130]
 ITEM_FMT = '1.21.60'
 ENTITY_FMT = '1.21.60'
 
 
 def uid(name):
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'https://example.invalid/spidey-incursion/' + name))
+    # v2 uses new pack UUIDs on purpose: worlds that kept a copy of the old 1.x packs in their own
+    # folder would otherwise go on loading the old copy, and the update would never show up.
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'https://example.invalid/spidey-incursion-v2/' + name))
+
+
+WRITTEN = set()
+# folders this script owns completely: a JSON file in them that this run did not write is left over
+# from an older version (a removed item, entity...) and is deleted so it can't ship by mistake
+OWNED = [('BP', 'items'), ('BP', 'entities'), ('BP', 'recipes'), ('BP', 'loot_tables'), ('BP', 'spawn_rules'),
+         ('BP', 'functions'), ('RP', 'attachables'), ('RP', 'entity'), ('RP', 'particles'),
+         ('RP', 'animations'), ('RP', 'animation_controllers'), ('RP', 'render_controllers')]
 
 
 def write(base, rel, data):
     path = os.path.join(base, rel)
+    WRITTEN.add(os.path.normpath(path))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
         if isinstance(data, str):
@@ -44,7 +57,7 @@ def manifests():
     write(BP, 'manifest.json', {
         'format_version': 2,
         'header': {
-            'name': '§cSpider-Man§r: §6Incursion§r §7(Behavior)',
+            'name': f'§cSpider-Man§r: §6Incursion§r §ev{VERSION_TEXT}§r §7(Behavior)',
             'description': desc,
             'uuid': uid('bp-header'),
             'version': VERSION,
@@ -65,7 +78,7 @@ def manifests():
     write(RP, 'manifest.json', {
         'format_version': 2,
         'header': {
-            'name': '§cSpider-Man§r: §6Incursion§r §7(Resources)',
+            'name': f'§cSpider-Man§r: §6Incursion§r §ev{VERSION_TEXT}§r §7(Resources)',
             'description': desc,
             'uuid': uid('rp-header'),
             'version': VERSION,
@@ -144,32 +157,32 @@ def items():
         'minecraft:interact_button': 'Thwip!',
         'minecraft:tags': {'tags': ['spidey:web_tool']},
     }, 'uncommon', 'equipment')
-    tool('organic_webs', 'Organic Webs', {
-        'minecraft:max_stack_size': 1,
-        'minecraft:glint': True,
-        'minecraft:use_modifiers': hold,
-        'minecraft:interact_button': 'Thwip!',
-        'minecraft:tags': {'tags': ['spidey:web_tool']},
-    }, 'rare', 'equipment')
-    tool('web_gadgets', 'Web Gadgets', {
-        'minecraft:max_stack_size': 1,
-        'minecraft:cooldown': {'category': 'spidey_gadget', 'duration': 0.5},
-        'minecraft:interact_button': 'Web Bomb',
-        'minecraft:tags': {'tags': ['spidey:ability']},
-    }, 'rare', 'equipment')
-    tool('symbiote_powers', 'Symbiote Powers', {
-        'minecraft:max_stack_size': 1,
-        'minecraft:glint': True,
-        'minecraft:cooldown': {'category': 'spidey_symbiote', 'duration': 0.5},
-        'minecraft:interact_button': 'Tendril Lash',
-        'minecraft:tags': {'tags': ['spidey:ability']},
-    }, 'epic', 'equipment')
+    # ---- ability items: locked in the hotbar by the script, invisible in the hand
+    def ability(name, display, button, extra=None, rarity='rare', glint=False, cooldown=None):
+        c = {
+            'minecraft:max_stack_size': 1,
+            'minecraft:interact_button': button,
+            'minecraft:tags': {'tags': ['spidey:ability']},
+            'minecraft:should_despawn': False,
+        }
+        if glint:
+            c['minecraft:glint'] = True
+        if cooldown:
+            c['minecraft:cooldown'] = {'category': f'spidey_{name}', 'duration': cooldown}
+        c.update(extra or {})
+        tool(name, display, c, rarity, 'equipment')
+
+    ability('ab_swing', 'Web Swing', 'Swing!', {'minecraft:use_modifiers': hold}, 'rare')
+    ability('ab_swing_organic', 'Web Swing (Organic)', 'Swing!', {'minecraft:use_modifiers': hold}, 'epic', glint=True)
+    ability('ab_webs', 'Web Shot', 'Web Shot', rarity='rare', cooldown=0.25)
+    ability('ab_webs_organic', 'Web Shot (Organic)', 'Web Shot', rarity='epic', glint=True, cooldown=0.25)
+    ability('ab_strike', 'Spider Strike', 'Strike!', rarity='rare', cooldown=0.2)
+    ability('ab_gadgets', 'Web Gadgets', 'Web Bomb', rarity='rare', cooldown=0.5)
+    ability('ab_sense', 'Spider-Sense', 'Sense', rarity='rare', cooldown=0.5)
+    ability('ab_symbiote', 'Symbiote', 'Tendril Lash', rarity='epic', glint=True, cooldown=0.4)
+    ability('ab_power', 'Suit Power', 'Suit Power', rarity='epic', glint=True, cooldown=1.0)
+    ability('spider_wheel', 'Spider Wheel', 'Open Spider Wheel', rarity='uncommon', cooldown=0.4)
     tool('web_fluid', 'Web Fluid', {'minecraft:max_stack_size': 64})
-    tool('spider_phone', 'Spider-Phone', {
-        'minecraft:max_stack_size': 1,
-        'minecraft:cooldown': {'category': 'spidey_phone', 'duration': 0.4},
-        'minecraft:interact_button': 'Open Spider-OS',
-    }, 'uncommon', 'equipment')
     tool('arachnid_hormone', 'Arachnid Hormone', {
         'minecraft:max_stack_size': 16,
         'minecraft:use_animation': 'drink',
@@ -230,12 +243,19 @@ def items():
     gear = {
         # third value: what to hide in first person ('both' wrists, the 'left' hand only, or nothing)
         'web_shooter': ('wrist_shooters', 'geometry.spidey.wrist_shooters', 'both'),
-        'organic_webs': ('empty', 'geometry.spidey.empty', None),
-        'web_gadgets': ('empty', 'geometry.spidey.empty', None),
-        'symbiote_powers': ('empty', 'geometry.spidey.empty', None),
+        # mechanical web abilities show the shooters on both wrists; everything else shows nothing at all
+        'ab_swing': ('wrist_shooters', 'geometry.spidey.wrist_shooters', 'both'),
+        'ab_webs': ('wrist_shooters', 'geometry.spidey.wrist_shooters', 'both'),
+        'ab_swing_organic': ('empty', 'geometry.spidey.empty', None),
+        'ab_webs_organic': ('empty', 'geometry.spidey.empty', None),
+        'ab_strike': ('empty', 'geometry.spidey.empty', None),
+        'ab_gadgets': ('empty', 'geometry.spidey.empty', None),
+        'ab_sense': ('empty', 'geometry.spidey.empty', None),
+        'ab_symbiote': ('empty', 'geometry.spidey.empty', None),
+        'spider_wheel': ('empty', 'geometry.spidey.empty', None),
+        'ab_power': ('empty', 'geometry.spidey.empty', None),
         'adamantium_claws': ('claws', 'geometry.spidey.claws', 'left'),
         'katana': ('katana', 'geometry.spidey.katana', None),
-        'spider_phone': ('phone', 'geometry.spidey.phone', 'both'),
     }
     for name, (tex, geom, hide_fp) in gear.items():
         desc = {
@@ -288,8 +308,6 @@ def recipes():
     shapeless('web_fluid', [mc + 'slime_ball', mc + 'string', mc + 'string', mc + 'glass_bottle'], 'spidey:web_fluid', 3)
     shaped('web_shooter', ['IRI', 'IWI'], {'I': mc + 'iron_ingot', 'R': mc + 'redstone', 'W': 'spidey:web_fluid'},
            'spidey:web_shooter')
-    shaped('spider_phone', ['IGI', 'IRI'], {'I': mc + 'iron_ingot', 'G': mc + 'glass_pane', 'R': mc + 'redstone'},
-           'spidey:spider_phone')
     shapeless('wheat_cakes', [mc + 'wheat', mc + 'wheat', mc + 'wheat', mc + 'egg', mc + 'sugar'], 'spidey:wheat_cakes', 2)
     shapeless('arachnid_hormone', ['spidey:spider_dna', mc + 'fermented_spider_eye', mc + 'glowstone_dust',
                                    mc + 'glass_bottle'], 'spidey:arachnid_hormone')
@@ -514,6 +532,31 @@ def entities():
     E['echo_fragment'] = base_entity('spidey:echo_fragment', inanimate(['echo_fragment'], (0.6, 0.8)),
                                      spawnable=False)
     E['meteor'] = base_entity('spidey:meteor', inanimate(['meteor'], (1.2, 1.2)), spawnable=False)
+    # floating damage numbers: an invisible entity that only shows its name tag; it removes itself
+    # after 2 seconds even if the script that spawned it is gone
+    E['popup'] = base_entity('spidey:popup', inanimate(['popup'], (0.01, 0.01), {
+        'minecraft:nameable': {'always_show': True, 'allow_name_tag_renaming': False},
+        'minecraft:timer': {'looping': False, 'time': 2, 'time_down_event': {'event': 'spidey:expire'}},
+    }), spawnable=False, groups={'expire': {'minecraft:instant_despawn': {}}},
+        events={'spidey:expire': {'add': {'component_groups': ['expire']}}})
+    # web rope / symbiote tendril / electric zap: a stretched line drawn by the client (see the
+    # web_line animation). It sits at one end; dx/dy/dz is the vector to the other end.
+    expire_groups = {'expire': {'minecraft:instant_despawn': {}}}
+    expire_events = {'spidey:expire': {'add': {'component_groups': ['expire']}}}
+
+    def timer(t):
+        return {'minecraft:timer': {'looping': False, 'time': t, 'time_down_event': {'event': 'spidey:expire'}}}
+    line_props = {f'spidey:{k}': {'type': 'float', 'range': [-128.0, 128.0], 'default': 0.0, 'client_sync': True}
+                  for k in ('dx', 'dy', 'dz')}
+    line_props['spidey:kind'] = {'type': 'int', 'range': [0, 3], 'default': 0, 'client_sync': True}
+    E['web_line'] = base_entity('spidey:web_line', inanimate(['web_line'], (0.01, 0.01), timer(30)),
+                                props=line_props, spawnable=False, groups=expire_groups, events=expire_events)
+    drone_props = {f'spidey:{k}': {'type': 'float', 'range': [-1.0, 1.0], 'default': 0.0, 'client_sync': True}
+                   for k in ('fx', 'fz')}
+    E['spider_drone'] = base_entity('spidey:spider_drone', inanimate(['spider_drone'], (0.4, 0.4), timer(45)),
+                                    props=drone_props, spawnable=False, groups=expire_groups, events=expire_events)
+    E['web_shield'] = base_entity('spidey:web_shield', inanimate(['web_shield'], (0.01, 0.01), timer(40)),
+                                  spawnable=False, groups=expire_groups, events=expire_events)
     for name, data in E.items():
         write(BP, f'entities/{name}.json', data)
     return E
@@ -593,6 +636,16 @@ def animations():
     A['animation.spidey.humanoid.idle'] = anim({
         'rightArm': {'rotation': ['math.sin(q.life_time * 80) * 3', 0, 'math.cos(q.life_time * 60) * 3 + 3']},
         'leftArm': {'rotation': ['-math.sin(q.life_time * 80) * 3', 0, '-math.cos(q.life_time * 60) * 3 - 3']},
+    })
+    # always on: a flinch when hit, a lean when running, a body sway when walking, breathing when still
+    hurt = 'math.clamp(q.hurt_time / 6.0, 0.0, 1.0)'
+    move = 'math.min(q.modified_move_speed, 1.0)'
+    A['animation.spidey.humanoid.life'] = anim({
+        'root': {'rotation': [f'-14 * {hurt} + math.clamp(q.modified_move_speed - 0.55, 0.0, 0.45) * 16', 0,
+                              f'math.sin(q.life_time * 2200) * 3 * {hurt}']},
+        'body': {'rotation': [f'math.sin(q.life_time * 90) * 1.2 * (1.0 - {move})',
+                              f'math.sin(q.modified_distance_moved * 38.17) * {move} * 7', 0]},
+        'head': {'rotation': [f'math.sin(q.life_time * 90 + 40) * 1.5 * (1.0 - {move}) - 10 * {hurt}', 0, 0]},
     })
     atk = 'math.sin(math.sqrt(variable.attack_time) * 360)'
     A['animation.spidey.humanoid.attack'] = anim({
@@ -699,6 +752,25 @@ def animations():
     A['animation.spidey.gear.hide_first_person_left'] = anim({
         'gearL': {'scale': ['c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0', 'c.is_first_person ? 0.0 : 1.0']},
     })
+    # the rope turns like a mob's head (rotation [pitch, yaw, 0] points the model's -Z that way) and
+    # stretches along its length; v.pitch / v.yaw / v.len come from the line's pre-animation script
+    A['animation.spidey.web_line.aim'] = anim({'rope': {
+        'rotation': ['v.pitch', 'v.yaw - q.body_y_rotation', 0],
+        'scale': ['v.th', 'v.th', 'math.max(v.len, 0.01)'],
+    }})
+    legs = {f'leg_{s}{k}': {'rotation': [0, 0, f'math.sin(q.life_time * 720.0 + {k * 90}) * 12']}
+            for s in 'lr' for k in range(4)}
+    A['animation.spidey.drone.fly'] = anim({
+        'root': {'position': [0, 'math.sin(q.life_time * 240.0) * 1.2', 0],
+                 'rotation': ['math.sin(q.life_time * 200.0) * 4', 'v.yaw - q.body_y_rotation',
+                              'math.sin(q.life_time * 160.0) * 6']},
+        **legs,
+    })
+    A['animation.spidey.web_shield.spin'] = anim({'root': {
+        'rotation': [0, 'q.life_time * 50.0', 0],
+        'scale': ['math.min(1.0, q.life_time * 5.0)', 'math.min(1.0, q.life_time * 5.0)',
+                  'math.min(1.0, q.life_time * 5.0)'],
+    }})
     write(RP, 'animations/spidey.animation.json', {'format_version': '1.8.0', 'animations': A})
     return A
 
@@ -710,11 +782,11 @@ def client_entities():
         'leap': 'animation.spidey.humanoid.leap', 'roar': 'animation.spidey.humanoid.roar',
         'aim': 'animation.spidey.humanoid.aim', 'stunned': 'animation.spidey.humanoid.stunned',
         'slam': 'animation.spidey.humanoid.slam', 'guard': 'animation.spidey.humanoid.guard',
-        'taunt': 'animation.spidey.humanoid.taunt',
+        'taunt': 'animation.spidey.humanoid.taunt', 'life': 'animation.spidey.humanoid.life',
     }
 
     def hum_animate(dual=False, extra=()):
-        return ['look', {'walk': f'{P} == 0'}, {'idle': f'{P} == 0'}, {('dual' if dual else 'attack'): f'{P} == 0'},
+        return ['look', 'life', {'walk': f'{P} == 0'}, {'idle': f'{P} == 0'}, {('dual' if dual else 'attack'): f'{P} == 0'},
                 {'leap': f'{P} == 1'}, {'roar': f'{P} == 2'}, {'aim': f'{P} == 3'}, {'stunned': f'{P} == 4'},
                 {'slam': f'{P} == 5'}, {'guard': f'{P} == 6'}, {'taunt': f'{P} == 7'}, *extra]
 
@@ -754,6 +826,32 @@ def client_entities():
                                        material='entity_emissive', scale=1.3)
     C['meteor'] = client_entity('spidey:meteor', 'textures/spidey/entity/meteor', 'geometry.spidey.meteor',
                                 {'tumble': 'animation.spidey.tumble'}, material='entity_emissive', scale=1.5)
+    C['popup'] = client_entity('spidey:popup', 'textures/spidey/entity/empty', 'geometry.spidey.empty')
+    smooth = lambda var, prop: (f"v.{var} = (v.init ?? 0.0) ? v.{var} + (q.property('spidey:{prop}') - v.{var}) * v.k"
+                                f" : q.property('spidey:{prop}');")
+    C['web_line'] = client_entity('spidey:web_line', 'textures/spidey/entity/web_line_web', 'geometry.spidey.web_line',
+                                  {'aim': 'animation.spidey.web_line.aim'}, rc='controller.render.spidey.web_line',
+                                  pre=[
+                                      'v.k = math.clamp(q.delta_time * 16.0, 0.0, 1.0);',
+                                      smooth('lx', 'dx'), smooth('ly', 'dy'), smooth('lz', 'dz'),
+                                      'v.init = 1.0;',
+                                      'v.h = math.sqrt(v.lx * v.lx + v.lz * v.lz);',
+                                      'v.len = math.sqrt(v.h * v.h + v.ly * v.ly);',
+                                      'v.yaw = math.atan2(-v.lx, v.lz);',
+                                      'v.pitch = -math.atan2(v.ly, v.h);',
+                                      "v.th = q.property('spidey:kind') == 2 ? 3.0 + math.sin(q.life_time * 600.0) * 0.4"
+                                      " : (q.property('spidey:kind') == 3 ? 0.8 : 1.0);",
+                                  ])
+    C['web_line']['minecraft:client_entity']['description']['textures'] = {
+        'web': 'textures/spidey/entity/web_line_web', 'dark': 'textures/spidey/entity/web_line_dark',
+        'tendril': 'textures/spidey/entity/web_line_tendril', 'zap': 'textures/spidey/entity/web_line_zap'}
+    C['spider_drone'] = client_entity('spidey:spider_drone', 'textures/spidey/entity/spider_drone',
+                                      'geometry.spidey.spider_drone', {'fly': 'animation.spidey.drone.fly'},
+                                      pre=['v.k = math.clamp(q.delta_time * 8.0, 0.0, 1.0);',
+                                           smooth('fx', 'fx'), smooth('fz', 'fz'), 'v.init = 1.0;',
+                                           'v.yaw = math.atan2(-v.fx, v.fz);'])
+    C['web_shield'] = client_entity('spidey:web_shield', 'textures/spidey/entity/web_shield',
+                                    'geometry.spidey.web_shield', {'spin': 'animation.spidey.web_shield.spin'})
     for name, data in C.items():
         write(RP, f'entity/{name}.entity.json', data)
     write(RP, 'render_controllers/spidey.render_controllers.json', {
@@ -763,6 +861,13 @@ def client_entities():
                 'geometry': 'Geometry.default',
                 'materials': [{'*': 'Material.default'}],
                 'textures': ['Texture.default'],
+            },
+            'controller.render.spidey.web_line': {
+                'arrays': {'textures': {'Array.kinds': ['Texture.web', 'Texture.dark', 'Texture.tendril',
+                                                        'Texture.zap']}},
+                'geometry': 'Geometry.default',
+                'materials': [{'*': 'Material.default'}],
+                'textures': ["Array.kinds[q.property('spidey:kind')]"],
             },
             'controller.render.spidey.gear': {
                 'geometry': 'Geometry.default',
@@ -1124,6 +1229,7 @@ SOUNDS = {
     'heavy_impact': ('player', 1.0), 'web_bomb': ('player', 0.9), 'blossom': ('player', 0.8),
     'tendril': ('player', 0.9), 'surge': ('player', 1.0), 'glide': ('player', 0.4), 'heartbeat': ('player', 1.0),
     'levelup': ('ui', 0.7), 'dodge': ('player', 0.7), 'wrap': ('player', 0.7),
+    'zap': ('player', 0.8), 'drone': ('neutral', 0.6),
 }
 MUSIC = {'theme': 0.55, 'symbiote': 0.6, 'incursion': 0.65, 'boss': 0.55}
 
@@ -1159,7 +1265,8 @@ def lang(E):
         'altered_spider': 'Altered Spider', 'thug': 'Variant Thug', 'symbiote': 'Symbiote', 'venom': 'Venom',
         'wolverine': 'Wolverine', 'deadpool': 'Deadpool', 'web_ball': 'Web Ball', 'bullet': 'Bullet',
         'incursion_rift': 'Incursion Rift', 'incursion_core': 'Incursion Core', 'incursion_planet': 'Colliding Earth',
-        'echo_fragment': 'Echo Fragment', 'meteor': 'Meteor',
+        'echo_fragment': 'Echo Fragment', 'meteor': 'Meteor', 'popup': 'Damage', 'web_line': 'Web Line',
+        'spider_drone': 'Spider-Drone', 'web_shield': 'Web Shield',
     }
     lines = ['## Spider-Man: Incursion (unofficial fan add-on)']
     for k, v in names.items():
@@ -1176,22 +1283,149 @@ def lang(E):
 
 # ---------------------------------------------------------------- custom UI
 TAG = '§s§p§d§r'
+WTAG = '§w§h§e§l'   # second tag: the radial Spider Wheel layout
+
+
+def wheel_controls(coll, vis, wheel_vis):
+    """The Spider Wheel: eight round buttons on a ring around a hub that shows the form body.
+    Each ring slot is bound to a fixed index of the form's button collection."""
+    rx, ry = 104, 84
+    slots = []
+    for i in range(8):
+        a = math.radians(-90 + i * 45)
+        slots.append({f'slot{i}@server_form.spidey_wheel_slot': {
+            'collection_index': i,
+            'offset': [round(math.cos(a) * rx), round(math.sin(a) * ry)],
+        }})
+
+    def wstate(tex, text_color):
+        return {
+            'type': 'image', 'texture': tex, 'size': ['100%', '100%'],
+            'controls': [
+                {'icon': {
+                    'type': 'image', 'size': [22, 22], 'offset': [0, -6], 'layer': 2,
+                    'bindings': [coll('#form_button_texture', '#texture'),
+                                 coll('#form_button_texture_file_system', '#texture_file_system'),
+                                 {'binding_type': 'view',
+                                  'source_property_name': "(not ((#texture = '') or (#texture = 'loading')))",
+                                  'target_property_name': '#visible'}],
+                }},
+                {'text': {
+                    'type': 'label', 'text': '#form_button_text', 'layer': 3, 'color': text_color,
+                    'shadow': True, 'size': [70, 'default'], 'offset': [0, 15], 'text_alignment': 'center',
+                    'font_type': 'smooth', 'font_scale_factor': 0.8,
+                    'bindings': [coll('#form_button_text')],
+                }},
+            ]
+        }
+
+    return {
+        'spidey_wheel': {
+            'type': 'panel', 'size': [300, 240], 'layer': 2,
+            'bindings': vis(wheel_vis),
+            'controls': [
+                {'shade': {'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.5, 'size': [2000, 2000],
+                           'layer': 0}},
+                {'disc': {'type': 'image', 'texture': 'textures/spidey/ui/wheel_bg', 'size': [236, 236],
+                          'layer': 1}},
+                {'title': {
+                    'type': 'label', 'text': '#spidey_title', 'font_type': 'MinecraftTen', 'color': [1, 1, 1],
+                    'shadow': True, 'layer': 4, 'offset': [0, -30], 'text_alignment': 'center',
+                    'size': [120, 'default'],
+                    'bindings': [{'binding_name': '#title_text'},
+                                 {'binding_type': 'view',
+                                  'source_property_name': f"((#title_text - '{TAG}') - '{WTAG}')",
+                                  'target_property_name': '#spidey_title'}],
+                }},
+                {'hub_text': {
+                    'type': 'label', 'text': '#form_text', 'layer': 4, 'offset': [0, 8],
+                    'color': [0.92, 0.9, 0.95], 'font_type': 'smooth', 'font_scale_factor': 0.75,
+                    'text_alignment': 'center', 'size': [150, 'default'],
+                }},
+                {'close@common.close_button': {'anchor_from': 'top_right', 'anchor_to': 'top_right',
+                                               'offset': [-2, 2], 'layer': 5}},
+                {'ring': {'type': 'panel', 'size': ['100%', '100%'], 'layer': 3,
+                          'collection_name': 'form_buttons', 'controls': slots}},
+            ]
+        },
+        'spidey_wheel_slot': {
+            'type': 'panel', 'size': [56, 56],
+            'controls': [{'btn@common.button': {
+                'size': ['100%', '100%'],
+                '$pressed_button_name': 'button.form_button_click',
+                'sound_name': 'random.click',
+                'bindings': [{'binding_type': 'collection_details', 'binding_collection_name': 'form_buttons'}],
+                'controls': [
+                    {'default@server_form.spidey_wheel_default': {}},
+                    {'hover@server_form.spidey_wheel_hover': {}},
+                    {'pressed@server_form.spidey_wheel_pressed': {}},
+                ]
+            }}]
+        },
+        'spidey_wheel_default': wstate('textures/spidey/ui/wheel_btn', [1, 1, 1]),
+        'spidey_wheel_hover': wstate('textures/spidey/ui/wheel_btn_hover', [1, 0.93, 0.55]),
+        'spidey_wheel_pressed': wstate('textures/spidey/ui/wheel_btn_pressed', [0.85, 0.85, 0.9]),
+    }
+
+
+LETTERBOX = '\u00a70\u00a71\u00a72\u00a7r'
+
+
+def hud_letterbox():
+    """Cinematic letterbox bars: shown while the title text carries the (invisible) cutscene marker."""
+    bar = {'type': 'image', 'texture': 'textures/ui/Black', 'size': ['100%', '12%'], 'layer': 1}
+    write(RP, 'ui/hud_screen.json', {
+        'namespace': 'hud',
+        'spidey_letterbox': {
+            'type': 'panel',
+            'size': ['100%', '100%'],
+            'layer': 1,
+            'controls': [
+                {'spidey_bar_top': dict(bar, anchor_from='top_middle', anchor_to='top_middle')},
+                {'spidey_bar_bottom': dict(bar, anchor_from='bottom_middle', anchor_to='bottom_middle')},
+            ],
+            'bindings': [
+                {'binding_name': '#hud_title_text_string', 'binding_type': 'global'},
+                {'binding_type': 'view',
+                 'source_property_name': f"(not ((#hud_title_text_string - '{LETTERBOX}') = #hud_title_text_string))",
+                 'target_property_name': '#visible'},
+            ],
+        },
+        'root_panel': {
+            'modifications': [
+                {'array_name': 'controls', 'operation': 'insert_front',
+                 'value': [{'spidey_letterbox@hud.spidey_letterbox': {}}]},
+            ],
+        },
+    })
 
 
 def ui():
-    """Override the vanilla server form so ActionForms whose title starts with TAG render
-    with the SPIDER-OS theme; every other add-on's forms keep the vanilla look."""
+    """Override the vanilla server form so ActionForms whose title starts with TAG render as a
+    console-style hero menu (tile list, live 3D preview of the player, info card); every other
+    add-on's forms keep the vanilla look. A second tag switches to the radial Spider Wheel."""
     is_ours = f"(not ((#title_text - '{TAG}') = #title_text))"
     not_ours = f"((#title_text - '{TAG}') = #title_text)"
+    is_wheel = f"(not ((#title_text - '{WTAG}') = #title_text))"
+    not_wheel = f"((#title_text - '{WTAG}') = #title_text)"
+    list_vis = f"({is_ours} and {not_wheel})"
+    wheel_vis = f"({is_ours} and {is_wheel})"
+    clean_title = f"((#title_text - '{TAG}') - '{WTAG}')"
     vis = lambda expr: [{'binding_name': '#title_text'},
                         {'binding_type': 'view', 'source_property_name': expr, 'target_property_name': '#visible'}]
     coll = lambda name, override=None: dict({'binding_name': name, 'binding_type': 'collection',
                                              'binding_collection_name': 'form_buttons'},
                                             **({'binding_name_override': override} if override else {}))
+    title_bind = [{'binding_name': '#title_text'},
+                  {'binding_type': 'view', 'source_property_name': clean_title,
+                   'target_property_name': '#spidey_title'}]
+    UI = 'textures/spidey/ui/'
 
     def state(tex, text_color):
         return {
-            'type': 'image', 'texture': tex, 'size': ['100%', '100%'],
+            'type': 'image', 'texture': UI + tex, 'size': ['100%', '100%'],
+            # room for three lines; anything longer is cut at the tile edge instead of spilling over
+            'clips_children': True,
             'controls': [
                 {'icon': {
                     'type': 'image', 'size': [18, 18], 'offset': [5, 0], 'layer': 2,
@@ -1204,13 +1438,24 @@ def ui():
                 }},
                 {'text': {
                     'type': 'label', 'text': '#form_button_text', 'layer': 3, 'color': text_color,
-                    'shadow': True, 'size': ['100% - 32px', 'default'], 'offset': [28, 0],
+                    'shadow': False, 'size': ['100% - 30px', 'default'], 'offset': [27, 0],
                     'anchor_from': 'left_middle', 'anchor_to': 'left_middle', 'text_alignment': 'left',
-                    'font_type': 'smooth',
+                    'font_type': 'smooth', 'font_scale_factor': 0.82,
                     'bindings': [coll('#form_button_text')],
                 }},
             ]
         }
+
+    def scroll(content, size=('100%', '100%')):
+        return {'scroll@common.scrolling_panel': {
+            'anchor_to': 'top_left', 'anchor_from': 'top_left', '$show_background': False,
+            'size': list(size),
+            '$scrolling_content': content,
+            '$scroll_size': [4, '100% - 4px'],
+            '$scrolling_pane_size': ['100% - 4px', '100% - 2px'],
+            '$scrolling_pane_offset': [1, 0],
+            '$scroll_bar_right_padding_size': [0, 0],
+        }}
 
     data = {
         'namespace': 'server_form',
@@ -1232,80 +1477,117 @@ def ui():
             'controls': [
                 {'vanilla@server_form.spidey_vanilla_long_form': {}},
                 {'spidey@server_form.spidey_form': {}},
+                {'wheel@server_form.spidey_wheel': {}},
             ]
         },
+        # ---------------------------------------------------------------- hero menu
         'spidey_form': {
             'type': 'panel',
-            'size': [320, 206],
+            'size': ['100% - 8px', '100% - 8px'],
+            'max_size': [480, 272],
             'layer': 2,
-            'bindings': vis(is_ours),
+            'bindings': vis(list_vis),
             'controls': [
-                {'shade': {'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.55, 'size': [2000, 2000],
+                {'shade': {'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.62, 'size': [3000, 3000],
                            'layer': 0}},
-                {'bg': {'type': 'image', 'texture': 'textures/spidey/ui/panel', 'size': ['100%', '100%'], 'layer': 1}},
-                {'web': {'type': 'image', 'texture': 'textures/spidey/ui/web', 'size': [110, 110], 'alpha': 0.22,
-                         'anchor_from': 'bottom_right', 'anchor_to': 'bottom_right', 'offset': [-4, -4], 'layer': 2}},
+                {'bg': {'type': 'image', 'texture': UI + 'ps_panel', 'size': ['100%', '100%'], 'layer': 1}},
                 {'header': {
-                    'type': 'image', 'texture': 'textures/spidey/ui/header', 'size': ['100% - 8px', 26],
-                    'offset': [0, 4], 'anchor_from': 'top_middle', 'anchor_to': 'top_middle', 'layer': 3,
+                    'type': 'image', 'texture': UI + 'ps_header', 'size': ['100%', 24],
+                    'anchor_from': 'top_middle', 'anchor_to': 'top_middle', 'layer': 3,
                     'controls': [
-                        {'logo': {'type': 'image', 'texture': 'textures/spidey/ui/logo', 'size': [20, 20],
-                                  'offset': [4, 0], 'anchor_from': 'left_middle', 'anchor_to': 'left_middle',
+                        {'logo': {'type': 'image', 'texture': UI + 'logo', 'size': [16, 16],
+                                  'offset': [5, -1], 'anchor_from': 'left_middle', 'anchor_to': 'left_middle',
                                   'layer': 4}},
-                        {'title': {
-                            'type': 'label', 'text': '#spidey_title', 'font_type': 'MinecraftTen',
-                            'font_scale_factor': 1.0, 'color': [1, 1, 1], 'shadow': True, 'layer': 4,
-                            'offset': [28, 0], 'size': ['100% - 60px', 'default'],
-                            'anchor_from': 'left_middle', 'anchor_to': 'left_middle',
-                            'bindings': [{'binding_name': '#title_text'},
-                                         {'binding_type': 'view',
-                                          'source_property_name': f"(#title_text - '{TAG}')",
-                                          'target_property_name': '#spidey_title'}],
+                        {'os': {'type': 'label', 'text': 'SPIDER-OS', 'color': [0.18, 0.87, 0.91],
+                                'font_type': 'smooth', 'font_scale_factor': 0.75, 'layer': 4, 'offset': [24, -1],
+                                'anchor_from': 'left_middle', 'anchor_to': 'left_middle'}},
+                        {'tab': {
+                            'type': 'image', 'texture': UI + 'ps_tab', 'size': ['100%c + 14px', 18],
+                            'offset': [78, 1], 'anchor_from': 'left_middle', 'anchor_to': 'left_middle', 'layer': 4,
+                            'controls': [{'title': {
+                                'type': 'label', 'text': '#spidey_title', 'font_type': 'MinecraftTen',
+                                'color': [1, 1, 1], 'shadow': True, 'layer': 5, 'offset': [0, -1],
+                                'max_size': [260, 10],
+                                'bindings': title_bind,
+                            }}],
                         }},
-                        {'close@common.close_button': {'$close_button_offset': [-3, 0], 'anchor_from': 'right_middle',
-                                                       'anchor_to': 'right_middle', 'layer': 5}},
+                        {'close@common.close_button': {'anchor_from': 'right_middle', 'anchor_to': 'right_middle',
+                                                       'offset': [-4, -1], 'layer': 5}},
                     ]
                 }},
-                {'content': {
-                    'type': 'panel', 'size': ['100% - 12px', '100% - 38px'], 'offset': [0, 33],
-                    'anchor_from': 'top_middle', 'anchor_to': 'top_middle', 'layer': 3,
-                    'controls': [{'scroll@common.scrolling_panel': {
-                        'anchor_to': 'top_left', 'anchor_from': 'top_left', '$show_background': False,
-                        'size': ['100%', '100%'],
-                        '$scrolling_content': 'server_form.spidey_scroll_content',
-                        '$scroll_size': [5, '100% - 4px'],
-                        '$scrolling_pane_size': ['100% - 4px', '100% - 2px'],
-                        '$scrolling_pane_offset': [2, 0],
-                        '$scroll_bar_right_padding_size': [0, 0],
-                    }}]
+                {'body': {
+                    'type': 'stack_panel', 'orientation': 'horizontal', 'layer': 3,
+                    'size': ['100% - 10px', '100% - 32px'], 'offset': [0, 28],
+                    'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
+                    'controls': [
+                        {'list': {
+                            'type': 'panel', 'size': ['42%', '100%'],
+                            'controls': [scroll('server_form.spidey_buttons')],
+                        }},
+                        {'stage@server_form.spidey_stage': {'size': ['24%', '100%']}},
+                        {'info': {
+                            'type': 'image', 'texture': UI + 'ps_card', 'size': ['fill', '100%'],
+                            'controls': [
+                                {'band': {'type': 'label', 'text': '#spidey_title', 'font_type': 'smooth',
+                                          'font_scale_factor': 0.8, 'color': [0.02, 0.08, 0.1], 'layer': 2,
+                                          'offset': [6, 3], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
+                                          'max_size': ['100% - 10px', 10], 'bindings': title_bind}},
+                                {'text_area': {
+                                    'type': 'panel', 'size': ['100% - 8px', '100% - 22px'], 'offset': [4, 19],
+                                    'anchor_from': 'top_left', 'anchor_to': 'top_left', 'layer': 2,
+                                    'controls': [scroll('server_form.spidey_info_text')],
+                                }},
+                            ]
+                        }},
+                    ]
                 }},
             ]
         },
-        'spidey_scroll_content': {
-            'type': 'stack_panel', 'size': ['100% - 6px', '100%c'], 'orientation': 'vertical',
+        'spidey_stage': {
+            'type': 'panel',
+            'controls': [
+                {'glow': {'type': 'image', 'texture': UI + 'ps_glow', 'size': ['120%', '90%'], 'layer': 1,
+                          'offset': [0, -4]}},
+                {'floor': {'type': 'image', 'texture': UI + 'ps_floor', 'size': ['95%', 14], 'layer': 2,
+                           'anchor_from': 'bottom_middle', 'anchor_to': 'bottom_middle', 'offset': [0, -10]}},
+                {'player_panel': {
+                    # the vanilla paper doll draws a ~2.3x taller model than its square panel: a 60px panel
+                    # gives a ~140px hero standing on the floor ring, like the console suit screen
+                    'type': 'panel', 'size': [60, 60], 'offset': [0, -12], 'layer': 3,
+                    'controls': [{'player_renderer': {
+                        'type': 'custom', 'renderer': 'live_player_renderer',
+                        'property_bag': {'#look_at_cursor': True},
+                        'layer': 8, 'anchor_from': 'center', 'anchor_to': 'center',
+                    }}],
+                }},
+            ]
+        },
+        'spidey_info_text': {
+            'type': 'stack_panel', 'size': ['100% - 4px', '100%c'], 'orientation': 'vertical',
             'anchor_from': 'top_left', 'anchor_to': 'top_left',
             'controls': [
-                {'body': {'type': 'panel', 'size': ['100%', '100%c + 4px'], 'controls': [
-                    {'text': {'type': 'label', 'text': '#form_text', 'color': [0.92, 0.9, 0.95], 'shadow': False,
-                              'font_type': 'smooth', 'size': ['100% - 6px', 'default'], 'offset': [3, 2],
-                              'anchor_from': 'top_left', 'anchor_to': 'top_left'}}]}},
-                {'buttons': {
-                    'type': 'stack_panel', 'size': ['100%', '100%c'], 'orientation': 'vertical',
-                    'factory': {'name': 'buttons', 'control_ids': {
-                        'button': '@server_form.spidey_button',
-                        'label': '@server_form.spidey_label',
-                        'header': '@server_form.spidey_header',
-                        'divider': '@server_form.spidey_divider'}},
-                    'collection_name': 'form_buttons',
-                    'bindings': [{'binding_name': '#form_button_contents',
-                                  'binding_name_override': '#collection_length'}],
-                }},
+                {'text': {'type': 'label', 'text': '#form_text', 'color': [0.9, 0.95, 0.97], 'shadow': False,
+                          'font_type': 'smooth', 'font_scale_factor': 0.85, 'size': ['100% - 4px', 'default'],
+                          'offset': [2, 1], 'anchor_from': 'top_left', 'anchor_to': 'top_left'}},
+                {'pad': {'type': 'panel', 'size': ['100%', 4]}},
             ]
         },
+        'spidey_buttons': {
+            'type': 'stack_panel', 'size': ['100% - 6px', '100%c'], 'orientation': 'vertical',
+            'anchor_from': 'top_left', 'anchor_to': 'top_left',
+            'factory': {'name': 'buttons', 'control_ids': {
+                'button': '@server_form.spidey_button',
+                'label': '@server_form.spidey_label',
+                'header': '@server_form.spidey_header',
+                'divider': '@server_form.spidey_divider'}},
+            'collection_name': 'form_buttons',
+            'bindings': [{'binding_name': '#form_button_contents',
+                          'binding_name_override': '#collection_length'}],
+        },
         'spidey_button': {
-            'type': 'panel', 'size': ['100%', 30],
+            'type': 'panel', 'size': ['100%', 32],
             'controls': [{'btn@common.button': {
-                'size': ['100%', 27], 'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
+                'size': ['100%', 30], 'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
                 '$pressed_button_name': 'button.form_button_click',
                 'sound_name': 'random.click',
                 'bindings': [{'binding_type': 'collection_details', 'binding_collection_name': 'form_buttons'}],
@@ -1316,27 +1598,33 @@ def ui():
                 ]
             }}]
         },
-        'spidey_btn_default': state('textures/spidey/ui/btn_default', [1, 1, 1]),
-        'spidey_btn_hover': state('textures/spidey/ui/btn_hover', [1, 0.93, 0.55]),
-        'spidey_btn_pressed': state('textures/spidey/ui/btn_pressed', [0.85, 0.85, 0.9]),
+        **wheel_controls(coll, vis, wheel_vis),
+        'spidey_btn_default': state('ps_tile', [0.93, 0.97, 1.0]),
+        'spidey_btn_hover': state('ps_tile_hover', [1.0, 1.0, 1.0]),
+        'spidey_btn_pressed': state('ps_tile_pressed', [0.02, 0.08, 0.1]),
         'spidey_label': {
             'type': 'panel', 'size': ['100%', '100%c + 4px'],
-            'controls': [{'l': {'type': 'label', 'text': '#form_button_text', 'color': [0.85, 0.85, 0.92],
-                                'font_type': 'smooth', 'size': ['100% - 6px', 'default'], 'offset': [3, 2],
-                                'anchor_from': 'top_left', 'anchor_to': 'top_left',
+            'controls': [{'l': {'type': 'label', 'text': '#form_button_text', 'color': [0.75, 0.86, 0.9],
+                                'font_type': 'smooth', 'font_scale_factor': 0.85, 'size': ['100% - 6px', 'default'],
+                                'offset': [3, 2], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
                                 'bindings': [coll('#form_button_text')]}}]
         },
         'spidey_header': {
-            'type': 'panel', 'size': ['100%', '100%c + 6px'],
-            'controls': [{'l': {'type': 'label', 'text': '#form_button_text', 'color': [1.0, 0.82, 0.3],
-                                'font_type': 'MinecraftTen', 'shadow': True, 'size': ['100% - 6px', 'default'],
-                                'offset': [3, 4], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
-                                'bindings': [coll('#form_button_text')]}}]
+            'type': 'panel', 'size': ['100%', '100%c + 7px'],
+            'controls': [
+                {'l': {'type': 'label', 'text': '#form_button_text', 'color': [0.18, 0.87, 0.91],
+                       'font_type': 'MinecraftTen', 'shadow': True, 'size': ['100% - 6px', 'default'],
+                       'offset': [3, 3], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
+                       'bindings': [coll('#form_button_text')]}},
+                {'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [0.18, 0.87, 0.91],
+                          'alpha': 0.55, 'size': ['100% - 6px', 1], 'offset': [3, 0],
+                          'anchor_from': 'bottom_left', 'anchor_to': 'bottom_left'}},
+            ]
         },
         'spidey_divider': {
             'type': 'panel', 'size': ['100%', 7],
-            'controls': [{'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [0.75, 0.1, 0.12],
-                                   'alpha': 0.8, 'size': ['100% - 10px', 1]}}]
+            'controls': [{'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [0.18, 0.87, 0.91],
+                                   'alpha': 0.35, 'size': ['100% - 10px', 1]}}]
         },
     }
     write(RP, 'ui/server_form.json', data)
@@ -1347,14 +1635,20 @@ def functions():
     fns = {
         'complete_all': ['# Spider-Man: Incursion - finish every saga and unlock every reward (sagas stay replayable)',
                          'scriptevent spidey:complete_all'],
-        'menu': ['# Open Spider-OS', 'scriptevent spidey:form'],
+        'menu': ['# Open Spider-OS (the full list menu)', 'scriptevent spidey:form'],
+        'wheel': ['# Open the Spider Wheel', 'scriptevent spidey:wheel'],
         'powers': ['# Get spider powers right away', 'scriptevent spidey:powers'],
+        'abilities': ['# Put every ability you own back into the hotbar (locked, kept on death)', 'scriptevent spidey:abilities'],
+        'cooldowns': ['# Recharge every gadget, symbiote power and suit power', 'scriptevent spidey:cdreset'],
+        'crime': ['# Start a street crime near you', 'scriptevent spidey:crime'],
+        'max_level': ['# Jump to the max hero level with every point to spend', 'scriptevent spidey:xp 999999'],
     }
     for name, lines in fns.items():
         write(BP, f'functions/spidey/{name}.mcfunction', '\n'.join(lines) + '\n')
 
 
 def main():
+    hud_letterbox()
     functions()
     manifests()
     items()
@@ -1369,7 +1663,19 @@ def main():
     fog()
     lang(E)
     ui()
+    prune()
     print('packs ok')
+
+
+def prune():
+    for pack, sub in OWNED:
+        top = os.path.join(BP if pack == 'BP' else RP, sub)
+        for dirpath, _dirs, files in os.walk(top):
+            for f in files:
+                path = os.path.normpath(os.path.join(dirpath, f))
+                if f.endswith(('.json', '.mcfunction')) and path not in WRITTEN:
+                    os.remove(path)
+                    print('  removed stale', os.path.relpath(path, ROOT))
 
 
 if __name__ == '__main__':

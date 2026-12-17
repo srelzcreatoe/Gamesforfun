@@ -3,7 +3,7 @@ import {
 } from '@minecraft/server';
 import { data, save } from './data';
 import { act } from './pose';
-import { cmd, particle, psound, safe, sound, title, V, valid, yawDir } from './util';
+import { boxed, cmd, particle, psound, safe, sound, title, V, valid, yawDir } from './util';
 
 /**
  * Cutscenes: a list of timed steps run against one player. While one plays, the HUD is hidden,
@@ -39,6 +39,12 @@ export function inCinematic(p: Player) {
 
 function lock(p: Player, on: boolean) {
   for (const c of LOCKS) safe(() => p.inputPermissions.setPermissionCategory(c, !on));
+  // letterbox bars (ui/hud_screen.json): every title during the scene carries the marker; a plain
+  // blank title at the end takes the bars away
+  if (on) boxed.add(p.id);
+  else if (boxed.delete(p.id) || safe(() => p.getDynamicProperty(FLAG)) === true) {
+    safe(() => p.onScreenDisplay.setTitle(' ', { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }));
+  }
   safe(() => p.onScreenDisplay.setHudVisibility(on ? HudVisibility.Hide : HudVisibility.Reset));
   safe(() => p.setDynamicProperty(FLAG, on ? true : undefined));
 }
@@ -70,7 +76,7 @@ export function play(p: Player, id: string, length: number, steps: Step[], onEnd
   };
   running.set(p.id, r);
   lock(p, true);
-  title(p, ' ', '§8(sneak to skip)', Math.min(60, length));
+  title(p, ' ', '§8(sneak to skip)', length + 20);
   r.job = system.runInterval(() => tick(p, r), 1);
 }
 
@@ -183,9 +189,15 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
     { at: 0, run: (pl) => {
       camAt(pl, V.add(hand, V.add(V.mul(r, 1.3), { x: 0, y: 0.45, z: 0 })), hand);
       act(pl, 'bitten');
-      if (bite) psound(pl, 'spidey.bite', 1, 1);
+      if (bite) {
+        psound(pl, 'spidey.bite', 1, 1);
+        holdSpider(pl, hand, 26);
+      }
       psound(pl, 'spidey.heartbeat', 1, 1);
     } },
+    { at: 4, run: (pl) => cap(pl, bite ? '§7A sharp sting on the back of your hand...' : '§7Something burns through your veins...', 60) },
+    { at: 36, run: (pl) => cap(pl, '§7Your heart is racing. The venom is rewriting you.', 60) },
+    { at: 72, run: (pl) => cap(pl, '§7Every sound sharpens. Every wall feels like a handhold.', 50) },
     { at: 2, run: (pl) => camAt(pl, V.add(hand, V.add(V.mul(r, 0.9), { x: 0, y: 0.25, z: 0 })), hand, 1.2, E.OutCubic) },
     { at: 18, run: (pl) => {
       fade(pl, 0.6, 0, 0, 0.15, 0.05, 0.5);
@@ -223,6 +235,25 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
   ], () => undefined);
 }
 
+/** A film subtitle under the letterbox: a small line, no big title. */
+function cap(p: Player, text: string, stay = 70) {
+  title(p, ' ', text, stay);
+}
+
+/** Holds the spider that bit you on the back of your hand for the close-up. */
+function holdSpider(p: Player, hand: Vector3, ticks: number) {
+  const spider = safe(() => p.dimension.getEntities({ type: 'spidey:altered_spider', location: p.location, maxDistance: 6, closest: 1 })[0]);
+  if (!spider) return;
+  let left = ticks;
+  const h = system.runInterval(() => {
+    if (!valid(spider) || left-- <= 0) {
+      system.clearRun(h);
+      return;
+    }
+    safe(() => spider.teleport(V.add(hand, { x: 0, y: 0.08, z: 0 }), { facingLocation: V.add(hand, { x: 0, y: 0.08, z: 0.01 }), keepVelocity: false }));
+  }, 1);
+}
+
 function finishStep(at: number, fn: () => void): Step {
   let done = false;
   return { at, key: true, run: () => {
@@ -243,6 +274,7 @@ export function meteorScene(p: Player, meteor: Entity, target: Vector3) {
       camFollow(pl, shoulder, meteor);
       psound(pl, 'spidey.rumble', 1, 0.6);
     } },
+    { at: 6, run: (pl) => cap(pl, '§7Something is burning across the sky...', 60) },
     { at: 1, run: (pl) => camFollow(pl, V.add(shoulder, { x: 0, y: 1.5, z: 0 }), meteor, 2.2, E.InOutSine) },
   ];
   for (let t = 4; t < 60; t += 4) {
@@ -303,6 +335,7 @@ export function bondScene(p: Player, applySuit: () => void, done: () => void) {
       act(pl, 'bond');
     } },
     { at: 1, run: (pl) => camAt(pl, orbit(chest, yaw, 60, 2.2, 0.1), chest, 2.6, E.InOutSine) },
+    { at: 6, run: (pl) => cap(pl, '§8It slides up your arm. Cold. Alive.', 55) },
   ];
   for (let i = 0; i < 8; i++) {
     steps.push({ at: 4 + i * 6, run: (pl) => {
@@ -318,6 +351,8 @@ export function bondScene(p: Player, applySuit: () => void, done: () => void) {
     { at: 36, key: true, run: () => applySuit() },
     { at: 40, run: (pl) => camAt(pl, orbit(chest, yaw, 180, 2.6, 0.6), V.add(chest, { x: 0, y: 0.3, z: 0 }), 0.01) },
     { at: 42, run: (pl) => camAt(pl, orbit(chest, yaw, 250, 3.0, 0.1), chest, 2.0, E.InOutSine) },
+    { at: 46, run: (pl) => cap(pl, '§8It doesn\'t want to let go. It wants to fight.', 55) },
+    { at: 78, run: (pl) => cap(pl, '§7Stronger than any suit ever made.', 40) },
     { at: 72, run: (pl) => {
       shake(pl, 0.35, 0.5);
       particle(pl.dimension, 'spidey:shockwave_dark', base);
@@ -341,6 +376,7 @@ export function arrivalScene(p: Player, a: { arrival: Vector3; planet: Vector3; 
     { at: 10, key: true, run: (pl) => title(pl, '§c§lEARTH-96283', '§7A New York that lost its war with the multiverse', 90) },
     { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
     { at: 84, run: (pl) => particle(pl.dimension, 'spidey:rift_debris', V.add(a.rift, { x: 0, y: 2, z: 0 })) },
+    { at: 104, run: (pl) => cap(pl, '§7The rift threw you across the multiverse. Find a way home.', 45) },
     { at: 132, run: (pl) => camAt(pl, V.add(a.arrival, { x: -4, y: 2.4, z: 0 }), V.add(a.arrival, { x: 8, y: 1.5, z: 0 }), 1.4, E.OutCubic) },
     finishStep(150, done),
   ]);
@@ -354,6 +390,8 @@ export function victoryScene(p: Player, core: Vector3, planet: Vector3, done: ()
       camAt(pl, orbit(core, yaw, 160, 14, 6), core);
       shake(pl, 0.6, 1.5);
     } },
+    { at: 6, run: (pl) => cap(pl, '§7The core breaks apart...', 45) },
+    { at: 72, run: (pl) => cap(pl, '§7Two Earths drift apart. The rift is closing.', 60) },
     { at: 1, run: (pl) => camAt(pl, orbit(core, yaw, 200, 18, 9), core, 2.5, E.OutSine) },
     { at: 55, run: (pl) => {
       fade(pl, 1, 1, 1, 0.3, 0.3, 1.2);

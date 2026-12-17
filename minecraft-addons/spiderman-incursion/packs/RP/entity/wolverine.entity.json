@@ -27,11 +27,13 @@
         "slam": "animation.spidey.humanoid.slam",
         "guard": "animation.spidey.humanoid.guard",
         "taunt": "animation.spidey.humanoid.taunt",
+        "life": "animation.spidey.humanoid.life",
         "dual": "animation.spidey.humanoid.dual_attack"
       },
       "scripts": {
         "animate": [
           "look",
+          "life",
           {
             "walk": "q.property('spidey:anim') == 0"
           },

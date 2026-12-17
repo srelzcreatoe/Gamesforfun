@@ -3,58 +3,139 @@ import { data, PData, save } from './data';
 import { psound, safe, tell, title } from './util';
 
 /**
- * Ability items. When you earn an ability its item appears in your hotbar by itself, locked in its
- * slot (the red marker in the slot corner): it can't be moved, dropped or lost, and it stays with
- * you when you die. The Spider-Phone is locked to your inventory (yellow marker): you can still move
- * it around, but never lose it. Missing ability items come back automatically (e.g. after /clear).
+ * The ability hotbar.
+ *
+ * As soon as you have spider powers, every ability gets its own item in a fixed hotbar slot,
+ * locked there (the red marker in the slot corner): it can't be moved, dropped or lost, and it
+ * stays with you when you die. The Spider Wheel (your menu) is locked to your inventory (yellow
+ * marker) from the moment you join. Missing ability items come back by themselves within two
+ * seconds. Ability items are invisible in your hand; Web Shooters show as bands on both wrists.
+ *
+ *   slot 1  Web Swing      hold use: swing and chain · sneak + use: point launch
+ *   slot 2  Web Shot       use: web shot / yank · sneak + use: web strike
+ *   slot 3  Spider Strike  use: dash strike combo · sneak + use: launcher · in the air: dive slam
+ *   slot 4  Web Gadgets    use: fire the selected gadget · sneak + use: next gadget
+ *   slot 5  Spider-Sense   use: sense pulse (reveal + slow enemies)
+ *   slot 6  Symbiote       use: selected symbiote power · sneak + use: next power   (once bonded)
+ *   slot 7  Suit Power     use: the power of the full suit you wear
+ *   slot 9  Spider Wheel   use: open the Spider Wheel menu
  */
-interface Ability {
-  id: string;
+export interface Ability {
+  key: string;
   name: string;
   color: string;
+  slot: number;
   lock: ItemLockMode;
-  lore: string[];
+  /** item ids that count as this ability (variants), the first one is the default */
+  ids: string[];
+  /** which variant the player should hold */
+  variant: (d: PData) => string;
   owned: (d: PData) => boolean;
-  /** take the item away again when the ability is lost (e.g. mutation reversed) */
-  revocable?: boolean;
+  /** can be switched off in Spider Wheel > Abilities */
+  optional: boolean;
+  lore: string[];
+  short: string;
 }
+
+const organic = (d: PData) => d.hormone >= 2;
 
 export const ABILITIES: Ability[] = [
   {
-    id: 'spidey:spider_phone', name: 'Spider-Phone', color: '§c', lock: ItemLockMode.inventory,
-    lore: ['§cSpider-OS', '§7Sagas · Upgrades · Moves · Wardrobe', '§7Rift travel · Settings'],
+    key: 'swing', name: 'Web Swing', color: '§b', slot: 0, lock: ItemLockMode.slot, optional: false,
+    ids: ['spidey:ab_swing', 'spidey:ab_swing_organic'],
+    variant: (d) => (organic(d) ? 'spidey:ab_swing_organic' : 'spidey:ab_swing'),
+    owned: (d) => d.powers,
+    short: 'Hold: swing · Sneak: launch',
+    lore: ['§bAbility · web-swinging', '§7Hold use: swing (keep holding to chain)', '§7Let go: fling with a flip',
+      '§7Sneak + use: point launch', '§7Jump in mid-air: web wings'],
+  },
+  {
+    key: 'webs', name: 'Web Shot', color: '§f', slot: 1, lock: ItemLockMode.slot, optional: true,
+    ids: ['spidey:ab_webs', 'spidey:ab_webs_organic'],
+    variant: (d) => (organic(d) ? 'spidey:ab_webs_organic' : 'spidey:ab_webs'),
+    owned: (d) => d.powers,
+    short: 'Shoot · Sneak: web strike',
+    lore: ['§fAbility · web combat', '§7Use: web shot (3 hits = webbed up)', '§7Use on a webbed enemy: yank',
+      '§7Sneak + use: web strike (zip-kick)'],
+  },
+  {
+    key: 'strike', name: 'Spider Strike', color: '§c', slot: 2, lock: ItemLockMode.slot, optional: true,
+    ids: ['spidey:ab_strike'],
+    variant: () => 'spidey:ab_strike',
+    owned: (d) => d.powers,
+    short: 'Combo · Sneak: launcher',
+    lore: ['§cAbility · combat', '§7Use: dash to the nearest enemy and hit', '§7Keep using: full combo string',
+      '§7Sneak + use: launcher · in the air: dive slam', '§7Full Focus: takedown'],
+  },
+  {
+    key: 'gadgets', name: 'Web Gadgets', color: '§e', slot: 3, lock: ItemLockMode.slot, optional: true,
+    ids: ['spidey:ab_gadgets'],
+    variant: () => 'spidey:ab_gadgets',
+    owned: (d) => d.powers,
+    short: 'Fire · Sneak: next gadget',
+    lore: ['§eAbility · gadgets', '§7Use: fire the selected gadget', '§7Sneak + use: switch gadget',
+      '§7More gadgets unlock as you level up'],
+  },
+  {
+    key: 'sense', name: 'Spider-Sense', color: '§6', slot: 4, lock: ItemLockMode.slot, optional: true,
+    ids: ['spidey:ab_sense'],
+    variant: () => 'spidey:ab_sense',
+    owned: (d) => d.powers,
+    short: 'Sense pulse',
+    lore: ['§6Ability · spider-sense', '§7Use: sense pulse - reveals and slows', '§7every enemy around you',
+      '§7Always on: warns you before hits land'],
+  },
+  {
+    key: 'symbiote', name: 'Symbiote', color: '§7', slot: 5, lock: ItemLockMode.slot, optional: true,
+    ids: ['spidey:ab_symbiote'],
+    variant: () => 'spidey:ab_symbiote',
+    owned: (d) => d.powers && (d.bonded || d.done.includes(2)),
+    short: 'Power · Sneak: next power',
+    lore: ['§8Ability · the symbiote', '§7Use: the selected power', '§7Sneak + use: switch power',
+      '§7Tendril Lash · Symbiote Yank · Symbiote Explosion · Venom Rage',
+      '§8Needs the symbiote bonded or the Symbiote Suit.'],
+  },
+  {
+    key: 'power', name: 'Suit Power', color: '§6', slot: 6, lock: ItemLockMode.slot, optional: true,
+    ids: ['spidey:ab_power'],
+    variant: () => 'spidey:ab_power',
+    owned: (d) => d.powers,
+    short: 'Power of your full suit',
+    lore: ['§6Ability · suit power', '§7Use: unleash the power of the', '§7complete suit you are wearing',
+      '§7Every suit has its own power'],
+  },
+  {
+    key: 'wheel', name: 'Spider Wheel', color: '§c', slot: 8, lock: ItemLockMode.inventory, optional: false,
+    ids: ['spidey:spider_wheel'],
+    variant: () => 'spidey:spider_wheel',
     owned: () => true,
-  },
-  {
-    id: 'spidey:organic_webs', name: 'Organic Webs', color: '§d', lock: ItemLockMode.slot, revocable: true,
-    lore: ['§dAbility · organic webbing', '§7Hold use: swing · let go: fling', '§7Sneak + use: web-zip / web strike',
-      '§7Use on an enemy: web them up', '§8No fluid needed. Raises DNA instability.'],
-    owned: (d) => d.powers && d.hormone >= 2,
-  },
-  {
-    id: 'spidey:web_gadgets', name: 'Web Gadgets', color: '§f', lock: ItemLockMode.slot,
-    lore: ['§fAbility · web gadgets', '§7Use: Web Bomb', '§7Sneak + use: Web Blossom', '§8Web Mastery shortens cooldowns.'],
-    owned: (d) => d.powers && (d.abilities.includes('spidey:web_gadgets') || d.done.includes(1)),
-  },
-  {
-    id: 'spidey:symbiote_powers', name: 'Symbiote Powers', color: '§8', lock: ItemLockMode.slot,
-    lore: ['§8Ability · symbiote', '§7Use: Tendril Lash', '§7Sneak + use: Symbiote Surge', '§8Needs the symbiote bonded or the full suit.'],
-    owned: (d) => d.powers && (d.abilities.includes('spidey:symbiote_powers') || d.done.includes(2) || d.bonded),
+    short: 'Menu',
+    lore: ['§cSpider Wheel', '§7Upgrades · Suits · Sagas · Abilities', '§7Moves · Settings · Rift travel',
+      '§8Sneak + use: list menu'],
   },
 ];
 
-const HOTBAR_ORDER = [8, 7, 6, 5, 4, 3, 2, 1, 0];
+export const ABILITY_BY_KEY: Record<string, Ability> = Object.fromEntries(ABILITIES.map((a) => [a.key, a]));
+const BY_ITEM = new Map<string, Ability>();
+for (const a of ABILITIES) for (const id of a.ids) BY_ITEM.set(id, a);
 
-function styled(a: Ability): ItemStack {
-  const it = new ItemStack(a.id, 1);
+/** The ability an item belongs to, if any. */
+export function abilityOf(typeId: string | undefined): Ability | undefined {
+  return typeId ? BY_ITEM.get(typeId) : undefined;
+}
+
+export const ABILITY_ITEMS = [...BY_ITEM.keys()];
+
+function styled(a: Ability, id: string): ItemStack {
+  const it = new ItemStack(id, 1);
   it.lockMode = a.lock;
   it.keepOnDeath = true;
   safe(() => it.setLore(a.lore));
   return it;
 }
 
-function isLocked(it: ItemStack | undefined) {
-  return !!it && it.lockMode !== ItemLockMode.none;
+function active(d: PData, a: Ability): boolean {
+  return a.owned(d) && !(a.optional && d.hiddenAbilities.includes(a.key));
 }
 
 function firstEmpty(inv: Container, from: number, to: number): number {
@@ -62,89 +143,114 @@ function firstEmpty(inv: Container, from: number, to: number): number {
   return -1;
 }
 
-/** Put an ability item into the hotbar (from the right), making room if needed. Returns false if no room. */
-function place(p: Player, inv: Container, a: Ability): boolean {
-  for (const i of HOTBAR_ORDER) {
+/** Move whatever unlocked item sits in `slot` out of the way. */
+function clearSlot(p: Player, inv: Container, slot: number): boolean {
+  const cur = inv.getItem(slot);
+  if (!cur) return true;
+  if (cur.lockMode !== ItemLockMode.none || abilityOf(cur.typeId)) return false;
+  const spare = firstEmpty(inv, 9, inv.size);
+  if (spare >= 0) inv.setItem(spare, cur);
+  else {
+    safe(() => p.dimension.spawnItem(cur, p.location));
+    tell(p, `§7Your inventory is full: §f${cur.typeId.replace(/^.*:/, '').replace(/_/g, ' ')}§7 was dropped at your feet ` +
+      'to make room for an ability.');
+  }
+  inv.setItem(slot, undefined);
+  return true;
+}
+
+function place(p: Player, inv: Container, a: Ability, id: string): boolean {
+  if (clearSlot(p, inv, a.slot)) {
+    inv.setItem(a.slot, styled(a, id));
+    return true;
+  }
+  // the preferred slot holds another ability: take the nearest free hotbar slot
+  for (let i = 0; i < 9; i++) {
     if (!inv.getItem(i)) {
-      inv.setItem(i, styled(a));
+      inv.setItem(i, styled(a, id));
       return true;
     }
   }
-  const spare = firstEmpty(inv, 9, inv.size);
-  if (a.lock === ItemLockMode.inventory && spare >= 0) {
-    inv.setItem(spare, styled(a));
-    return true;
-  }
-  // hotbar full: move an unlocked hotbar item into the backpack (or drop it at your feet)
-  for (const i of HOTBAR_ORDER) {
-    const cur = inv.getItem(i);
-    if (isLocked(cur)) continue;
-    if (spare >= 0) inv.setItem(spare, cur);
-    else if (cur) safe(() => p.dimension.spawnItem(cur, p.location));
-    inv.setItem(i, styled(a));
-    return true;
+  if (a.lock === ItemLockMode.inventory) {
+    const spare = firstEmpty(inv, 9, inv.size);
+    if (spare >= 0) {
+      inv.setItem(spare, styled(a, id));
+      return true;
+    }
   }
   return false;
 }
 
-/** Make the inventory match the abilities the player has. Cheap; runs every 2 seconds. */
-export function ensureAbilities(p: Player) {
+/**
+ * Make the inventory match the abilities the player has: add missing ones, swap variants (e.g.
+ * mechanical -> organic webs), lock them, remove extra copies and abilities that were switched off.
+ * Cheap: runs every two seconds and right after anything that grants an ability.
+ */
+export function ensureAbilities(p: Player, announceNew = true) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   if (!inv) return;
   const d = data(p);
+  const fresh: Ability[] = [];
   for (const a of ABILITIES) {
     const slots: number[] = [];
-    for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === a.id) slots.push(i);
-    if (!a.owned(d)) {
-      if (a.revocable) for (const s of slots) inv.setItem(s, undefined);
+    for (let i = 0; i < inv.size; i++) {
+      const t = inv.getItem(i)?.typeId;
+      if (t && a.ids.includes(t)) slots.push(i);
+    }
+    if (!active(d, a)) {
+      for (const s of slots) inv.setItem(s, undefined);
       continue;
     }
+    const want = a.variant(d);
     if (!slots.length) {
-      if (!place(p, inv, a)) continue;
-      if (!d.abilities.includes(a.id)) {
-        d.abilities.push(a.id);
+      if (!place(p, inv, a, want)) continue;
+      if (!d.abilities.includes(a.key)) {
+        d.abilities.push(a.key);
         save(p);
-        if (a.id !== 'spidey:spider_phone') announce(p, a);
+        fresh.push(a);
       }
       continue;
     }
-    if (!d.abilities.includes(a.id)) {
-      d.abilities.push(a.id);
+    if (!d.abilities.includes(a.key)) {
+      d.abilities.push(a.key);
       save(p);
     }
-    // keep one (a hotbar one if possible), lock it, remove extra copies
-    slots.sort((x, y) => (x < 9 ? 0 : 1) - (y < 9 ? 0 : 1) || y - x);
+    // keep one copy (in the hotbar if possible), remove the rest
+    slots.sort((x, y) => (x < 9 ? 0 : 1) - (y < 9 ? 0 : 1) || Math.abs(x - a.slot) - Math.abs(y - a.slot));
     const [keep, ...extra] = slots;
     for (const s of extra) inv.setItem(s, undefined);
     const it = inv.getItem(keep);
-    if (it && (it.lockMode !== a.lock || !it.keepOnDeath)) inv.setItem(keep, styled(a));
+    if (!it) continue;
+    if (it.typeId !== want || it.lockMode !== a.lock || !it.keepOnDeath) inv.setItem(keep, styled(a, want));
   }
+  if (fresh.length && announceNew) announce(p, fresh);
 }
 
-function announce(p: Player, a: Ability) {
+function announce(p: Player, list: Ability[]) {
+  const shown = list.filter((a) => a.key !== 'wheel');
+  if (!shown.length) return;
   psound(p, 'spidey.levelup', 0.8, 1.2);
-  title(p, `${a.color}§l${a.name.toUpperCase()}`, '§7New ability · added to your hotbar', 60);
-  tell(p, `§6New ability: ${a.color}${a.name}§f. It's locked in your hotbar and stays with you, even when you die. ` +
-    `§7${a.lore.slice(1).join(' · ')}`);
+  if (shown.length === 1) {
+    const a = shown[0];
+    title(p, `${a.color}§l${a.name.toUpperCase()}`, '§7New ability · locked in your hotbar', 60);
+  } else {
+    title(p, '§c§lABILITIES UNLOCKED', `§7${shown.length} abilities added to your hotbar`, 70);
+  }
+  const lines = shown.map((a) => `§8• ${a.color}${a.name}§7: ${a.short}`);
+  tell(p, `§6New abilities in your hotbar§7 (locked there, kept when you die):\n${lines.join('\n')}`);
 }
 
-/** Grant an ability by item id: its item appears in the hotbar right away. */
-export function grantAbility(p: Player, id: string) {
+/** Show or hide an optional ability item (Spider Wheel > Abilities). */
+export function setAbilityShown(p: Player, key: string, shown: boolean) {
   const d = data(p);
-  const a = ABILITIES.find((x) => x.id === id);
-  if (!a) return;
-  if (!d.abilities.includes(id)) {
-    const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-    let has = false;
-    for (let i = 0; inv && i < inv.size; i++) if (inv.getItem(i)?.typeId === id) has = true;
-    if (inv && !has && a.owned({ ...d, abilities: [...d.abilities, id] }) && place(p, inv, a)) {
-      d.abilities.push(id);
-      save(p);
-      if (id !== 'spidey:spider_phone') announce(p, a);
-      return;
-    }
-    d.abilities.push(id);
-    save(p);
-  }
-  ensureAbilities(p);
+  const a = ABILITY_BY_KEY[key];
+  if (!a?.optional) return;
+  d.hiddenAbilities = d.hiddenAbilities.filter((k) => k !== key);
+  if (!shown) d.hiddenAbilities.push(key);
+  save(p);
+  ensureAbilities(p, false);
+}
+
+export function abilityShown(d: PData, key: string): boolean {
+  return !d.hiddenAbilities.includes(key);
 }

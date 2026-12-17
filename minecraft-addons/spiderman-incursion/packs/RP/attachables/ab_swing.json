@@ -1,0 +1,30 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:attachable": {
+    "description": {
+      "identifier": "spidey:ab_swing",
+      "materials": {
+        "default": "entity_alphatest",
+        "enchanted": "entity_alphatest_glint"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/wrist_shooters",
+        "enchanted": "textures/misc/enchanted_item_glint"
+      },
+      "geometry": {
+        "default": "geometry.spidey.wrist_shooters"
+      },
+      "render_controllers": [
+        "controller.render.spidey.gear"
+      ],
+      "animations": {
+        "hide_fp": "animation.spidey.gear.hide_first_person"
+      },
+      "scripts": {
+        "animate": [
+          "hide_fp"
+        ]
+      }
+    }
+  }
+}

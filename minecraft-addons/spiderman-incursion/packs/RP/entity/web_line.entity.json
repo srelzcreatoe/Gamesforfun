@@ -1,0 +1,43 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:web_line",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "web": "textures/spidey/entity/web_line_web",
+        "dark": "textures/spidey/entity/web_line_dark",
+        "tendril": "textures/spidey/entity/web_line_tendril",
+        "zap": "textures/spidey/entity/web_line_zap"
+      },
+      "geometry": {
+        "default": "geometry.spidey.web_line"
+      },
+      "render_controllers": [
+        "controller.render.spidey.web_line"
+      ],
+      "animations": {
+        "aim": "animation.spidey.web_line.aim"
+      },
+      "scripts": {
+        "animate": [
+          "aim"
+        ],
+        "pre_animation": [
+          "v.k = math.clamp(q.delta_time * 16.0, 0.0, 1.0);",
+          "v.lx = (v.init ?? 0.0) ? v.lx + (q.property('spidey:dx') - v.lx) * v.k : q.property('spidey:dx');",
+          "v.ly = (v.init ?? 0.0) ? v.ly + (q.property('spidey:dy') - v.ly) * v.k : q.property('spidey:dy');",
+          "v.lz = (v.init ?? 0.0) ? v.lz + (q.property('spidey:dz') - v.lz) * v.k : q.property('spidey:dz');",
+          "v.init = 1.0;",
+          "v.h = math.sqrt(v.lx * v.lx + v.lz * v.lz);",
+          "v.len = math.sqrt(v.h * v.h + v.ly * v.ly);",
+          "v.yaw = math.atan2(-v.lx, v.lz);",
+          "v.pitch = -math.atan2(v.ly, v.h);",
+          "v.th = q.property('spidey:kind') == 2 ? 3.0 + math.sin(q.life_time * 600.0) * 0.4 : (q.property('spidey:kind') == 3 ? 0.8 : 1.0);"
+        ]
+      }
+    }
+  }
+}

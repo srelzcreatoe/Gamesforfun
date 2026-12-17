@@ -321,6 +321,26 @@
         }
       ]
     },
+    "spidey.zap": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/zap",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.drone": {
+      "category": "neutral",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/drone",
+          "volume": 0.6
+        }
+      ]
+    },
     "spidey.music.theme": {
       "category": "music",
       "sounds": [
