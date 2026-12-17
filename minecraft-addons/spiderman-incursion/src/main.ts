@@ -27,7 +27,7 @@ import {
   bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, tickMutation,
 } from './mutation';
 import {
-  dropState, onButton, onPlayerHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
+  aimTarget, dropState, NOT_TARGETS, onButton, onPlayerHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
   useWebTool, WEB_TOOLS, webPress, webRelease,
 } from './powers';
 import { checkState, completeAll, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
@@ -35,15 +35,14 @@ import { giveSuit, SuitId, worn } from './suits';
 import { openHome, openWheel } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid } from './util';
 
-const NOT_ENEMIES = new Set(['spidey:altered_spider', 'spidey:web_ball', 'spidey:bullet', 'spidey:incursion_rift',
-  'spidey:incursion_planet', 'spidey:echo_fragment', 'spidey:meteor', 'spidey:symbiote']);
+const NOT_ENEMIES = NOT_TARGETS;
 const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minecraft:ghast', 'minecraft:phantom', 'minecraft:shulker']);
 
 // ------------------------------------------------------------------ item use
 const lastUse = new Map<string, number>();
 
 /** Shown in chat when you join: if you don't see it, the world is running an older copy of the add-on. */
-export const ADDON_VERSION = '2.0.0';
+export const ADDON_VERSION = '2.0.1';
 
 const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS])];
 
@@ -100,7 +99,10 @@ world.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev.
 world.afterEvents.entityHitEntity.subscribe((ev) => {
   const a = ev.damagingEntity;
   if (a?.typeId !== 'minecraft:player') return;
-  onMeleeHit(a as Player, ev.hitEntity);
+  const p = a as Player;
+  // attacking with Spider Strike in hand is a Strike hit: the combo moves at double damage
+  const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
+  onMeleeHit(p, ev.hitEntity, { strike: held === 'spidey:ab_strike' });
 });
 
 world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
@@ -261,7 +263,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
     system.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p);
-      title(p, '§c§lSPIDER-MAN§r §6§lINCURSION', `§7v${ADDON_VERSION} · unofficial fan add-on`, 90);
+      title(p, '§c§lSPIDER-MAN', `§6§lINCURSION§r §7v${ADDON_VERSION} · unofficial fan add-on`, 90);
       tell(p, '§fWelcome! The §cSpider Wheel§f in your hotbar is your menu: start the sagas, or pick ' +
         '§eQuick Start§f to get your powers and every ability right away.');
     }, 60);
@@ -535,6 +537,12 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
         data(p).symPower = args[0] ?? 'lash';
         save(p);
         log(`symbiote power ${selectedSym(data(p)).id}`);
+      }
+      return;
+    case 'aim':
+      if (p) {
+        const t = aimTarget(p, Number(args[0] ?? 28));
+        log(`aim target: ${t ? `${t.typeId} at ${JSON.stringify(V.floor(t.location))}` : 'none'}`);
       }
       return;
     case 'focusheal':

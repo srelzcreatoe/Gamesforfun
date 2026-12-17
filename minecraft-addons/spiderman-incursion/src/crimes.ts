@@ -53,7 +53,7 @@ export function startCrime(p: Player): boolean {
   const c: Crime = { kind, dim: p.dimension, pos: first.location, crooks, until: system.currentTick + 3600, total: crooks.length };
   crimes.set(p.id, c);
   psound(p, 'spidey.sense', 1, 0.8);
-  title(p, '\uE629 §c§lCRIME IN PROGRESS', `§f${kind} §7· ${Math.round(V.dist(p.location, c.pos))}m ${compass(p.location, c.pos)}`, 50);
+  title(p, '§c§lCRIME!', `§f${kind} §7· ${Math.round(V.dist(p.location, c.pos))}m ${compass(p.location, c.pos)}`, 50);
   tell(p, `§c\uE624 Crime in progress: §f${kind}§7, ${Math.round(V.dist(p.location, c.pos))} blocks ${compass(p.location, c.pos)}. Stop them!`);
   return true;
 }
@@ -66,7 +66,7 @@ function endCrime(p: Player, c: Crime, won: boolean) {
     d.stats.crimes = (d.stats.crimes ?? 0) + 1;
     save(p);
     sound(p.dimension, 'spidey.chapter', p.location, 0.8, 1.2);
-    title(p, '\uE623 §a§lCRIME STOPPED', `§e+60 Hero XP §7· crimes stopped: ${d.stats.crimes}`, 50);
+    title(p, '§a§lSTOPPED!', `§fCrime stopped §7· §e+60 Hero XP §7· total ${d.stats.crimes}`, 50);
     addXp(p, 60);
     addFocus(p, 20);
     return;

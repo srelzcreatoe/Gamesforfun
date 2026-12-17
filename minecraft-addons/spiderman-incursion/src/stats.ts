@@ -143,7 +143,7 @@ export function addXp(p: Player, amount: number, why?: string) {
 
 function levelUp(p: Player, h: Hero) {
   psound(p, 'spidey.levelup', 1, 1);
-  title(p, `§6§lLEVEL ${h.level}`, `§fYou have §e${h.points}§f stat point${h.points === 1 ? '' : 's'} · Spider Wheel > Upgrades`, 60);
+  title(p, `§6§lLEVEL ${h.level}`, `§fYou have §e${h.points}§f stat point${h.points === 1 ? '' : 's'} · Spider Wheel > Stats`, 60);
   particle(p.dimension, 'spidey:gold', V.add(p.location, { x: 0, y: 0.2, z: 0 }));
 }
 
@@ -196,5 +196,5 @@ export function bonusPoints(p: Player, n: number) {
   const d = data(p);
   d.hero.points += n;
   save(p);
-  safe(() => p.sendMessage(`§6+${n} stat points§7 · spend them in Spider Wheel > Upgrades`));
+  safe(() => p.sendMessage(`§6+${n} stat points§7 · spend them in Spider Wheel > Stats`));
 }

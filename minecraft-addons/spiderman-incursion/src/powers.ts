@@ -7,7 +7,7 @@ import { aimLine, flashLine, killLine, LINE_DARK, LINE_WEB, spawnLine } from './
 import { data, PData, save, wdata, wsave } from './data';
 import { act, clearPose, landed, pose, poseAge, poseName, repose } from './pose';
 import {
-  addXp, autoDodge, damageReduction, knockScale, meleeBonus, rank, senseRange, swingBoost, webRange,
+  addXp, autoDodge, damageReduction, knockScale, meleeBonus, rank, senseRange, swingBoost, webDamage, webRange,
 } from './stats';
 import { SUIT_BY_ID, worn } from './suits';
 import {
@@ -284,18 +284,27 @@ export function aimTarget(p: Player, range: number, cone = 0.82): Entity | undef
   const look = p.getViewDirection();
   let best: Entity | undefined;
   let bestScore = -1;
-  for (const e of hostilesNear(p, p.location, range)) {
-    const to = V.sub(V.add(e.location, { x: 0, y: 1, z: 0 }), head);
+  // the mob closest to where you aim wins; hostiles get a small edge over animals
+  for (const e of mobsNear(p, p.location, range)) {
+    const to = V.sub(bodyCenter(e), head);
     const dist = V.len(to);
     const dot = V.dot(V.mul(to, 1 / (dist || 1)), look);
     if (dot < cone) continue;
-    const score = dot * 2 - dist / range;
+    const hostile = safe(() => e.matches({ families: ['monster'] }), false) || isBoss(e) || e.typeId.startsWith('spidey:');
+    const score = dot * 2 - dist / range + (hostile ? 0.15 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = e;
     }
   }
   return best;
+}
+
+/** Every mob near a spot that can be webbed or hit: hostile or not, but no players or tamed pets. */
+export function mobsNear(p: Player, at: Vector3, r: number): Entity[] {
+  const list = safe(() => p.dimension.getEntities({ location: at, maxDistance: r }), []) ?? [];
+  return list.filter((e) => e.id !== p.id && valid(e) && !NOT_TARGETS.has(e.typeId) && isShootable(e) &&
+    !safe(() => e.getComponent('minecraft:is_tamed'), undefined));
 }
 
 /** Web Shot ability: web shot / yank, sneak = web strike. True if a web was fired. */
@@ -309,7 +318,7 @@ export function shotPress(p: Player, item: ItemStack): boolean {
   const organic = isOrganic(item);
   const target = aimTarget(p, webRange(d));
   if (!target) {
-    actionbar(p, '§7No enemy in sight. §fWeb Shot§7 aims at the enemy closest to where you look.');
+    actionbar(p, '§7No target in sight');
     return false;
   }
   if (p.isSneaking) webStrike(p, target, organic, d);
@@ -337,6 +346,13 @@ export function useWebTool(p: Player, item: ItemStack) {
 function lookTarget(p: Player, range: number): Entity | undefined {
   const hits = safe(() => p.getEntitiesFromViewDirection({ maxDistance: range }), []) ?? [];
   return hits.map((h) => h.entity).find((e) => valid(e) && isShootable(e));
+}
+
+/** The middle of a mob's body: 0.9 up on a zombie, lower on a chicken, higher on a boss. */
+export function bodyCenter(e: Entity): Vector3 {
+  const head = safe(() => e.getHeadLocation());
+  const h = head ? Math.max(0.3, head.y - e.location.y) : 1.6;
+  return V.add(e.location, { x: 0, y: Math.max(0.2, h * 0.58), z: 0 });
 }
 
 export function isShootable(e: Entity): boolean {
@@ -395,7 +411,7 @@ function webShot(p: Player, target: Entity, organic: boolean, d: PData) {
   const h = s.nextHand;
   s.nextHand = h === 'r' ? 'l' : 'r';
   const from = handPos(p, h);
-  const aim = V.norm(V.sub(V.add(target.location, { x: 0, y: 0.9, z: 0 }), from));
+  const aim = V.norm(V.sub(bodyCenter(target), from));
   const ball = safe(() => p.dimension.spawnEntity('spidey:web_ball', V.add(from, V.mul(aim, 0.8))));
   if (!ball) return;
   const proj = safe(() => ball.getComponent('minecraft:projectile'));
@@ -407,11 +423,66 @@ function webShot(p: Player, target: Entity, organic: boolean, d: PData) {
   act(p, h === 'r' ? 'thwip_r' : 'thwip_l');
   spendWeb(p, organic, d);
   save(p);
+  guideWeb(p, ball, target);
 }
 
+/**
+ * A web travels several blocks a tick, fast enough to fly through a small mob between two physics
+ * checks. Each tick the path since the last tick is tested against the target's body: if it passed
+ * within a block, it's a hit.
+ */
+function guideWeb(p: Player, ball: Entity, target: Entity) {
+  const id = ball.id;
+  const dim = ball.dimension;
+  const g = { target, last: { ...ball.location } };
+  guided.set(id, g);
+  let ticks = 0;
+  const h = system.runInterval(() => {
+    if (++ticks > 30 || !valid(ball) || !valid(target) || handledBalls.has(id)) {
+      system.clearRun(h);
+      system.runTimeout(() => guided.delete(id), 2);
+      return;
+    }
+    const now = { ...ball.location };
+    const near = passedNear(g.last, now, target);
+    g.last = now;
+    if (!near) return;
+    system.clearRun(h);
+    guided.delete(id);
+    safe(() => ball.remove());
+    onWebBallHit(id, p, dim, target, near);
+  }, 1);
+}
+
+/** The point where the path a->b passes within a block of the target's body, if it does. */
+function passedNear(a: Vector3, b: Vector3, target: Entity): Vector3 | undefined {
+  if (!valid(target)) return undefined;
+  const c = bodyCenter(target);
+  const seg = V.sub(b, a);
+  const len2 = V.dot(seg, seg);
+  const t = len2 > 0 ? Math.max(0, Math.min(1, V.dot(V.sub(c, a), seg) / len2)) : 0;
+  const closest = V.add(a, V.mul(seg, t));
+  return V.dist(closest, c) <= 0.95 ? closest : undefined;
+}
+
+const guided = new Map<string, { target: Entity; last: Vector3 }>();
+const handledBalls = new Set<string>();
 const bombs = new Set<string>();
 
 export function onWebBallHit(ballId: string, owner: Entity | undefined, dim: Dimension, hit: Entity | undefined, at: Vector3) {
+  if (handledBalls.has(ballId)) return;
+  handledBalls.add(ballId);
+  system.runTimeout(() => handledBalls.delete(ballId), 40);
+  // a fast web can hit the wall behind a small mob in the same tick it flies through it
+  const g = guided.get(ballId);
+  guided.delete(ballId);
+  if (!hit && g) {
+    const near = passedNear(g.last, at, g.target);
+    if (near) {
+      hit = g.target;
+      at = near;
+    }
+  }
   const p = owner && safe(() => owner.typeId) === 'minecraft:player' ? owner as Player : undefined;
   if (bombs.delete(ballId)) {
     bombBurst(dim, at, p);
@@ -420,6 +491,13 @@ export function onWebBallHit(ballId: string, owner: Entity | undefined, dim: Dim
   particle(dim, 'spidey:web_splat', at);
   if (!hit || !valid(hit)) return;
   webEntity(hit, 1, p);
+  // the Web Power stat: every point adds web damage
+  if (p && valid(p) && isShootable(hit)) {
+    const d = data(p);
+    const dmg = webDamage(d, d.bonded || worn(p).full === 'black');
+    // 'projectile' needs a projectile entity, and this web is already gone: count it as the player's hit
+    safe(() => hit.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
+  }
 }
 
 function yank(p: Player, target: Entity, organic: boolean, d: PData) {
@@ -869,9 +947,11 @@ export function webBurst(p: Player): boolean {
   return true;
 }
 
-const NOT_TARGETS = new Set([
+/** Never targets: story props and the add-on's own effect entities (damage numbers, web lines, drones, shield). */
+export const NOT_TARGETS = new Set([
   'spidey:altered_spider', 'spidey:incursion_rift', 'spidey:incursion_planet', 'spidey:echo_fragment', 'spidey:meteor',
-  'spidey:web_ball', 'spidey:bullet', 'spidey:symbiote',
+  'spidey:web_ball', 'spidey:bullet', 'spidey:symbiote', 'spidey:popup', 'spidey:web_line', 'spidey:web_shield',
+  'spidey:spider_drone',
 ]);
 
 export function hostilesNear(p: Player, at: Vector3, r: number): Entity[] {

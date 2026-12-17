@@ -218,7 +218,7 @@ export function startSaga(p: Player, id: number) {
   d.prog = 0;
   save(p);
   psound(p, 'spidey.chapter', 1, 1);
-  title(p, `§c§l${s.title.toUpperCase()}`, `§7Saga ${id} · ${s.tag}`, 70);
+  title(p, `§c§lSAGA ${id}`, `§f${s.title} §7· ${s.tag}`, 70);
   system.runTimeout(() => {
     tell(p, `§e${s.title}§f — ${s.intro}`);
     beginObjective(p);
@@ -512,7 +512,7 @@ export function completeAll(p: Player) {
   save(p);
   if (xp) addXp(p, xp, 'All sagas');
   victoryStinger(p);
-  title(p, '§6§lALL SAGAS COMPLETE', '§fEvery reward unlocked · replay any saga from the Spider Wheel', 90);
+  title(p, '§6§lCOMPLETE!', '§fEvery reward unlocked · replay any saga from the Spider Wheel', 90);
   particle(p.dimension, 'spidey:gold', p.location);
   tell(p, '§aEvery saga is marked complete and all rewards are yours §7(Classic, Symbiote, Brand New Day and ' +
     'Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)§a. ' +

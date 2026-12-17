@@ -29,11 +29,29 @@
       }
     ]
   },
+  "main_screen_content": {
+    "type": "panel",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "controls": [
+      {
+        "server_form_factory": {
+          "type": "factory",
+          "control_ids": {
+            "long_form": "@server_form.long_form",
+            "custom_form": "@server_form.custom_form"
+          }
+        }
+      }
+    ]
+  },
   "long_form": {
     "type": "panel",
     "size": [
-      0,
-      0
+      "100%",
+      "100%"
     ],
     "controls": [
       {
@@ -543,8 +561,8 @@
   "spidey_wheel": {
     "type": "panel",
     "size": [
-      300,
-      240
+      264,
+      184
     ],
     "layer": 2,
     "bindings": [
@@ -575,8 +593,8 @@
           "type": "image",
           "texture": "textures/spidey/ui/wheel_bg",
           "size": [
-            236,
-            236
+            184,
+            184
           ],
           "layer": 1
         }
@@ -595,13 +613,14 @@
           "layer": 4,
           "offset": [
             0,
-            -30
+            -22
           ],
           "text_alignment": "center",
           "size": [
-            120,
+            110,
             "default"
           ],
+          "font_scale_factor": 0.8,
           "bindings": [
             {
               "binding_name": "#title_text"
@@ -629,11 +648,15 @@
             0.95
           ],
           "font_type": "smooth",
-          "font_scale_factor": 0.75,
+          "font_scale_factor": 0.62,
           "text_alignment": "center",
           "size": [
-            150,
+            96,
             "default"
+          ],
+          "max_size": [
+            96,
+            44
           ]
         }
       },
@@ -656,77 +679,172 @@
             "100%"
           ],
           "layer": 3,
-          "collection_name": "form_buttons",
           "controls": [
             {
-              "slot0@server_form.spidey_wheel_slot": {
-                "collection_index": 0,
+              "slot0": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
                   0,
-                  -84
+                  -69
+                ],
+                "controls": [
+                  {
+                    "b0@server_form.spidey_wheel_button": {
+                      "collection_index": 0
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot1@server_form.spidey_wheel_slot": {
-                "collection_index": 1,
+              "slot1": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
-                  74,
-                  -59
+                  69,
+                  -49
+                ],
+                "controls": [
+                  {
+                    "b1@server_form.spidey_wheel_button": {
+                      "collection_index": 1
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot2@server_form.spidey_wheel_slot": {
-                "collection_index": 2,
+              "slot2": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
-                  104,
+                  98,
                   0
+                ],
+                "controls": [
+                  {
+                    "b2@server_form.spidey_wheel_button": {
+                      "collection_index": 2
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot3@server_form.spidey_wheel_slot": {
-                "collection_index": 3,
+              "slot3": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
-                  74,
-                  59
+                  69,
+                  49
+                ],
+                "controls": [
+                  {
+                    "b3@server_form.spidey_wheel_button": {
+                      "collection_index": 3
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot4@server_form.spidey_wheel_slot": {
-                "collection_index": 4,
+              "slot4": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
                   0,
-                  84
+                  69
+                ],
+                "controls": [
+                  {
+                    "b4@server_form.spidey_wheel_button": {
+                      "collection_index": 4
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot5@server_form.spidey_wheel_slot": {
-                "collection_index": 5,
+              "slot5": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
-                  -74,
-                  59
+                  -69,
+                  49
+                ],
+                "controls": [
+                  {
+                    "b5@server_form.spidey_wheel_button": {
+                      "collection_index": 5
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot6@server_form.spidey_wheel_slot": {
-                "collection_index": 6,
+              "slot6": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
-                  -104,
+                  -98,
                   0
+                ],
+                "controls": [
+                  {
+                    "b6@server_form.spidey_wheel_button": {
+                      "collection_index": 6
+                    }
+                  }
                 ]
               }
             },
             {
-              "slot7@server_form.spidey_wheel_slot": {
-                "collection_index": 7,
+              "slot7": {
+                "type": "stack_panel",
+                "size": [
+                  44,
+                  44
+                ],
+                "collection_name": "form_buttons",
                 "offset": [
-                  -74,
-                  -59
+                  -69,
+                  -49
+                ],
+                "controls": [
+                  {
+                    "b7@server_form.spidey_wheel_button": {
+                      "collection_index": 7
+                    }
+                  }
                 ]
               }
             }
@@ -735,39 +853,28 @@
       }
     ]
   },
-  "spidey_wheel_slot": {
-    "type": "panel",
+  "spidey_wheel_button@common.button": {
     "size": [
-      56,
-      56
+      "100%",
+      "100%"
+    ],
+    "$pressed_button_name": "button.form_button_click",
+    "sound_name": "random.click",
+    "bindings": [
+      {
+        "binding_type": "collection_details",
+        "binding_collection_name": "form_buttons"
+      }
     ],
     "controls": [
       {
-        "btn@common.button": {
-          "size": [
-            "100%",
-            "100%"
-          ],
-          "$pressed_button_name": "button.form_button_click",
-          "sound_name": "random.click",
-          "bindings": [
-            {
-              "binding_type": "collection_details",
-              "binding_collection_name": "form_buttons"
-            }
-          ],
-          "controls": [
-            {
-              "default@server_form.spidey_wheel_default": {}
-            },
-            {
-              "hover@server_form.spidey_wheel_hover": {}
-            },
-            {
-              "pressed@server_form.spidey_wheel_pressed": {}
-            }
-          ]
-        }
+        "default@server_form.spidey_wheel_default": {}
+      },
+      {
+        "hover@server_form.spidey_wheel_hover": {}
+      },
+      {
+        "pressed@server_form.spidey_wheel_pressed": {}
       }
     ]
   },
@@ -783,8 +890,8 @@
         "icon": {
           "type": "image",
           "size": [
-            22,
-            22
+            18,
+            18
           ],
           "offset": [
             0,
@@ -824,16 +931,16 @@
           ],
           "shadow": true,
           "size": [
-            70,
+            64,
             "default"
           ],
           "offset": [
             0,
-            15
+            11
           ],
           "text_alignment": "center",
           "font_type": "smooth",
-          "font_scale_factor": 0.8,
+          "font_scale_factor": 0.7,
           "bindings": [
             {
               "binding_name": "#form_button_text",
@@ -857,8 +964,8 @@
         "icon": {
           "type": "image",
           "size": [
-            22,
-            22
+            18,
+            18
           ],
           "offset": [
             0,
@@ -898,16 +1005,16 @@
           ],
           "shadow": true,
           "size": [
-            70,
+            64,
             "default"
           ],
           "offset": [
             0,
-            15
+            11
           ],
           "text_alignment": "center",
           "font_type": "smooth",
-          "font_scale_factor": 0.8,
+          "font_scale_factor": 0.7,
           "bindings": [
             {
               "binding_name": "#form_button_text",
@@ -931,8 +1038,8 @@
         "icon": {
           "type": "image",
           "size": [
-            22,
-            22
+            18,
+            18
           ],
           "offset": [
             0,
@@ -972,16 +1079,16 @@
           ],
           "shadow": true,
           "size": [
-            70,
+            64,
             "default"
           ],
           "offset": [
             0,
-            15
+            11
           ],
           "text_alignment": "center",
           "font_type": "smooth",
-          "font_scale_factor": 0.8,
+          "font_scale_factor": 0.7,
           "bindings": [
             {
               "binding_name": "#form_button_text",

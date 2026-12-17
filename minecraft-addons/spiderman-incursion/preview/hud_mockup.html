@@ -23,10 +23,13 @@
   .card .k { font: 12px "Trebuchet MS", sans-serif; color: #8fb6bd; }
   .card .d { font: 12px "Trebuchet MS", sans-serif; color: #b8c2c6; margin: 5px 0 6px; line-height: 1.35; }
   .bar { background: rgba(0, 0, 0, .55); padding: 4px 5px; font-size: 11px; line-height: 18px; color: #fff; white-space: pre; text-shadow: 1px 1px 0 #2a2a2a; }
-  .g { display: inline-block; width: 12px; height: 12px; background: url(../packs/RP/font/glyph_E6.png); background-size: 192px 192px; image-rendering: pixelated; vertical-align: -2px; }
+  /* a glyph is as wide as its drawn pixels, and its 32-pixel cell is centred on the text line,
+     like Minecraft's font draws the glyph_E6 sheet (1 font pixel = 1 sheet pixel) */
+  .g { display: inline-block; position: relative; height: 1em; vertical-align: middle; }
+  .g::before { content: ''; position: absolute; left: 0; top: 50%; width: var(--w); height: var(--c); margin-top: calc(var(--c) / -2);
+    background: url(../packs/RP/font/glyph_E6.png) var(--bx) var(--by) / var(--s) var(--s); image-rendering: pixelated; }
   .live { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); }
   .live .bar { font-size: 17px; line-height: 25px; padding: 4px 10px; text-align: center; }
-  .live .g { width: 18px; height: 18px; background-size: 288px 288px; vertical-align: -3px; }
   .hotbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; padding: 3px; background: #1d1d1d; border: 3px solid #000; box-shadow: inset 0 0 0 2px #5a5a5a; }
   .slot { position: relative; width: 60px; height: 60px; margin: 2px; background: #8b8b8b; box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #ffffff; }
   .slot img { position: absolute; left: 8px; top: 8px; width: 44px; height: 44px; image-rendering: pixelated; }
@@ -74,10 +77,32 @@
     }
     return html;
   }
-  function placeGlyphs(root) {
+  // how wide each glyph is drawn: its rightmost lit column + 1 (Minecraft trims the empty right side)
+  function glyphWidths(img) {
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const cx = cv.getContext('2d');
+    cx.drawImage(img, 0, 0);
+    const px = cx.getImageData(0, 0, img.width, img.height).data;
+    const cell = img.width / 16, w = [];
+    for (let i = 0; i < 256; i++) {
+      const ox = (i % 16) * cell, oy = Math.floor(i / 16) * cell;
+      let right = -1;
+      for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) if (px[((oy + y) * img.width + ox + x) * 4 + 3] > 0) right = Math.max(right, x);
+      w.push(right + 1);
+    }
+    return w;
+  }
+  function placeGlyphs(root, widths) {
     root.querySelectorAll('.g').forEach((g) => {
-      const i = +g.dataset.i, cell = g.getBoundingClientRect().width;
-      g.style.backgroundPosition = `-${(i % 16) * cell}px -${Math.floor(i / 16) * cell}px`;
+      const i = +g.dataset.i;
+      const k = parseFloat(getComputedStyle(g).fontSize) / 9; // Minecraft's text is 8 font pixels tall in a 9-pixel line
+      g.style.width = `${(widths[i] + 1) * k}px`;
+      g.style.setProperty('--w', `${widths[i] * k}px`);
+      g.style.setProperty('--c', `${32 * k}px`);
+      g.style.setProperty('--s', `${512 * k}px`);
+      g.style.setProperty('--bx', `-${(i % 16) * 32 * k}px`);
+      g.style.setProperty('--by', `-${Math.floor(i / 16) * 32 * k}px`);
     });
   }
   const focus = (f, combo) => `§cFOCUS §f${f}/100 ${seg(f / 100, G.red)}${combo >= 2 ? `  §6§l${combo}x` : ''}`;
@@ -87,7 +112,7 @@
       `§f${G.dot} §aWeb Connected §7· §f18m\n${focus(40, 0)}`],
     ['ab_webs', '§fWeb Shot', 'slot 2', '3 hits webs an enemy up. Use again on a webbed foe to yank.',
       `§f${G.webs} §aWeb Cartridge §f17/20\n${seg(17 / 20, G.green)}`],
-    ['ab_strike', '§cSpider Strike', 'slot 3', 'Dash to the nearest enemy. Keep using for the full combo; fills Focus.',
+    ['ab_strike', '§cSpider Strike', 'slot 3', 'Attack a mob: Strike combo at double damage. Use: dash to the nearest enemy.',
       `§f${G.strike} ${focus(65, 6)}`],
     ['ab_gadgets', '§eWeb Gadgets', 'slot 4', '9 gadgets: bomb, electric, impact, burst, trap, drones, shield, gravity, blast.',
       `§f${G.gadgets} §eWeb Bomb §7Lv.3 §r§aReady  §f${G.shield} §b8/10\n${seg(1, G.cyan)}`],
@@ -117,8 +142,10 @@
     el.innerHTML = s ? `<img src="${I}${s}.png"><span class="lock ${i === 8 ? 'y' : 'r'}"></span>` : '';
     bar.appendChild(el);
   });
-  Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))).then(() => {
-    placeGlyphs(document.body);
+  const sheet = new Image();
+  sheet.src = '../packs/RP/font/glyph_E6.png';
+  Promise.all([...document.images, sheet].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))).then(() => {
+    placeGlyphs(document.body, glyphWidths(sheet));
     window.READY = true;
   });
 </script>

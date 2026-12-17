@@ -24,17 +24,9 @@
       },
       "minecraft:projectile": {
         "on_hit": {
-          "impact_damage": {
-            "damage": {
-              "min": 2,
-              "max": 2
-            },
-            "knockback": true,
-            "destroy_on_hit": true
-          },
           "remove_on_hit": {}
         },
-        "power": 2.2,
+        "power": 1.0,
         "gravity": 0.02,
         "inertia": 1.0,
         "liquid_inertia": 0.8,

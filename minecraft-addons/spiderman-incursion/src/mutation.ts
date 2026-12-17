@@ -24,13 +24,13 @@ export function grantPowers(p: Player, source: 'bite' | 'hormone' | 'skip') {
   if (!ownedSuits(p).length) giveSuit(p, 'homemade');
   const reveal = () => {
     if (!valid(p)) return;
-    title(p, '§c§lPOWERS AWAKENED', source === 'bite'
+    title(p, '§c§lAWAKENED', source === 'bite'
       ? '§fThe spider\'s venom rewrites your DNA'
       : source === 'hormone' ? '§fArachnid hormones flood your system' : '§fWith great power...', 80);
     ensureAbilities(p);
     tell(p, '§fYour abilities are in your hotbar now: §bhold Web Swing§f to swing, §cSpider Strike§f to fight. ' +
       `You can §ecrawl walls§f, feel §espider-sense§f and survive any fall. You have §e${data(p).hero.points} stat points§f: ` +
-      'spend them in §cSpider Wheel > Upgrades§f.');
+      'spend them in §cSpider Wheel > Stats§f.');
   };
   if (source === 'skip') {
     psound(p, 'spidey.sense', 1, 0.8);
@@ -55,7 +55,7 @@ export function drinkHormone(p: Player) {
   particle(p.dimension, 'spidey:rift_spark', V.add(p.location, { x: 0, y: 1, z: 0 }));
   effect(p, 'nausea', 100, 0);
   if (d.hormone === 2 && before < 2) {
-    title(p, '§d§lMUTATION: STAGE 2', '§fYour body makes its own webbing now', 80);
+    title(p, '§d§lSTAGE 2', '§fMutation · your body makes its own webbing now', 80);
     giveOrganicWebs(p);
     tell(p, '§fNew power: §dOrganic Webs§f — no shooters, no fluid. Overusing them destabilises your DNA.');
   } else if (d.hormone === 3 && before < 3) {
@@ -90,7 +90,7 @@ function startEpisode(p: Player, d: PData) {
   d.episodeUntil = system.currentTick + 300;
   d.stats.episodes++;
   save(p);
-  title(p, '§4§lMUTATION EPISODE', '§fYour DNA is fighting itself! (Drink a Suppressant Serum)', 70);
+  title(p, '§4§lMUTATING', '§fYour DNA is fighting itself! (Drink a Suppressant Serum)', 70);
   effect(p, 'nausea', 300, 0);
   effect(p, 'slowness', 300, 0);
   effect(p, 'hunger', 300, 1);

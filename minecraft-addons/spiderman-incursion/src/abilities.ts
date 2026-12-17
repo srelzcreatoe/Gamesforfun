@@ -13,7 +13,7 @@ import { psound, safe, tell, title } from './util';
  *
  *   slot 1  Web Swing      hold use: swing and chain · sneak + use: point launch
  *   slot 2  Web Shot       use: web shot / yank · sneak + use: web strike
- *   slot 3  Spider Strike  use: dash strike combo · sneak + use: launcher · in the air: dive slam
+ *   slot 3  Spider Strike  attack: Strike hit (double damage) · use: dash · sneak + attack: launcher
  *   slot 4  Web Gadgets    use: fire the selected gadget · sneak + use: next gadget
  *   slot 5  Spider-Sense   use: sense pulse (reveal + slow enemies)
  *   slot 6  Symbiote       use: selected symbiote power · sneak + use: next power   (once bonded)
@@ -64,8 +64,8 @@ export const ABILITIES: Ability[] = [
     variant: () => 'spidey:ab_strike',
     owned: (d) => d.powers,
     short: 'Combo · Sneak: launcher',
-    lore: ['§cAbility · combat', '§7Use: dash to the nearest enemy and hit', '§7Keep using: full combo string',
-      '§7Sneak + use: launcher · in the air: dive slam', '§7Full Focus: takedown'],
+    lore: ['§cAbility · combat', '§7Attack a mob: Strike combo, double damage', '§7Use: dash to the nearest enemy',
+      '§7Sneak + attack: launcher · in the air: air combo', '§7Full Focus: takedown'],
   },
   {
     key: 'gadgets', name: 'Web Gadgets', color: '§e', slot: 3, lock: ItemLockMode.slot, optional: true,
@@ -110,7 +110,7 @@ export const ABILITIES: Ability[] = [
     variant: () => 'spidey:spider_wheel',
     owned: () => true,
     short: 'Menu',
-    lore: ['§cSpider Wheel', '§7Upgrades · Suits · Sagas · Abilities', '§7Moves · Settings · Rift travel',
+    lore: ['§cSpider Wheel', '§7Stats · Skills · Suits · Sagas', '§7Moves · Settings · Rift travel',
       '§8Sneak + use: list menu'],
   },
 ];
@@ -234,7 +234,7 @@ function announce(p: Player, list: Ability[]) {
     const a = shown[0];
     title(p, `${a.color}§l${a.name.toUpperCase()}`, '§7New ability · locked in your hotbar', 60);
   } else {
-    title(p, '§c§lABILITIES UNLOCKED', `§7${shown.length} abilities added to your hotbar`, 70);
+    title(p, '§c§lUNLOCKED!', `§f${shown.length} abilities added to your hotbar`, 70);
   }
   const lines = shown.map((a) => `§8• ${a.color}${a.name}§7: ${a.short}`);
   tell(p, `§6New abilities in your hotbar§7 (locked there, kept when you die):\n${lines.join('\n')}`);

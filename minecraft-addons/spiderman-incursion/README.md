@@ -1,4 +1,4 @@
-# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.0.0)
+# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.0.1)
 
 An unofficial **fan-made** add-on for **Minecraft Bedrock Edition** (Android, iOS, Windows,
 consoles). You get Spider-Man powers as **seven ability items locked in your hotbar**:
@@ -38,18 +38,41 @@ Videos: [`kit`](previews/kit.mp4) (web line, gadgets, drones, shield, tendrils) 
 
 ---
 
-## Updating from 1.x
+## Updating
 
-v2 is a **new pack** (new pack IDs). If a world still has Spider-Man: Incursion 1.0 or 1.1 on it,
-that world keeps running the old version. **Create a new world**, or remove the old packs from
-the world's Behavior and Resource Packs first. When v2 is running you see
-**"Spider-Man: Incursion v2.0.0 loaded"** in chat when you join.
+- **From 2.0.0:** import the new `.mcaddon`. 2.0.1 has the same pack IDs and a higher version,
+  so Minecraft replaces 2.0.0 and your worlds keep their progress.
+- **From 1.x:** v2 is a **new pack** (new pack IDs). A world that still has Spider-Man:
+  Incursion 1.0 or 1.1 on it keeps running the old version. **Create a new world**, or remove
+  the old packs from the world's Behavior and Resource Packs first.
+
+When the new version is running you see **"Spider-Man: Incursion v2.0.1 loaded"** in chat when
+you join.
+
+### What 2.0.1 fixes
+
+- **Spider Wheel:** every slot showed the first button ("Quick Start" or "Stats"). Each slot now
+  shows its own page: Stats, Skills, Suits, Gadgets, Sagas, Crimes, Settings and so on.
+- **SPIDER-OS menus** (Stats, Sagas, Settings…) were squashed to nothing but the title and your
+  character. They now fill the screen.
+- **HUD icons** above the hotbar were about three times too big. They're now the size of the text.
+- The **ability panel** waits about 2 seconds after you switch slots, so it no longer covers the
+  item name that Minecraft shows.
+- **Titles** (crime, saga, boss, level up) are short enough to fit a phone screen; details are
+  in the line under them.
+- **Spider Strike** now works on the **attack button**: hitting a mob while holding it does a
+  Strike combo hit for **double damage**. **Use** still dashes you to the nearest enemy.
+- **Web shots** now deal their **Web Power** damage (it was shown but never applied), and fast
+  webs no longer fly past small mobs.
+- Auto-aim and the gadgets no longer target the add-on's own effects (damage numbers, web lines,
+  drones, the web shield).
+- Symbiote Rage tendrils, drones and the web shield are cleared when you die.
 
 ## Install
 
 1. Download **`dist/SpiderMan_Incursion.mcaddon`**.
 2. **Android / iOS:** tap the file and open it with Minecraft. **Windows:** double-click it.
-   Minecraft imports both packs ("Spider-Man: Incursion v2.0.0 BP" and "… RP").
+   Minecraft imports both packs ("Spider-Man: Incursion v2.0.1 BP" and "… RP").
 3. Create a world, or edit an existing one:
    - **Behavior Packs** → activate *Spider-Man: Incursion BP*. The resource pack is added
      automatically.
@@ -85,7 +108,7 @@ Focus and combo, gadget cooldown, shield hits.
 |---|---|---|---|
 | 1 | **Web Swing** | Hold: swing, keep holding to chain swings; let go to fling with a flip | Point Launch to where you look |
 | 2 | **Web Shot** | Web shot (3 hits = webbed up); on a webbed enemy: yank | Web Strike: zip in with a flying kick |
-| 3 | **Spider Strike** | Dash to the enemy and hit; keep using for jab, hook, kick, uppercut | Launcher; with full Focus on a weak enemy: **Takedown** |
+| 3 | **Spider Strike** | **Attack** a mob: Strike combo hit, **double damage**. **Use**: dash to the nearest enemy and hit | Launcher (sneak + attack or use); with full Focus on a weak enemy: **Takedown** |
 | 4 | **Web Gadgets** | Fire the selected gadget | Switch gadget |
 | 5 | **Spider-Sense** | Sense pulse: enemies glow through walls and slow down | **Focus Heal** (half a Focus bar → +8 health) |
 | 6 | **Symbiote** | Selected symbiote power | Switch power |
@@ -120,12 +143,12 @@ Strike** near enemies puts you in a **fighting stance**.
 
 | Move | How |
 |---|---|
-| **Combo** | Spider Strike (or plain punches): jab, hook, kick, uppercut. Every hit fills **Focus**; the HUD counts your combo |
+| **Combo** | Hit mobs with the **attack** button while holding Spider Strike (double damage), or plain punches: jab, hook, kick, uppercut. Every hit fills **Focus**; the HUD counts your combo |
 | **Launcher** | **Sneak + use** Spider Strike: knock them up and follow |
 | **Air combo** | Hit in mid-air; every 4th hit spikes them down |
 | **Takedown** | Full Focus + **sneak + use** on an enemy under half health |
 | **Perfect dodge** | When spider-sense flashes **⚠**, press **jump** |
-| **Web shot / yank / Web Strike** | Slot 2. **20+ shots** that reload by themselves |
+| **Web shot / yank / Web Strike** | Slot 2. **20+ shots** that reload by themselves; each shot deals Web Power damage |
 | Skip a cutscene | **Sneak** |
 
 ## Gadgets
@@ -300,13 +323,19 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
   - New player: Spider Wheel in slot 9. With powers: 6 abilities locked in slots 1-7 (7 after
     the symbiote), all still there after death.
   - Spending stat points changes health and effects; the web line exists while swinging and is
-    gone after letting go; 3 Spider Strikes took a zombie from 20 to 10 health; web ammo drops
+    gone after letting go; 3 Spider Strikes took a zombie from 20 to 10 health; attacking with
+    Spider Strike held did 7-8.5 damage against 4.1 for a plain punch; a web shot hit a chicken
+    standing in front of iron bars with either hand (4 → 3 health); web ammo drops
     and reloads; all 9 gadgets fire (drones and shield spawn); the 4 symbiote powers and the
     suit power hit; Focus Heal heals 8; a street crime spawns its thugs; skills and mods apply.
   - Every `/function spidey/...` works when run by a player.
   - Cutscenes (bite with the spider on the hand, bond, victory) finish without script errors.
+- The menu layout (`RP/ui/server_form.json`) is checked by `tools/validate.py`, which knows
+  which JSON UI properties each control type accepts. It flags the exact errors 2.0.0 logged
+  (`collection_index` on a panel, `collection_name` on a panel) and a 0×0 menu container.
 - **Not yet tested on a real phone or PC client.** How the swing *feels*, the animations, the 3D
-  web line, the menus and HUD glyphs, the film bars, music and particles all need the game client.
+  web line, the menus and HUD glyphs, the film bars, music and particles all need the game
+  client: a dedicated server doesn't draw menus.
 - **Web-swing velocity:** the add-on measures how your game applies knockback during the first
   few swings and adjusts itself. If swinging ever feels wrong, run
   `/scriptevent spidey:kbmode set` (or `add` or `half`) to force a mode, or
@@ -332,7 +361,7 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
 
 `/scriptevent spidey:<cmd>` where `<cmd>` is one of: `powers`, `complete_all`, `abilities`,
 `xp <n>`, `spend <stat> [n]`, `learn <skill>`, `mod <a> <b>`, `gadget <id>`, `sym <id>`,
-`use <ability>`, `cdreset`, `focusheal [focus]`, `crime`, `kit`, `hp`, `wheel`, `form`, `suit`,
+`use <ability>`, `aim [range]`, `cdreset`, `focusheal [focus]`, `crime`, `kit`, `hp`, `wheel`, `form`, `suit`,
 `saga <n> [obj]`, `enter`, `exit`, `city`, `cityreset`, `citycheck`, `bond`, `hormone`,
 `cine <bite|bond|victory|status>`, `swing`, `release`, `state`, `kb`, `kbmode [set|add|half]`,
 `data`, `flush`, `where`, `items`, `entities`.

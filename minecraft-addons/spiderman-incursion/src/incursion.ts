@@ -341,7 +341,7 @@ export function tickCityPlayer(p: Player) {
     if (left) p.dimension.spawnItem(left, p.location);
     psound(p, 'spidey.chapter', 0.7, 1.3);
     particle(p.dimension, 'spidey:gold', at);
-    title(p, `§b§l${e.title.toUpperCase()}`, `§7Echo ${d.echoes.length}/3`, 60);
+    title(p, `§b§lECHO ${d.echoes.length}/3`, `§f${e.title}`, 60);
     tell(p, `§b✦ Echo — ${e.title}: §7§o${ECHO_TEXT[e.id]}`);
     progress(p, 'echo');
   }
@@ -386,7 +386,7 @@ function triggerArena(p: Player) {
   }
   sound(endDim(), 'spidey.snikt', toWorld(INFO.wolverine), 2, 1);
   for (const pl of cityPlayers()) {
-    title(pl, '§c§lDEADPOOL §f& §e§lWOLVERINE', '§7Guardians of the Incursion Core', 90);
+    title(pl, '§c§lBOSS FIGHT', '§cDeadpool §f& §eWolverine §7· guardians of the Incursion Core', 90);
   }
   system.runTimeout(() => {
     for (const pl of cityPlayers()) {
@@ -433,7 +433,7 @@ export function onCityDeath(type: string, where: Vector3) {
     for (const pl of cityPlayers()) {
       victoryStinger(pl);
       victoryScene(pl, where, toWorld(INFO.planet), () => undefined);
-      title(pl, '§6§lINCURSION AVERTED', '§fThe two Earths begin to drift apart', 100);
+      title(pl, '§6§lVICTORY', '§fIncursion averted · the two Earths drift apart', 100);
       progress(pl, 'core_dead');
       const d = data(pl);
       d.stats.bosses++;

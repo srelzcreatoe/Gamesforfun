@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [2, 0, 0]
+VERSION = [2, 0, 1]
 VERSION_TEXT = '.'.join(map(str, VERSION))
 MIN_ENGINE = [1, 21, 130]
 ITEM_FMT = '1.21.60'
@@ -452,10 +452,11 @@ def projectile(family, dmg, power, gravity, size=0.25):
         'minecraft:physics': {},
         'minecraft:pushable': {'is_pushable': False, 'is_pushable_by_piston': True},
         'minecraft:projectile': {
-            'on_hit': {
+            # dmg 0: the script deals the damage (web shots scale with the Web Power stat)
+            'on_hit': ({
                 'impact_damage': {'damage': {'min': dmg, 'max': dmg}, 'knockback': True, 'destroy_on_hit': True},
                 'remove_on_hit': {},
-            },
+            } if dmg > 0 else {'remove_on_hit': {}}),
             'power': power, 'gravity': gravity, 'inertia': 1.0, 'liquid_inertia': 0.8,
             'anchor': 'eye_height', 'offset': [0, -0.1, 0], 'uncertainty_base': 0, 'uncertainty_multiplier': 0,
         },
@@ -507,7 +508,7 @@ def entities():
         extra={'minecraft:damage_sensor': boss_sensor,
                'minecraft:experience_reward': {'on_death': '150'}}), props=prop_anim())
 
-    E['web_ball'] = base_entity('spidey:web_ball', projectile(['web_ball'], 2, 2.2, 0.02),
+    E['web_ball'] = base_entity('spidey:web_ball', projectile(['web_ball'], 0, 1.0, 0.02),
                                 spawnable=False)
     E['bullet'] = base_entity('spidey:bullet', projectile(['bullet'], 4, 3.0, 0.0, 0.15), spawnable=False)
 
@@ -1289,13 +1290,15 @@ WTAG = '§w§h§e§l'   # second tag: the radial Spider Wheel layout
 def wheel_controls(coll, vis, wheel_vis):
     """The Spider Wheel: eight round buttons on a ring around a hub that shows the form body.
     Each ring slot is bound to a fixed index of the form's button collection."""
-    rx, ry = 104, 84
+    # fits a phone in landscape (about 200 UI units tall): 184 tall in all
+    rx, ry, bs = 98, 69, 44
     slots = []
     for i in range(8):
         a = math.radians(-90 + i * 45)
-        slots.append({f'slot{i}@server_form.spidey_wheel_slot': {
-            'collection_index': i,
+        slots.append({f'slot{i}': {
+            'type': 'stack_panel', 'size': [bs, bs], 'collection_name': 'form_buttons',
             'offset': [round(math.cos(a) * rx), round(math.sin(a) * ry)],
+            'controls': [{f'b{i}@server_form.spidey_wheel_button': {'collection_index': i}}],
         }})
 
     def wstate(tex, text_color):
@@ -1303,7 +1306,7 @@ def wheel_controls(coll, vis, wheel_vis):
             'type': 'image', 'texture': tex, 'size': ['100%', '100%'],
             'controls': [
                 {'icon': {
-                    'type': 'image', 'size': [22, 22], 'offset': [0, -6], 'layer': 2,
+                    'type': 'image', 'size': [18, 18], 'offset': [0, -6], 'layer': 2,
                     'bindings': [coll('#form_button_texture', '#texture'),
                                  coll('#form_button_texture_file_system', '#texture_file_system'),
                                  {'binding_type': 'view',
@@ -1312,8 +1315,8 @@ def wheel_controls(coll, vis, wheel_vis):
                 }},
                 {'text': {
                     'type': 'label', 'text': '#form_button_text', 'layer': 3, 'color': text_color,
-                    'shadow': True, 'size': [70, 'default'], 'offset': [0, 15], 'text_alignment': 'center',
-                    'font_type': 'smooth', 'font_scale_factor': 0.8,
+                    'shadow': True, 'size': [64, 'default'], 'offset': [0, 11], 'text_alignment': 'center',
+                    'font_type': 'smooth', 'font_scale_factor': 0.7,
                     'bindings': [coll('#form_button_text')],
                 }},
             ]
@@ -1321,17 +1324,17 @@ def wheel_controls(coll, vis, wheel_vis):
 
     return {
         'spidey_wheel': {
-            'type': 'panel', 'size': [300, 240], 'layer': 2,
+            'type': 'panel', 'size': [264, 184], 'layer': 2,
             'bindings': vis(wheel_vis),
             'controls': [
                 {'shade': {'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.5, 'size': [2000, 2000],
                            'layer': 0}},
-                {'disc': {'type': 'image', 'texture': 'textures/spidey/ui/wheel_bg', 'size': [236, 236],
+                {'disc': {'type': 'image', 'texture': 'textures/spidey/ui/wheel_bg', 'size': [184, 184],
                           'layer': 1}},
                 {'title': {
                     'type': 'label', 'text': '#spidey_title', 'font_type': 'MinecraftTen', 'color': [1, 1, 1],
-                    'shadow': True, 'layer': 4, 'offset': [0, -30], 'text_alignment': 'center',
-                    'size': [120, 'default'],
+                    'shadow': True, 'layer': 4, 'offset': [0, -22], 'text_alignment': 'center',
+                    'size': [110, 'default'], 'font_scale_factor': 0.8,
                     'bindings': [{'binding_name': '#title_text'},
                                  {'binding_type': 'view',
                                   'source_property_name': f"((#title_text - '{TAG}') - '{WTAG}')",
@@ -1339,28 +1342,24 @@ def wheel_controls(coll, vis, wheel_vis):
                 }},
                 {'hub_text': {
                     'type': 'label', 'text': '#form_text', 'layer': 4, 'offset': [0, 8],
-                    'color': [0.92, 0.9, 0.95], 'font_type': 'smooth', 'font_scale_factor': 0.75,
-                    'text_alignment': 'center', 'size': [150, 'default'],
+                    'color': [0.92, 0.9, 0.95], 'font_type': 'smooth', 'font_scale_factor': 0.62,
+                    'text_alignment': 'center', 'size': [96, 'default'], 'max_size': [96, 44],
                 }},
                 {'close@common.close_button': {'anchor_from': 'top_right', 'anchor_to': 'top_right',
                                                'offset': [-2, 2], 'layer': 5}},
-                {'ring': {'type': 'panel', 'size': ['100%', '100%'], 'layer': 3,
-                          'collection_name': 'form_buttons', 'controls': slots}},
+                {'ring': {'type': 'panel', 'size': ['100%', '100%'], 'layer': 3, 'controls': slots}},
             ]
         },
-        'spidey_wheel_slot': {
-            'type': 'panel', 'size': [56, 56],
-            'controls': [{'btn@common.button': {
-                'size': ['100%', '100%'],
-                '$pressed_button_name': 'button.form_button_click',
-                'sound_name': 'random.click',
-                'bindings': [{'binding_type': 'collection_details', 'binding_collection_name': 'form_buttons'}],
-                'controls': [
-                    {'default@server_form.spidey_wheel_default': {}},
-                    {'hover@server_form.spidey_wheel_hover': {}},
-                    {'pressed@server_form.spidey_wheel_pressed': {}},
-                ]
-            }}]
+        'spidey_wheel_button@common.button': {
+            'size': ['100%', '100%'],
+            '$pressed_button_name': 'button.form_button_click',
+            'sound_name': 'random.click',
+            'bindings': [{'binding_type': 'collection_details', 'binding_collection_name': 'form_buttons'}],
+            'controls': [
+                {'default@server_form.spidey_wheel_default': {}},
+                {'hover@server_form.spidey_wheel_hover': {}},
+                {'pressed@server_form.spidey_wheel_pressed': {}},
+            ]
         },
         'spidey_wheel_default': wstate('textures/spidey/ui/wheel_btn', [1, 1, 1]),
         'spidey_wheel_hover': wstate('textures/spidey/ui/wheel_btn_hover', [1, 0.93, 0.55]),
@@ -1471,9 +1470,19 @@ def ui():
             'layer': 2,
             'bindings': vis(not_ours),
         },
+        # vanilla's container is 0x0 (its own forms use fixed sizes). Ours is sized from the screen,
+        # so the container is made full-screen; vanilla's fixed-size forms stay centred as before.
+        'main_screen_content': {
+            'type': 'panel',
+            'size': ['100%', '100%'],
+            'controls': [{'server_form_factory': {
+                'type': 'factory',
+                'control_ids': {'long_form': '@server_form.long_form', 'custom_form': '@server_form.custom_form'},
+            }}],
+        },
         'long_form': {
             'type': 'panel',
-            'size': [0, 0],
+            'size': ['100%', '100%'],
             'controls': [
                 {'vanilla@server_form.spidey_vanilla_long_form': {}},
                 {'spidey@server_form.spidey_form': {}},

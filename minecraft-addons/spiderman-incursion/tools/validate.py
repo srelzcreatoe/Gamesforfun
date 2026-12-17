@@ -257,6 +257,47 @@ ui = json.dumps(load(os.path.join(RP, 'ui', 'server_form.json')))
 for t in set(re.findall(r'"(textures/[a-z_/]+)"', ui)):
     if not tex_exists(t):
         errors.append(f'UI texture missing: {t}')
+# JSON UI structure. The game rejects collection_name on anything but stack panels and grids, and
+# collection_index on anything but buttons and toggles (both silently fall back to index 0).
+ui_doc = load(os.path.join(RP, 'ui', 'server_form.json'))
+VANILLA_TYPES = {'common.button': 'button', 'common.close_button': 'button', 'common.scrolling_panel': 'panel',
+                 'common_dialogs.main_panel_no_buttons': 'panel', 'common.empty_panel': 'panel'}
+
+
+def ui_type(name, body, seen=()):
+    if isinstance(body, dict) and body.get('type'):
+        return body['type']
+    if '@' in name:
+        base = name.split('@', 1)[1]
+        if base in VANILLA_TYPES:
+            return VANILLA_TYPES[base]
+        if base.startswith('server_form.'):
+            short = base.split('.', 1)[1]
+            for k, v in ui_doc.items():
+                if (k == short or k.startswith(short + '@')) and k not in seen:
+                    return ui_type(k, v, seen + (k,))
+    return None
+
+
+def walk_ui(name, body, path):
+    if not isinstance(body, dict):
+        return
+    t = ui_type(name, body)
+    if 'collection_name' in body and t not in ('stack_panel', 'grid'):
+        errors.append(f'UI {path}: collection_name on a {t} (only stack_panel/grid)')
+    if 'collection_index' in body and t not in ('button', 'toggle'):
+        errors.append(f'UI {path}: collection_index on a {t} (only button/toggle)')
+    for c in body.get('controls', []):
+        for k, v in c.items():
+            walk_ui(k, v, f'{path}/{k}')
+
+
+for k, v in ui_doc.items():
+    if k != 'namespace':
+        walk_ui(k, v, k)
+msc = ui_doc.get('main_screen_content', {})
+if msc.get('size') != ['100%', '100%']:
+    errors.append('UI: main_screen_content must be full-screen, or the menus sized in % collapse to 0x0')
 for t in set(re.findall(r"['\"](textures/spidey/[a-z_/]*[a-z_])['\"]", scripts)):
     if not tex_exists(t):
         errors.append(f'script references missing texture {t}')

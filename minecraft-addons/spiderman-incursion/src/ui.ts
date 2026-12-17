@@ -511,9 +511,10 @@ function openPowers(p: Player) {
   ]));
   m.button('Combat\n§7Combos, launcher, air combo, takedowns', 'textures/spidey/items/ab_strike', page('COMBAT', [
     '§cSPIDER STRIKE §7(slot 3)',
-    '§f• §euse§f: dash to the enemy you look at and hit. Keep using it for a combo:',
-    '§f  jab, hook, kick, uppercut. Punching normally builds the same combo.',
-    '§f• §esneak + use§f: §6Launcher§f (knock them up and follow them).',
+    '§f• §eattack§f a mob while holding it: a §cStrike§f hit at §edouble damage§f. Keep attacking',
+    '§f  for the combo: jab, hook, kick, uppercut (plain punches build the combo too).',
+    '§f• §euse§f: dash to the enemy nearest to where you look and hit.',
+    '§f• §esneak + attack§f (or sneak + use): §6Launcher§f (knock them up and follow them).',
     '§f• in the air: §6Air Combo§f, every 4th hit spikes them down.',
     '§f• Hits fill your §6FOCUS§f bar. Full Focus + §esneak + use§f on a weakened enemy: §6TAKEDOWN§f.',
     '§f• Focus Heal: §esneak + use Spider-Sense§f (slot 5) spends half a Focus bar for +8 health.',

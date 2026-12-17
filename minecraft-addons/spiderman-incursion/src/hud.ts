@@ -31,6 +31,9 @@ export function segBar(frac: number, on: string, n = 10): string {
 }
 
 const preview = new Map<string, { at: number; v: ReturnType<typeof swingPreview> }>();
+const lastSlot = new Map<string, { slot: number; at: number }>();
+/** Ticks the game shows the item name + "can't be moved" popup after a slot change: the panel waits. */
+const POPUP_TICKS = 44;
 
 function swingLine(p: Player): string {
   const s = state(p);
@@ -105,6 +108,15 @@ export function tickHud(p: Player) {
   const d = data(p);
   if (!d.settings.hud || inCinematic(p)) return;
   if (noteAge(p) < 40) return;
+  // after a hotbar switch the game shows the item name and its lock text right where this panel is
+  const slot = p.selectedSlotIndex;
+  const ls = lastSlot.get(p.id);
+  if (!ls || ls.slot !== slot) {
+    lastSlot.set(p.id, { slot, at: system.currentTick });
+    if (ls) hudBar(p, '');
+    return;
+  }
+  if (system.currentTick - ls.at < POPUP_TICKS) return;
   const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
   const key = held ? (WEB_TOOLS.includes(held) ? 'swing' : abilityOf(held)?.key) : undefined;
   let text = d.powers ? panel(p, key) : undefined;
@@ -119,4 +131,5 @@ export function tickHud(p: Player) {
 
 export function dropHud(id: string) {
   preview.delete(id);
+  lastSlot.delete(id);
 }

@@ -6,7 +6,7 @@ import { flashLine, KEEP, killLine, LINE_DARK, LINE_TENDRIL, LINE_WEB, LINE_ZAP,
 import { hasMod, hasSkill } from './perks';
 import { act } from './pose';
 import {
-  addFocus, aimTarget, handPos, hostilesNear, setVelocity, shotPress, state, throwWebBomb, webBurst, webEntity,
+  addFocus, aimTarget, bodyCenter, handPos, hostilesNear, setVelocity, shotPress, state, throwWebBomb, webBurst, webEntity,
 } from './powers';
 import { addXp, gadgetCooldown, meleeBonus, rank, webRange } from './stats';
 import { SuitId, worn } from './suits';
@@ -92,7 +92,7 @@ function chest(p: Player): Vector3 {
   return V.add(p.location, { x: -back.x * 0.25, y: 1.3, z: -back.z * 0.25 });
 }
 
-const center = (e: Entity) => V.add(e.location, { x: 0, y: 1, z: 0 });
+const center = (e: Entity) => bodyCenter(e);
 
 // ------------------------------------------------------------------ web ammo
 export function ammoMax(d: PData): number {
@@ -222,7 +222,7 @@ function fireGadget(p: Player, d: PData, k: Kit, g: Gadget): boolean {
 }
 
 function noTarget(p: Player, what: string) {
-  actionbar(p, `§7No enemy in sight for the ${what}. §fIt aims at the enemy closest to where you look.`);
+  actionbar(p, `§7No target in sight §8(${what})`);
   return false;
 }
 

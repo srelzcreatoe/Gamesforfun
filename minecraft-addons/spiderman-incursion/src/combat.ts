@@ -96,6 +96,8 @@ export interface HitOptions {
   ability?: boolean;
   /** force the launcher (Spider Strike + sneak) */
   launcher?: boolean;
+  /** a real punch thrown while holding Spider Strike: the full Strike hit, double the bonus damage */
+  strike?: boolean;
 }
 
 export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
@@ -121,7 +123,7 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
   const color = sym ? '§5' : '§e';
   // a real punch already dealt the fist damage; the extra lands once the hit cooldown is over
   const deal = (mult: number, delay = 10) => {
-    const amount = bonus * mult + (o.ability ? 1 : 0);
+    const amount = bonus * mult * (o.strike ? 2 : 1) + (o.ability ? 1 : 0) + (o.strike ? 2 : 0);
     if (o.ability) hurt(p, target, amount, color);
     else hurtLater(p, target, amount, delay, color);
   };
@@ -229,7 +231,7 @@ export function strikePress(p: Player) {
     const f = yawDir(p.getRotation().y);
     if (p.isOnGround) setVelocity(p, { x: f.x * 0.6, y: 0.12, z: f.z * 0.6 });
     act(p, sneak ? 'uppercut' : 'jab');
-    actionbar(p, '§7No enemy in reach. §cSpider Strike§7 dashes to the enemy nearest to where you look.');
+    actionbar(p, '§7No target in reach');
     return;
   }
   const dist = V.dist(target.location, p.location);

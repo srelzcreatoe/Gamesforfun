@@ -309,9 +309,9 @@ var ABILITIES = [
     short: "Combo \xB7 Sneak: launcher",
     lore: [
       "\xA7cAbility \xB7 combat",
-      "\xA77Use: dash to the nearest enemy and hit",
-      "\xA77Keep using: full combo string",
-      "\xA77Sneak + use: launcher \xB7 in the air: dive slam",
+      "\xA77Attack a mob: Strike combo, double damage",
+      "\xA77Use: dash to the nearest enemy",
+      "\xA77Sneak + attack: launcher \xB7 in the air: air combo",
       "\xA77Full Focus: takedown"
     ]
   },
@@ -401,7 +401,7 @@ var ABILITIES = [
     short: "Menu",
     lore: [
       "\xA7cSpider Wheel",
-      "\xA77Upgrades \xB7 Suits \xB7 Sagas \xB7 Abilities",
+      "\xA77Stats \xB7 Skills \xB7 Suits \xB7 Sagas",
       "\xA77Moves \xB7 Settings \xB7 Rift travel",
       "\xA78Sneak + use: list menu"
     ]
@@ -507,7 +507,7 @@ function announce(p, list) {
     const a = shown[0];
     title(p, `${a.color}\xA7l${a.name.toUpperCase()}`, "\xA77New ability \xB7 locked in your hotbar", 60);
   } else {
-    title(p, "\xA7c\xA7lABILITIES UNLOCKED", `\xA77${shown.length} abilities added to your hotbar`, 70);
+    title(p, "\xA7c\xA7lUNLOCKED!", `\xA7f${shown.length} abilities added to your hotbar`, 70);
   }
   const lines = shown.map((a) => `\xA78\u2022 ${a.color}${a.name}\xA77: ${a.short}`);
   tell(p, `\xA76New abilities in your hotbar\xA77 (locked there, kept when you die):
@@ -838,7 +838,7 @@ function addXp(p, amount, why) {
 }
 function levelUp(p, h) {
   psound(p, "spidey.levelup", 1, 1);
-  title(p, `\xA76\xA7lLEVEL ${h.level}`, `\xA7fYou have \xA7e${h.points}\xA7f stat point${h.points === 1 ? "" : "s"} \xB7 Spider Wheel > Upgrades`, 60);
+  title(p, `\xA76\xA7lLEVEL ${h.level}`, `\xA7fYou have \xA7e${h.points}\xA7f stat point${h.points === 1 ? "" : "s"} \xB7 Spider Wheel > Stats`, 60);
   particle(p.dimension, "spidey:gold", V.add(p.location, { x: 0, y: 0.2, z: 0 }));
 }
 function spend(p, key, n = 1) {
@@ -883,7 +883,7 @@ function bonusPoints(p, n) {
   const d = data(p);
   d.hero.points += n;
   save(p);
-  safe(() => p.sendMessage(`\xA76+${n} stat points\xA77 \xB7 spend them in Spider Wheel > Upgrades`));
+  safe(() => p.sendMessage(`\xA76+${n} stat points\xA77 \xB7 spend them in Spider Wheel > Stats`));
 }
 
 // src/suits.ts
@@ -1244,18 +1244,23 @@ function aimTarget(p, range, cone = 0.82) {
   const look = p.getViewDirection();
   let best;
   let bestScore = -1;
-  for (const e of hostilesNear(p, p.location, range)) {
-    const to = V.sub(V.add(e.location, { x: 0, y: 1, z: 0 }), head);
+  for (const e of mobsNear(p, p.location, range)) {
+    const to = V.sub(bodyCenter(e), head);
     const dist = V.len(to);
     const dot = V.dot(V.mul(to, 1 / (dist || 1)), look);
     if (dot < cone) continue;
-    const score = dot * 2 - dist / range;
+    const hostile = safe(() => e.matches({ families: ["monster"] }), false) || isBoss(e) || e.typeId.startsWith("spidey:");
+    const score = dot * 2 - dist / range + (hostile ? 0.15 : 0);
     if (score > bestScore) {
       bestScore = score;
       best = e;
     }
   }
   return best;
+}
+function mobsNear(p, at, r) {
+  const list = safe(() => p.dimension.getEntities({ location: at, maxDistance: r }), []) ?? [];
+  return list.filter((e) => e.id !== p.id && valid(e) && !NOT_TARGETS.has(e.typeId) && isShootable(e) && !safe(() => e.getComponent("minecraft:is_tamed"), void 0));
 }
 function shotPress(p, item) {
   const s = state(p);
@@ -1267,7 +1272,7 @@ function shotPress(p, item) {
   const organic2 = isOrganic(item);
   const target = aimTarget(p, webRange(d));
   if (!target) {
-    actionbar(p, "\xA77No enemy in sight. \xA7fWeb Shot\xA77 aims at the enemy closest to where you look.");
+    actionbar(p, "\xA77No target in sight");
     return false;
   }
   if (p.isSneaking) webStrike(p, target, organic2, d);
@@ -1289,6 +1294,11 @@ function useWebTool(p, item) {
 function lookTarget(p, range) {
   const hits = safe(() => p.getEntitiesFromViewDirection({ maxDistance: range }), []) ?? [];
   return hits.map((h) => h.entity).find((e) => valid(e) && isShootable(e));
+}
+function bodyCenter(e) {
+  const head = safe(() => e.getHeadLocation());
+  const h = head ? Math.max(0.3, head.y - e.location.y) : 1.6;
+  return V.add(e.location, { x: 0, y: Math.max(0.2, h * 0.58), z: 0 });
 }
 function isShootable(e) {
   if (e.typeId === "minecraft:item" || e.typeId === "minecraft:xp_orb") return false;
@@ -1340,7 +1350,7 @@ function webShot(p, target, organic2, d) {
   const h = s.nextHand;
   s.nextHand = h === "r" ? "l" : "r";
   const from = handPos(p, h);
-  const aim = V.norm(V.sub(V.add(target.location, { x: 0, y: 0.9, z: 0 }), from));
+  const aim = V.norm(V.sub(bodyCenter(target), from));
   const ball = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(from, V.mul(aim, 0.8))));
   if (!ball) return;
   const proj = safe(() => ball.getComponent("minecraft:projectile"));
@@ -1352,9 +1362,55 @@ function webShot(p, target, organic2, d) {
   act(p, h === "r" ? "thwip_r" : "thwip_l");
   spendWeb(p, organic2, d);
   save(p);
+  guideWeb(p, ball, target);
 }
+function guideWeb(p, ball, target) {
+  const id = ball.id;
+  const dim = ball.dimension;
+  const g = { target, last: { ...ball.location } };
+  guided.set(id, g);
+  let ticks = 0;
+  const h = system5.runInterval(() => {
+    if (++ticks > 30 || !valid(ball) || !valid(target) || handledBalls.has(id)) {
+      system5.clearRun(h);
+      system5.runTimeout(() => guided.delete(id), 2);
+      return;
+    }
+    const now2 = { ...ball.location };
+    const near = passedNear(g.last, now2, target);
+    g.last = now2;
+    if (!near) return;
+    system5.clearRun(h);
+    guided.delete(id);
+    safe(() => ball.remove());
+    onWebBallHit(id, p, dim, target, near);
+  }, 1);
+}
+function passedNear(a, b, target) {
+  if (!valid(target)) return void 0;
+  const c = bodyCenter(target);
+  const seg = V.sub(b, a);
+  const len2 = V.dot(seg, seg);
+  const t = len2 > 0 ? Math.max(0, Math.min(1, V.dot(V.sub(c, a), seg) / len2)) : 0;
+  const closest = V.add(a, V.mul(seg, t));
+  return V.dist(closest, c) <= 0.95 ? closest : void 0;
+}
+var guided = /* @__PURE__ */ new Map();
+var handledBalls = /* @__PURE__ */ new Set();
 var bombs = /* @__PURE__ */ new Set();
 function onWebBallHit(ballId, owner, dim, hit, at) {
+  if (handledBalls.has(ballId)) return;
+  handledBalls.add(ballId);
+  system5.runTimeout(() => handledBalls.delete(ballId), 40);
+  const g = guided.get(ballId);
+  guided.delete(ballId);
+  if (!hit && g) {
+    const near = passedNear(g.last, at, g.target);
+    if (near) {
+      hit = g.target;
+      at = near;
+    }
+  }
   const p = owner && safe(() => owner.typeId) === "minecraft:player" ? owner : void 0;
   if (bombs.delete(ballId)) {
     bombBurst(dim, at, p);
@@ -1363,6 +1419,11 @@ function onWebBallHit(ballId, owner, dim, hit, at) {
   particle(dim, "spidey:web_splat", at);
   if (!hit || !valid(hit)) return;
   webEntity(hit, 1, p);
+  if (p && valid(p) && isShootable(hit)) {
+    const d = data(p);
+    const dmg = webDamage(d, d.bonded || worn(p).full === "black");
+    safe(() => hit.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
+  }
 }
 function yank(p, target, organic2, d) {
   webTether(p, target, 9);
@@ -1785,7 +1846,11 @@ var NOT_TARGETS = /* @__PURE__ */ new Set([
   "spidey:meteor",
   "spidey:web_ball",
   "spidey:bullet",
-  "spidey:symbiote"
+  "spidey:symbiote",
+  "spidey:popup",
+  "spidey:web_line",
+  "spidey:web_shield",
+  "spidey:spider_drone"
 ]);
 function hostilesNear(p, at, r) {
   const list = safe(() => p.dimension.getEntities({ location: at, maxDistance: r }), []) ?? [];
@@ -3054,7 +3119,7 @@ function onMeleeHit(p, target, o = {}) {
   const hitAt = V.add(target.location, { x: 0, y: 1.1, z: 0 });
   const color = sym ? "\xA75" : "\xA7e";
   const deal = (mult, delay = 10) => {
-    const amount = bonus * mult + (o.ability ? 1 : 0);
+    const amount = bonus * mult * (o.strike ? 2 : 1) + (o.ability ? 1 : 0) + (o.strike ? 2 : 0);
     if (o.ability) hurt(p, target, amount, color);
     else hurtLater(p, target, amount, delay, color);
   };
@@ -3147,7 +3212,7 @@ function strikePress(p) {
     const f = yawDir(p.getRotation().y);
     if (p.isOnGround) setVelocity(p, { x: f.x * 0.6, y: 0.12, z: f.z * 0.6 });
     act(p, sneak ? "uppercut" : "jab");
-    actionbar(p, "\xA77No enemy in reach. \xA7cSpider Strike\xA77 dashes to the enemy nearest to where you look.");
+    actionbar(p, "\xA77No target in reach");
     return;
   }
   const dist = V.dist(target.location, p.location);
@@ -4252,7 +4317,7 @@ function tickCityPlayer(p) {
     if (left) p.dimension.spawnItem(left, p.location);
     psound(p, "spidey.chapter", 0.7, 1.3);
     particle(p.dimension, "spidey:gold", at);
-    title(p, `\xA7b\xA7l${e.title.toUpperCase()}`, `\xA77Echo ${d.echoes.length}/3`, 60);
+    title(p, `\xA7b\xA7lECHO ${d.echoes.length}/3`, `\xA7f${e.title}`, 60);
     tell(p, `\xA7b\u2726 Echo \u2014 ${e.title}: \xA77\xA7o${ECHO_TEXT[e.id]}`);
     progress(p, "echo");
   }
@@ -4291,7 +4356,7 @@ function triggerArena(p) {
   }
   sound(endDim(), "spidey.snikt", toWorld(INFO.wolverine), 2, 1);
   for (const pl of cityPlayers()) {
-    title(pl, "\xA7c\xA7lDEADPOOL \xA7f& \xA7e\xA7lWOLVERINE", "\xA77Guardians of the Incursion Core", 90);
+    title(pl, "\xA7c\xA7lBOSS FIGHT", "\xA7cDeadpool \xA7f& \xA7eWolverine \xA77\xB7 guardians of the Incursion Core", 90);
   }
   system11.runTimeout(() => {
     for (const pl of cityPlayers()) {
@@ -4338,7 +4403,7 @@ function onCityDeath(type, where) {
     for (const pl of cityPlayers()) {
       victoryStinger(pl);
       victoryScene(pl, where, toWorld(INFO.planet), () => void 0);
-      title(pl, "\xA76\xA7lINCURSION AVERTED", "\xA7fThe two Earths begin to drift apart", 100);
+      title(pl, "\xA76\xA7lVICTORY", "\xA7fIncursion averted \xB7 the two Earths drift apart", 100);
       progress(pl, "core_dead");
       const d = data(pl);
       d.stats.bosses++;
@@ -4400,9 +4465,9 @@ function grantPowers(p, source) {
   if (!ownedSuits(p).length) giveSuit(p, "homemade");
   const reveal = () => {
     if (!valid(p)) return;
-    title(p, "\xA7c\xA7lPOWERS AWAKENED", source === "bite" ? "\xA7fThe spider's venom rewrites your DNA" : source === "hormone" ? "\xA7fArachnid hormones flood your system" : "\xA7fWith great power...", 80);
+    title(p, "\xA7c\xA7lAWAKENED", source === "bite" ? "\xA7fThe spider's venom rewrites your DNA" : source === "hormone" ? "\xA7fArachnid hormones flood your system" : "\xA7fWith great power...", 80);
     ensureAbilities(p);
-    tell(p, `\xA7fYour abilities are in your hotbar now: \xA7bhold Web Swing\xA7f to swing, \xA7cSpider Strike\xA7f to fight. You can \xA7ecrawl walls\xA7f, feel \xA7espider-sense\xA7f and survive any fall. You have \xA7e${data(p).hero.points} stat points\xA7f: spend them in \xA7cSpider Wheel > Upgrades\xA7f.`);
+    tell(p, `\xA7fYour abilities are in your hotbar now: \xA7bhold Web Swing\xA7f to swing, \xA7cSpider Strike\xA7f to fight. You can \xA7ecrawl walls\xA7f, feel \xA7espider-sense\xA7f and survive any fall. You have \xA7e${data(p).hero.points} stat points\xA7f: spend them in \xA7cSpider Wheel > Stats\xA7f.`);
   };
   if (source === "skip") {
     psound(p, "spidey.sense", 1, 0.8);
@@ -4426,7 +4491,7 @@ function drinkHormone(p) {
   particle(p.dimension, "spidey:rift_spark", V.add(p.location, { x: 0, y: 1, z: 0 }));
   effect(p, "nausea", 100, 0);
   if (d.hormone === 2 && before < 2) {
-    title(p, "\xA7d\xA7lMUTATION: STAGE 2", "\xA7fYour body makes its own webbing now", 80);
+    title(p, "\xA7d\xA7lSTAGE 2", "\xA7fMutation \xB7 your body makes its own webbing now", 80);
     giveOrganicWebs(p);
     tell(p, "\xA7fNew power: \xA7dOrganic Webs\xA7f \u2014 no shooters, no fluid. Overusing them destabilises your DNA.");
   } else if (d.hormone === 3 && before < 3) {
@@ -4457,7 +4522,7 @@ function startEpisode(p, d) {
   d.episodeUntil = system12.currentTick + 300;
   d.stats.episodes++;
   save(p);
-  title(p, "\xA74\xA7lMUTATION EPISODE", "\xA7fYour DNA is fighting itself! (Drink a Suppressant Serum)", 70);
+  title(p, "\xA74\xA7lMUTATING", "\xA7fYour DNA is fighting itself! (Drink a Suppressant Serum)", 70);
   effect(p, "nausea", 300, 0);
   effect(p, "slowness", 300, 0);
   effect(p, "hunger", 300, 1);
@@ -4834,7 +4899,7 @@ function startSaga(p, id) {
   d.prog = 0;
   save(p);
   psound(p, "spidey.chapter", 1, 1);
-  title(p, `\xA7c\xA7l${s.title.toUpperCase()}`, `\xA77Saga ${id} \xB7 ${s.tag}`, 70);
+  title(p, `\xA7c\xA7lSAGA ${id}`, `\xA7f${s.title} \xA77\xB7 ${s.tag}`, 70);
   system13.runTimeout(() => {
     tell(p, `\xA7e${s.title}\xA7f \u2014 ${s.intro}`);
     beginObjective(p);
@@ -5096,7 +5161,7 @@ function completeAll(p) {
   save(p);
   if (xp) addXp(p, xp, "All sagas");
   victoryStinger(p);
-  title(p, "\xA76\xA7lALL SAGAS COMPLETE", "\xA7fEvery reward unlocked \xB7 replay any saga from the Spider Wheel", 90);
+  title(p, "\xA76\xA7lCOMPLETE!", "\xA7fEvery reward unlocked \xB7 replay any saga from the Spider Wheel", 90);
   particle(p.dimension, "spidey:gold", p.location);
   tell(p, "\xA7aEvery saga is marked complete and all rewards are yours \xA77(Classic, Symbiote, Brand New Day and Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)\xA7a. Rift travel is unlocked. Open \xA7eSpider Wheel > Sagas\xA7a any time to replay a story.");
 }
@@ -5133,7 +5198,7 @@ function startCrime(p) {
   const c = { kind, dim: p.dimension, pos: first.location, crooks, until: system14.currentTick + 3600, total: crooks.length };
   crimes.set(p.id, c);
   psound(p, "spidey.sense", 1, 0.8);
-  title(p, "\uE629 \xA7c\xA7lCRIME IN PROGRESS", `\xA7f${kind} \xA77\xB7 ${Math.round(V.dist(p.location, c.pos))}m ${compass(p.location, c.pos)}`, 50);
+  title(p, "\xA7c\xA7lCRIME!", `\xA7f${kind} \xA77\xB7 ${Math.round(V.dist(p.location, c.pos))}m ${compass(p.location, c.pos)}`, 50);
   tell(p, `\xA7c\uE624 Crime in progress: \xA7f${kind}\xA77, ${Math.round(V.dist(p.location, c.pos))} blocks ${compass(p.location, c.pos)}. Stop them!`);
   return true;
 }
@@ -5145,7 +5210,7 @@ function endCrime(p, c, won) {
     d.stats.crimes = (d.stats.crimes ?? 0) + 1;
     save(p);
     sound(p.dimension, "spidey.chapter", p.location, 0.8, 1.2);
-    title(p, "\uE623 \xA7a\xA7lCRIME STOPPED", `\xA7e+60 Hero XP \xA77\xB7 crimes stopped: ${d.stats.crimes}`, 50);
+    title(p, "\xA7a\xA7lSTOPPED!", `\xA7fCrime stopped \xA77\xB7 \xA7e+60 Hero XP \xA77\xB7 total ${d.stats.crimes}`, 50);
     addXp(p, 60);
     addFocus(p, 20);
     return;
@@ -5234,7 +5299,7 @@ function chest(p) {
   const back = yawDir(p.getRotation().y);
   return V.add(p.location, { x: -back.x * 0.25, y: 1.3, z: -back.z * 0.25 });
 }
-var center = (e) => V.add(e.location, { x: 0, y: 1, z: 0 });
+var center = (e) => bodyCenter(e);
 function ammoMax(d) {
   return 20 + Math.floor(rank(d, "webs") / 2) * 2;
 }
@@ -5349,7 +5414,7 @@ function fireGadget(p, d, k, g) {
   return false;
 }
 function noTarget(p, what) {
-  actionbar(p, `\xA77No enemy in sight for the ${what}. \xA7fIt aims at the enemy closest to where you look.`);
+  actionbar(p, `\xA77No target in sight \xA78(${what})`);
   return false;
 }
 function electricWeb(p, d) {
@@ -5992,6 +6057,8 @@ function segBar(frac, on, n = 10) {
   return "\xA7f" + on.repeat(k) + G.empty.repeat(n - k);
 }
 var preview = /* @__PURE__ */ new Map();
+var lastSlot = /* @__PURE__ */ new Map();
+var POPUP_TICKS = 44;
 function swingLine(p) {
   const s = state(p);
   const len = webLength(p);
@@ -6067,6 +6134,14 @@ function tickHud(p) {
   const d = data(p);
   if (!d.settings.hud || inCinematic(p)) return;
   if (noteAge(p) < 40) return;
+  const slot = p.selectedSlotIndex;
+  const ls = lastSlot.get(p.id);
+  if (!ls || ls.slot !== slot) {
+    lastSlot.set(p.id, { slot, at: system16.currentTick });
+    if (ls) hudBar(p, "");
+    return;
+  }
+  if (system16.currentTick - ls.at < POPUP_TICKS) return;
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   const key = held ? WEB_TOOLS.includes(held) ? "swing" : abilityOf(held)?.key : void 0;
   let text = d.powers ? panel(p, key) : void 0;
@@ -6081,6 +6156,7 @@ ${text}` : line2;
 }
 function dropHud(id) {
   preview.delete(id);
+  lastSlot.delete(id);
 }
 
 // src/ui.ts
@@ -6601,9 +6677,10 @@ function openPowers(p) {
   ]));
   m.button("Combat\n\xA77Combos, launcher, air combo, takedowns", "textures/spidey/items/ab_strike", page("COMBAT", [
     "\xA7cSPIDER STRIKE \xA77(slot 3)",
-    "\xA7f\u2022 \xA7euse\xA7f: dash to the enemy you look at and hit. Keep using it for a combo:",
-    "\xA7f  jab, hook, kick, uppercut. Punching normally builds the same combo.",
-    "\xA7f\u2022 \xA7esneak + use\xA7f: \xA76Launcher\xA7f (knock them up and follow them).",
+    "\xA7f\u2022 \xA7eattack\xA7f a mob while holding it: a \xA7cStrike\xA7f hit at \xA7edouble damage\xA7f. Keep attacking",
+    "\xA7f  for the combo: jab, hook, kick, uppercut (plain punches build the combo too).",
+    "\xA7f\u2022 \xA7euse\xA7f: dash to the enemy nearest to where you look and hit.",
+    "\xA7f\u2022 \xA7esneak + attack\xA7f (or sneak + use): \xA76Launcher\xA7f (knock them up and follow them).",
     "\xA7f\u2022 in the air: \xA76Air Combo\xA7f, every 4th hit spikes them down.",
     "\xA7f\u2022 Hits fill your \xA76FOCUS\xA7f bar. Full Focus + \xA7esneak + use\xA7f on a weakened enemy: \xA76TAKEDOWN\xA7f.",
     "\xA7f\u2022 Focus Heal: \xA7esneak + use Spider-Sense\xA7f (slot 5) spends half a Focus bar for +8 health.",
@@ -6786,19 +6863,10 @@ function confirmReset(p) {
 }
 
 // src/main.ts
-var NOT_ENEMIES = /* @__PURE__ */ new Set([
-  "spidey:altered_spider",
-  "spidey:web_ball",
-  "spidey:bullet",
-  "spidey:incursion_rift",
-  "spidey:incursion_planet",
-  "spidey:echo_fragment",
-  "spidey:meteor",
-  "spidey:symbiote"
-]);
+var NOT_ENEMIES = NOT_TARGETS;
 var HOSTILE_EXTRA = /* @__PURE__ */ new Set(["minecraft:slime", "minecraft:magma_cube", "minecraft:ghast", "minecraft:phantom", "minecraft:shulker"]);
 var lastUse = /* @__PURE__ */ new Map();
-var ADDON_VERSION = "2.0.0";
+var ADDON_VERSION = "2.0.1";
 var HUD_ITEMS = [.../* @__PURE__ */ new Set([...WEB_TOOLS, ...ABILITY_ITEMS])];
 function handleUse(p, item, source = "use") {
   if (!item) return;
@@ -6854,7 +6922,9 @@ world6.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev
 world6.afterEvents.entityHitEntity.subscribe((ev) => {
   const a = ev.damagingEntity;
   if (a?.typeId !== "minecraft:player") return;
-  onMeleeHit(a, ev.hitEntity);
+  const p = a;
+  const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
+  onMeleeHit(p, ev.hitEntity, { strike: held === "spidey:ab_strike" });
 });
 world6.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   const p = ev.player;
@@ -7001,7 +7071,7 @@ world6.afterEvents.playerSpawn.subscribe((ev) => {
     system18.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p);
-      title(p, "\xA7c\xA7lSPIDER-MAN\xA7r \xA76\xA7lINCURSION", `\xA77v${ADDON_VERSION} \xB7 unofficial fan add-on`, 90);
+      title(p, "\xA7c\xA7lSPIDER-MAN", `\xA76\xA7lINCURSION\xA7r \xA77v${ADDON_VERSION} \xB7 unofficial fan add-on`, 90);
       tell(p, "\xA7fWelcome! The \xA7cSpider Wheel\xA7f in your hotbar is your menu: start the sagas, or pick \xA7eQuick Start\xA7f to get your powers and every ability right away.");
     }, 60);
   }
@@ -7289,6 +7359,12 @@ function runDebug(cmd2, args, p, log) {
         data(p).symPower = args[0] ?? "lash";
         save(p);
         log(`symbiote power ${selectedSym(data(p)).id}`);
+      }
+      return;
+    case "aim":
+      if (p) {
+        const t = aimTarget(p, Number(args[0] ?? 28));
+        log(`aim target: ${t ? `${t.typeId} at ${JSON.stringify(V.floor(t.location))}` : "none"}`);
       }
       return;
     case "focusheal":
