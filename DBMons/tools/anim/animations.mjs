@@ -52,13 +52,9 @@ export function buildAnimations(spec, meta, model) {
   for (const [s] of sides) ch('blink', `lid_${s}`, 'scale', [1, lidExpr, 1]);
 
   anim('pupils', { loop: true });
-  // the iris may wander only as far as the white around it allows
-  const eyeW = model.byName?.get('eye_l')?.cubes?.[0]?.size?.[0] ?? 3, irisW = model.byName?.get('pupil_l')?.cubes?.[0]?.size?.[0] ?? 2;
-  const eyeH = model.byName?.get('eye_l')?.cubes?.[0]?.size?.[1] ?? 3, irisH = model.byName?.get('pupil_l')?.cubes?.[0]?.size?.[1] ?? 2;
-  const pamp = f(Math.max(0.1, Math.min(0.5, (eyeW - irisW) / 2 - 0.1)));
-  const pampY = f(Math.max(0, Math.min(0.2, (eyeH - irisH) / 2 - 0.25)));
+  const pamp = spec.look.eyes === 'cute' ? 0.4 : 0.5;
   const pupilX = `math.clamp(math.sin(${LT} * 41 + v.seed * 97) * 3, -1, 1) * ${pamp}`;
-  const pupilY = `math.clamp(math.sin(${LT} * 23 + v.seed * 31) * 2, -1, 1) * ${pampY}`;
+  const pupilY = `math.clamp(math.sin(${LT} * 23 + v.seed * 31) * 2, -1, 1) * 0.2`;
   for (const [s] of sides) ch('pupils', `pupil_${s}`, 'position', [pupilX, pupilY, 0]);
   ch('pupils', 'pupil_c', 'position', [`math.sin(${LT} * 120) * ${f(Math.max(1, (W * 0.3) / 2))}`, 0, 0]);
 
@@ -208,8 +204,17 @@ export function buildAnimations(spec, meta, model) {
     const fast = plan === 'insect' ? 2600 : 520;
     const amp = plan === 'insect' ? 30 : 34;
     for (const [s, sx] of sides) {
-      ch('fly', `wing_${s}`, 'rotation', [0, `${sx} * 10`, `${-sx} * (math.sin(${LT} * ${fast}) * ${amp} - 10)`]);
-      ch('fly', `wing2_${s}`, 'rotation', [0, 0, `${sx} * (math.sin(${LT} * ${fast} - 50) * ${plan === 'insect' ? 10 : 22} - 18)`]);
+      // dragons rest with their wings raised and swept back; in flight they open out to the classic
+      // spread pose, so the flap is measured from that spread pose instead of the resting one
+      const o1 = [0, 0, 0], o2 = [0, 0, 0];
+      if (plan === 'dragon') {
+        const r1 = model?.byName?.get(`wing_${s}`)?.rotation || [0, 0, 0], r2 = model?.byName?.get(`wing2_${s}`)?.rotation || [0, 0, 0];
+        const spread1 = [-10, -14 * sx, -28 * sx], spread2 = [0, 0, 24 * sx];
+        for (let i = 0; i < 3; i++) { o1[i] = spread1[i] - r1[i]; o2[i] = spread2[i] - r2[i]; }
+      }
+      const add = (v, o) => (Math.abs(o) < 0.01 ? v : v === 0 ? f(o) : `${v} + (${f(o)})`);
+      ch('fly', `wing_${s}`, 'rotation', [add(0, o1[0]), add(`${sx} * 10`, o1[1]), add(`${-sx} * (math.sin(${LT} * ${fast}) * ${amp} - 10)`, o1[2])]);
+      ch('fly', `wing2_${s}`, 'rotation', [add(0, o2[0]), add(0, o2[1]), add(`${sx} * (math.sin(${LT} * ${fast} - 50) * ${plan === 'insect' ? 10 : 22} - 18)`, o2[2])]);
     }
     for (const l of quadLegs) ch('fly', l, 'rotation', [l.includes('f') ? '-35' : '45', 0, 0]);
     ch('fly', 'body', 'position', [0, `math.sin(${LT} * 260) * ${f(0.6 * kk)}`, 0]);

@@ -178,27 +178,21 @@ function eyeLayout(S, hb) {
   const style = look.eyes;
   let ew, eh;
   const big = S.headF >= 1.2;
-  // big, expressive eyes (painted at double resolution: white, iris, pupil and shine). Detailed eyes
-  // are sized in half pixels, so narrow faces still get proper eyes instead of 2x2 dots.
-  const detailed = ['cute', 'round', 'fierce', 'sleepy'].includes(style);
-  const h2 = (v) => Math.round(v * 2) / 2;
   switch (style) {
-    case 'cute': ew = clamp(h2(w * 0.32), 2, 5); break;
-    case 'round': ew = clamp(h2(w * 0.3), 2, 5); break;
-    case 'fierce': ew = clamp(h2(w * 0.31), 2, 5); break;
-    case 'sleepy': ew = clamp(h2(w * 0.29), 2, 5); break;
-    case 'bead': ew = w >= 6 ? 2 : 1; eh = 2; break;
+    case 'cute': ew = clamp(Math.round(w * 0.22), 2, 4); eh = clamp(ew + 1, 3, 5); break;
+    case 'round': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew, 2, 4); break;
+    case 'fierce': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew - 1, 2, 3); break;
+    case 'sleepy': ew = clamp(Math.round(w * 0.21), 2, 4); eh = clamp(ew - 1, 2, 3); break;
+    case 'bead': ew = w >= 6 ? 2 : 1; eh = w >= 6 ? 3 : 2; break;
     case 'visor': ew = Math.max(3, w - Math.max(2, Math.round(w * 0.25))); eh = clamp(Math.round(P.h * 0.2), 1, 3); break;
     case 'compound': ew = clamp(Math.round(w * 0.3), 2, 5); eh = clamp(Math.round(P.h * 0.4), 2, 5); break;
     default: ew = 3; eh = 3;
   }
-  // round-bodied plans (the body is the head): a little smaller so they read as faces, not visors
-  if (['blob', 'floater'].includes(S.plan) && detailed) ew = Math.min(ew, clamp(h2(w * 0.24), 2, 4));
-  const eyeH = (ew) => style === 'cute' ? Math.ceil(ew + 1) : style === 'round' ? Math.round(ew + 0.6) : style === 'fierce' ? Math.max(2, Math.round(ew * 0.8)) : Math.max(2, Math.round(ew * 0.9));
-  if (detailed) eh = clamp(eyeH(ew), 2, 6);
+  // round-bodied plans (the body is the head): keep eyes small so they don't read as babies
+  if (['blob', 'floater'].includes(S.plan) && !['visor', 'compound'].includes(style)) { ew = Math.min(ew, clamp(Math.round(w * 0.17), 2, 4)); eh = Math.min(eh, ew + (style === 'cute' ? 1 : 0)); }
   // rows of the face panel: eyes start a little below the top, keep >= 2 rows for the mouth
   const Hf = Math.round(P.h);
-  let et = Math.max(1, Math.round(Hf * (big ? 0.2 : 0.18)));
+  let et = Math.max(1, Math.round(Hf * (big ? 0.22 : 0.2)));
   if (style === 'visor') et = Math.max(1, Math.round(Hf * 0.3));
   while (et + eh > Hf - 2 && eh > 2) eh -= 1;
   while (et + eh > Hf - 2 && et > 1) et -= 1;
@@ -207,15 +201,6 @@ function eyeLayout(S, hb) {
   const eyes = [];
   if (style === 'visor') {
     eyes.push({ side: 'c', sx: 0, x: 0, y, ew, eh, style });
-  } else if (detailed) {
-    // half-pixel layout: a gap between the eyes and a little margin to the panel edge
-    let gap = clamp(h2(w * 0.17), 1, 3), margin = 0.5;
-    while (2 * ew + gap > w - 2 * margin && ew > 2) ew -= 0.5;
-    while (2 * ew + gap > w - 2 * margin && gap > 1) gap -= 0.5;
-    if (2 * ew + gap > w) margin = 0;
-    const cx = gap / 2 + ew / 2;
-    eyes.push({ side: 'r', sx: -1, x: -cx, y, ew, eh, style, gap });
-    eyes.push({ side: 'l', sx: 1, x: cx, y, ew, eh, style, gap });
   } else {
     // keep a 1px margin to the panel edge and an inner gap; everything on the pixel grid
     let gap = Math.max(w >= 7 ? 2 : 1, Math.round(w * (style === 'compound' ? 0.12 : big ? 0.18 : 0.22)));
@@ -230,40 +215,31 @@ function eyeLayout(S, hb) {
   return { eyes, y, ew, eh };
 }
 
-// iris plate size for an eye: big for cute eyes (mostly iris), smaller for fierce ones (more white)
-export function irisSize(e) {
-  const h2 = (v) => Math.max(1, Math.round(v * 2) / 2);
-  if (e.style === 'cute') return [h2(e.ew - 0.5), h2(e.eh - 0.5)];
-  if (e.style === 'fierce') return [h2(Math.max(1, e.ew * 0.55)), h2(Math.max(1, e.eh - 0.5))];
-  return [h2(Math.max(1, e.ew * 0.62)), h2(Math.max(1, e.eh * 0.78))];
-}
-
 function buildEye(m, S, e, z0) {
+  const { look } = S;
   const name = `eye_${e.side}`;
   m.bone(name, 'head', [e.x, e.y, z0]);
   const ex0 = e.x - e.ew / 2, ey0 = e.y - e.eh / 2;
   const corner = S.lidColor || 'primary';
-  const detailed = ['cute', 'round', 'fierce', 'sleepy', 'bead'].includes(e.style);
-  const res = detailed ? 2 : 1;
-  m.cube(name, { from: [ex0, ey0, z0 - T], size: [e.ew, e.eh, 0.6], res, paint: { mat: 'eye', style: e.style, sx: e.sx, corner }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `eyebase_${e.side}` });
-  // iris + pupil plate (moves to look around)
+  m.cube(name, { from: [ex0, ey0, z0 - T], size: [e.ew, e.eh, 0.6], paint: { mat: 'eye', style: e.style, sx: e.sx, corner }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `eyebase_${e.side}` });
+  // pupil (moves to look around)
   let pw = 0, ph = 0;
-  if (detailed && e.style !== 'bead') [pw, ph] = irisSize(e);
+  if (['round', 'sleepy'].includes(e.style)) { pw = e.ew >= 5 ? 3 : 2; ph = Math.min(e.eh, e.eh >= 4 ? 3 : 2); }
   else if (e.style === 'visor') { pw = 1; ph = e.eh; }
   if (pw > 0) {
     const pn = `pupil_${e.side}`;
     m.bone(pn, name, [e.x, e.y, z0]);
-    // centred across, tucked up under the lash line like a hand-drawn eye
-    const px0 = e.sx === 0 ? e.x - pw / 2 : e.x - pw / 2;
-    const top = ey0 + e.eh - (e.style === 'cute' ? 0.25 : 0.5);
-    const py0 = Math.max(ey0 + 0.25, top - ph);
-    m.cube(pn, { from: [px0, py0, z0 - 2 * T], size: [pw, ph, 0.1], res, paint: { mat: e.style === 'visor' ? 'glowball' : 'pupil', style: e.style, color: 'eye', sx: e.sx }, faces: ['north'], uvKey: `pupil_${e.side}` });
+    // keep the pupil on the pixel grid of the eye; odd leftover space biases it toward the nose
+    const off = Math.floor((e.ew - pw) / 2);
+    const px0 = e.sx === 0 ? e.x - pw / 2 : e.sx > 0 ? ex0 + off : ex0 + e.ew - off - pw;
+    const py0 = ey0 + Math.floor((e.eh - ph) / 2);
+    m.cube(pn, { from: [px0, py0, z0 - 2 * T], size: [pw, ph, 0.1], paint: { mat: e.style === 'visor' ? 'glowball' : 'pupil', style: e.style, color: 'eye', sx: e.sx }, faces: ['north'], uvKey: `pupil_${e.side}` });
   }
   // eyelid (scaled 0..1 by the blink animation; pivot at the top edge)
   if (e.style !== 'compound' && e.style !== 'visor') {
     const ln = `lid_${e.side}`;
     m.bone(ln, name, [e.x, ey0 + e.eh, z0 - 3 * T]);
-    m.cube(ln, { from: [ex0 - 0.05, ey0 - 0.05, z0 - 3.2 * T], size: [e.ew + 0.1, e.eh + 0.1, 0.15], res, paint: { mat: 'lid', color: S.lidColor || 'primary' }, faces: ['north', 'down'], uvKey: 'lid' });
+    m.cube(ln, { from: [ex0 - 0.05, ey0 - 0.05, z0 - 3.2 * T], size: [e.ew + 0.1, e.eh + 0.1, 0.15], paint: { mat: 'lid', color: S.lidColor || 'primary' }, faces: ['north', 'down'], uvKey: 'lid' });
   }
   if (e.style === 'fierce' || (S.mature && ['round', 'sleepy'].includes(e.style))) {
     // angled brow ridge: the inner end dips over the eye for a determined, serious look
@@ -271,7 +247,7 @@ function buildEye(m, S, e, z0) {
     const fierce = e.style === 'fierce';
     const ang = fierce ? 16 : 7;
     const bw = e.ew + (fierce ? 1 : 0.6);
-    const cy = ey0 + e.eh - (fierce ? 0.2 : 0) + 0.25;
+    const cy = ey0 + e.eh - (fierce ? 0.35 : 0.1);
     m.bone(bn, 'head', [e.x, cy, z0]);
     m.cube(bn, { from: [e.x - bw / 2, cy - 0.5, z0 - 0.7], size: [bw, 1, 0.95], rot: [0, 0, -e.sx * ang], pivot: [e.x, cy, z0], paint: { mat: 'brow', color: fierce ? 'detail' : S.lidColor || 'primary' }, faces: ['north', 'east', 'west', 'up', 'down'], uvKey: `brow_${e.side}` });
   }
@@ -801,6 +777,224 @@ export function buildWings(m, S, parent, body, scale = 1, membrane) {
     m.bone(n2, n, mirP(sx, [ox, py, pz]), mirR(sx, [0, 0, 24]));
     m.cube(n2, mir(sx, { from: [ox - 0.5, py - 0.5, pz + 0.5], size: [R(4 * scale) + 0.5, 1, Math.max(2, chord - 1)], paint, uvKey: 'wing2' }));
     if (isMem) m.cube(n2, mir(sx, { from: [ox - 0.5, py - 0.5, pz - 1], size: [1, 1, 1.6], paint: { mat: 'ivory' }, uvKey: 'wclaw' }));
+  });
+}
+
+// Wing styles for dragons (look.wings). Every style keeps the same two bones per side (wing_* at the
+// shoulder, wing2_* at the wrist), so flying, idle, roar and battle animations work for all of them.
+export const WING_STYLES = ['bat', 'great', 'stub', 'tattered', 'bone', 'flame', 'magma', 'feather', 'seraph', 'crystal', 'ice', 'blade', 'cloud', 'leaf', 'insect'];
+
+/** Default wing style for a dragon from its types (species can pick one with look.wings). */
+export function defaultWingStyle(S) {
+  const t = S.types;
+  if (t.includes('flame')) return 'flame';
+  if (t.includes('leaf')) return 'leaf';
+  if (t.includes('frost')) return 'ice';
+  if (t.includes('metal')) return 'blade';
+  if (t.includes('swarm')) return 'insect';
+  if (t.includes('gale')) return 'cloud';
+  if (t.includes('shade')) return 'tattered';
+  if (t.includes('spirit')) return 'bone';
+  if (t.includes('terra')) return 'crystal';
+  return S.stage === 1 ? 'stub' : 'bat';
+}
+
+export function buildStyledWings(m, S, parent, body, scale, style) {
+  const { look } = S;
+  const kk = Math.min(S.k, 2.2);
+  const R = (v) => Math.max(1, Math.round(v * kk));
+  const H = (v) => Math.max(0.5, Math.round(v * kk * 2) / 2);
+  const glow = look.glow === 'back' ? 0.4 : 0;
+  const top = body.y0 + body.h, bev = body.bevel || 0;
+  const span = R(6 * scale), chord = R(4.5 * scale), span2 = R(4 * scale);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const skin = { mat: S.skinMat, color: 'primary', smooth: S.smooth };
+  // resting pose: raised and swept back over the body like a perched dragon (flight opens them out)
+  const REST = { insect: [-8, -10, -14], stub: [-20, -20, -30], cloud: [-22, -25, -38], seraph: [-30, -30, -52] };
+  const REST2 = { insect: [0, -4, 4], stub: [0, -8, 12] };
+  m.pair((s, sx) => {
+    const n = `wing_${s}`, n2 = `wing2_${s}`;
+    const px = body.w / 2 - bev - 0.5, py = top - bev - 0.5, pz = body.z0 + body.d * 0.3;
+    m.bone(n, parent, mirP(sx, [px, py, pz]), mirR(sx, REST[style] || [-30, -30, -45]));
+    const C = (bone, from, size, paint, key, extra = {}) => m.cube(bone, mir(sx, { from, size, paint, uvKey: `w_${style}_${key}`, ...extra }));
+    // a plate swept back by `ang` degrees around a pivot (negative y rotation sweeps +x toward the tail)
+    const fanC = (bone, piv, len, w, th, ang, dy, paint, key, z0 = 0) =>
+      C(bone, [piv[0], piv[1] - th / 2 + dy, piv[2] + z0], [len, th, w], paint, key, { rot: [0, -ang, 0], pivot: piv });
+    // shoulder joint so the wing visibly grows out of the body
+    if (style !== 'insect') C(n, [px - 1, py - 1, pz - 0.5], [2, 2, Math.min(3, chord)], { mat: S.skinMat, smooth: S.smooth }, 'joint');
+    const ox = px + span;
+    m.bone(n2, n, mirP(sx, [ox, py, pz]), mirR(sx, REST2[style] || [0, -10, 15]));
+    const wrist = [ox, py, pz];
+
+    // ---- membrane wings: an arm along the leading edge, fingers fanning from the wrist, skin between
+    const membraneWing = (o) => {
+      const armT = o.armT ?? H(0.7) + 0.3;
+      const memT = 0.5;
+      C(n, [px, py - armT / 2, pz - armT / 2], [span, armT, armT], o.arm, 'arm');
+      // inner skin: two panels so the trailing edge dips in a scallop before the wrist
+      const c1 = Math.max(2, Math.round(chord * (o.inner ?? 1))), c2 = Math.max(2, Math.round(c1 * (o.tattered ? 0.6 : 0.82)));
+      C(n, [px, py - memT / 2, pz], [Math.ceil(span * 0.55), memT, c1], o.mem, 'm1');
+      C(n, [px + Math.ceil(span * 0.55), py - memT / 2 - 0.05, pz], [span - Math.ceil(span * 0.55), memT, c2], o.mem, 'm2');
+      if (o.fringe) C(n, [px, py - memT / 2 + 0.05, pz + c1 - 0.5], [Math.ceil(span * 0.55), memT, H(1.2) + 0.5], o.fringe, 'f1');
+      if (o.fringe) C(n, [px + Math.ceil(span * 0.55), py - memT / 2, pz + c2 - 0.5], [span - Math.ceil(span * 0.55), memT, H(1) + 0.5], o.fringe, 'f2');
+      // outer hand: fingers fan back from the wrist, each carrying its own strip of skin
+      const f = o.fingers;
+      for (let i = 0; i < f; i++) {
+        const t = f === 1 ? 0 : i / (f - 1);
+        const ang = lerp(3, o.fanTo ?? 64, t);
+        const L = Math.max(2, Math.round(span2 * lerp(1.2, 0.72, t) * (o.reach ?? 1)));
+        const w = Math.max(1, Math.round(chord * lerp(0.62, 0.5, t) * (o.tattered && i % 2 ? 0.55 : 1) * (o.memW ?? 1)));
+        fanC(n2, wrist, L, o.fingerT ?? 0.8, o.fingerT ?? 0.8, ang, 0.05 * i, o.arm, `fg${i}`, -(o.fingerT ?? 0.8) / 2);
+        fanC(n2, wrist, Math.max(1, Math.round(L * (o.tattered ? 0.72 : 0.94))), w, memT, ang, -0.1 - 0.06 * i, o.mem, `fm${i}`, 0.2);
+        if (o.fringe) fanC(n2, wrist, Math.max(1, Math.round(L * 0.85)), H(1.1) + 0.5, memT, ang, -0.04 - 0.06 * i, o.fringe, `ff${i}`, w - 0.3);
+      }
+      if (o.claw) C(n2, [ox - 0.5, py - 0.5, pz - 1.4], [1, 1, 1.6], { mat: 'ivory' }, 'claw');
+      if (o.spikes) {
+        // horn spikes along the leading edge
+        for (let i = 0; i < o.spikes; i++) {
+          const x = px + span * ((i + 1) / (o.spikes + 1));
+          C(n, [x - 0.4, py + armT / 2 - 0.2, pz - armT / 2 - 0.1], [0.8, R(1.3), 0.8], { mat: 'ivory' }, `sp${i}`, { rot: [-24, 0, 0], pivot: [x, py, pz] });
+        }
+      }
+    };
+    // ---- plates (feathers, shards, blades) fanning from a pivot
+    const plateFan = (bone, piv, count, from, to, len0, len1, w, th, paint, key, tip) => {
+      for (let i = 0; i < count; i++) {
+        const t = count === 1 ? 0 : i / (count - 1);
+        const L = Math.max(2, Math.round(lerp(len0, len1, t)));
+        fanC(bone, piv, L, w, th, lerp(from, to, t), 0.07 * i, paint, `${key}${i}`, -w / 2);
+        if (tip) fanC(bone, piv, L + tip.len, Math.max(0.5, w * 0.5), th * 0.8, lerp(from, to, t), 0.07 * i + 0.02, tip.paint, `${key}t${i}`, -w / 4);
+      }
+    };
+
+    switch (style) {
+      case 'stub': {
+        // little rounded baby wings: one soft panel and a short rounded tip, no claws
+        const mem = { mat: 'membrane', color: 'secondary', ribColor: 'primary', ribs: 2, glow };
+        C(n, [px, py - 0.6, pz - 0.6], [span, 1.2, 1.2], skin, 'arm');
+        C(n, [px, py - 0.4, pz], [span, 0.8, chord], mem, 'm1');
+        C(n2, [ox - 0.5, py - 0.6, pz - 0.6], [Math.max(2, Math.round(span2 * 0.7)), 1.2, 1.2], skin, 'arm2');
+        C(n2, [ox - 0.5, py - 0.4, pz], [Math.max(2, Math.round(span2 * 0.75)), 0.8, Math.max(1, chord - 1)], mem, 'm2');
+        C(n2, [ox - 0.5, py - 0.45, pz + 0.5], [Math.max(2, Math.round(span2 * 0.75)) + 1, 0.7, Math.max(1, chord - 2)], mem, 'm3');
+        break;
+      }
+      case 'bat':
+        membraneWing({ arm: skin, mem: { mat: 'membrane', color: 'secondary', ribColor: 'primary', ribs: 3, glow }, fingers: 3, claw: true });
+        break;
+      case 'great':
+        membraneWing({ arm: skin, mem: { mat: 'membrane', color: 'secondary', ribColor: 'primary', ribs: 4, glow }, fingers: 4, claw: true, spikes: 3, armT: H(0.9) + 0.4, fingerT: 1, reach: 1.1, fanTo: 70 });
+        break;
+      case 'tattered':
+        membraneWing({ arm: { ...skin, color: 'detail' }, mem: { mat: 'membrane', color: 'secondary', ribColor: 'accent', ribs: 3, glow: Math.max(glow, 0.2) }, fingers: 4, claw: true, tattered: true, reach: 1.15, fanTo: 72 });
+        break;
+      case 'bone':
+        membraneWing({ arm: { mat: 'ivory' }, mem: { mat: 'membrane', color: 'secondary', ribColor: 'accent', ribs: 2, glow: Math.max(glow, 0.35) }, fingers: 4, claw: true, tattered: true, memW: 0.7, inner: 0.7, reach: 1.1 });
+        break;
+      case 'flame':
+        membraneWing({ arm: skin, mem: { mat: 'membrane', color: 'primary', ribColor: 'detail', ribs: 3, glow }, fringe: { mat: 'flame', axis: 2 }, fingers: 3, claw: true, memW: 0.8 });
+        break;
+      case 'magma':
+        membraneWing({ arm: { mat: 'rock', color: 'primary' }, mem: { mat: 'flame', axis: 2 }, fingers: 4, claw: true, armT: H(1) + 0.5, fingerT: 1, fanTo: 66 });
+        break;
+      case 'feather':
+      case 'seraph': {
+        const big = style === 'seraph';
+        const fp = { mat: 'feather', color: big ? 'secondary' : 'primary', tipColor: 'accent', glow };
+        // coverts along the arm, secondaries hanging back, primaries fanning from the wrist
+        C(n, [px, py - 0.75, pz - 0.6], [span, 1.5, Math.max(2, Math.round(chord * 0.5))], { ...fp, color: big ? 'accent' : 'primary', tipColor: undefined }, 'cov');
+        const ns = big ? 4 : 3;
+        for (let i = 0; i < ns; i++) {
+          const x0 = px + (span * i) / ns;
+          C(n, [x0, py - 0.5 - 0.06 * i, pz], [span / ns + 0.4, 1, Math.round(chord * lerp(1.05, 0.9, i / ns))], fp, `sec${i}`, { rot: [0, 6, 0], pivot: [x0, py, pz] });
+        }
+        C(n2, [ox - 0.5, py - 0.7, pz - 0.6], [Math.max(2, Math.round(span2 * 0.5)), 1.4, Math.max(2, Math.round(chord * 0.45))], { ...fp, color: big ? 'accent' : 'primary', tipColor: undefined }, 'alula');
+        plateFan(n2, wrist, big ? 6 : 5, 0, big ? 58 : 50, span2 * (big ? 1.45 : 1.3), span2 * 0.85, H(1.3) + 0.5, 0.8, fp, 'pri');
+        if (big) {
+          // a second, smaller pair of wings below the first
+          const nb = `wingb_${s}`;
+          m.bone(nb, n, mirP(sx, [px, py - 1.5, pz + 1]), mirR(sx, [0, -10, 38]));
+          plateFan(nb, [px, py - 1.5, pz + 1], 4, 10, 56, span * 0.95, span * 0.6, H(1.2) + 0.5, 0.8, { ...fp, color: 'primary' }, 'low');
+        }
+        break;
+      }
+      case 'crystal':
+      case 'ice': {
+        const col = style === 'ice' ? 'secondary' : 'accent';
+        const cp = { mat: 'crystal', color: col, glow: style === 'ice' ? 0.25 : Math.max(0.35, glow) };
+        const tp = { mat: 'crystal', color: style === 'ice' ? 'accent' : 'secondary', glow: 0.5 };
+        C(n, [px, py - 0.6, pz - 0.6], [span, 1.2, 1.2], skin, 'arm');
+        // shards hang from the arm, longer toward the wrist, each with a bright pointed tip
+        for (let i = 0; i < 3; i++) {
+          const x = px + span * (0.2 + 0.3 * i);
+          const L = Math.round(chord * (0.75 + 0.22 * i));
+          const piv = [x, py, pz];
+          C(n, [x - 0.7, py - 0.45, pz], [1.4 + 0.2 * i, 0.9, L], cp, `sh${i}`, { rot: [0, 14 + 4 * i, 0], pivot: piv });
+          C(n, [x - 0.35, py - 0.35, pz + L - 0.5], [0.7 + 0.1 * i, 0.7, Math.max(1, Math.round(L * 0.35))], tp, `st${i}`, { rot: [0, 14 + 4 * i, 0], pivot: piv });
+        }
+        C(n2, [ox - 0.5, py - 0.5, pz - 0.5], [Math.max(2, Math.round(span2 * 0.6)), 1, 1], skin, 'arm2');
+        plateFan(n2, wrist, scale >= 1.8 ? 4 : 3, 2, 56, span2 * 1.35, span2 * 0.8, H(1.6) + 0.4, 0.9, cp, 'fan', { len: H(1.5) + 0.5, paint: tp });
+        break;
+      }
+      case 'blade': {
+        // metal sword-feathers with a bright cutting edge
+        const mp = { mat: 'metal', color: 'primary' };
+        const ep = { mat: 'crystal', color: 'accent', glow: Math.max(0.25, glow) };
+        C(n, [px, py - 0.7, pz - 0.7], [span, 1.4, 1.4], mp, 'arm');
+        for (let i = 0; i < 4; i++) {
+          const x = px + span * (0.12 + 0.24 * i);
+          const L = Math.round(chord * lerp(0.9, 1.15, i / 3));
+          const piv = [x, py, pz];
+          C(n, [x - 0.8, py - 0.4 - 0.05 * i, pz], [H(1.6) + 0.5, 0.8, L], mp, `bl${i}`, { rot: [0, 10, 0], pivot: piv });
+          C(n, [x - 0.8 + H(1.6) + 0.3, py - 0.3 - 0.05 * i, pz + 0.5], [0.5, 0.6, L - 0.5], ep, `be${i}`, { rot: [0, 10, 0], pivot: piv });
+        }
+        C(n2, [ox - 0.5, py - 0.6, pz - 0.6], [Math.max(2, Math.round(span2 * 0.5)), 1.2, 1.2], mp, 'arm2');
+        plateFan(n2, wrist, 5, 0, 56, span2 * 1.4, span2 * 0.85, H(2) + 0.5, 0.8, mp, 'sw', { len: 0.5, paint: ep });
+        break;
+      }
+      case 'cloud': {
+        // puffy storm-cloud wings that trail wisps
+        const cp = { mat: 'cloud', color: 'secondary' };
+        const ap = { mat: 'cloud', color: 'primary' };
+        C(n, [px, py - 1, pz - 0.5], [span, 2, Math.round(chord * 0.75)], cp, 'p1');
+        C(n, [px + Math.round(span * 0.3), py - 1.4, pz + Math.round(chord * 0.35)], [Math.round(span * 0.6), 2.4, Math.round(chord * 0.7)], ap, 'p2');
+        C(n2, [ox - 1, py - 1.2, pz - 0.5], [Math.round(span2 * 0.8), 2.2, Math.round(chord * 0.7)], cp, 'p3');
+        C(n2, [ox + Math.round(span2 * 0.5), py - 0.8, pz], [Math.round(span2 * 0.7), 1.6, Math.round(chord * 0.5)], ap, 'p4');
+        plateFan(n2, [ox, py - 0.3, pz + 1], 3, 30, 70, span2 * 1.1, span2 * 0.7, 1, 0.6, { mat: 'cloud', color: 'accent' }, 'wisp');
+        break;
+      }
+      case 'leaf': {
+        // two big leaves per side with a midrib, and a thorn at the wrist
+        const lp = { mat: 'leaf', color: 'leafc', leafAxis: 'u' };
+        C(n, [px, py - 0.5, pz - 0.5], [span, 1, 1], { mat: 'leaf', color: 'primary' }, 'stem');
+        C(n, [px + 0.5, py - 0.3, pz], [span - 1, 0.6, chord], lp, 'l1');
+        C(n, [px + 1.5, py - 0.35, pz + chord - 0.5], [Math.max(1, span - 3), 0.6, H(1.5) + 0.5], lp, 'l1t');
+        const L = Math.round(span2 * 1.35), W = Math.max(2, Math.round(chord * 0.75));
+        for (const [i, ang] of [[0, 8], [1, 46]]) {
+          const LL = i ? Math.round(L * 0.75) : L, WW = i ? Math.max(2, W - 1) : W;
+          fanC(n2, wrist, LL, WW, 0.6, ang, 0.06 * i, lp, `lb${i}`, -WW / 2);
+          fanC(n2, wrist, Math.round(LL * 0.3), Math.max(1, Math.round(WW * 0.45)), 0.6, ang, 0.06 * i + 0.01, lp, `lt${i}`, -WW / 4 + LL * 0);
+          C(n2, [ox + LL - 0.5, py - 0.3 + 0.06 * i, pz - WW / 4], [Math.max(1, Math.round(LL * 0.25)), 0.6, Math.max(1, Math.round(WW * 0.5))], lp, `lp${i}`, { rot: [0, -ang, 0], pivot: wrist });
+        }
+        C(n2, [ox - 0.4, py + 0.3, pz - 0.4], [0.8, R(1.2), 0.8], { mat: 'crystal', color: 'accent', glow: 0.2 }, 'thorn', { rot: [-20, 0, 0], pivot: wrist });
+        break;
+      }
+      case 'insect': {
+        // dragonfly wings: two long glassy pairs, a dark spot near each tip
+        const gp = { mat: 'crystal', color: 'secondary', glow: 0.2 };
+        const sp = { ...skin, color: 'detail' };
+        const w = Math.max(1, Math.round(chord * 0.4));
+        const L1 = span, L2 = Math.round(span2 * 1.5);
+        C(n, [px, py - 0.25, pz - 0.5], [L1, 0.5, w], gp, 'f1');
+        C(n, [px, py - 0.35, pz + w + 0.2], [Math.round(L1 * 0.95), 0.5, w], gp, 'h1', { rot: [0, -12, 0], pivot: [px, py, pz] });
+        C(n2, [ox - 0.5, py - 0.25, pz - 0.5], [L2, 0.5, w], gp, 'f2');
+        C(n2, [ox - 0.5, py - 0.2, pz - 0.5 + w * 0.25], [L2 + 1, 0.4, Math.max(0.5, w * 0.5)], gp, 'f2t');
+        C(n2, [ox + L2 - 2.5, py - 0.15, pz - 0.5 + w * 0.3], [1.2, 0.35, Math.max(0.5, w * 0.4)], sp, 'spot');
+        C(n2, [ox - 0.5, py - 0.35, pz + w + 0.2], [Math.round(L2 * 0.9), 0.5, w], gp, 'h2', { rot: [0, -18, 0], pivot: wrist });
+        break;
+      }
+      default:
+        membraneWing({ arm: skin, mem: { mat: 'membrane', color: 'secondary', ribColor: 'primary', ribs: 3, glow }, fingers: 3, claw: true });
+    }
   });
 }
 

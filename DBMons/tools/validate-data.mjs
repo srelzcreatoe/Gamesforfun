@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTRAS } from './model/extras.mjs';
+import { WING_STYLES } from './model/parts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const D = (f) => JSON.parse(fs.readFileSync(path.join(root, 'data', f), 'utf8'));
@@ -80,6 +81,8 @@ export function validateSpecies(list) {
     const PROPS = ['leg', 'limbW', 'bw', 'bh', 'bl', 'hw', 'hh', 'hd', 'arm', 'neck', 'snout', 'ear', 'tail'];
     if (L.prop !== undefined && (typeof L.prop !== 'object' || Object.entries(L.prop).some(([k, v]) => !PROPS.includes(k) || typeof v !== 'number' || v < 0.6 || v > 1.6))) err(w, `bad look.prop ${JSON.stringify(L.prop)}`);
     if (L.dome !== undefined && ![0, 1, 2].includes(L.dome)) err(w, 'look.dome must be 0, 1 or 2');
+    if (L.wings !== undefined && !WING_STYLES.includes(L.wings)) err(w, `bad look.wings "${L.wings}"`);
+    if (L.wingScale !== undefined && (typeof L.wingScale !== 'number' || L.wingScale < 0.8 || L.wingScale > 2.6)) err(w, 'look.wingScale must be 0.8-2.6');
     for (const c of ['primary', 'secondary', 'accent', 'detail', 'eye']) if (!HEX.test(L.colors?.[c] || '')) err(w, `bad color ${c}`);
     if (L.shiny) for (const c of ['primary', 'secondary', 'accent']) if (!HEX.test(L.shiny[c] || '')) err(w, `bad shiny color ${c}`);
   });

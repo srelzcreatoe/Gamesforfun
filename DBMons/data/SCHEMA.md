@@ -104,6 +104,9 @@ that read well together. Models are blocky (Minecraft style) but cute/cool, with
   "neck": 1,             // neck length multiplier (quads)
   "headScale": 0.9,      // overrides the head-size rule
   "dome": 1,             // 0-2 stepped caps on top of the head for a rounder skull
+  "wings": "crystal",    // dragon wing style: bat | great | stub | tattered | bone | flame | magma | feather |
+                         //   seraph | crystal | ice | blade | cloud | leaf | insect   (default from the types)
+  "wingScale": 1.6,      // dragon wing size (default: 1.25 first stages, 1.6 middle, 1.9 final forms)
   "prop": { "leg": 1.1, "snout": 1.2 },  // proportion factors (0.6-1.6) over the species' seeded profile:
                          //   leg limbW bw bh bl hw hh hd arm neck snout ear tail
                          //   (every species already gets its own seeded proportions; final forms are taller

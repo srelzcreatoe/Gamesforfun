@@ -3,7 +3,7 @@
 import { HERO } from './hero.mjs';
 import { Model, rbox, mir, mirP } from './model.mjs';
 import { makePalette } from './paint.mjs';
-import { buildHead, buildTail, buildBack, buildWings, buildArms } from './parts.mjs';
+import { buildHead, buildTail, buildBack, buildWings, buildArms, buildStyledWings, defaultWingStyle } from './parts.mjs';
 import { hashStr } from '../lib/util.mjs';
 import { buildExtras } from './extras.mjs';
 
@@ -127,6 +127,7 @@ export function buildCreature(spec) {
     plan: look.plan,
     seed: hashStr(spec.key) % 100000,
     stage: spec.stage || 1,
+    evolves: (spec.evolves || []).length > 0,
     // head size: Pokémon-like proportions. Big heads only on first stages; finals get smaller,
     // more imposing heads. Blob/floater bodies ARE the head and keep their own scale (bodyF).
     headF: headScale(spec),
@@ -743,7 +744,10 @@ const PLANS = {
     m.byName.get('head').rotation = [38, 0, 0];
     if (S.look.tail === 'none') S.look = { ...S.look, tail: 'long' };
     buildTail(m, S, 'body', [0, legH + bh * 0.62, bl / 2 - 0.5 - bev], R(2.6), R(13), 8);
-    buildWings(m, S, 'body', body, 1.9);
+    // wings grow with each stage: little first-stage wings, full spread on final forms
+    const evolving = S.evolves, st = S.stage;
+    const wScale = S.look.wingScale ?? (st === 1 && evolving ? 1.25 : evolving ? 1.6 : 1.9);
+    buildStyledWings(m, S, 'body', body, wScale, S.look.wings || defaultWingStyle(S));
     if (!['wings_small', 'wings_big'].includes(S.look.back)) buildBack(m, S, 'body', body);
     return { seatY: legH + bh, legH, stride: legH, kind: 'dragon', flier: true };
   },

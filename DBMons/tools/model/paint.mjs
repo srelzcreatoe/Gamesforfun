@@ -5,7 +5,6 @@
 import { hex2rgb, shade, mix, hash3, vnoise, clamp, rgb2hsl, hsl2rgb } from '../lib/util.mjs';
 
 const WHITE = [255, 255, 255];
-const SCLERA = [250, 250, 252], SCLERA_SH = [212, 218, 232];
 
 export function makePalette(colors) {
   const pal = {};
@@ -237,14 +236,16 @@ export function makePainter(ctx) {
   // ---------------------------------------------------------------- special materials
   function flame(t) {
     const { P, p } = t;
-    const [y0, y1] = P.range || [t.cube.from[1], t.cube.from[1] + t.cube.size[1]];
-    let h = clamp((p[1] - y0) / (y1 - y0 || 1), 0, 1);
+    // flames rise along y by default; flat flame plates (fiery wings) run along P.axis instead
+    const ax = P.axis ?? 1;
+    const [y0, y1] = P.range || [t.cube.from[ax], t.cube.from[ax] + t.cube.size[ax]];
+    let h = clamp((p[ax] - y0) / (y1 - y0 || 1), 0, 1);
     h += (hash3(Math.floor(Math.abs(p[0]) + 99), Math.floor(p[1] * 1.5), Math.floor(p[2] + 99), seed + 11) - 0.5) * 0.3;
     let c;
     if (h > 0.66) c = pal.flameTip;
     else if (h > 0.3) c = pal.flameMid;
     else c = pal.flameBase;
-    if (t.face === 'up') c = pal.flameTip;
+    if (t.face === 'up' && ax === 1) c = pal.flameTip;
     return [shade(c, noiseK(p, 0.08, 12)), 1];
   }
   function leaf(t) {
@@ -346,20 +347,6 @@ export function makePainter(ctx) {
     };
     return { c, r: ty, skin, cut: cornerCut(c, ty) };
   }
-  // rounded eye shape on any texel grid: a soft superellipse; fierce eyes lose the top-inner corner
-  function eyeMask(style, tw, th) {
-    const p = 2.2;
-    const inside = (c, r) => {
-      if (c < 0 || r < 0 || c >= tw || r >= th) return false;
-      if (tw <= 2 || th <= 2) return true;
-      const u = ((c + 0.5) / tw) * 2 - 1, v = ((r + 0.5) / th) * 2 - 1;
-      if (Math.abs(u) ** p + Math.abs(v) ** p > 1) return false;
-      if (style === 'fierce' && tw >= 4 && (r + 0.5) / th < 0.42 * ((c + 0.5) / tw) - 0.02) return false;
-      return true;
-    };
-    const edge = (c, r) => inside(c, r) && (!inside(c - 1, r) || !inside(c + 1, r) || !inside(c, r - 1) || !inside(c, r + 1));
-    return { inside, edge };
-  }
   function eye(t) {
     const { P } = t;
     const style = P.style;
@@ -372,27 +359,29 @@ export function makePainter(ctx) {
     const { c, r } = F;
     const W = [255, 255, 255];
     switch (style) {
-      case 'cute':
-      case 'round':
-      case 'sleepy':
+      case 'cute': {
+        // glossy toy eye: dark rounded eye, square shine top-outer, iris glow along the bottom
+        if (F.cut) return [F.skin, 0];
+        const big = tw >= 4 && th >= 5;
+        const hr = big ? 1 : 0, hc = big ? 1 : 0;
+        if (r === hr && c === hc) return [W, glow];
+        if (big && ((r === hr && c === hc + 1) || (r === hr + 1 && c === hc))) return [W, glow];
+        if (big && r === th - 2 && c === tw - 2) return [mix(iris, W, 0.55), glow];
+        if (r === th - 1) return [mix(dark, iris, 0.85), glow];
+        if (big && r === th - 2) return [mix(dark, iris, 0.5), glow];
+        return [dark, glow];
+      }
       case 'fierce': {
-        // outlined eye: thick lash line on top, soft line below, white (or dark for cute eyes) inside;
-        // the iris plate in front adds the colour, pupil and shine
-        const M = eyeMask(style, tw, th);
-        if (!M.inside(c, r)) return [F.skin, 0];
-        if (M.edge(c, r)) return [r < th / 2 ? pal.ink : mix(pal.ink, F.skin, 0.45), 0];
-        if (style === 'cute') return [mix(dark, iris, 0.15), glow];
-        if (!M.inside(c, r - 2) || r <= 1) return [SCLERA_SH, glow];
-        return [SCLERA, glow];
+        // determined eye: inner top corner tucked under the brow, shine outer-top, iris along the bottom
+        if (F.cut) return [F.skin, 0];
+        if (r === 0 && c === tw - 1 && tw >= 3) return [F.skin, 0];
+        if (r === 0 && c === 0) return [W, glow];
+        if (r === th - 1 && th >= 2) return [mix(dark, iris, 0.8), glow];
+        return [dark, glow];
       }
-      case 'bead': {
-        const M = eyeMask('round', tw, th);
-        if (!M.inside(c, r)) return [F.skin, 0];
-        const hs = tw >= 4 ? 1 : 0;
-        if (r === hs && c === hs) return [W, glow];
-        if (r === th - 1 - hs && c === tw - 1 - hs && tw >= 4) return [mix(dark, iris, 0.6), glow];
+      case 'bead':
+        if (r === 0 && c === 0 && tw >= 2) return [W, glow];
         return [dark, glow * 0.5];
-      }
       case 'visor': {
         const cc = mix(iris, W, r === 0 ? 0.45 : 0.1);
         return [cc, 0.9];
@@ -403,9 +392,10 @@ export function makePainter(ctx) {
         return [r === 0 && c === 0 ? mix(iris, W, 0.7) : cc, glow || 0.25];
       }
       default: {
+        // white sclera with rounded corners (the iris/pupil is a separate moving plate)
         if (tw >= 4 && th >= 4 && (c === 0 || c === tw - 1) && (r === 0 || r === th - 1)) return [F.skin, 0];
         if (r === th - 1) return [[222, 226, 236], glow];
-        return [SCLERA, glow];
+        return [[250, 250, 252], glow];
       }
     }
   }
@@ -413,39 +403,17 @@ export function makePainter(ctx) {
     const glow = look.glow === 'eyes' ? 1 : 0;
     if (t.face !== 'north') return [pal.ink, glow * 0.5];
     const { P, tx, ty, tw, th } = t;
-    const c = (P.sx || 1) > 0 ? tw - 1 - tx : tx;   // 0 = outer column
-    const r = ty;
+    const c = (P.sx || 1) > 0 ? tw - 1 - tx : tx;
     const iris = pal.eye;
     const W = [255, 255, 255];
-    const style = P.style;
-    if (style === 'visor') return [mix(iris, W, 0.5), 1];
-    const cute = style === 'cute';
-    const behind = cute ? mix(mix(pal.ink, iris, 0.28), iris, 0.15) : r === 0 ? SCLERA_SH : SCLERA;
-    // round the iris only when it is big enough to stay readable
-    if (tw >= 5 && th >= 5) {
-      const M = eyeMask('round', tw, th);
-      if (!M.inside(c, r)) return [behind, 0];
+    if (c === 0 && ty === 0 && tw >= 2 && th >= 2) return [W, glow];
+    if (tw >= 3 && th >= 3) {
+      const center = c >= 1 && c <= tw - 2 && ty >= 1 && ty <= th - 2;
+      if (center) return [pal.ink, glow];
+      return [shade(iris, 0.8 + 0.4 * (ty / th)), glow];
     }
-    // shine: a big square top-outer, a small dot low on the inside
-    const hs = tw >= 6 && th >= 6 ? 2 : 1;
-    const h0 = tw >= 4 && th >= 4 ? 1 : 0;
-    if (c >= h0 && c < h0 + hs && r >= h0 + (h0 ? 0 : 1) && r < h0 + hs + (h0 ? 0 : 1)) return [W, glow];
-    if (tw >= 4 && th >= 5 && c === tw - 2 && r === th - 2) return [mix(W, iris, 0.3), glow];
-    // pupil: an oval in the middle (a narrow slit for fierce eyes), a dark core on small irises
-    const u = (c + 0.5) / tw, v = (r + 0.5) / th;
-    if (tw >= 4) {
-      // in texels, as a rounded square so small pupils don't turn into plus signs
-      const rx = Math.max(0.9, tw * (style === 'fierce' ? 0.13 : cute ? 0.29 : 0.24)), ry = Math.max(1.2, th * 0.3);
-      const dx = c + 0.5 - tw / 2, dy = r + 0.5 - th * 0.52;
-      if (Math.abs(dx / rx) ** 3 + Math.abs(dy / ry) ** 3 <= 1) return [pal.ink, glow];
-    } else if (tw === 3) {
-      if (c === 1 && r >= 1 && r <= th - 2) return [pal.ink, glow];
-    } else if (r < th / 2 && !(c === 0 && r === 1)) return [mix(pal.ink, iris, 0.15), glow];
-    // iris: shaded under the lid, bright toward the bottom
-    if (r === 0) return [mix(shade(iris, 0.62), pal.ink, 0.2), glow];
-    if (v < 0.36) return [shade(iris, 0.78), glow];
-    if (r === th - 1) return [mix(iris, W, 0.3), glow];
-    return [mix(iris, W, clamp((v - 0.5) * 0.4, 0, 0.2)), glow];
+    if (ty === th - 1 && th >= 2) return [shade(iris, 1.05), glow];
+    return [mix(pal.ink, iris, 0.2), glow];
   }
   function lid(t) {
     const { P } = t;

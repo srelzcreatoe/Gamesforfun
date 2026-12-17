@@ -23,7 +23,7 @@ The full Dex: [#1–50](docs/previews/dex_sheet_1.jpg) · [#51–100](docs/previ
 
 ## New: Remodel update
 
-Previews: [before and after, part 1](docs/preview/models/before_after_1.jpg) · [part 2](docs/preview/models/before_after_2.jpg) · [new eyes](docs/preview/models/new_eyes.jpg) · [whole roster #1-60](docs/preview/models/roster_1.jpg), [#61-120](docs/preview/models/roster_2.jpg), [#121-180](docs/preview/models/roster_3.jpg), [#181-240](docs/preview/models/roster_4.jpg), [#241-244](docs/preview/models/roster_5.jpg) · [town, dry even in a swamp](docs/preview/models/town_dry.jpg)
+Previews: [before and after, part 1](docs/preview/models/before_after_1.jpg) · [part 2](docs/preview/models/before_after_2.jpg) · [dragon wings](docs/preview/models/dragon_wings.jpg) · [eyes](docs/preview/models/eyes.jpg) · [whole roster #1-60](docs/preview/models/roster_1.jpg), [#61-120](docs/preview/models/roster_2.jpg), [#121-180](docs/preview/models/roster_3.jpg), [#181-240](docs/preview/models/roster_4.jpg), [#241-244](docs/preview/models/roster_5.jpg) · [town, dry even in a swamp](docs/preview/models/town_dry.jpg)
 
 - **Every DBMon remodelled.** 216 species got new designs, and every evolution line was reworked so each
   stage has its own silhouette. First stages are compact and round. Middle stages gain new features.
@@ -31,9 +31,14 @@ Previews: [before and after, part 1](docs/preview/models/before_after_1.jpg) · 
   across the roster were separated: for example, the kangaroo line now boxes with red gloves and no longer
   looks like the rabbits or Rhinorush. On top of that, every species has its own proportions (legs, body,
   head, snout, ears, tail and neck), so no two share the same body shape.
-- **New eyes.** Every eye has a white, a coloured iris, a pupil and shine highlights, painted at twice the
-  texture detail. Cute eyes are big and glossy, and fierce eyes are sharper with a slit pupil. Beaks and
-  brows sit around the eyes, never over them.
+- **Classic eyes.** The eyes use the original DBMon style again: glossy dark eyes for cute DBMon, sharp
+  eyes under a brow for fierce ones and round eyes with a moving pupil for the rest. Beaks and brows sit
+  around the eyes, never over them.
+- **Every dragon has its own wings.** The 16 dragons now have 14 different wing styles between them: little stub
+  wings, crystal shards, bat wings, flaming wings, lava wings with rocky bones, ice wings, storm-cloud
+  wings, metal sword-feathers, tattered shadow wings, ghostly bone wings, dragonfly wings, leaf wings, and a
+  regal two-pair feathered set. Wings grow with each evolution, rest raised over the back, and open out
+  to beat when the dragon flies. Species can pick a style with `look.wings` (see `data/SCHEMA.md`).
 - **Every joint moves.** Brows, antennae, mandibles, folded wings, tail tips, feet, crystals, sprouts,
   necks and ears all have their own gentle motion. The motion is small and never moves the whole body, so
   nothing jitters or slides. Brows frown in battle, birds stretch their wings now and then, and bugs clack
