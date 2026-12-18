@@ -1,18 +1,18 @@
 {
   "format_version": 2,
   "header": {
-    "name": "§cSpider-Man§r: §6Incursion§r §ev2.0.1§r §7(Resources)",
+    "name": "§cSpider-Man§r: §6Incursion§r §ev2.1.0§r §7(Resources)",
     "description": "Unofficial fan-made Spider-Man adventure: suits, web-swinging, the arachnid hormone, the symbiote, sagas and a multiverse incursion. Not affiliated with Marvel, Sony or Mojang.",
     "uuid": "2b45a136-5884-5d18-a976-358566751651",
     "version": [
       2,
-      0,
-      1
+      1,
+      0
     ],
     "min_engine_version": [
       1,
-      21,
-      130
+      26,
+      30
     ]
   },
   "modules": [
@@ -21,8 +21,8 @@
       "uuid": "be204255-cba6-5327-8cf6-fc5f106844ae",
       "version": [
         2,
-        0,
-        1
+        1,
+        0
       ]
     }
   ],
@@ -31,8 +31,8 @@
       "uuid": "e2f5877b-ce8f-5730-9bee-5edf22fe52f9",
       "version": [
         2,
-        0,
-        1
+        1,
+        0
       ]
     }
   ],

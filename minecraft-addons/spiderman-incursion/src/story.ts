@@ -1,16 +1,17 @@
 import { Dimension, ItemStack, Player, system, Vector3, world } from '@minecraft/server';
 import { onProgress, progress, Progress } from './bus';
-import { data, PData, save } from './data';
+import { data, PData, save, wdata } from './data';
+import { HenchOpts, setupHench } from './enemies';
 import { meteorImpact, meteorScene } from './cinema';
 import { ensureAbilities } from './abilities';
 import { giveItemOnce, giveOrganicWebs, grantPowers } from './mutation';
 import { victoryStinger } from './music';
 import { addXp, bonusPoints } from './stats';
-import { giveSuit, SuitId, worn } from './suits';
+import { giveSuit, ownedSuits, SuitId, worn } from './suits';
 import {
-  cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
+  actionbar, cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
-import { beginIncursionSaga } from './incursion';
+import { beginIncursionSaga, coreShieldDown, inCity, openRiftNear, riftNear } from './incursion';
 
 export interface Objective {
   text: string;
@@ -20,6 +21,12 @@ export interface Objective {
   suits?: SuitId[];
   hint: string;
   start?: (p: Player, d: PData) => void;
+  /** Already true? Then the objective completes by itself, even if it happened out of order. */
+  met?: (p: Player, d: PData) => boolean;
+  /** Progress read from the world instead of counted (echoes you already carry). */
+  count?: (p: Player, d: PData) => number;
+  /** Keeps the objective possible: brings back whatever it needs if that got lost or despawned. */
+  ensure?: (p: Player, d: PData) => void;
 }
 
 export interface Saga {
@@ -40,6 +47,42 @@ function give(p: Player, id: string, n = 1) {
   if (left) p.dimension.spawnItem(left, p.location);
 }
 
+/** How many of `type` are within `r` blocks of the player. */
+function near(p: Player, type: string, r: number): number {
+  return (safe(() => p.dimension.getEntities({ location: p.location, maxDistance: r, type }), []) ?? []).length;
+}
+
+function countItem(p: Player, ids: string[]): number {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  let n = 0;
+  for (let i = 0; inv && i < inv.size; i++) {
+    const it = inv.getItem(i);
+    if (it && ids.includes(it.typeId)) n += it.amount;
+  }
+  return n;
+}
+
+const HORMONE = 'spidey:arachnid_hormone';
+
+/** Stage 2 objectives need a vial on hand while the player is still below stage 2. */
+function ensureHormone(p: Player, d: PData) {
+  if (d.hormone >= 2 || countItem(p, [HORMONE])) return;
+  give(p, HORMONE);
+  tell(p, '§dSpider-OS synthesised another Arachnid Hormone. §7This step needs mutation stage 2: drink it.');
+}
+
+/** The symbiote has to be on you for the Black Suit objectives; if it slipped off, it comes back. */
+function ensureSymbiote(p: Player, d: PData, why: string) {
+  if (d.bonded || worn(p).full === 'black') return;
+  if (!d.powers) {
+    tell(p, '§8The symbiote only bonds with someone who has spider powers. §7Finish Saga 1 or use Quick Start first.');
+    return;
+  }
+  if (near(p, 'spidey:symbiote', 40) || meteorPending(p)) return;
+  spawnNear(p, 'spidey:symbiote', 7, 11);
+  tell(p, `§8${why} §7Let it touch you.`);
+}
+
 export const SAGAS: Saga[] = [
   {
     id: 1, title: 'With Great Power', tag: 'Origin', icon: 'textures/spidey/items/altered_spider_jar',
@@ -55,6 +98,11 @@ export const SAGAS: Saga[] = [
           spawnNear(p, 'spidey:altered_spider', 10, 16);
           tell(p, '§fYour Spider Wheel picks up a lab alert: §c"Specimen 42 escaped."§f It\'s close.');
         },
+        ensure: (p, d) => {
+          if (d.powers || near(p, 'spidey:altered_spider', 40) || countItem(p, ['spidey:altered_spider_jar', HORMONE])) return;
+          spawnNear(p, 'spidey:altered_spider', 9, 14);
+          actionbar(p, '§cLab alert: §fanother altered spider is crawling near you.');
+        },
       },
       {
         text: 'Point-launch 3 times', goal: 3, kind: 'zip',
@@ -65,16 +113,27 @@ export const SAGAS: Saga[] = [
         hint: 'Select Web Swing and HOLD use: you swing, and keep chaining while you hold. Let go to fling forward.',
       },
       {
-        text: 'Stop 5 Variant Thugs', goal: 5, kind: 'thug',
+        text: 'Stop 5 thugs', goal: 5, kind: 'thug',
         hint: 'A few just appeared near you. Spider Strike dashes in and hits; keep using it for a full combo.',
         start: (p) => {
-          for (let i = 0; i < 3; i++) spawnNear(p, 'spidey:thug', 12, 20);
-          tell(p, '§fScanner: §cthree armed thugs§f flickering in from another universe. Go!');
+          for (let i = 0; i < 3; i++) setupHench(spawnNear(p, 'spidey:thug', 12, 20), FIRST_FIGHT);
+          tell(p, '§fScanner: §cthree street thugs§f causing trouble nearby. Go!');
+        },
+        // the goal is 5: keep a few around until it's reached
+        ensure: (p, d) => {
+          const want = Math.min(3, 5 - Math.floor(d.prog)) - near(p, 'spidey:thug', 40);
+          for (let i = 0; i < want; i++) setupHench(spawnNear(p, 'spidey:thug', 12, 20), FIRST_FIGHT);
+          if (want > 0) actionbar(p, '§cScanner: §fmore thugs showing up nearby.');
         },
       },
       {
         text: 'Suit up: wear a full Homemade or Classic suit', goal: 1, kind: 'wear', suits: ['homemade', 'classic'],
         hint: 'You got the Homemade Suit when you were bitten. Spider Wheel > Suits puts it on.',
+        ensure: (p) => {
+          if (ownedSuits(p).some((s) => s === 'homemade' || s === 'classic')) return;
+          giveSuit(p, 'homemade');
+          tell(p, '§fYou had no suit on you, so here\'s a fresh §eHomemade Suit§f. Spider Wheel > Suits puts it on.');
+        },
       },
     ],
     reward: 'Classic Suit, +3 stat points, Web Shooters, 4 Wheat Cakes',
@@ -95,23 +154,33 @@ export const SAGAS: Saga[] = [
         text: 'Investigate the meteor crash', goal: 1, kind: 'meteor_found',
         hint: 'Look up! Follow the smoke trail to the crater.',
         start: (p) => startMeteor(p),
+        // the symbiote can reach you before you reach the crater: then you've found it
+        met: (p, d) => d.bonded || worn(p).full === 'black',
+        ensure: (p) => ensureMeteor(p),
       },
       {
         text: 'Let the symbiote bond with you', goal: 1, kind: 'bond',
         hint: 'The black goo crawls toward you. Stand still and let it touch you.',
+        met: (p, d) => d.bonded || worn(p).full === 'black',
+        ensure: (p, d) => ensureSymbiote(p, d, 'The symbiote is crawling toward you again.'),
       },
       {
         text: 'Defeat 10 hostile mobs in the Black Suit', goal: 10, kind: 'kill_black',
-        hint: 'The suit makes you strong. Too strong? Watch the corruption meter.',
+        hint: 'Its powers work only while you wear the whole suit. Darkness comes and goes until the bond is full.',
+        ensure: (p, d) => ensureSymbiote(p, d, 'The symbiote slipped off you... it is crawling back.'),
       },
       {
         text: 'Break free: ring the church bell', goal: 1, kind: 'bell_venom',
         hint: 'A bell tower rose nearby. Climb it and ring the bell (interact) while wearing the suit.',
         start: (p) => buildBellTower(p),
+        ensure: (p) => ensureBellTower(p),
       },
       {
         text: 'Defeat Venom', goal: 1, kind: 'venom_dead',
         hint: 'The symbiote found a new host. Ring the bell again to stun Venom!',
+        ensure: (p) => {
+          if (!near(p, 'spidey:venom', 80)) spawnVenomFor(p);
+        },
       },
     ],
     reward: 'Symbiote Suit (keep it!), the Symbiote ability, +3 stat points, 3 Symbiote Samples',
@@ -131,12 +200,17 @@ export const SAGAS: Saga[] = [
       {
         text: 'Reach mutation stage 2 (drink the Arachnid Hormone)', goal: 2, kind: 'stage',
         hint: 'Drink the vial Spider-OS just synthesised for you.',
-        start: (p, d) => give(p, 'spidey:arachnid_hormone', d.hormone >= 1 ? 1 : 2),
+        start: (p, d) => give(p, HORMONE, d.hormone >= 1 ? 1 : 2),
+        ensure: ensureHormone,
       },
       {
         text: 'Use your Organic Webs 25 times', goal: 25, kind: 'organic_web',
         hint: 'Your Web Swing and Web Shot are organic now: swing, launch or shoot 25 times.',
         start: (p, d) => {
+          if (d.hormone >= 2) ensureAbilities(p);
+        },
+        ensure: (p, d) => {
+          ensureHormone(p, d);
           if (d.hormone >= 2) ensureAbilities(p);
         },
       },
@@ -147,11 +221,24 @@ export const SAGAS: Saga[] = [
           d.instability = Math.max(d.instability, 99.6);
           save(p);
         },
+        // episodes only happen at stage 2+, and a serum resets the instability
+        ensure: (p, d) => {
+          ensureHormone(p, d);
+          if (d.hormone >= 2 && d.episodeUntil <= system.currentTick && d.instability < 99) {
+            d.instability = 99.6;
+            save(p);
+          }
+        },
       },
       {
         text: 'Stabilise: drink a Suppressant Serum', goal: 1, kind: 'suppress',
         hint: 'Craft it: Spider DNA + honey bottle + golden carrot. (You were given some DNA.)',
         start: (p) => give(p, 'spidey:spider_dna', 2),
+        ensure: (p) => {
+          if (countItem(p, ['spidey:hormone_suppressant', 'spidey:spider_dna'])) return;
+          give(p, 'spidey:spider_dna', 2);
+          tell(p, '§bSpider-OS: §fhere\'s more Spider DNA for the serum §7(DNA + honey bottle + golden carrot).');
+        },
       },
       {
         text: 'Brand new day: defeat 8 hostile mobs', goal: 8, kind: 'kill',
@@ -176,10 +263,18 @@ export const SAGAS: Saga[] = [
         text: 'Enter the incursion rift', goal: 1, kind: 'rift_enter',
         hint: 'A rift is opening near you. Walk into it.',
         start: (p) => beginIncursionSaga(p),
+        met: (p) => inCity(p),
+        // a rift closes after 3 minutes: open a new one if you missed it
+        ensure: (p) => {
+          if (inCity(p) || riftNear(p)) return;
+          if (wdata().cityBuilt) openRiftNear(p);
+          else beginIncursionSaga(p);
+        },
       },
       {
         text: 'Collect 3 Echo Fragments', goal: 3, kind: 'echo',
         hint: 'Echoes glow at the Church (west), the Train (north-east) and the House in Queens (south-east).',
+        count: (_p, d) => d.echoes.length,
       },
       {
         text: 'Find the Incursion Core', goal: 1, kind: 'arena',
@@ -188,6 +283,8 @@ export const SAGAS: Saga[] = [
       {
         text: 'Defeat Deadpool and Wolverine', goal: 2, kind: 'bosses_dead',
         hint: 'Webs slow them down. They heal if you give them time.',
+        // a guardian beaten while you were away still counts: the core's shield tells
+        met: () => coreShieldDown() === true,
       },
       {
         text: 'Destroy the Incursion Core', goal: 1, kind: 'core_dead',
@@ -209,6 +306,12 @@ export function unlocked(d: PData, s: Saga) {
   return d.settings.unlockAll || s.requires.every((r) => d.done.includes(r));
 }
 
+/** Players whose next objective is about to begin (completions wait for it). */
+const pending = new Set<string>();
+/** When each player's current objective began, and when its ensure() last ran. */
+const begunAt = new Map<string, number>();
+const lastEnsure = new Map<string, number>();
+
 export function startSaga(p: Player, id: number) {
   const s = SAGA_BY_ID[id];
   const d = data(p);
@@ -216,10 +319,15 @@ export function startSaga(p: Player, id: number) {
   d.saga = id;
   d.obj = 0;
   d.prog = 0;
+  // replaying the Incursion: the echoes are out there to find again
+  if (id === 4 && d.done.includes(4)) d.echoes = [];
   save(p);
   psound(p, 'spidey.chapter', 1, 1);
   title(p, `§c§lSAGA ${id}`, `§f${s.title} §7· ${s.tag}`, 70);
+  pending.add(p.id);
   system.runTimeout(() => {
+    pending.delete(p.id);
+    if (!valid(p)) return;
     tell(p, `§e${s.title}§f — ${s.intro}`);
     beginObjective(p);
   }, 40);
@@ -238,19 +346,47 @@ export function currentObjective(d: PData): Objective | undefined {
 }
 
 function beginObjective(p: Player) {
+  pending.delete(p.id);
+  if (!valid(p)) return;
   const d = data(p);
   const o = currentObjective(d);
   if (!o) return;
+  begunAt.set(p.id, system.currentTick);
+  if (isMet(p, d, o)) {
+    // already done (out of order, or before the saga started): no need to set it up again
+    tell(p, `§6▶ Objective:§f ${o.text} §a(already done)`);
+    completeObjective(p);
+    return;
+  }
   tell(p, `§6▶ Objective:§f ${o.text}\n§7${o.hint}`);
   safe(() => o.start?.(p, d));
-  checkState(p);
+}
+
+/** Is the objective already done, whatever order things happened in? */
+function isMet(p: Player, d: PData, o: Objective): boolean {
+  if (o.count) {
+    const n = Math.min(o.goal, Math.max(0, safe(() => o.count!(p, d), 0) ?? 0));
+    if (n !== d.prog) {
+      d.prog = n;
+      save(p);
+    }
+  }
+  if (d.prog >= o.goal) return true;
+  if (safe(() => o.met?.(p, d), false)) return true;
+  if (o.kind === 'bitten') return d.powers;
+  if (o.kind === 'stage') return d.hormone >= o.goal;
+  if (o.kind === 'wear') return !!o.suits?.includes(worn(p).full as SuitId);
+  if (o.kind === 'have') return countItem(p, o.item ?? []) > 0;
+  return false;
 }
 
 function completeObjective(p: Player) {
+  if (pending.has(p.id)) return;
   const d = data(p);
   const s = SAGA_BY_ID[d.saga];
   if (!s) return;
   const o = s.objectives[d.obj];
+  if (!o) return;
   psound(p, 'random.levelup', 0.6, 1.4);
   title(p, '', `§a✔ ${o.text}`, 40);
   addXp(p, d.done.includes(s.id) ? 15 : 40, 'Objective');
@@ -261,6 +397,7 @@ function completeObjective(p: Player) {
     finishSaga(p, s, d);
     return;
   }
+  pending.add(p.id);
   system.runTimeout(() => beginObjective(p), 50);
 }
 
@@ -288,35 +425,59 @@ onProgress((p, kind, amount) => {
   const d = data(p);
   if (!d.saga) return;
   const o = currentObjective(d);
-  if (!o || o.kind !== kind) return;
+  if (!o || o.kind !== kind || o.count) return;
   d.prog = Math.min(o.goal, d.prog + amount);
   save(p);
+  // between two objectives: the next one checks its progress when it begins
+  if (pending.has(p.id)) return;
   if (d.prog >= o.goal) completeObjective(p);
   else if (o.goal > 1) {
     safe(() => p.onScreenDisplay.setActionBar(`§6${o.text}: §f${Math.floor(d.prog)}/${o.goal}`));
   }
 });
 
-/** State-based objectives (items, suits, stages) are polled. */
+/**
+ * Polled every 2 seconds. Completes an objective that is already true (things can happen out of
+ * order: the symbiote can bond before you reach the crater), and every 30 seconds runs its
+ * ensure() so nothing it needs (a spider, thugs, the symbiote, the rift, Venom) stays lost.
+ */
 export function checkState(p: Player) {
+  if (pending.has(p.id)) return;
   const d = data(p);
   const o = currentObjective(d);
   if (!o) return;
-  let met = false;
-  if (o.kind === 'bitten') met = d.powers;
-  else if (o.kind === 'stage') met = d.hormone >= o.goal;
-  else if (o.kind === 'wear') met = !!o.suits?.includes(worn(p).full as SuitId);
-  else if (o.kind === 'have') {
-    const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-    for (let i = 0; inv && i < inv.size; i++) if (o.item?.includes(inv.getItem(i)?.typeId ?? '')) met = true;
-  }
-  if (met) {
+  if (isMet(p, d, o)) {
     d.prog = o.goal;
     completeObjective(p);
+    return;
   }
+  const t = system.currentTick;
+  if (!begunAt.has(p.id)) begunAt.set(p.id, t);
+  if (!o.ensure || t - (begunAt.get(p.id) ?? t) < 400 || t - (lastEnsure.get(p.id) ?? -99999) < 600) return;
+  lastEnsure.set(p.id, t);
+  safe(() => o.ensure!(p, d));
+}
+
+/** Safety valve from the saga page: count the current objective as done. */
+export function skipObjective(p: Player) {
+  const d = data(p);
+  const o = currentObjective(d);
+  if (!o || pending.has(p.id)) return;
+  d.prog = o.goal;
+  completeObjective(p);
+}
+
+/** Forget per-player saga bookkeeping when they leave. */
+export function dropSaga(id: string) {
+  pending.delete(id);
+  begunAt.delete(id);
+  lastEnsure.delete(id);
 }
 
 // ------------------------------------------------------------------ story events
+// the first fight of saga 1: easy street crews
+const FIRST_FIGHT: HenchOpts = { pool: [0, 0, 1], tier: 1, tag: 'spidey_story' };
+
 export function spawnNear(p: Player, type: string, minR: number, maxR: number) {
   for (let tries = 0; tries < 12; tries++) {
     const ang = Math.random() * Math.PI * 2;
@@ -352,16 +513,60 @@ function startMeteor(p: Player) {
     // sky chunk not loaded: the meteor "already landed"
     safe(() => p.dimension.spawnEntity('spidey:symbiote', target));
     crashSites.push({ pos: target, dim: p.dimension.id, owner: p.id });
+    saveCrash(p, target);
     title(p, '§6§lIMPACT', '§fSomething crashed nearby. Go look!', 60);
     return;
   }
   meteors.push({ id: m.id, target, dim: p.dimension, owner: p.id, t: 0 });
+  saveCrash(p, target);
   title(p, '§6§lLOOK UP', '§fSomething is falling from the sky...', 60);
   sound(p.dimension, 'spidey.rumble', p.location, 1, 0.7);
   meteorScene(p, m, target);
 }
 
 const crashSites: { pos: Vector3; dim: string; owner: string }[] = [];
+
+/** The crash site is remembered on the player, so a rejoin or /reload can't lose it. */
+function saveCrash(p: Player, at: Vector3) {
+  safe(() => p.setDynamicProperty('spidey:crash', JSON.stringify({ x: at.x, y: at.y, z: at.z, dim: p.dimension.id })));
+}
+
+function loadCrash(p: Player): { pos: Vector3; dim: string } | undefined {
+  const raw = safe(() => p.getDynamicProperty('spidey:crash')) as string | undefined;
+  if (!raw) return undefined;
+  try {
+    const c = JSON.parse(raw);
+    return { pos: { x: c.x, y: c.y, z: c.z }, dim: c.dim };
+  } catch {
+    return undefined;
+  }
+}
+
+function meteorPending(p: Player): boolean {
+  return meteors.some((m) => m.owner === p.id);
+}
+
+/** "Investigate the meteor crash" can't get lost: the site is restored, or a new meteor falls. */
+function ensureMeteor(p: Player) {
+  if (meteorPending(p)) return;
+  let site = crashSites.find((c) => c.owner === p.id);
+  if (!site) {
+    const saved = loadCrash(p);
+    if (saved) {
+      site = { pos: saved.pos, dim: saved.dim, owner: p.id };
+      crashSites.push(site);
+    }
+  }
+  if (!site || site.dim !== p.dimension.id || V.dist(site.pos, p.location) > 300) {
+    if (site) crashSites.splice(crashSites.indexOf(site), 1);
+    startMeteor(p);
+    return;
+  }
+  const to = V.sub(site.pos, p.location);
+  const dirs = ['S', 'SW', 'W', 'NW', 'N', 'NE', 'E', 'SE'];
+  const dir = dirs[Math.round(((Math.atan2(-to.x, to.z) * 180 / Math.PI + 360) % 360) / 45) % 8];
+  actionbar(p, `§6Crash site: §f${Math.round(V.len(to))}m ${dir}`);
+}
 
 export function tickMeteors() {
   for (let i = meteors.length - 1; i >= 0; i--) {
@@ -411,6 +616,7 @@ export function tickMeteors() {
     for (const p of world.getAllPlayers()) {
       if (p.dimension.id !== c.dim || V.dist(p.location, c.pos) > 7) continue;
       crashSites.splice(i, 1);
+      safe(() => p.setDynamicProperty('spidey:crash', undefined));
       const d = data(p);
       if (d.saga === 2) {
         tell(p, '§fThe crater is still hot. Something black and glistening slithers out of the rock...');
@@ -448,6 +654,23 @@ function buildBellTower(p: Player) {
   particle(dim, 'spidey:glitch', { x: bx, y: y0 + 4, z: bz });
   sound(dim, 'note.bell', { x: bx, y: y0 + h, z: bz }, 2, 0.8);
   safe(() => p.setDynamicProperty('spidey:bell', { x: bx, y: y0 + h - 1, z: bz }));
+  safe(() => p.setDynamicProperty('spidey:bell_dim', dim.id));
+}
+
+/** The bell tower must still be standing (and near) for "ring the church bell". */
+function ensureBellTower(p: Player) {
+  const bell = safe(() => p.getDynamicProperty('spidey:bell')) as Vector3 | undefined;
+  const dim = safe(() => p.getDynamicProperty('spidey:bell_dim')) as string | undefined;
+  if (!bell || (dim && dim !== p.dimension.id) || V.dist(bell, p.location) > 200) {
+    buildBellTower(p);
+    tell(p, '§fA bell tower rose near you. §7Climb it and ring the bell.');
+    return;
+  }
+  const block = safe(() => p.dimension.getBlock(bell));
+  if (block && block.typeId !== 'minecraft:bell') {
+    buildBellTower(p);
+    tell(p, '§fThe bell was gone, so a new bell tower rose near you.');
+  }
 }
 
 /** Called after the symbiote is shaken off during saga 2: it finds a new host. */
@@ -476,7 +699,7 @@ export function randomThugNight() {
     if (!data(p).powers || Math.random() > 0.25) continue;
     const near = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 40, type: 'spidey:thug' }), []) ?? [];
     if (near.length >= 3) continue;
-    spawnNear(p, 'spidey:thug', 18, 30);
+    setupHench(spawnNear(p, 'spidey:thug', 18, 30));
     void randInt;
   }
 }

@@ -4,12 +4,24 @@
     "description": {
       "identifier": "spidey:web_shield",
       "is_spawnable": false,
-      "is_summonable": true
+      "is_summonable": true,
+      "properties": {
+        "spidey:pyaw": {
+          "type": "float",
+          "range": [
+            -180.0,
+            180.0
+          ],
+          "default": 0.0,
+          "client_sync": true
+        }
+      }
     },
     "components": {
       "minecraft:type_family": {
         "family": [
           "web_shield",
+          "spidey_fx",
           "inanimate",
           "spidey_prop"
         ]

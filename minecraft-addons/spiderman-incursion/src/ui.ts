@@ -3,7 +3,7 @@ import { ActionFormData, FormCancelationReason } from '@minecraft/server-ui';
 import { data, reset, save } from './data';
 import { buildCity, cityStatus, exitCity, inCity, openRiftNear } from './incursion';
 import { ABILITIES, abilityShown, ensureAbilities, setAbilityShown } from './abilities';
-import { activeCrime, startCrime } from './crimes';
+import { activeCrime, radarBlips, radarGrid, relDir, startCrime } from './crimes';
 import {
   cooldown, GADGETS, gadgetUnlocked, resetCooldowns, selectedGadget, selectedSym, selectGadget, SUIT_POWERS, SYM_POWERS,
   symbioteReady,
@@ -13,9 +13,10 @@ import {
 } from './perks';
 import { grantPowers, STAGE_NAMES } from './mutation';
 import { MAX_LEVEL, MAX_RANK, rank, respec, spend, statEffect, STATS, totalSpent, xpToNext } from './stats';
-import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, startSaga, unlocked } from './story';
-import { equipFromInventory, ownedSuits, SUIT_BY_ID, SuitId, SUITS, worn } from './suits';
-import { bar, psound, safe, tell } from './util';
+import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, skipObjective, startSaga, unlocked } from './story';
+import { equipFromInventory, ownedSuits, SUIT_BY_ID, SuitId, SUITS, symActive, worn } from './suits';
+import { G, segBar } from './hud';
+import { psound, safe, tell } from './util';
 
 /** Hidden formatting-code tag: the resource pack's server_form.json themes any form whose title has it. */
 export const TAG = '§s§p§d§r';
@@ -70,11 +71,11 @@ function homeLines(p: Player): string[] {
   const saga = SAGAS.find((x) => x.id === d.saga);
   const lines = [badge(p)];
   lines.push(`§7${STAGE_NAMES[d.hormone]}${suit ? ` · ${suit.color}${suit.name}` : ''}`);
-  if (d.hormone >= 2) lines.push(`§dDNA ${bar(d.instability / 100, 10, '§d', '§8')}`);
-  if (d.bonded || d.corruption > 0) lines.push(`§5SYM ${bar(d.corruption / 100, 10, '§5', '§8')}`);
+  if (d.hormone >= 2) lines.push(`§dDNA ${segBar(d.instability / 100, G.purple, 10)}`);
+  if (w.full === 'black' && d.corruption < 100) lines.push(`§5BOND ${segBar(d.corruption / 100, G.purple, 10)} §7${Math.floor(d.corruption)}%`);
   if (saga && o) lines.push(`§6Saga ${saga.id}: §f${o.text} §7(${Math.floor(d.prog)}/${o.goal})`);
   const c = activeCrime(p);
-  if (c) lines.push(`§c\uE629 CRIME: §f${c.kind} §7${c.dist}m ${c.dir}`);
+  if (c) lines.push(`§c\uE629 CRIME: §f${c.kind} ${c.threatName} §f${c.dist}m ${c.rel}`);
   return lines;
 }
 
@@ -105,7 +106,7 @@ export function openWheel(p: Player) {
   m.button('Suits', 'textures/spidey/items/bnd_mask', () => openSuits(p));
   m.button('Gadgets', MENU + 'g_bomb', () => openGadgets(p));
   m.button('Sagas', ICON + 'sagas', () => openSagas(p));
-  m.button('Moves', ICON + 'powers', () => openPowers(p));
+  m.button(activeCrime(p) ? '§cRadar §l!' : 'Radar', MENU + 'm_reflex', () => openCrimes(p));
   m.button(riftOpen(p) ? 'Rift Travel' : 'Records', ICON + (riftOpen(p) ? 'rift' : 'stats'),
     () => (riftOpen(p) ? openRift(p) : openStats(p)));
   m.button('More', ICON + 'guide', () => openHome(p));
@@ -135,7 +136,7 @@ export function openHome(p: Player) {
   m.button('Symbiote\n§7Tendril powers and Venom Rage', 'textures/spidey/items/ab_symbiote', () => openSymbiote(p));
   m.button('Abilities\n§7Your hotbar abilities', 'textures/spidey/items/ab_swing', () => openAbilities(p));
   m.button('Sagas\n§7Stories & objectives', ICON + 'sagas', () => openSagas(p));
-  m.button('Street Crimes\n§7Stop a crime in progress', MENU + 'm_reflex', () => openCrimes(p));
+  m.button(`${activeCrime(p) ? '§c' : ''}Crime Radar\n§7Crimes and henchmen near you`, MENU + 'm_reflex', () => openCrimes(p));
   m.button('Moves & Controls\n§7Swinging, combat, gadgets', ICON + 'powers', () => openPowers(p));
   if (riftOpen(p)) m.button('Multiverse Rift\n§7Travel between Earths', ICON + 'rift', () => openRift(p));
   m.button('Records\n§7Your hero stats so far', ICON + 'stats', () => openStats(p));
@@ -339,9 +340,11 @@ function openSymbiote(p: Player) {
   if (bonded) {
     lines.push(`§5Symbiote power: §f§l${sel.name}§r`, `§7${sel.desc}`, '',
       '§7Use §fSymbiote§7 (slot 6). §fSneak + use§7 cycles powers.',
-      `§5Corruption ${bar(d.corruption / 100, 14, '§5', '§8')}§7 - big powers feed it. A ringing bell tears it off.`);
+      d.corruption >= 100 ? '§5§lFULLY BONDED§r§7 - no more darkness. A ringing bell still tears it off.'
+        : `§5Bond ${segBar(d.corruption / 100, G.purple, 14)} §f${Math.floor(d.corruption)}%§7 - darkness comes and goes until it is complete.`);
   } else {
-    lines.push('§8Nothing answers.§7 Bond with the symbiote in Saga 2 (Back in Black) or wear the full Symbiote Suit.');
+    lines.push('§8Nothing answers.§7 Symbiote powers work only while you wear the §ffull Symbiote Suit§7 ' +
+      '(mask, chest, legs, boots). Find it in Saga 2 (Back in Black).');
   }
   const m = new Menu('SYMBIOTE').body(lines.join('\n'));
   for (const s of SYM_POWERS) {
@@ -360,17 +363,32 @@ function openSymbiote(p: Player) {
   m.show(p);
 }
 
-// ------------------------------------------------------------------ street crimes
+// ------------------------------------------------------------------ crime radar
+/** The phone's crime radar: a live map (up = where you look), the crime, its crew and their tiers. */
 function openCrimes(p: Player) {
   const d = data(p);
   const c = activeCrime(p);
-  const lines = [badge(p), '',
-    '§7Every few minutes a crime breaks out near you: a mugging, a robbery, a gang fight. A red flare and your',
-    '§7Spider-Sense point the way. Stop them before they get away for §eXP§7 and §6Focus§7.', '',
-    c ? `§c\uE629 IN PROGRESS: §f${c.kind}§7, ${c.dist}m ${c.dir}, ${c.left}/${c.total} crooks left` : '§7No crime right now.',
-    `§7Crimes stopped: §f${d.stats.crimes}`,
-    `§7Random crimes: ${d.settings.crimes ? '§aON' : '§cOFF'}`];
-  const m = new Menu('STREET CRIMES').body(lines.join('\n'));
+  const blips = radarBlips(p, 64);
+  const grid = radarGrid(p, blips);
+  const lines = [badge(p), ''];
+  if (c) {
+    lines.push(`§c\uE629 §l${c.kind.toUpperCase()}§r §7· ${c.threatName}§7 threat`);
+    lines.push(`§f${c.dist}m ${c.rel} §7(${c.dir}) · §f${c.left}/${c.total}§7 left · §f${c.secs}s`);
+    lines.push(`§8${c.blurb}`);
+  } else {
+    lines.push('§7No crime right now. Scanning the streets...');
+  }
+  lines.push('', ...grid.lines);
+  lines.push(`§a■§7 you  §c■§7 crew  §6■§7 others  §8(1 square = ${grid.scale}m)`);
+  if (blips.length) {
+    lines.push('', '§fHENCHMEN');
+    for (const b of blips.slice(0, 6)) lines.push(`${b.crime ? '§c●' : '§6●'} ${b.label} §7${b.dist}m ${relDir(p, b.e.location)}`);
+    if (blips.length > 6) lines.push(`§8+${blips.length - 6} more`);
+  }
+  lines.push('', `§7Crimes stopped: §f${d.stats.crimes}  §7Random crimes: ${d.settings.crimes ? '§aON' : '§cOFF'}`);
+  lines.push('§8Tiers: §7Rookie §aVeteran §6Elite §dEnhanced');
+  const m = new Menu('CRIME RADAR').body(lines.join('\n'));
+  m.button('Refresh\n§7Update the radar', ICON + 'stats', () => openCrimes(p));
   if (!c && d.powers) {
     m.button('Find a crime now\n§7Start one nearby', MENU + 'm_reflex', () => {
       if (!startCrime(p)) tell(p, '§7No crime could start here. Try in an open area in the Overworld.');
@@ -402,7 +420,7 @@ export function openAbilities(p: Player) {
       'your hotbar.');
   for (const a of ABILITIES) {
     if (a.key === 'wheel') continue;
-    const have = a.owned(d);
+    const have = a.owned(d, p);
     const on = abilityShown(d, a.key);
     const state = !have ? '§8LOCKED' : on ? '§aIN HOTBAR' : '§7HIDDEN';
     m.button(`${a.color}§l${a.name}§r  ${state}\n§7${a.short}`, `textures/spidey/items/${a.ids[0].slice(7)}`, () => {
@@ -472,6 +490,10 @@ function openSaga(p: Player, s: Saga) {
   } else if (active) {
     const o = s.objectives[d.obj];
     m.button(`Current objective\n§7${o?.text ?? ''}`, ICON + 'guide', () => tell(p, `§6▶ ${o?.text}\n§7${o?.hint}`));
+    m.button('Skip this step\n§7Only if it is stuck', ICON + 'play', () => {
+      skipObjective(p);
+      tell(p, `§7Skipped: §f${o?.text ?? ''}`);
+    });
     m.button('Abandon saga', ICON + 'close', () => {
       abandonSaga(p);
       tell(p, `§7You stepped away from §f${s.title}§7.`);
@@ -500,7 +522,10 @@ function openPowers(p: Player) {
     '§f  The HUD shows §aSwing Point§f and its distance before you fire.',
     '§f• Keep holding: at the bottom of the arc you speed up; at the end you let go with a flip and',
     '§f  the next web fires by itself, so you chain swings down the street.',
-    '§f• §eLet go§f to fling forward. Steer by looking. §eSneak§f while swinging drops the web.',
+    '§f• §eLet go§f to fling forward. Steer by looking, §estrafe§f for tight corners. §eSneak§f drops the web.',
+    '§f• §eJump§f while swinging: let go with a launch. §bPerfect Release§f: jump as you climb to the',
+    '§f  top of the arc for the biggest boost (still holding use, the next web fires by itself).',
+    '§f• Webs in a row without touching the ground make a §6Chain§f (the HUD shows it and your speed).',
     '§f• §eSneak + use§f: §6Point Launch§f to the spot you look at.',
     '',
     '§6WEB WINGS: §epress jump in mid-air§f to glide. Look down to dive.',
@@ -512,7 +537,7 @@ function openPowers(p: Player) {
   m.button('Combat\n§7Combos, launcher, air combo, takedowns', 'textures/spidey/items/ab_strike', page('COMBAT', [
     '§cSPIDER STRIKE §7(slot 3)',
     '§f• §eattack§f a mob while holding it: a §cStrike§f hit at §edouble damage§f. Keep attacking',
-    '§f  for the combo: jab, hook, kick, uppercut (plain punches build the combo too).',
+    '§f  for the combo: jab, hook, kick, jab, spin kick, uppercut (plain punches build the combo too).',
     '§f• §euse§f: dash to the enemy nearest to where you look and hit.',
     '§f• §esneak + attack§f (or sneak + use): §6Launcher§f (knock them up and follow them).',
     '§f• in the air: §6Air Combo§f, every 4th hit spikes them down.',
@@ -521,7 +546,8 @@ function openPowers(p: Player) {
     '',
     '§fWEB SHOT §7(slot 2): §euse§f = web shot (3 shots = webbed up), §esneak + use§f = Web Strike',
     '§f(zip in with a flying kick). Shots use ammo: §a20+§f webs that reload by themselves.',
-    '§6PERFECT DODGE: §fwhen Spider-Sense flashes §c\u26A0§f, press §ejump§f.',
+    '§6PERFECT DODGE: §fwhen Spider-Sense flashes §c\u26A0§f, press §ejump§f. Hit back within 2 seconds',
+    '§ffor a §6COUNTER§f (heavier, always staggers). §eDouble-tap sneak§f on the ground: quick dodge.',
     '§fEvery hit adds your §cStrength§f bonus. Upgrade it in §eStats§f.',
   ]));
   m.button('Gadgets\n§7Nine web gadgets', MENU + 'g_bomb', page('GADGETS', [
@@ -537,10 +563,10 @@ function openPowers(p: Player) {
     '§f• The §eSpider-Sense§f stat gives earlier warnings, a bigger pulse and auto-dodges.',
   ]));
   m.button('Symbiote & Suit Powers\n§7Tendrils, Venom Rage, suit specials', 'textures/spidey/items/ab_symbiote', page('SYMBIOTE & SUIT POWERS', [
-    '§5SYMBIOTE §7(slot 6, once bonded): §euse§f = selected power, §esneak + use§f = next power.',
+    '§5SYMBIOTE §7(slot 6, only with the full Symbiote Suit on): §euse§f = selected power, §esneak + use§f = next power.',
     ...SYM_POWERS.map((x) => `§5${x.name}§7 (${Math.round(x.cd / 20)}s) - ${x.desc}`),
     '§fThe symbiote is alien: it beats every suit made on Earth (+8 Strength, +8 Durability,',
-    '§f+6 Health ranks), heals you and hardens on impact, but builds §5corruption§f.',
+    '§f+6 Health ranks) and heals you. It bonds while you wear it: darkness comes and goes until the bond is full.',
     '',
     '§6SUIT POWER §7(slot 7): wear a full suit, then use it.',
     ...SUITS.map((x) => `${x.color}${SUIT_POWERS[x.id].name}§8 (${x.name})§7 - ${SUIT_POWERS[x.id].desc}`),
@@ -554,25 +580,45 @@ function openPowers(p: Player) {
   m.show(p);
 }
 
+// segmented glyph bars for each stat (the same pieces as the HUD)
+const STAT_SEG: Record<string, string> = {
+  strength: G.red, durability: G.gold, health: G.green, speed: G.blue, sense: G.purple, webs: G.cyan,
+};
+const RATINGS: [number, string][] = [
+  [0, '§7Rookie'], [15, '§fFriendly'], [35, '§aAmazing'], [60, '§bSpectacular'], [90, '§6Superior'], [120, '§dUnlimited'],
+];
+
+/** Every stat point and the symbiote's boost, as one number and a title. */
+export function heroRating(p: Player): { value: number; title: string } {
+  const d = data(p);
+  const sym = symActive(p, d);
+  const value = STATS.reduce((n, st) => n + rank(d, st.key, sym), 0) + Math.floor(d.hero.level / 2);
+  let title = RATINGS[0][1];
+  for (const [min, t] of RATINGS) if (value >= min) title = t;
+  return { value, title };
+}
+
 export function openUpgrades(p: Player) {
   const d = data(p);
   const h = d.hero;
   if (!d.powers) {
     return noPowers(p, 'STATS');
   }
-  const sym = d.bonded || worn(p).full === 'black';
+  const sym = symActive(p, d);
   const next = h.level >= MAX_LEVEL ? 1 : h.xp / xpToNext(h.level);
+  const hr = heroRating(p);
   const lines = [
-    `§6§lLEVEL ${h.level}§r §7/ ${MAX_LEVEL}   ${bar(next, 16, '§e', '§8')} §7${h.level >= MAX_LEVEL ? 'MAX' : `${h.xp}/${xpToNext(h.level)} XP`}`,
+    `§6§lLEVEL ${h.level}§r §7/ ${MAX_LEVEL}  ${segBar(next, G.gold, 12)} §7${h.level >= MAX_LEVEL ? 'MAX' : `${h.xp}/${xpToNext(h.level)} XP`}`,
+    `§fHERO RATING §l${hr.value}§r ${hr.title}`,
     h.points ? `§e§l${h.points} POINT${h.points === 1 ? '' : 'S'} TO SPEND§r §7- tap a stat to add a point` :
       '§7No points left. Fights, swings, dodges and sagas earn XP; every level = 2 points.',
-    sym ? '§5Symbiote bonded: §d+8 Strength, +8 Durability, +6 Health, +4 Speed, +3 Sense' : '',
+    sym ? '§5Symbiote Suit on: §d+8 Strength, +8 Durability, +6 Health, +4 Speed, +3 Sense' : '',
   ].filter(Boolean);
   const m = new Menu('STATS').body(lines.join('\n'));
   for (const st of STATS) {
     const r = h.ranks[st.key];
     const eff = rank(d, st.key, sym);
-    m.button(`${r >= MAX_RANK ? '§a✔ ' : ''}${st.color}§l${st.name}§r §f${r}§7/${MAX_RANK}${eff !== r ? ` §5+${eff - r}` : ''}  ${bar(r / MAX_RANK, 10, st.color, '§8')}` +
+    m.button(`${st.color}§l${st.name}§r §f${r}§7/${MAX_RANK}${eff !== r ? ` §5+${eff - r}` : ''} ${segBar(r / MAX_RANK, STAT_SEG[st.key], 10)}` +
       `\n§7${statEffect(d, st.key, sym)}`, st.icon, () => openStat(p, st.key));
   }
   if (totalSpent(h) > 0) {
@@ -589,18 +635,19 @@ function openStat(p: Player, key: (typeof STATS)[number]['key']) {
   const d = data(p);
   const h = d.hero;
   const st = STATS.find((x) => x.key === key)!;
-  const sym = d.bonded || worn(p).full === 'black';
+  const sym = symActive(p, d);
   const r = h.ranks[key];
   const now = statEffect(d, key, sym);
   // what one more point would do
   const preview = { ...d, hero: { ...h, ranks: { ...h.ranks, [key]: Math.min(MAX_RANK, r + 1) } } };
   const after = statEffect(preview, key, sym);
   const m = new Menu(st.name.toUpperCase()).body([
-    `${st.color}§l${st.name}§r  §f${r}§7/${MAX_RANK}  ${bar(r / MAX_RANK, 20, st.color, '§8')}`,
+    `${st.color}§l${st.name}§r  §f${r}§7/${MAX_RANK}`,
+    segBar(r / MAX_RANK, STAT_SEG[st.key], 20),
     `§7${st.desc}.`,
     '',
     `§fNow: ${st.color}${now}`,
-    r < MAX_RANK ? `§fNext point: §a${after}` : '§aMaxed out.',
+    r < MAX_RANK ? `§fWith one more point: §a${after}` : '§a§lMAXED OUT',
     '',
     `§7Points to spend: §e${h.points}`,
   ].join('\n'));

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { generateCity, SIZE } from '../../src/citygen.ts';
 
-const Y_MIN = -30, Y_MAX = 110;
+const Y_MIN = -30, Y_MAX = 155; // the game clips at 255 - ORIGIN.y (100)
 const HY = Y_MAX - Y_MIN;
 
 // block -> [base color, pattern, emissive]

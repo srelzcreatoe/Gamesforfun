@@ -57,6 +57,56 @@ def norm(x, peak=0.9):
     return x / m * peak
 
 
+from scipy.signal import lfilter
+
+
+def bandpass(x, freq, q=4.0):
+    """Resonant band-pass (RBJ biquad). freq may be an array: the filter sweeps sample by sample."""
+    f = np.broadcast_to(np.asarray(freq, dtype=float), x.shape)
+    y = np.zeros_like(x)
+    x1 = x2 = y1 = y2 = 0.0
+    for i in range(len(x)):
+        w = 2 * np.pi * min(f[i], SR * 0.45) / SR
+        al = np.sin(w) / (2 * q)
+        a0 = 1 + al
+        b0, b2 = al / a0, -al / a0
+        a1, a2 = -2 * np.cos(w) / a0, (1 - al) / a0
+        yi = b0 * x[i] + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1 = x1, x[i]
+        y2, y1 = y1, yi
+        y[i] = yi
+    return y
+
+
+def sat(x, drive=2.0):
+    """Soft saturation: thickens a hit without clipping."""
+    return np.tanh(x * drive) / np.tanh(drive)
+
+
+def room(x, size=0.25, mix=0.25, tail=0.6):
+    """A small Schroeder room: four combs and two all-passes. Pads the sound with `tail` seconds."""
+    x = np.concatenate([x, np.zeros(int(SR * tail))])
+    wet = np.zeros_like(x)
+    for ms, g in ((29.7, 0.78), (37.1, 0.76), (41.1, 0.74), (43.7, 0.72)):
+        dl = int(SR * ms / 1000 * (0.6 + size))
+        a = np.zeros(dl + 1)
+        a[0], a[dl] = 1, -g
+        wet += lfilter([1], a, x)
+    for ms, g in ((5.0, 0.7), (1.7, 0.7)):
+        dl = int(SR * ms / 1000)
+        b = np.zeros(dl + 1)
+        b[0], b[dl] = -g, 1
+        a = np.zeros(dl + 1)
+        a[0], a[dl] = 1, -g
+        wet = lfilter(b, a, wet)
+    wet = lowpass(wet, 5000)
+    return x * (1 - mix) + wet / (np.max(np.abs(wet)) or 1) * np.max(np.abs(x)) * mix
+
+
+def decay(tt, tau):
+    return np.exp(-tt / tau)
+
+
 def save(name, x):
     os.makedirs(OUT, exist_ok=True)
     wav = os.path.join(OUT, name + '.wav')
@@ -72,26 +122,33 @@ def save(name, x):
 
 
 def thwip():
-    d = 0.22
-    n = noise(d)
-    cut = np.linspace(9000, 1200, len(n))
-    x = lowpass(n, cut) * env(len(n), 0.002, 0.06)
-    x += 0.35 * sweep(2400, 600, d) * env(len(n), 0.001, 0.03)
-    return x
+    # the shot: a resonant hiss sweeping down fast, a tight tonal "tw", and the web sticking
+    d = 0.26
+    tt = t(d)
+    hiss = bandpass(noise(d), 6500 * np.exp(-tt / 0.05) + 900, q=2.5) * (np.minimum(1, tt / 0.003) * decay(tt, 0.055))
+    tw = np.sin(2 * np.pi * np.cumsum(2600 * np.exp(-tt / 0.02) + 420) / SR) * decay(tt, 0.025)
+    stick = highpass(noise(d), 3000) * np.exp(-np.maximum(0, tt - 0.12) / 0.006) * (tt > 0.12)
+    return room(sat(hiss * 1.6 + 0.45 * tw + 0.25 * stick, 1.6), 0.1, 0.12, 0.15)
 
 
 def swing():
-    d = 0.7
-    n = noise(d)
+    # the web going taut and the air rushing past: a stretch creak under a rising and falling whoosh
+    d = 0.8
     tt = t(d)
-    cut = 300 + 1800 * np.sin(np.pi * tt / d) ** 2
-    return lowpass(n, cut) * np.sin(np.pi * tt / d) ** 1.5
+    shape = np.sin(np.pi * tt / d) ** 1.5
+    air = bandpass(noise(d), 350 + 2200 * np.sin(np.pi * tt / d) ** 2, q=1.4) * shape
+    creak = bandpass(noise(d), 260 + 90 * np.sin(2 * np.pi * 7 * tt), q=9) * decay(tt, 0.12) * 0.8
+    snap = np.sin(2 * np.pi * np.cumsum(180 + 900 * decay(tt, 0.01)) / SR) * decay(tt, 0.03) * 0.5
+    return room(air * 1.4 + creak + snap, 0.3, 0.15, 0.2)
 
 
 def zip_():
-    d = 0.35
-    x = lowpass(noise(d), np.linspace(2000, 8000, int(SR * d))) * env(int(SR * d), 0.01, 0.2)
-    return x + 0.3 * sweep(300, 1600, d) * env(int(SR * d), 0.01, 0.15)
+    # zipping up the web line: a rising whirr with a hiss
+    d = 0.4
+    tt = t(d)
+    whirr = bandpass(noise(d), 600 + 3500 * (tt / d) ** 1.5, q=6) * np.minimum(1, tt / 0.02) * decay(tt, 0.25)
+    tone = np.sin(2 * np.pi * np.cumsum(300 + 1500 * (tt / d)) / SR) * decay(tt, 0.2) * 0.3
+    return room(whirr * 1.6 + tone, 0.15, 0.12, 0.15)
 
 
 def sense():
@@ -270,27 +327,32 @@ def boss_music():
 
 # ---------------------------------------------------------------- combat & movement (v1.1)
 def punch():
-    d = 0.18
+    # a body thump, a leathery smack and a snap on top, saturated, in a small room
+    d = 0.22
     tt = t(d)
-    body = np.sin(2 * np.pi * (90 + 160 * np.exp(-tt / 0.02)) * tt) * np.exp(-tt / 0.05)
-    slap = highpass(noise(d), 1800) * np.exp(-tt / 0.012)
-    return body + 0.6 * slap
+    body = np.sin(2 * np.pi * np.cumsum(55 + 170 * decay(tt, 0.018)) / SR) * decay(tt, 0.06)
+    smack = bandpass(noise(d), 1400, q=1.2) * decay(tt, 0.02)
+    snap = highpass(noise(d), 4000) * decay(tt, 0.006)
+    return room(sat(body * 1.2 + 0.8 * smack + 0.5 * snap, 2.5), 0.15, 0.18, 0.25)
 
 
 def kick_hit():
-    d = 0.3
+    d = 0.32
     tt = t(d)
-    body = np.sin(2 * np.pi * (60 + 140 * np.exp(-tt / 0.03)) * tt) * np.exp(-tt / 0.09)
-    crack = highpass(noise(d), 1200) * np.exp(-tt / 0.02)
-    return body + 0.7 * crack
+    body = np.sin(2 * np.pi * np.cumsum(45 + 150 * decay(tt, 0.025)) / SR) * decay(tt, 0.09)
+    smack = bandpass(noise(d), 1100, q=1.0) * decay(tt, 0.03)
+    crack = highpass(noise(d), 3000) * decay(tt, 0.012)
+    return room(sat(body * 1.3 + 0.9 * smack + 0.6 * crack, 3.0), 0.2, 0.2, 0.3)
 
 
 def whoosh():
-    d = 0.35
-    n = noise(d)
+    # air tearing past: a resonant band sweeping up and back down, like something flying by
+    d = 0.42
     tt = t(d)
-    cut = 300 + 3200 * np.sin(np.pi * tt / d) ** 2
-    return lowpass(n, cut) * np.sin(np.pi * tt / d) ** 2
+    shape = np.sin(np.pi * tt / d) ** 2
+    a = bandpass(noise(d), 300 + 2600 * np.sin(np.pi * tt / d) ** 3, q=1.8) * shape
+    b = lowpass(noise(d), 500) * shape * 0.5
+    return room(a * 1.5 + b, 0.2, 0.12, 0.15)
 
 
 def combo():
@@ -301,20 +363,23 @@ def combo():
 
 
 def heavy_impact():
-    d = 1.2
+    # a finisher: a sub drop, a boom with a crack on top, debris settling, and a big room
+    d = 1.0
     tt = t(d)
-    sub = np.sin(2 * np.pi * (40 + 120 * np.exp(-tt / 0.06)) * tt) * np.exp(-tt / 0.35)
-    debris = lowpass(noise(d), 1500) * np.exp(-tt / 0.25)
-    crack = highpass(noise(d), 2500) * np.exp(-tt / 0.03)
-    return sub + 0.5 * debris + 0.6 * crack
+    sub = np.sin(2 * np.pi * np.cumsum(32 + 110 * decay(tt, 0.05)) / SR) * decay(tt, 0.3)
+    boom = bandpass(noise(d), 180, q=0.9) * decay(tt, 0.12) * 1.4
+    crack = highpass(noise(d), 2500) * decay(tt, 0.02)
+    debris = bandpass(noise(d), 2400, q=0.8) * decay(np.maximum(0, tt - 0.05), 0.2) * (tt > 0.05) * 0.35
+    return room(sat(sub * 1.4 + boom + 0.8 * crack + debris, 2.2), 0.45, 0.28, 0.7)
 
 
 def web_bomb():
-    d = 0.6
+    # a pop, then webbing spraying out in every direction
+    d = 0.7
     tt = t(d)
-    pop = np.sin(2 * np.pi * (300 * np.exp(-tt / 0.05) + 80) * tt) * np.exp(-tt / 0.08)
-    spray = lowpass(noise(d), np.linspace(8000, 900, len(tt))) * np.exp(-tt / 0.2)
-    return pop + 0.8 * spray
+    pop = np.sin(2 * np.pi * np.cumsum(90 + 420 * decay(tt, 0.03)) / SR) * decay(tt, 0.08)
+    spray = bandpass(noise(d), 7000 * decay(tt, 0.15) + 900, q=1.5) * decay(tt, 0.22)
+    return room(sat(pop * 1.2 + spray * 1.3, 1.8), 0.3, 0.2, 0.3)
 
 
 def blossom():
@@ -347,9 +412,14 @@ def surge():
 
 
 def glide():
-    d = 1.5
+    # steady wind with slow gusts (also the rush of air at speed)
+    d = 1.4
     tt = t(d)
-    return lowpass(noise(d), 500 + 300 * np.sin(2 * np.pi * 0.7 * tt) ** 2) * np.minimum(1, tt / 0.3) * np.minimum(1, (d - tt) / 0.4)
+    gust = 0.6 + 0.4 * np.sin(2 * np.pi * 0.9 * tt) * np.sin(2 * np.pi * 0.37 * tt + 1)
+    w = bandpass(noise(d), 500 + 600 * gust, q=0.9) * gust
+    hi = bandpass(noise(d), 2400 + 800 * gust, q=2.0) * gust * 0.25
+    edge = np.minimum(1, tt / 0.25) * np.minimum(1, (d - tt) / 0.35)
+    return (w + hi) * edge
 
 
 def heartbeat():

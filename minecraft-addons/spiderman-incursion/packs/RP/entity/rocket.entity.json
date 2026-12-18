@@ -1,0 +1,28 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:rocket",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/rocket"
+      },
+      "geometry": {
+        "default": "geometry.spidey.rocket"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "fly": "animation.spidey.rocket.fly"
+      },
+      "scripts": {
+        "animate": [
+          "fly"
+        ]
+      }
+    }
+  }
+}

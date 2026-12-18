@@ -41,7 +41,7 @@ export const SUITS: SuitDef[] = [
       'hits like a truck. It also wants to stay, forever.',
     perks: ['Strength IV', 'Resistance III', 'Regeneration', '+4 Strength/Durability/Health ranks', 'Speed II',
       'Jump Boost III', '+40% swing speed', 'Symbiote powers: Lash, Yank, Explosion, Venom Rage',
-      'Builds symbiote corruption'],
+      'Bonds with you while worn (darkness until fully bonded)'],
     speed: 1, jump: 2, strength: 3, resist: 2, swing: 1.4, dodge: 0.75,
   },
   {
@@ -73,6 +73,14 @@ export interface Worn {
   pieces: number;     // number of suit pieces worn (any suit)
   mask?: SuitId;
   counts: Record<string, number>;
+}
+
+/**
+ * The symbiote works only while you wear all four pieces of its suit (and have spider powers).
+ * Take any piece off and its powers, boosts and dark webs are gone until you put it back on.
+ */
+export function symActive(p: Player, d: { powers: boolean }): boolean {
+  return d.powers && worn(p).full === 'black';
 }
 
 export function worn(p: Player): Worn {

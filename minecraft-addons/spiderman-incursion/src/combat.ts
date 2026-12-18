@@ -5,8 +5,8 @@ import { hasSkill } from './perks';
 import { act } from './pose';
 import { addFocus, aimTarget, diveSlam, hostilesNear, isShootable, setVelocity, state, webbedLevel } from './powers';
 import { addXp, knockScale, meleeBonus } from './stats';
-import { worn } from './suits';
-import { actionbar, cmd, particle, psound, rand, safe, sound, V, valid, yawDir } from './util';
+import { symActive } from './suits';
+import { actionbar, cmd, effect, particle, psound, rand, safe, sound, V, valid, yawDir } from './util';
 
 /**
  * Melee. Every punch with powers is part of a combo, and every hit deals extra damage from your
@@ -33,11 +33,11 @@ export function comboCount(p: Player): number {
   if (!c) return 0;
   return system.currentTick - c.last > comboWindow(data(p)) ? 0 : c.n;
 }
-const GROUND = ['jab', 'hook', 'kick', 'uppercut'];
+const GROUND = ['jab', 'hook', 'kick', 'jab', 'spin_kick', 'uppercut'];
 const AIR = ['kick', 'spin_kick', 'hook', 'kick'];
 
 function symbiote(p: Player, d: PData) {
-  return d.bonded || worn(p).full === 'black';
+  return symActive(p, d);
 }
 
 function hpOf(e: Entity) {
@@ -100,6 +100,23 @@ export interface HitOptions {
   strike?: boolean;
 }
 
+/**
+ * A heavy hit: a flash at the point of impact, a screen shake, and a two-tick freeze on the target
+ * (hit-stop) before the knockback sends it flying.
+ */
+function heavyImpact(p: Player, target: Entity, at: Vector3, sym: boolean, launch: () => void, shake = 0.22) {
+  particle(p.dimension, 'spidey:impact_flash', at);
+  particle(p.dimension, sym ? 'spidey:hit_spark_dark' : 'spidey:hit_spark', at);
+  particle(p.dimension, sym ? 'spidey:shockwave_dark' : 'spidey:shockwave', target.location);
+  sound(p.dimension, 'spidey.heavy_impact', at, 1, rand(1.0, 1.25));
+  safe(() => cmd(p, `camerashake add @s ${shake} 0.14 positional`));
+  if (valid(target)) {
+    safe(() => target.clearVelocity());
+    effect(target, 'slowness', 3, 9);
+  }
+  system.runTimeout(launch, 2);
+}
+
 export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
   const d = data(p);
   if (!d.powers || !valid(target) || !isShootable(target)) return;
@@ -113,7 +130,10 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
   combos.set(p.id, c);
 
   const sym = symbiote(p, d);
-  const bonus = meleeBonus(d, sym) * damageMult(p, d);
+  // the first hit after a perfect dodge is a counter: heavier, and it always staggers
+  const counter = now <= s.counterUntil;
+  if (counter) s.counterUntil = 0;
+  const bonus = meleeBonus(d, sym) * damageMult(p, d) * (counter ? 1.6 : 1);
   const kbScale = knockScale(d, sym);
   const dir = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
   const hp = hpOf(target);
@@ -169,11 +189,9 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
     const move = AIR[(c.n - 1) % AIR.length];
     act(p, move);
     const finisher = c.n % 4 === 0;
-    if (finisher) {
-      knock(target, dir, 1.4 * kbScale, -0.9);
+    if (finisher || counter) {
       deal(1.5);
-      sound(p.dimension, 'spidey.heavy_impact', hitAt, 0.8, 1.3);
-      safe(() => cmd(p, 'camerashake add @s 0.2 0.15 positional'));
+      heavyImpact(p, target, hitAt, sym, () => knock(target, dir, 1.4 * kbScale, -0.9));
     } else {
       knock(target, dir, 0.12, boss ? 0.1 : 0.32);
       deal(0.8);
@@ -184,21 +202,25 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
     }
     particle(p.dimension, spark, hitAt);
     addFocus(p, 6);
-    comboText(p, c.n, finisher ? 'SPIKE' : 'AIR');
+    comboText(p, c.n, counter ? 'COUNTER' : finisher ? 'SPIKE' : 'AIR');
     return;
   }
   // Ground string
   const move = GROUND[(c.n - 1) % GROUND.length];
   act(p, move);
-  if (move === 'uppercut') {
-    knock(target, dir, 0.9 * kbScale, boss ? 0.35 : 0.75);
+  if (move === 'uppercut' || counter) {
     deal(1.6);
+    heavyImpact(p, target, hitAt, sym, () => knock(target, dir, 0.9 * kbScale, boss ? 0.35 : 0.75));
+    addFocus(p, counter ? 15 : 8);
+    addXp(p, counter ? 3 : 1);
+  } else if (move === 'spin_kick') {
+    knock(target, dir, 1.0 * kbScale, 0.3);
+    deal(1.3);
+    particle(p.dimension, 'spidey:impact_flash', hitAt);
     particle(p.dimension, spark, hitAt);
-    particle(p.dimension, 'spidey:shockwave', target.location);
-    sound(p.dimension, 'spidey.heavy_impact', hitAt, 0.8, 1.2);
-    safe(() => cmd(p, 'camerashake add @s 0.15 0.2 positional'));
-    addFocus(p, 8);
-    addXp(p, 1);
+    sound(p.dimension, 'spidey.kick_hit', hitAt, 1, 0.85);
+    sound(p.dimension, 'spidey.whoosh', p.location, 0.6, 1.3);
+    addFocus(p, 6);
   } else {
     knock(target, dir, (move === 'kick' ? 0.75 : 0.4) * kbScale, 0.2);
     deal(move === 'kick' ? 1.2 : 1);
@@ -206,7 +228,7 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
     sound(p.dimension, move === 'kick' ? 'spidey.kick_hit' : 'spidey.punch', hitAt, 0.9, rand(0.95, 1.15));
     addFocus(p, 5);
   }
-  comboText(p, c.n);
+  comboText(p, c.n, counter ? 'COUNTER' : undefined);
 }
 
 // ------------------------------------------------------------------ Spider Strike ability

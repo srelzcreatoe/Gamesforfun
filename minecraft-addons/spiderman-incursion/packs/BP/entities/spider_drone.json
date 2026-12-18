@@ -23,6 +23,29 @@
           ],
           "default": 0.0,
           "client_sync": true
+        },
+        "spidey:slot": {
+          "type": "int",
+          "range": [
+            0,
+            5
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "spidey:mounted": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        },
+        "spidey:pyaw": {
+          "type": "float",
+          "range": [
+            -180.0,
+            180.0
+          ],
+          "default": 0.0,
+          "client_sync": true
         }
       }
     },
@@ -30,6 +53,7 @@
       "minecraft:type_family": {
         "family": [
           "spider_drone",
+          "spidey_fx",
           "inanimate",
           "spidey_prop"
         ]

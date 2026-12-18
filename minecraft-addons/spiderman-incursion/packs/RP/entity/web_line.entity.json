@@ -26,7 +26,9 @@
           "aim"
         ],
         "pre_animation": [
-          "v.k = math.clamp(q.delta_time * 16.0, 0.0, 1.0);",
+          "v.py = (v.pinit ?? 0.0) ? v.py + (q.property('spidey:pyaw') - v.py - 360.0 * math.round((q.property('spidey:pyaw') - v.py) / 360.0)) * math.clamp(q.delta_time * 24.0, 0.0, 1.0) : q.property('spidey:pyaw');",
+          "v.pinit = 1.0;",
+          "v.k = math.clamp(q.delta_time * (q.property('spidey:from') > 0 ? 30.0 : 16.0), 0.0, 1.0);",
           "v.lx = (v.init ?? 0.0) ? v.lx + (q.property('spidey:dx') - v.lx) * v.k : q.property('spidey:dx');",
           "v.ly = (v.init ?? 0.0) ? v.ly + (q.property('spidey:dy') - v.ly) * v.k : q.property('spidey:dy');",
           "v.lz = (v.init ?? 0.0) ? v.lz + (q.property('spidey:dz') - v.lz) * v.k : q.property('spidey:dz');",

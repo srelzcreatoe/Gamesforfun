@@ -7,21 +7,22 @@ import { progress } from './bus';
 import { abort as abortCinematic, biteScene, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
 import { dropBuffs } from './buffs';
 import { dropCombat, killXp, onMeleeHit, strikePress } from './combat';
-import { activeCrime, dropCrime, startCrime, tickCrimes } from './crimes';
+import { activeCrime, dropCrime, radarBlips, radarGrid, startCrime, tickCrimes } from './crimes';
+import { henchDebug, onAmmoSpawn, onHenchAmmo, onHenchHit, onHenchHurt, onHenchSpawn, setupHench, tickRockets } from './enemies';
 import { dropHud, tickHud } from './hud';
 import {
   absorbHit, onKitDeath, ammo, cooldown, dropKit, focusHeal, resetCooldowns, selectedGadget, selectedSym, selectGadget, shieldState,
   tickKit, useGadget, useSuitPower, useSymbiote, webShotAbility,
 } from './kit';
-import { sweepProps } from './lines';
+import { dropAttach, sweepProps, tickAttach } from './lines';
 import { forgetEffects } from './effects';
 import { dropMusic, noteSwing, tickMusic } from './music';
 import { dropPose } from './pose';
 import { addXp, spend } from './stats';
 import { data, flush, forget, save, StatKey, wdata, wsave } from './data';
 import {
-  buildCity, enterCity, ensureCityEntities, exitCity, inCity, onCityDeath, removeFog, tickCityPlayer, tickRifts,
-  toWorld, ORIGIN,
+  buildCity, CITY_DIM, endDim, enterCity, ensureCityEntities, exitCity, inCity, onCityDeath, removeFog, tickCityPlayer,
+  tickRifts, toWorld, ORIGIN,
 } from './incursion';
 import {
   bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, tickMutation,
@@ -30,10 +31,10 @@ import {
   aimTarget, dropState, NOT_TARGETS, onButton, onPlayerHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
   useWebTool, WEB_TOOLS, webPress, webRelease,
 } from './powers';
-import { checkState, completeAll, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
-import { giveSuit, SuitId, worn } from './suits';
+import { checkState, completeAll, currentObjective, dropSaga, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
+import { forceWear, giveSuit, stripSuit, SuitId, symActive, worn } from './suits';
 import { openHome, openWheel } from './ui';
-import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid } from './util';
+import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid, yawDir } from './util';
 
 const NOT_ENEMIES = NOT_TARGETS;
 const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minecraft:ghast', 'minecraft:phantom', 'minecraft:shulker']);
@@ -42,7 +43,7 @@ const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minec
 const lastUse = new Map<string, number>();
 
 /** Shown in chat when you join: if you don't see it, the world is running an older copy of the add-on. */
-export const ADDON_VERSION = '2.0.1';
+export const ADDON_VERSION = '2.1.0';
 
 const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS])];
 
@@ -170,6 +171,8 @@ world.afterEvents.itemCompleteUse.subscribe((ev) => {
 // ------------------------------------------------------------------ combat
 world.afterEvents.entityHurt.subscribe((ev) => {
   const e = ev.hurtEntity;
+  // a player who just left (or a mob just removed) can still have a hurt event queued
+  if (!valid(e)) return;
   const src = ev.damageSource;
   const attacker = src.damagingEntity;
   if (e.typeId === 'minecraft:player') {
@@ -192,11 +195,13 @@ world.afterEvents.entityHurt.subscribe((ev) => {
         actionbar(p, '§8The goo recoils from you. It wants someone... special.');
       }
     }
+    if (attacker?.typeId === 'spidey:thug') onHenchHit(p, attacker);
     if (absorbHit(p, ev.damage, src.cause)) return;
     onPlayerHurt(p, src.cause, ev.damage, attacker);
     return;
   }
-  if (safe(() => e.matches({ families: ['spidey_boss'] }), false) || e.typeId === 'spidey:venom') onBossHurt(e, attacker);
+  if (e.typeId === 'spidey:thug') onHenchHurt(e, attacker, ev.damage);
+  if (safe(() => e.matches({ families: ['spidey_boss'] }), false) || e.typeId === 'spidey:venom') onBossHurt(e, attacker, ev.damage);
 });
 
 function killer(src: { damagingEntity?: Entity; damagingProjectile?: Entity }): Player | undefined {
@@ -211,14 +216,17 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const where: Vector3 = safe(() => dead.location) ?? V.zero();
   const dim = safe(() => dead.dimension);
   forgetBrain(safe(() => dead.id) ?? '');
-  if (type === 'minecraft:player') onKitDeath(safe(() => dead.id) ?? '');
+  if (type === 'minecraft:player') {
+    onKitDeath(safe(() => dead.id) ?? '');
+    dropAttach(safe(() => dead.id) ?? '');
+  }
   if (dim) {
     if (type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool') onBossDeath(type, where, dim);
     if (type === 'spidey:venom') {
       for (const p of safe(() => dim.getPlayers({ location: where, maxDistance: 64 }), []) ?? []) progress(p, 'venom_dead');
     }
   }
-  if (dim?.id === 'minecraft:the_end') onCityDeath(type, where);
+  if (dim?.id === CITY_DIM) onCityDeath(type, where);
   const p = killer(ev.damageSource);
   if (!p) return;
   const d = data(p);
@@ -232,22 +240,43 @@ world.afterEvents.entityDie.subscribe((ev) => {
   progress(p, 'kill');
   if (type === 'spidey:thug') progress(p, 'thug');
   const w = worn(p);
-  if (w.full === 'black' || d.bonded) {
+  if (w.full === 'black') {
     progress(p, 'kill_black');
-    d.corruption = Math.min(100, d.corruption + 2);
+    if (d.corruption < 100) d.corruption = Math.min(100, d.corruption + 2);
   }
   if (w.full === 'multiverse') effect(p, 'regeneration', 60, 1);
 });
 
 // the projectile may already be gone when these fire: only read what the event itself carries
+// henchmen: a fresh one gets a look and a tier (spawners that pick their own set them first); rockets get trails
+world.afterEvents.entitySpawn.subscribe((ev) => {
+  const e = ev.entity;
+  const type = safe(() => e.typeId);
+  if (type === 'spidey:thug') {
+    onHenchSpawn(e);
+  } else if (type === 'spidey:rocket' || type === 'spidey:hench_bullet') onAmmoSpawn(e);
+});
+
+const HENCH_AMMO = new Set(['spidey:hench_bullet', 'spidey:rocket']);
+
 world.afterEvents.projectileHitEntity.subscribe((ev) => {
-  if (safe(() => ev.projectile.typeId) !== 'spidey:web_ball') return;
+  const type = safe(() => ev.projectile.typeId) ?? '';
+  if (HENCH_AMMO.has(type)) {
+    onHenchAmmo(type, ev.source, ev.dimension, safe(() => ev.getEntityHit().entity), ev.location);
+    return;
+  }
+  if (type !== 'spidey:web_ball') return;
   const hit = safe(() => ev.getEntityHit().entity);
   onWebBallHit(safe(() => ev.projectile.id) ?? '', ev.source, ev.dimension, hit, ev.location);
 });
 
 world.afterEvents.projectileHitBlock.subscribe((ev) => {
-  if (safe(() => ev.projectile.typeId) !== 'spidey:web_ball') return;
+  const type = safe(() => ev.projectile.typeId) ?? '';
+  if (HENCH_AMMO.has(type)) {
+    onHenchAmmo(type, ev.source, ev.dimension, undefined, ev.location);
+    return;
+  }
+  if (type !== 'spidey:web_ball') return;
   onWebBallHit(safe(() => ev.projectile.id) ?? '', ev.source, ev.dimension, undefined, ev.location);
 });
 
@@ -291,6 +320,9 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
     dropBuffs(id);
     dropHud(id);
     dropCrime(id);
+    dropSaga(id);
+    dropAttach(id);
+    lastSuit.delete(id);
     dropMusic(id);
     forgetEffects(id);
     forget(id);
@@ -298,6 +330,7 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
 });
 
 // ------------------------------------------------------------------ main loop
+const lastSuit = new Map<string, string>();
 system.runInterval(() => {
   const t = system.currentTick;
   for (const p of players()) {
@@ -313,6 +346,15 @@ system.runInterval(() => {
         ensureAbilities(p);
       }
       if (t % 4 === 0) tickHud(p);
+      tickAttach(p);
+      // putting a full suit on or taking it off changes the abilities (the symbiote's): update at once
+      if (t % 5 === 0) {
+        const full = worn(p).full ?? '';
+        if (lastSuit.get(p.id) !== full) {
+          lastSuit.set(p.id, full);
+          ensureAbilities(p);
+        }
+      }
       if (t % 20 === 0) tickCrimes(p);
     } catch (e) {
       console.warn(`[spidey] player tick: ${e}`);
@@ -321,6 +363,7 @@ system.runInterval(() => {
   if (t % 2 === 0) tickBosses();
   if (t % 5 === 0) tickRifts();
   tickMeteors();
+  tickRockets();
   if (t % 1200 === 0) randomThugNight();
 }, 1);
 
@@ -330,7 +373,7 @@ function music(p: Player) {
   const venom = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 48, type: 'spidey:venom' }), []) ?? [];
   const boss = [...near, ...venom].some((e) => e.typeId !== 'spidey:incursion_core' ||
     safe(() => e.getProperty('spidey:shield')) === false);
-  tickMusic(p, { boss, city: inCity(p), symbiote: d.bonded || worn(p).full === 'black', saga: d.saga });
+  tickMusic(p, { boss, city: inCity(p), symbiote: symActive(p, d), saga: d.saga });
 }
 
 // ------------------------------------------------------------------ debug / test commands
@@ -354,6 +397,32 @@ system.afterEvents.scriptEventReceive.subscribe((ev) => {
 
 function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: string) => void) {
   switch (cmd) {
+    case 'hench': {
+      // spawn a henchman: hench <variant 0-6> <tier 1-4> [distance]
+      if (!p) return;
+      const v = Number(args[0] ?? 0), t = Number(args[1] ?? 1), dist = Number(args[2] ?? 6);
+      const f = yawDir(p.getRotation().y);
+      const e = p.dimension.spawnEntity('spidey:thug', V.add(p.location, { x: f.x * dist, y: 0.2, z: f.z * dist }));
+      setupHench(e, { variant: v, tier: t });
+      system.runTimeout(() => {
+        if (!valid(e)) return log('hench gone');
+        const hp = e.getComponent('minecraft:health');
+        log(`hench v=${e.getProperty('spidey:variant')} t=${e.getProperty('spidey:tier')} hp=${hp?.currentValue}/${hp?.effectiveMax} ` +
+          `name=${e.nameTag} speed=${e.getComponent('minecraft:movement')?.defaultValue} id=${e.id}`);
+      }, 5);
+      return;
+    }
+    case 'radar': {
+      if (!p) return;
+      const blips = radarBlips(p, 64);
+      const g = radarGrid(p, blips);
+      const c = activeCrime(p);
+      log(`radar crime=${c ? `${c.kind} threat=${c.threat} ${c.dist}m ${c.rel} ${c.left}/${c.total} ${c.secs}s` : 'none'} blips=${blips.length} scale=${g.scale}`);
+      for (const l of g.lines) log('  ' + l.replace(/§0■/g, '.').replace(/§8■/g, ':').replace(/§a■/g, 'P').replace(/§c■/g, 'X').replace(/§6■/g, 'o').replace(/§e■/g, '*'));
+      for (const b of blips.slice(0, 8)) log(`  ${b.crime ? 'CREW' : 'other'} ${b.label} ${b.dist}m ${henchDebug(b.e)}`);
+      log(`crimes stopped=${data(p).stats.crimes}`);
+      return;
+    }
     case 'city': {
       const t0 = Date.now();
       buildCity(() => log(`city ready after ${Date.now() - t0} ms`));
@@ -369,7 +438,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       return;
     }
     case 'citycheck': {
-      const end = world.getDimension('the_end');
+      const end = endDim();
       const probes: [string, Vector3][] = [
         ['street', { x: 40, y: 0, z: 40 }], ['arrival', { x: 6, y: 0, z: 75 }], ['bridge', { x: 6, y: 0, z: 76 }],
         ['arena', { x: 96, y: 0, z: 96 }], ['church', { x: 8, y: 30, z: 96 }], ['bell', { x: 8, y: 31, z: 96 }],
@@ -514,7 +583,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       }
       return log('all sagas complete');
     case 'crime':
-      if (p) log(`crime started: ${startCrime(p)}`);
+      if (p) log(`crime started: ${startCrime(p, args.join(' ') || undefined)} ${JSON.stringify(activeCrime(p) ? { ...activeCrime(p), crooks: activeCrime(p)?.crooks.length } : null)}`);
       return;
     case 'use': {
       // use an ability by key: use webs|strike|gadgets|sense|symbiote|power [sneak]
@@ -606,6 +675,42 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'suit':
       if (p) giveSuit(p, (args[0] ?? 'bnd') as SuitId);
       return log('suit given');
+    case 'wear':
+      if (p) forceWear(p, (args[0] ?? 'black') as SuitId);
+      return log(`wearing ${args[0] ?? 'black'}`);
+    case 'strip':
+      if (p) log(`took off ${stripSuit(p, (args[0] ?? 'black') as SuitId, true)} pieces`);
+      return;
+    case 'bondpct':
+      if (p) {
+        const d = data(p);
+        if (args[0]) {
+          d.corruption = Number(args[0]);
+          save(p);
+        }
+        log(`bond=${d.corruption.toFixed(1)} symActive=${symActive(p, d)} darkness=${!!p.getEffect('darkness')} ` +
+          `symItem=${(() => { const inv = p.getComponent('minecraft:inventory')?.container; if (!inv) return false; for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === 'spidey:ab_symbiote') return true; return false; })()}`);
+      }
+      return;
+    case 'riders': {
+      // every effect near the player: where it sits in the player's frame, how it is turned, what it rides
+      if (!p) return;
+      const yaw = p.getRotation().y;
+      const yr = yaw * Math.PI / 180;
+      const list = p.dimension.getEntities({ location: p.location, maxDistance: 6, families: ['spidey_fx'] })
+        .concat(p.dimension.getEntities({ location: p.location, maxDistance: 6, families: ['aura'] }));
+      for (const e of list) {
+        const dx = e.location.x - p.location.x;
+        const dz = e.location.z - p.location.z;
+        const right = -(dx * Math.cos(yr) + dz * Math.sin(yr));
+        const fwd = -dx * Math.sin(yr) + dz * Math.cos(yr);
+        const on = e.getComponent('minecraft:riding')?.entityRidingOn;
+        log(`${e.typeId} right=${right.toFixed(2)} up=${(e.location.y - p.location.y).toFixed(2)} fwd=${fwd.toFixed(2)} ` +
+          `yaw=${e.getRotation().y.toFixed(0)} (player ${yaw.toFixed(0)}) on=${on?.typeId ?? 'none'}`);
+      }
+      if (!list.length) log('no effects near the player');
+      return;
+    }
     case 'saga':
       if (p) {
         startSaga(p, Number(args[0] ?? 1));
@@ -616,6 +721,23 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
         }
       }
       return log(`saga ${args[0]}`);
+    case 'obj':
+      // the saga step you're on: obj
+      if (p) {
+        const d = data(p);
+        const o = currentObjective(d);
+        log(`saga=${d.saga} obj=${d.obj} prog=${d.prog}/${o?.goal ?? '-'} ${o?.text ?? '(none)'} bonded=${d.bonded} done=${d.done.join(',')}`);
+      }
+      return;
+    case 'unbond':
+      // the symbiote slips off without a bell (tests the saga keeping itself possible)
+      if (p) {
+        const d = data(p);
+        d.bonded = false;
+        save(p);
+        stripSuit(p, 'black', false);
+      }
+      return log('unbonded');
     case 'enter':
       if (p) enterCity(p);
       return log('enter city');

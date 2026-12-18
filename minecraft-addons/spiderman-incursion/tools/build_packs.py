@@ -17,9 +17,9 @@ ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [2, 0, 1]
+VERSION = [2, 1, 0]
 VERSION_TEXT = '.'.join(map(str, VERSION))
-MIN_ENGINE = [1, 21, 130]
+MIN_ENGINE = [1, 26, 30]
 ITEM_FMT = '1.21.60'
 ENTITY_FMT = '1.21.60'
 
@@ -70,7 +70,7 @@ def manifests():
         ],
         'dependencies': [
             {'uuid': uid('rp-header'), 'version': VERSION},
-            {'module_name': '@minecraft/server', 'version': '2.4.0'},
+            {'module_name': '@minecraft/server', 'version': '2.8.0'},
             {'module_name': '@minecraft/server-ui', 'version': '2.0.0'},
         ],
         'metadata': {'authors': ['Fan-made add-on'], 'license': 'Fan project - free, non-commercial'},
@@ -360,7 +360,7 @@ def loot():
 
 # ---------------------------------------------------------------- entities (behavior)
 def prop_anim():
-    return {'spidey:anim': {'type': 'int', 'range': [0, 8], 'default': 0, 'client_sync': True}}
+    return {'spidey:anim': {'type': 'int', 'range': [0, 15], 'default': 0, 'client_sync': True}}
 
 
 def base_entity(ident, comps, props=None, spawnable=True, summonable=True, groups=None, events=None,
@@ -445,7 +445,13 @@ def inanimate(family, size, extra=None):
     return c
 
 
-def projectile(family, dmg, power, gravity, size=0.25):
+# Things a shot flies straight through: other shots and the add-on's effect entities.
+PASS_THROUGH = ['spidey:' + n for n in ('web_ball', 'bullet', 'hench_bullet', 'rocket', 'incursion_rift',
+                                        'incursion_planet', 'echo_fragment', 'meteor', 'popup', 'web_line',
+                                        'sym_aura', 'spider_drone', 'web_shield', 'aura')]
+
+
+def projectile(family, dmg, power, gravity, size=0.25, ignore=()):
     return {
         'minecraft:type_family': {'family': family + ['projectile']},
         'minecraft:collision_box': {'width': size, 'height': size},
@@ -459,9 +465,73 @@ def projectile(family, dmg, power, gravity, size=0.25):
             } if dmg > 0 else {'remove_on_hit': {}}),
             'power': power, 'gravity': gravity, 'inertia': 1.0, 'liquid_inertia': 0.8,
             'anchor': 'eye_height', 'offset': [0, -0.1, 0], 'uncertainty_base': 0, 'uncertainty_multiplier': 0,
+            'ignored_entities': PASS_THROUGH + list(ignore),
+            # fly like a projectile: no mob drag or mob gravity, only this projectile's own gravity
+            'isolated_physics': True,
         },
         'minecraft:conditional_bandwidth_optimization': {},
     }
+
+
+# Henchmen: one entity, 7 looks (spidey:variant) and 4 difficulty tiers (spidey:tier). The script picks
+# both when one spawns and fires spidey:setup_<variant>_<tier>, which adds that pair's stats group and
+# the variant's fighting style (melee, rifle or rocket launcher).
+HENCH_HP = [24, 26, 22, 34, 22, 28, 64]
+HENCH_DMG = [4, 4, 3, 4, 3, 5, 8]
+HENCH_SPD = [0.28, 0.29, 0.25, 0.24, 0.25, 0.31, 0.23]
+TIER_HP = [1.0, 1.6, 2.4, 3.4]
+TIER_DMG = [1.0, 1.35, 1.75, 2.3]
+TIER_SPD = [1.0, 1.05, 1.1, 1.18]
+RANGED = {2: 'spidey:launcher', 4: 'spidey:rifle'}
+
+
+def henchman():
+    c = fighter('spidey:thug', ['thug', 'spidey_thug', 'monster', 'mob'], 24, 0.28, 4, (0.6, 1.9), loot_table='thug',
+                target_radius=24, despawn=True, fall_immune=False,
+                extra={'minecraft:experience_reward': {'on_death': 'query.last_hit_by_player ? 6 : 0'}})
+    melee = c.pop('minecraft:behavior.melee_box_attack')
+    groups = {
+        'spidey:melee': {'minecraft:behavior.melee_box_attack': melee},
+        'spidey:rifle': {
+            'minecraft:shooter': {'def': 'spidey:hench_bullet'},
+            'minecraft:behavior.ranged_attack': {'priority': 3, 'attack_interval_min': 1.8, 'attack_interval_max': 2.8,
+                                                 'attack_radius': 18, 'burst_shots': 3, 'burst_interval': 0.2,
+                                                 'speed_multiplier': 1.0},
+        },
+        'spidey:launcher': {
+            'minecraft:shooter': {'def': 'spidey:rocket'},
+            'minecraft:behavior.ranged_attack': {'priority': 3, 'attack_interval_min': 4.0, 'attack_interval_max': 6.0,
+                                                 'attack_radius': 22, 'speed_multiplier': 0.9},
+        },
+        'spidey:brute': {
+            'minecraft:collision_box': {'width': 0.9, 'height': 2.5},
+            'minecraft:knockback_resistance': {'value': 0.7},
+        },
+    }
+    events = {'minecraft:entity_spawned': {'add': {'component_groups': ['spidey:melee']}}}
+    for v in range(7):
+        for t in range(1, 5):
+            hp = int(round(HENCH_HP[v] * TIER_HP[t - 1]))
+            groups[f'spidey:s{v}_{t}'] = {
+                'minecraft:health': {'value': hp, 'max': hp},
+                'minecraft:attack': {'damage': round(HENCH_DMG[v] * TIER_DMG[t - 1], 1)},
+                'minecraft:movement': {'value': round(HENCH_SPD[v] * TIER_SPD[t - 1], 3)},
+            }
+            add = [f'spidey:s{v}_{t}']
+            remove = []
+            if v in RANGED:
+                add.append(RANGED[v])
+                remove.append('spidey:melee')
+            if v == 6:
+                add.append('spidey:brute')
+            ev = {'add': {'component_groups': add}}
+            if remove:
+                ev['remove'] = {'component_groups': remove}
+            events[f'spidey:setup_{v}_{t}'] = ev
+    props = dict(prop_anim())
+    props['spidey:variant'] = {'type': 'int', 'range': [0, 6], 'default': 0, 'client_sync': True}
+    props['spidey:tier'] = {'type': 'int', 'range': [0, 4], 'default': 0, 'client_sync': True}
+    return base_entity('spidey:thug', c, props=props, spawn_category='monster', groups=groups, events=events)
 
 
 def entities():
@@ -476,11 +546,7 @@ def entities():
         }), spawn_category='monster')
     del E['altered_spider']['minecraft:entity']['components']['minecraft:navigation.walk']
 
-    E['thug'] = base_entity('spidey:thug', fighter(
-        'spidey:thug', ['thug', 'spidey_thug', 'monster', 'mob'], 26, 0.27, 4, (0.6, 1.9), loot_table='thug',
-        target_radius=24, despawn=True, fall_immune=False,
-        extra={'minecraft:experience_reward': {'on_death': 'query.last_hit_by_player ? 6 : 0'}}),
-        props=prop_anim(), spawn_category='monster')
+    E['thug'] = henchman()
 
     E['symbiote'] = base_entity('spidey:symbiote', fighter(
         'spidey:symbiote', ['symbiote', 'monster', 'mob'], 30, 0.24, 2, (0.8, 0.6), loot_table='symbiote',
@@ -511,6 +577,10 @@ def entities():
     E['web_ball'] = base_entity('spidey:web_ball', projectile(['web_ball'], 0, 1.0, 0.02),
                                 spawnable=False)
     E['bullet'] = base_entity('spidey:bullet', projectile(['bullet'], 4, 3.0, 0.0, 0.15), spawnable=False)
+    # henchmen ammo: the script deals the damage, scaled by the shooter's tier
+    E['hench_bullet'] = base_entity('spidey:hench_bullet', projectile(['bullet', 'hench_bullet'], 0, 2.6, 0.0, 0.15, ['spidey:thug']),
+                                    spawnable=False)
+    E['rocket'] = base_entity('spidey:rocket', projectile(['rocket'], 0, 1.05, 0.012, 0.3, ['spidey:thug']), spawnable=False)
 
     E['incursion_rift'] = base_entity('spidey:incursion_rift', inanimate(['incursion_rift'], (1.6, 3.2)),
                                       spawnable=False)
@@ -543,6 +613,8 @@ def entities():
     # web rope / symbiote tendril / electric zap: a stretched line drawn by the client (see the
     # web_line animation). It sits at one end; dx/dy/dz is the vector to the other end.
     expire_groups = {'expire': {'minecraft:instant_despawn': {}}}
+    # the body yaw of the player an attached effect rides on (the model turns itself to it)
+    PYAW = {'type': 'float', 'range': [-180.0, 180.0], 'default': 0.0, 'client_sync': True}
     expire_events = {'spidey:expire': {'add': {'component_groups': ['expire']}}}
 
     def timer(t):
@@ -550,14 +622,43 @@ def entities():
     line_props = {f'spidey:{k}': {'type': 'float', 'range': [-128.0, 128.0], 'default': 0.0, 'client_sync': True}
                   for k in ('dx', 'dy', 'dz')}
     line_props['spidey:kind'] = {'type': 'int', 'range': [0, 3], 'default': 0, 'client_sync': True}
-    E['web_line'] = base_entity('spidey:web_line', inanimate(['web_line'], (0.01, 0.01), timer(30)),
+    # where an attached line starts on the player's body (see LINE_STARTS in geo.py)
+    line_props['spidey:from'] = {'type': 'int', 'range': [0, 6], 'default': 0, 'client_sync': True}
+    line_props['spidey:pyaw'] = PYAW
+    E['web_line'] = base_entity('spidey:web_line', inanimate(['web_line', 'spidey_fx'], (0.01, 0.01), timer(30)),
                                 props=line_props, spawnable=False, groups=expire_groups, events=expire_events)
+    # symbiote tendrils (mode 0) or the Symbiote Explosion's spikes (mode 1), worn on the player
+    E['sym_aura'] = base_entity('spidey:sym_aura', inanimate(['sym_aura', 'spidey_fx'], (0.01, 0.01), {
+        **timer(40), 'minecraft:custom_hit_test': {'hitboxes': [{'width': 0.0, 'height': 0.0, 'pivot': [0, 0, 0]}]}}),
+        props={'spidey:mode': {'type': 'int', 'range': [0, 1], 'default': 0, 'client_sync': True}, 'spidey:pyaw': PYAW},
+        spawnable=False, groups=expire_groups, events=expire_events)
     drone_props = {f'spidey:{k}': {'type': 'float', 'range': [-1.0, 1.0], 'default': 0.0, 'client_sync': True}
                    for k in ('fx', 'fz')}
-    E['spider_drone'] = base_entity('spidey:spider_drone', inanimate(['spider_drone'], (0.4, 0.4), timer(45)),
+    # attached drones circle the player in the model itself; slot spreads them around the circle
+    drone_props['spidey:slot'] = {'type': 'int', 'range': [0, 5], 'default': 0, 'client_sync': True}
+    drone_props['spidey:mounted'] = {'type': 'bool', 'default': False, 'client_sync': True}
+    drone_props['spidey:pyaw'] = PYAW
+    E['spider_drone'] = base_entity('spidey:spider_drone', inanimate(['spider_drone', 'spidey_fx'], (0.4, 0.4), timer(45)),
                                     props=drone_props, spawnable=False, groups=expire_groups, events=expire_events)
-    E['web_shield'] = base_entity('spidey:web_shield', inanimate(['web_shield'], (0.01, 0.01), timer(40)),
-                                  spawnable=False, groups=expire_groups, events=expire_events)
+    E['web_shield'] = base_entity('spidey:web_shield', inanimate(['web_shield', 'spidey_fx'], (0.01, 0.01), timer(40)),
+                                  props={'spidey:pyaw': PYAW}, spawnable=False, groups=expire_groups,
+                                  events=expire_events)
+    # The anchor for every effect that must stay on the player (web shield, symbiote tendrils, web
+    # rope, drones). It rides the player like a shoulder parrot (the player's own rideable takes
+    # the 'parrot_tame' family), and the effects ride it. Riders are placed on the vehicle by each
+    # game client every frame, so they never trail behind the way a teleported entity does.
+    # The anchor sits on the player's left shoulder seat (0.4 left, 1.42 up, 0.1 back from the
+    # feet) and does not turn with the player, so its riders sit exactly on it; each effect model
+    # turns itself to the player's body yaw (spidey:pyaw) and draws itself at the feet (see
+    # SHOULDER in geo.py).
+    E['aura'] = base_entity('spidey:aura', inanimate(['aura', 'parrot_tame'], (0.01, 0.01), {
+        'minecraft:custom_hit_test': {'hitboxes': [{'width': 0.0, 'height': 0.0, 'pivot': [0, 0, 0]}]},
+        'minecraft:rideable': {
+            'seat_count': 24, 'family_types': ['spidey_fx'], 'pull_in_entities': False,
+            'crouching_skip_interact': True, 'interact_text': '',
+            'seats': [{'position': [0, 0, 0], 'lock_rider_rotation': 0} for _ in range(24)],
+        },
+    }), spawnable=False)
     for name, data in E.items():
         write(BP, f'entities/{name}.json', data)
     return E
@@ -695,6 +796,99 @@ def animations():
         'body': {'rotation': [0, 0, 'math.sin(q.life_time * 360) * 8']},
         'head': {'rotation': [0, 0, 'math.sin(q.life_time * 360) * 15']},
     })
+    # boss moves (spidey:anim 9..15): short loops, the script sets each for one swing
+    A['animation.spidey.humanoid.slash'] = anim({
+        'body': {'rotation': [8, 'math.sin(q.anim_time * 900) * 28', 0]},
+        'rightArm': {'rotation': ['-100 + math.sin(q.anim_time * 900) * 55', 'math.cos(q.anim_time * 900) * 30', 20]},
+        'leftArm': {'rotation': ['-100 - math.sin(q.anim_time * 900) * 55', '-math.cos(q.anim_time * 900) * 30', -20]},
+        'rightLeg': {'rotation': [-14, 0, 0]}, 'leftLeg': {'rotation': [12, 0, 0]},
+    }, length=0.4)
+    A['animation.spidey.humanoid.uppercut'] = anim({
+        'body': {'rotation': ['-18 * math.min(q.anim_time * 4, 1)', 0, 0]},
+        'rightArm': {'rotation': ['-60 - 110 * math.min(q.anim_time * 4, 1)', 0, 10]},
+        'leftArm': {'rotation': ['-60 - 100 * math.min(q.anim_time * 4, 1)', 0, -10]},
+        'rightLeg': {'rotation': [-25, 0, 0]},
+    }, length=0.45)
+    A['animation.spidey.humanoid.lunge'] = anim({
+        'root': {'rotation': [35, 0, 0], 'position': [0, -3, 0]},
+        'rightArm': {'rotation': [-85, -15, 0]}, 'leftArm': {'rotation': [-85, 15, 0]},
+        'rightLeg': {'rotation': [45, 0, 0]}, 'leftLeg': {'rotation': [-40, 0, 0]},
+    })
+    A['animation.spidey.humanoid.spin'] = anim({
+        'root': {'rotation': [0, 'q.anim_time * 1200', 0]},
+        'rightArm': {'rotation': [-10, 0, 85]}, 'leftArm': {'rotation': [-10, 0, -85]},
+    }, length=0.6)
+    A['animation.spidey.humanoid.throw'] = anim({
+        'body': {'rotation': [0, '-25 + 40 * math.min(q.anim_time * 3, 1)', 0]},
+        'rightArm': {'rotation': ['-170 + 130 * math.min(q.anim_time * 3, 1)', 0, 0]},
+        'leftArm': {'rotation': [-40, 0, -10]},
+    }, length=0.6)
+    A['animation.spidey.humanoid.guns'] = anim({
+        'rightArm': {'rotation': ['q.target_x_rotation - 90 - math.max(0, math.sin(q.anim_time * 1200)) * 18',
+                                  'q.target_y_rotation - 8', 0]},
+        'leftArm': {'rotation': ['q.target_x_rotation - 90 - math.max(0, -math.sin(q.anim_time * 1200)) * 18',
+                                 'q.target_y_rotation + 8', 0]},
+        'body': {'rotation': [0, 'math.sin(q.anim_time * 300) * 10', 0]},
+    }, length=1.2)
+    A['animation.spidey.humanoid.dance'] = anim({
+        'root': {'position': [0, 'math.abs(math.sin(q.anim_time * 540)) * 1.5', 0]},
+        'body': {'rotation': [0, 'math.sin(q.anim_time * 270) * 25', 'math.sin(q.anim_time * 540) * 8']},
+        'rightArm': {'rotation': ['-150 + math.sin(q.anim_time * 540) * 30', 0, 'math.cos(q.anim_time * 540) * 20']},
+        'leftArm': {'rotation': ['-150 - math.sin(q.anim_time * 540) * 30', 0, '-math.cos(q.anim_time * 540) * 20']},
+        'rightLeg': {'rotation': ['math.max(0, math.sin(q.anim_time * 540)) * -40', 0, 0]},
+        'leftLeg': {'rotation': ['math.max(0, -math.sin(q.anim_time * 540)) * -40', 0, 0]},
+    }, length=2.0)
+    # henchmen: split walk so gunners and the shield guard keep their arms on their gear
+    A['animation.spidey.thug.walk_legs'] = anim({
+        'leftLeg': {'rotation': [f'({WALK}) * -1.4', 0, 0]},
+        'rightLeg': {'rotation': [f'({WALK}) * 1.4', 0, 0]},
+    })
+    A['animation.spidey.thug.walk_arms'] = anim({
+        'leftArm': {'rotation': [WALK, 0, 0]},
+        'rightArm': {'rotation': [f'-({WALK}) * 0.7', 0, 0]},
+    })
+    A['animation.spidey.thug.walk_rarm'] = anim({'rightArm': {'rotation': [f'-({WALK}) * 0.7', 0, 0]}})
+    A['animation.spidey.thug.hold_melee'] = anim({'rightArm': {'rotation': [-14, 0, 0]}})
+    A['animation.spidey.thug.hold_launcher'] = anim({
+        'rightArm': {'rotation': [-80, -15, 0]}, 'leftArm': {'rotation': [-80, 25, 0]},
+    })
+    A['animation.spidey.thug.aim_launcher'] = anim({
+        'launcher': {'rotation': ['math.clamp(q.target_x_rotation, -40, 40)', 0, 0]},
+        'body': {'rotation': [0, -8, 0]},
+    })
+    A['animation.spidey.thug.hold_shield'] = anim({
+        'leftArm': {'rotation': ['-55 + math.sin(q.life_time * 90) * 2', 10, 0]},
+        'shield': {'rotation': ['math.clamp(q.hurt_time / 6.0, 0.0, 1.0) * -10', 0, 0]},
+    })
+    A['animation.spidey.thug.hold_rifle'] = anim({
+        'rightArm': {'rotation': ['-40 + math.sin(q.life_time * 90) * 2', -10, 0]},
+        'leftArm': {'rotation': ['-45 + math.sin(q.life_time * 90) * 2', 35, 0]},
+    })
+    A['animation.spidey.thug.hold_raider'] = anim({
+        'leftArm': {'rotation': ['-20 + math.sin(q.life_time * 120) * 4', 0, -8]},
+    })
+    A['animation.spidey.thug.hold_hammer'] = anim({
+        'rightArm': {'rotation': ['-35 + math.sin(q.life_time * 80) * 3', -10, 0]},
+        'leftArm': {'rotation': ['-40 + math.sin(q.life_time * 80) * 3', 28, 0]},
+    })
+    A['animation.spidey.thug.coat'] = anim({
+        'coat': {'rotation': [f'8 + math.abs({WALK}) * 0.45 + math.clamp(q.modified_move_speed, 0, 1) * 18', 0, 0]},
+        'coatR': {'rotation': [f'math.max(0, -({WALK})) * 0.5', 0, 4]},
+        'coatL': {'rotation': [f'math.max(0, {WALK}) * 0.5', 0, -4]},
+    })
+    # a two-part smash: wind up over the head, then bring it down (lands at 0.6 s)
+    up = 'math.clamp(q.anim_time * 2.5, 0, 1)'
+    down = 'math.clamp((q.anim_time - 0.45) * 7, 0, 1)'
+    A['animation.spidey.thug.smash'] = anim({
+        'body': {'rotation': [f'-12 * {up} + 40 * {down}', 0, 0]},
+        'rightArm': {'rotation': [f'-60 - 110 * {up} + 150 * {down}', -10, 0]},
+        'leftArm': {'rotation': [f'-60 - 110 * {up} + 150 * {down}', 10, 0]},
+        'rightLeg': {'rotation': [f'-20 * {down}', 0, 0]}, 'leftLeg': {'rotation': [f'14 * {down}', 0, 0]},
+        'root': {'position': [0, f'-2 * {down}', 0]},
+    }, loop='hold_on_last_frame', length=1.0)
+    A['animation.spidey.rocket.fly'] = anim({
+        'body': {'rotation': ['-q.target_x_rotation', '-q.target_y_rotation', 'q.life_time * 720']},
+    })
     # venom extras
     A['animation.spidey.venom.tendrils'] = anim({
         f'tendril{i}': {'rotation': [f'math.sin(q.life_time * {120 + i * 23} + {i * 60}) * 18',
@@ -710,9 +904,11 @@ def animations():
     for side, sgn in (('R', 1), ('L', -1)):
         for k in range(4):
             ph = k * 90 + (0 if side == 'R' else 180)
+            # swing forward and back at the root (yaw only), lift at the hip (its own single axis)
             legs[f'leg{side}{k}'] = {'rotation': [
-                0, f'math.cos(q.modified_distance_moved * 80 + {ph}) * 22 * math.min(q.modified_move_speed * 3, 1)',
-                f'math.abs(math.sin(q.modified_distance_moved * 80 + {ph})) * {sgn * 16} * math.min(q.modified_move_speed * 3, 1)']}
+                0, f'math.cos(q.modified_distance_moved * 80 + {ph}) * 22 * math.min(q.modified_move_speed * 3, 1)', 0]}
+            legs[f'leg{side}{k}_hip'] = {'rotation': [
+                0, 0, f'math.abs(math.sin(q.modified_distance_moved * 80 + {ph})) * {sgn * 16} * math.min(q.modified_move_speed * 3, 1)']}
     A['animation.spidey.spider.walk'] = anim(legs)
     A['animation.spidey.symbiote.wobble'] = anim({
         'blob': {'scale': ['1 + math.sin(q.life_time * 300) * 0.06', '1 + math.cos(q.life_time * 300) * 0.08',
@@ -755,19 +951,58 @@ def animations():
     })
     # the rope turns like a mob's head (rotation [pitch, yaw, 0] points the model's -Z that way) and
     # stretches along its length; v.pitch / v.yaw / v.len come from the line's pre-animation script
-    A['animation.spidey.web_line.aim'] = anim({'rope': {
-        'rotation': ['v.pitch', 'v.yaw - q.body_y_rotation', 0],
-        'scale': ['v.th', 'v.th', 'math.max(v.len, 0.01)'],
-    }})
+    # attached effects: the align bone turns the model to the player's body yaw (v.py, smoothed)
+    ALIGN = {'align': {'rotation': [0, 'v.py - q.body_y_rotation', 0]}}
+
+    def rope_bone(i):
+        on = f"q.property('spidey:from') == {i}"
+        # rope (free) aims in world space; rope1..6 sit under align, already turned to the player
+        return {'rotation': ['v.pitch', 'v.yaw - q.body_y_rotation' if i == 0 else 'v.yaw - v.py', 0],
+                'scale': [f'{on} ? v.th : 0.0', f'{on} ? v.th : 0.0', f'{on} ? math.max(v.len, 0.01) : 0.0']}
+    A['animation.spidey.web_line.aim'] = anim({**ALIGN, **{('rope' if i == 0 else f'rope{i}'): rope_bone(i)
+                                                           for i in range(7)}})
     legs = {f'leg_{s}{k}': {'rotation': [0, 0, f'math.sin(q.life_time * 720.0 + {k * 90}) * 12']}
             for s in 'lr' for k in range(4)}
+    # free drones are moved by the script; attached ones circle the player's shoulders in the model
+    MNT = "q.property('spidey:mounted')"
+    ORB = "(q.life_time * 80.0 + q.property('spidey:slot') * 72.0)"
     A['animation.spidey.drone.fly'] = anim({
-        'root': {'position': [0, 'math.sin(q.life_time * 240.0) * 1.2', 0],
-                 'rotation': ['math.sin(q.life_time * 200.0) * 4', 'v.yaw - q.body_y_rotation',
+        'align': {'rotation': [0, f'{MNT} ? v.py - q.body_y_rotation : 0.0', 0]},
+        'root': {'position': [f'{MNT} ? math.sin({ORB}) * 26.0 : 0.0',
+                              f'({MNT} ? 34.0 : 0.0) + math.sin(q.life_time * 240.0) * 1.2',
+                              f'{MNT} ? math.cos({ORB}) * 26.0 : 0.0'],
+                 'rotation': ['math.sin(q.life_time * 200.0) * 4',
+                              f'{MNT} ? math.sin(q.life_time * 70.0) * 18.0 : v.yaw - q.body_y_rotation',
                               'math.sin(q.life_time * 160.0) * 6']},
         **legs,
     })
-    A['animation.spidey.web_shield.spin'] = anim({'root': {
+    # symbiote tendrils writhe in waves that run down each one; the spikes punch out and pull back
+    import geo as _g
+    sym = {}
+    grow = 'math.clamp(q.life_time * 5.0, 0.0, 1.0)'
+    rage = "q.property('spidey:mode') == 0"
+    sym['align'] = ALIGN['align']
+    for i, (x, _y, kind) in enumerate(_g.SYM_TENDRILS):
+        out = 1 if x < 0 else (-1 if x > 0 else 0)
+        bx, by = {1: (38, 42), 0: (-12, 58), 2: (62, 0)}[kind]
+        ph = i * 77
+        for j in range(len(_g.SYM_SEG)):
+            if j == 0:
+                rot = [f'{bx} + math.sin(q.life_time * 130.0 + {ph}) * 10.0',
+                       f'{by * out} + math.cos(q.life_time * 110.0 + {ph}) * 14.0', 0]
+                sym[f't{i}_0'] = {'rotation': rot, 'scale': [f'{rage} ? {grow} : 0.0'] * 3}
+            else:
+                sym[f't{i}_{j}'] = {'rotation': [
+                    f'math.sin(q.life_time * 190.0 + {ph} + {j * 55}) * {10 + j * 3}.0 - 4.0',
+                    f'math.cos(q.life_time * 160.0 + {ph} + {j * 48}) * {12 + j * 3}.0', 0]}
+    burst = ("math.clamp(q.life_time * 9.0, 0.0, 1.0) * math.clamp((0.75 - q.life_time) * 5.0, 0.0, 1.0)"
+             " * (1.0 + math.sin(q.life_time * 2400.0) * 0.04)")
+    sym['burst'] = {'rotation': [0, 'q.life_time * 40.0', 0],
+                    'scale': [f'{rage} ? 0.0 : {burst}'] * 3}
+    A['animation.spidey.sym_aura.move'] = anim(sym)
+    A['animation.spidey.sym_aura.drip'] = {'loop': True, 'animation_length': 0.5,
+                                           'particle_effects': {'0.0': [{'effect': 'drip', 'locator': 'back'}]}}
+    A['animation.spidey.web_shield.spin'] = anim({**ALIGN, 'root': {
         'rotation': [0, 'q.life_time * 50.0', 0],
         'scale': ['math.min(1.0, q.life_time * 5.0)', 'math.min(1.0, q.life_time * 5.0)',
                   'math.min(1.0, q.life_time * 5.0)'],
@@ -784,16 +1019,45 @@ def client_entities():
         'aim': 'animation.spidey.humanoid.aim', 'stunned': 'animation.spidey.humanoid.stunned',
         'slam': 'animation.spidey.humanoid.slam', 'guard': 'animation.spidey.humanoid.guard',
         'taunt': 'animation.spidey.humanoid.taunt', 'life': 'animation.spidey.humanoid.life',
+        'slash': 'animation.spidey.humanoid.slash', 'uppercut': 'animation.spidey.humanoid.uppercut',
+        'lunge': 'animation.spidey.humanoid.lunge', 'spin': 'animation.spidey.humanoid.spin',
+        'throw': 'animation.spidey.humanoid.throw', 'guns': 'animation.spidey.humanoid.guns',
+        'dance': 'animation.spidey.humanoid.dance',
     }
 
     def hum_animate(dual=False, extra=()):
         return ['look', 'life', {'walk': f'{P} == 0'}, {'idle': f'{P} == 0'}, {('dual' if dual else 'attack'): f'{P} == 0'},
                 {'leap': f'{P} == 1'}, {'roar': f'{P} == 2'}, {'aim': f'{P} == 3'}, {'stunned': f'{P} == 4'},
-                {'slam': f'{P} == 5'}, {'guard': f'{P} == 6'}, {'taunt': f'{P} == 7'}, *extra]
+                {'slam': f'{P} == 5'}, {'guard': f'{P} == 6'}, {'taunt': f'{P} == 7'},
+                {'slash': f'{P} == 9'}, {'uppercut': f'{P} == 10'}, {'lunge': f'{P} == 11'}, {'spin': f'{P} == 12'},
+                {'throw': f'{P} == 13'}, {'guns': f'{P} == 14'}, {'dance': f'{P} == 15'}, *extra]
 
     C = {}
-    C['thug'] = client_entity('spidey:thug', 'textures/spidey/entity/thug', 'geometry.spidey.thug', hum,
-                              hum_animate(), egg=('#3b3b46', '#d01d2a'))
+    VAR = "q.property('spidey:variant')"
+    th = dict(hum)
+    for k in ('walk_legs', 'walk_arms', 'walk_rarm', 'hold_melee', 'hold_launcher', 'hold_shield', 'hold_rifle',
+              'hold_raider', 'hold_hammer', 'coat', 'smash', 'aim_launcher'):
+        th[k] = f'animation.spidey.thug.{k}'
+    one = lambda *vs: '(' + ' || '.join(f'{VAR} == {v}' for v in vs) + ')'
+    C['thug'] = client_entity('spidey:thug', 'textures/spidey/entity/thug_v0', 'geometry.spidey.thug_v0', th, [
+        'look', 'life',
+        {'walk_legs': f'{P} == 0'}, {'walk_arms': f'{P} == 0 && {one(0, 1, 5)}'}, {'walk_rarm': f'{P} == 0 && {VAR} == 3'},
+        {'idle': f'{P} == 0 && {one(0, 1, 5)}'}, {'attack': f'{P} == 0'},
+        {'hold_melee': f'{P} == 0 && {one(0, 1, 3, 5)}'}, {'hold_launcher': f'({P} == 0 || {P} == 3) && {VAR} == 2'},
+        {'aim_launcher': f'{P} == 3 && {VAR} == 2'},
+        {'hold_shield': f'{VAR} == 3 && {P} != 4'}, {'hold_rifle': f'{P} == 0 && {VAR} == 4'},
+        {'hold_raider': f'{P} == 0 && {VAR} == 5'}, {'hold_hammer': f'{P} == 0 && {VAR} == 6'},
+        {'coat': f'{VAR} == 5'},
+        {'leap': f'{P} == 1'}, {'roar': f'{P} == 2'}, {'aim': f'{P} == 3 && {VAR} != 2'}, {'stunned': f'{P} == 4'},
+        {'smash': f'{P} == 5'}, {'guard': f'{P} == 6'}, {'taunt': f'{P} == 7'},
+        {'slash': f'{P} == 9'}, {'uppercut': f'{P} == 10'}, {'lunge': f'{P} == 11'}, {'spin': f'{P} == 12'},
+        {'throw': f'{P} == 13'},
+    ], egg=('#3b3b46', '#d01d2a'), rc='controller.render.spidey.thug',
+        scale=f"{VAR} == 6 ? 1.3 : (q.property('spidey:tier') == 4 ? 1.07 : 1.0)")
+    C['thug']['minecraft:client_entity']['description']['textures'] = {
+        f'v{v}': f'textures/spidey/entity/thug_v{v}' for v in range(7)}
+    C['thug']['minecraft:client_entity']['description']['geometry'] = {
+        f'v{v}': f'geometry.spidey.thug_v{v}' for v in range(7)}
     w = dict(hum, dual='animation.spidey.humanoid.dual_attack')
     C['wolverine'] = client_entity('spidey:wolverine', 'textures/spidey/entity/wolverine', 'geometry.spidey.wolverine',
                                    w, hum_animate(True), egg=('#f2c21a', '#1d3c8f'))
@@ -806,13 +1070,19 @@ def client_entities():
                                egg=('#0b0b10', '#e8e8f0'))
     C['altered_spider'] = client_entity('spidey:altered_spider', 'textures/spidey/entity/altered_spider',
                                         'geometry.spidey.altered_spider',
-                                        {'walk': 'animation.spidey.spider.walk'}, egg=('#1e3a8c', '#c8141e'))
+                                        {'walk': 'animation.spidey.spider.walk'}, egg=('#1e3a8c', '#c8141e'),
+                                        scale=0.5)
     C['symbiote'] = client_entity('spidey:symbiote', 'textures/spidey/entity/symbiote', 'geometry.spidey.symbiote',
-                                  {'wobble': 'animation.spidey.symbiote.wobble'}, egg=('#050508', '#dcdcea'))
+                                  {'wobble': 'animation.spidey.symbiote.wobble'}, egg=('#050508', '#dcdcea'),
+                                  scale=0.75)
     C['web_ball'] = client_entity('spidey:web_ball', 'textures/spidey/entity/web_ball', 'geometry.spidey.web_ball',
                                   {'spin': 'animation.spidey.ball_spin'})
     C['bullet'] = client_entity('spidey:bullet', 'textures/spidey/entity/bullet', 'geometry.spidey.bullet',
                                 material='entity_emissive')
+    C['hench_bullet'] = client_entity('spidey:hench_bullet', 'textures/spidey/entity/bullet', 'geometry.spidey.bullet',
+                                      material='entity_emissive')
+    C['rocket'] = client_entity('spidey:rocket', 'textures/spidey/entity/rocket', 'geometry.spidey.rocket',
+                                {'fly': 'animation.spidey.rocket.fly'})
     C['incursion_rift'] = client_entity('spidey:incursion_rift', 'textures/spidey/entity/rift', 'geometry.spidey.rift',
                                         {'pulse': 'animation.spidey.rift.pulse'}, material='entity_emissive',
                                         scale=1.6)
@@ -830,10 +1100,16 @@ def client_entities():
     C['popup'] = client_entity('spidey:popup', 'textures/spidey/entity/empty', 'geometry.spidey.empty')
     smooth = lambda var, prop: (f"v.{var} = (v.init ?? 0.0) ? v.{var} + (q.property('spidey:{prop}') - v.{var}) * v.k"
                                 f" : q.property('spidey:{prop}');")
+    # the player's body yaw, smoothed the short way round (an angle wraps at 180)
+    PY = "q.property('spidey:pyaw')"
+    pyaw_pre = [f"v.py = (v.pinit ?? 0.0) ? v.py + ({PY} - v.py - 360.0 * math.round(({PY} - v.py) / 360.0))"
+                f" * math.clamp(q.delta_time * 24.0, 0.0, 1.0) : {PY};", 'v.pinit = 1.0;']
     C['web_line'] = client_entity('spidey:web_line', 'textures/spidey/entity/web_line_web', 'geometry.spidey.web_line',
                                   {'aim': 'animation.spidey.web_line.aim'}, rc='controller.render.spidey.web_line',
                                   pre=[
-                                      'v.k = math.clamp(q.delta_time * 16.0, 0.0, 1.0);',
+                                      *pyaw_pre,
+                                      # attached lines follow faster (their start already moves with the player)
+                                      "v.k = math.clamp(q.delta_time * (q.property('spidey:from') > 0 ? 30.0 : 16.0), 0.0, 1.0);",
                                       smooth('lx', 'dx'), smooth('ly', 'dy'), smooth('lz', 'dz'),
                                       'v.init = 1.0;',
                                       'v.h = math.sqrt(v.lx * v.lx + v.lz * v.lz);',
@@ -848,11 +1124,18 @@ def client_entities():
         'tendril': 'textures/spidey/entity/web_line_tendril', 'zap': 'textures/spidey/entity/web_line_zap'}
     C['spider_drone'] = client_entity('spidey:spider_drone', 'textures/spidey/entity/spider_drone',
                                       'geometry.spidey.spider_drone', {'fly': 'animation.spidey.drone.fly'},
-                                      pre=['v.k = math.clamp(q.delta_time * 8.0, 0.0, 1.0);',
+                                      pre=[*pyaw_pre, 'v.k = math.clamp(q.delta_time * 8.0, 0.0, 1.0);',
                                            smooth('fx', 'fx'), smooth('fz', 'fz'), 'v.init = 1.0;',
                                            'v.yaw = math.atan2(-v.fx, v.fz);'])
     C['web_shield'] = client_entity('spidey:web_shield', 'textures/spidey/entity/web_shield',
-                                    'geometry.spidey.web_shield', {'spin': 'animation.spidey.web_shield.spin'})
+                                    'geometry.spidey.web_shield', {'spin': 'animation.spidey.web_shield.spin'},
+                                    pre=pyaw_pre)
+    C['sym_aura'] = client_entity('spidey:sym_aura', 'textures/spidey/entity/sym_aura', 'geometry.spidey.sym_aura',
+                                  {'move': 'animation.spidey.sym_aura.move', 'drip': 'animation.spidey.sym_aura.drip'},
+                                  animate=['move', {'drip': "q.property('spidey:mode') == 0"}], material='entity',
+                                  pre=pyaw_pre)
+    C['sym_aura']['minecraft:client_entity']['description']['particle_effects'] = {'drip': 'spidey:sym_drip'}
+    C['aura'] = client_entity('spidey:aura', 'textures/spidey/entity/empty', 'geometry.spidey.empty')
     for name, data in C.items():
         write(RP, f'entity/{name}.entity.json', data)
     write(RP, 'render_controllers/spidey.render_controllers.json', {
@@ -862,6 +1145,15 @@ def client_entities():
                 'geometry': 'Geometry.default',
                 'materials': [{'*': 'Material.default'}],
                 'textures': ['Texture.default'],
+            },
+            'controller.render.spidey.thug': {
+                'arrays': {
+                    'textures': {'Array.skins': [f'Texture.v{v}' for v in range(7)]},
+                    'geometries': {'Array.geos': [f'Geometry.v{v}' for v in range(7)]},
+                },
+                'geometry': "Array.geos[math.clamp(q.property('spidey:variant'), 0, 6)]",
+                'materials': [{'*': 'Material.default'}],
+                'textures': ["Array.skins[math.clamp(q.property('spidey:variant'), 0, 6)]"],
             },
             'controller.render.spidey.web_line': {
                 'arrays': {'textures': {'Array.kinds': ['Texture.web', 'Texture.dark', 'Texture.tendril',
@@ -882,7 +1174,7 @@ def client_entities():
 
 # ---------------------------------------------------------------- particles
 CELL = {'web': 0, 'splat': 1, 'ash': 2, 'ember': 3, 'sense': 4, 'rift': 5, 'goo': 6, 'glitch': 7, 'gold': 8,
-        'glow': 9}
+        'glow': 9, 'slash': 10, 'dot': 11}
 
 
 def uv_cell(name):
@@ -911,6 +1203,14 @@ def particles():
                                                     'uv': uv_cell('web')},
         'minecraft:particle_appearance_tinting': {'color': [0.97, 0.97, 1.0, 1.0]},
     })
+    particle('spidey:wind_dot', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.14},
+        'minecraft:particle_appearance_billboard': {'size': [0.03, 0.03], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 1.0, 1.0, '0.6 * (1 - v.particle_age / v.particle_lifetime)']},
+    }, 'particles_blend')
     particle('spidey:web_dot_dark', {
         'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
         'minecraft:emitter_shape_point': {},
@@ -1053,6 +1353,50 @@ def particles():
                                                     'uv': uv_cell('rift')},
         'minecraft:particle_appearance_tinting': {'color': [1.0, 0.85, 0.55, 1.0]},
     }, 'particles_add')
+    # a bright flash where a heavy hit lands
+    particle('spidey:impact_flash', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.16},
+        'minecraft:particle_appearance_billboard': {
+            'size': ['0.35 + v.particle_age / v.particle_lifetime * 0.9', '0.35 + v.particle_age / v.particle_lifetime * 0.9'],
+            'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.95, 0.8, '1 - v.particle_age / v.particle_lifetime']},
+    }, 'particles_add')
+    # three parallel claw streaks raking across (Wolverine), a single katana arc (Deadpool)
+    def slash(ident, n, color, spread):
+        particle(ident, {
+            'minecraft:emitter_rate_instant': {'num_particles': n}, **once,
+            'minecraft:emitter_shape_point': {'offset': [0, f'(v.particle_random_1 - 0.5) * {spread}', 0],
+                                              'direction': ['math.cos(variable.emitter_random_1 * 360)', -0.6,
+                                                            'math.sin(variable.emitter_random_1 * 360)']},
+            'minecraft:particle_initial_speed': 9,
+            'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 14},
+            'minecraft:particle_lifetime_expression': {'max_lifetime': 0.22},
+            'minecraft:particle_appearance_billboard': {
+                'size': ['0.7 * (1 - v.particle_age / v.particle_lifetime)', 0.05],
+                'facing_camera_mode': 'lookat_direction', 'uv': uv_cell('slash')},
+            'minecraft:particle_appearance_tinting': {'color': color},
+        }, 'particles_add')
+    slash('spidey:claw_slash', 3, [0.85, 0.92, 1.0, 1.0], 0.45)
+    slash('spidey:katana_slash', 2, [1.0, 0.75, 0.7, 1.0], 0.2)
+    particle('spidey:muzzle', {
+        'minecraft:emitter_rate_instant': {'num_particles': 5}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.05, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 1.5,
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.08},
+        'minecraft:particle_appearance_billboard': {'size': [0.18, 0.18], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('dot')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.78, 0.3, 1.0]},
+    }, 'particles_add')
+    particle('spidey:grenade', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.07},
+        'minecraft:particle_appearance_billboard': {'size': [0.16, 0.16], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('dot')},
+        'minecraft:particle_appearance_tinting': {'color': [0.35, 0.42, 0.22, 1.0]},
+    })
     particle('spidey:hit_spark_dark', {
         'minecraft:emitter_rate_instant': {'num_particles': 14}, **once,
         'minecraft:emitter_shape_sphere': {'radius': 0.2, 'direction': 'outwards'},
@@ -1136,6 +1480,22 @@ def particles():
         'minecraft:particle_appearance_tinting': {'color': [
             'v.particle_random_2 > 0.5 ? 1.0 : 0.25', '0.2', 'v.particle_random_2 > 0.5 ? 0.25 : 1.0', 1.0]},
     }, 'particles_add')
+    # goo running off the symbiote tendrils; it moves with the player (local space)
+    particle('spidey:sym_drip', {
+        'minecraft:emitter_local_space': {'position': True, 'rotation': True},
+        'minecraft:emitter_rate_steady': {'spawn_rate': 14, 'max_particles': 20},
+        'minecraft:emitter_lifetime_once': {'active_time': 0.5},
+        'minecraft:emitter_shape_box': {'half_dimensions': [0.45, 0.4, 0.25], 'offset': [0, 0, 0.2],
+                                        'direction': [0, -1, 0]},
+        'minecraft:particle_initial_speed': 0.3,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, -2.5, 0], 'linear_drag_coefficient': 1.5},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.4, 0.7)'},
+        'minecraft:particle_appearance_billboard': {
+            'size': ['0.07 * (1 - v.particle_age / v.particle_lifetime * 0.6)',
+                     '0.1 * (1 - v.particle_age / v.particle_lifetime * 0.6)'],
+            'facing_camera_mode': 'rotate_xyz', 'uv': uv_cell('goo')},
+        'minecraft:particle_appearance_tinting': {'color': [0.16, 0.14, 0.2, 1.0]},
+    })
     particle('spidey:goo_spiral', {
         'minecraft:emitter_rate_steady': {'spawn_rate': 80, 'max_particles': 200},
         'minecraft:emitter_lifetime_once': {'active_time': 1.0},
@@ -1254,8 +1614,10 @@ def fog():
         'minecraft:fog_settings': {
             'description': {'identifier': 'spidey:incursion_fog'},
             'distance': {
-                'air': {'fog_start': 18, 'fog_end': 120, 'fog_color': '#4a1a14', 'render_distance_type': 'fixed'},
-                'weather': {'fog_start': 12, 'fog_end': 90, 'fog_color': '#3a1410', 'render_distance_type': 'fixed'},
+                # a burnt orange-crimson haze: the light of the other Earth through the smoke
+                'air': {'fog_start': 22, 'fog_end': 135, 'fog_color': '#5c2216', 'render_distance_type': 'fixed'},
+                'weather': {'fog_start': 14, 'fog_end': 95, 'fog_color': '#43160f', 'render_distance_type': 'fixed'},
+                'water': {'fog_start': 0, 'fog_end': 18, 'fog_color': '#2a0f22', 'render_distance_type': 'fixed'},
             }
         }
     })
@@ -1263,10 +1625,11 @@ def fog():
 
 def lang(E):
     names = {
-        'altered_spider': 'Altered Spider', 'thug': 'Variant Thug', 'symbiote': 'Symbiote', 'venom': 'Venom',
+        'altered_spider': 'Altered Spider', 'thug': 'Henchman', 'hench_bullet': 'Bullet', 'rocket': 'Rocket', 'symbiote': 'Symbiote', 'venom': 'Venom',
         'wolverine': 'Wolverine', 'deadpool': 'Deadpool', 'web_ball': 'Web Ball', 'bullet': 'Bullet',
         'incursion_rift': 'Incursion Rift', 'incursion_core': 'Incursion Core', 'incursion_planet': 'Colliding Earth',
         'echo_fragment': 'Echo Fragment', 'meteor': 'Meteor', 'popup': 'Damage', 'web_line': 'Web Line',
+        'sym_aura': 'Symbiote', 'aura': 'Effect Anchor',
         'spider_drone': 'Spider-Drone', 'web_shield': 'Web Shield',
     }
     lines = ['## Spider-Man: Incursion (unofficial fan add-on)']
@@ -1325,6 +1688,7 @@ def wheel_controls(coll, vis, wheel_vis):
     return {
         'spidey_wheel': {
             'type': 'panel', 'size': [264, 184], 'layer': 2,
+            'anims': ['@server_form.spidey_wheel_in'],
             'bindings': vis(wheel_vis),
             'controls': [
                 {'shade': {'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.5, 'size': [2000, 2000],
@@ -1489,12 +1853,18 @@ def ui():
                 {'wheel@server_form.spidey_wheel': {}},
             ]
         },
+        # menus glide up into place as they open
+        'spidey_slide_in': {'anim_type': 'offset', 'easing': 'out_cubic', 'duration': 0.22,
+                            'from': [0, 18], 'to': [0, 0]},
+        'spidey_wheel_in': {'anim_type': 'offset', 'easing': 'out_back', 'duration': 0.26,
+                            'from': [0, 12], 'to': [0, 0]},
         # ---------------------------------------------------------------- hero menu
         'spidey_form': {
             'type': 'panel',
             'size': ['100% - 8px', '100% - 8px'],
             'max_size': [480, 272],
             'layer': 2,
+            'anims': ['@server_form.spidey_slide_in'],
             'bindings': vis(list_vis),
             'controls': [
                 {'shade': {'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.62, 'size': [3000, 3000],

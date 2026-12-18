@@ -1,8 +1,12 @@
 ## Spider-Man: Incursion (unofficial fan add-on)
 entity.spidey:altered_spider.name=Altered Spider
 item.spawn_egg.entity.spidey:altered_spider.name=Spawn Altered Spider
-entity.spidey:thug.name=Variant Thug
-item.spawn_egg.entity.spidey:thug.name=Spawn Variant Thug
+entity.spidey:thug.name=Henchman
+item.spawn_egg.entity.spidey:thug.name=Spawn Henchman
+entity.spidey:hench_bullet.name=Bullet
+item.spawn_egg.entity.spidey:hench_bullet.name=Spawn Bullet
+entity.spidey:rocket.name=Rocket
+item.spawn_egg.entity.spidey:rocket.name=Spawn Rocket
 entity.spidey:symbiote.name=Symbiote
 item.spawn_egg.entity.spidey:symbiote.name=Spawn Symbiote
 entity.spidey:venom.name=Venom
@@ -29,6 +33,10 @@ entity.spidey:popup.name=Damage
 item.spawn_egg.entity.spidey:popup.name=Spawn Damage
 entity.spidey:web_line.name=Web Line
 item.spawn_egg.entity.spidey:web_line.name=Spawn Web Line
+entity.spidey:sym_aura.name=Symbiote
+item.spawn_egg.entity.spidey:sym_aura.name=Spawn Symbiote
+entity.spidey:aura.name=Effect Anchor
+item.spawn_egg.entity.spidey:aura.name=Spawn Effect Anchor
 entity.spidey:spider_drone.name=Spider-Drone
 item.spawn_egg.entity.spidey:spider_drone.name=Spawn Spider-Drone
 entity.spidey:web_shield.name=Web Shield

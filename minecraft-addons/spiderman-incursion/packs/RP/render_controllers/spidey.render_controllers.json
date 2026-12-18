@@ -12,6 +12,41 @@
         "Texture.default"
       ]
     },
+    "controller.render.spidey.thug": {
+      "arrays": {
+        "textures": {
+          "Array.skins": [
+            "Texture.v0",
+            "Texture.v1",
+            "Texture.v2",
+            "Texture.v3",
+            "Texture.v4",
+            "Texture.v5",
+            "Texture.v6"
+          ]
+        },
+        "geometries": {
+          "Array.geos": [
+            "Geometry.v0",
+            "Geometry.v1",
+            "Geometry.v2",
+            "Geometry.v3",
+            "Geometry.v4",
+            "Geometry.v5",
+            "Geometry.v6"
+          ]
+        }
+      },
+      "geometry": "Array.geos[math.clamp(q.property('spidey:variant'), 0, 6)]",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Array.skins[math.clamp(q.property('spidey:variant'), 0, 6)]"
+      ]
+    },
     "controller.render.spidey.web_line": {
       "arrays": {
         "textures": {

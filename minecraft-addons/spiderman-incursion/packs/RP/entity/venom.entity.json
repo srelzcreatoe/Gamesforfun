@@ -28,6 +28,13 @@
         "guard": "animation.spidey.humanoid.guard",
         "taunt": "animation.spidey.humanoid.taunt",
         "life": "animation.spidey.humanoid.life",
+        "slash": "animation.spidey.humanoid.slash",
+        "uppercut": "animation.spidey.humanoid.uppercut",
+        "lunge": "animation.spidey.humanoid.lunge",
+        "spin": "animation.spidey.humanoid.spin",
+        "throw": "animation.spidey.humanoid.throw",
+        "guns": "animation.spidey.humanoid.guns",
+        "dance": "animation.spidey.humanoid.dance",
         "tendrils": "animation.spidey.venom.tendrils",
         "jaw": "animation.spidey.venom.jaw",
         "breathe": "animation.spidey.venom.breathe"
@@ -65,6 +72,27 @@
           },
           {
             "taunt": "q.property('spidey:anim') == 7"
+          },
+          {
+            "slash": "q.property('spidey:anim') == 9"
+          },
+          {
+            "uppercut": "q.property('spidey:anim') == 10"
+          },
+          {
+            "lunge": "q.property('spidey:anim') == 11"
+          },
+          {
+            "spin": "q.property('spidey:anim') == 12"
+          },
+          {
+            "throw": "q.property('spidey:anim') == 13"
+          },
+          {
+            "guns": "q.property('spidey:anim') == 14"
+          },
+          {
+            "dance": "q.property('spidey:anim') == 15"
           },
           "tendrils",
           "breathe",

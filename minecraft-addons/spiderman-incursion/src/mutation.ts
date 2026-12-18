@@ -138,7 +138,7 @@ export function bondSymbiote(p: Player, sym?: Entity) {
     safe(() => sym.remove());
   }
   d.bonded = true;
-  d.corruption = Math.max(d.corruption, 5);
+  d.corruption = Math.max(d.corruption, 1);
   save(p);
   sound(p.dimension, 'spidey.bond', p.location);
   const wear = () => {
@@ -150,9 +150,9 @@ export function bondSymbiote(p: Player, sym?: Entity) {
   const done = () => {
     if (!valid(p)) return;
     title(p, '§f§lBONDED', '§7An alien organism, far beyond any suit built on Earth', 80);
-    tell(p, '§fThe symbiote has bonded with you. §8Symbiote Suit§f: Strength IV, Resistance III, regeneration, ' +
-      '+4 ranks of Strength/Durability/Health. Hold §8Symbiote Powers§f: use = §8Tendril Lash§f, ' +
-      'sneak + use = §8Symbiote Surge§f. Watch your §5corruption§f meter.');
+    tell(p, '§fThe symbiote has taken hold. While you wear the full §8Symbiote Suit§f you get its strength, its ' +
+      'healing and the §8Symbiote§f ability (slot 6). It is still settling in: darkness comes and goes until the ' +
+      '§5bond§f reaches 100%, then it stops. Take the suit off and its powers go with it.');
   };
   bondScene(p, wear, done);
   progress(p, 'bond');
@@ -212,20 +212,24 @@ export function tickMutation(p: Player) {
     episodeTick(p, d);
   }
 
-  const black = w.full === 'black' || d.bonded;
-  if (black) {
-    d.corruption = clamp(d.corruption + 0.04, 0, 100);
-    if (d.corruption > 50 && Math.random() < 0.06) {
-      actionbar(p, `§8§o"${pick(WHISPERS)}"`);
+  // Bonding: only while the full Symbiote Suit is on. The bond (0-100%) fills in about 80 seconds
+  // of wearing it (kills speed it up). Until it is full, darkness pulses every 15 seconds and the
+  // symbiote whispers; once it reaches 100% that stops for good.
+  if (w.full === 'black' && d.powers && d.corruption < 100) {
+    d.corruption = clamp(d.corruption + 1.25, 0, 100);
+    if (d.corruption >= 100) {
+      safe(() => p.removeEffect('darkness'));
+      sound(p.dimension, 'spidey.bond', p.location, 1, 1.2);
+      title(p, '§5§lFULLY BONDED', '§7The darkness lifts. You and the symbiote are one.', 70);
+      save(p);
+    } else if (t % 300 < 20) {
+      effect(p, 'darkness', 50, 0);
+      psound(p, 'spidey.heartbeat', 0.8, 0.8);
+      actionbar(p, `§8§o"${pick(WHISPERS)}" §r§5Bond ${Math.floor(d.corruption)}%`);
       markAlert(p);
-      particle(p.dimension, 'spidey:goo', V.add(p.location, { x: 0, y: 1.2, z: 0 }));
+    } else if (Math.random() < 0.05) {
+      actionbar(p, `§8§o"${pick(WHISPERS)}"`);
     }
-    if (d.corruption >= 100 && t % 600 < 20) {
-      effect(p, 'darkness', 60, 0);
-      title(p, '', '§8The symbiote is in control. §7Find a bell...', 50);
-    }
-  } else if (d.corruption > 0) {
-    d.corruption = clamp(d.corruption - 0.2, 0, 100);
   }
   if (t % 100 < 20) save(p);
 }
@@ -239,13 +243,12 @@ export function wantedEffects(d: PData, full: string | undefined): Record<string
   const suit = SUIT_BY_ID[full ?? ''];
   const want: Record<string, number> = {};
   if (!d.powers && !suit) return want;
-  const sym = d.powers && (d.bonded || full === 'black');
+  const sym = d.powers && full === 'black';
   const r = (k: Parameters<typeof rank>[1]) => (d.powers ? rank(d, k, sym) : 0);
   want.speed = Math.max(speedAmp(d, sym), suit?.speed ?? -1);
   want.jump_boost = Math.max(d.powers ? 1 : -1, suit?.jump ?? -1, r('speed') >= 10 ? 2 : -1);
   // spider powers alone already mean super strength; the add-on adds its own damage per Strength point
-  want.strength = Math.max(strengthAmp(d, sym), suit?.strength ?? -1, d.powers && d.hormone >= 3 ? 1 : -1,
-    d.bonded && d.corruption >= 100 ? 4 : -1);
+  want.strength = Math.max(strengthAmp(d, sym), suit?.strength ?? -1, d.powers && d.hormone >= 3 ? 1 : -1);
   want.resistance = Math.min(3, Math.max(resistAmp(d, sym), suit?.resist ?? -1));
   want.health_boost = extraHearts(d, sym) / 2 - 1;
   want.regeneration = Math.max(regenLevel(d, sym), sym ? 0 : -1);
@@ -259,14 +262,14 @@ export function statusLine(p: Player): string {
   const d = data(p);
   const parts: string[] = [];
   const st = state(p);
-  if (st.swing) parts.push('§fSWINGING §7(let go of use to fling · jump: reel in)');
+  if (st.swing) parts.push('§fSWINGING §7(let go of use to fling · jump at the top: Perfect Release)');
   else if (st.crawl) parts.push('§fWALL-CRAWL §7(sneak: let go · jump: wall-jump)');
   else if (st.glide) parts.push('§fWEB WINGS §7(look down to dive)');
   parts.push(`§eLv ${d.hero.level}${d.hero.points ? ` §6(+${d.hero.points})` : ''}`);
   parts.push(`§c${STAGE_NAMES[d.hormone]}`);
   if (st.focus > 0) parts.push(`§6FOCUS ${bar(st.focus / 100, 8, '§6', '§8')}`);
   if (d.hormone >= 2) parts.push(`§dDNA ${bar(d.instability / 100, 8, '§d', '§8')}`);
-  if (d.bonded || d.corruption > 0) parts.push(`§5SYM ${bar(d.corruption / 100, 8, '§5', '§8')}`);
+  if (worn(p).full === 'black' && d.corruption < 100) parts.push(`§5BOND ${bar(d.corruption / 100, 8, '§5', '§8')}`);
   return parts.join(' §8| ');
 }
 

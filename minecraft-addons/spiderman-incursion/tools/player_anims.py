@@ -300,6 +300,20 @@ def build():
                                        'leftArm': {'rotation': [0, 0, f'-70 * {e}']},
                                        'rightLeg': {'rotation': [0, 0, f'25 * {e}']},
                                        'leftLeg': {'rotation': [0, 0, f'-25 * {e}']}}, 0.5, cancel=False)
+    # dodging backwards: a quick backflip; forwards: a low roll (the script moves the player)
+    fl = ease(0.0, 0.4)
+    e = env(0.03, 0.38, 0.5)
+    A['dodge_back'] = one_shot({'root': body_turn(f'-360 * {fl}', 'x', k=FP, hip=13),
+                                'rightArm': {'rotation': [f'-150 * {e}', 0, f'15 * {e}']},
+                                'leftArm': {'rotation': [f'-150 * {e}', 0, f'-15 * {e}']},
+                                'rightLeg': {'rotation': [f'-60 * {e}', 0, 0]},
+                                'leftLeg': {'rotation': [f'-60 * {e}', 0, 0]}}, 0.5, cancel=False)
+    A['dodge_roll'] = one_shot({'root': body_turn(f'360 * {fl}', 'x', k=FP, hip=9),
+                                'body': {'rotation': [f'25 * {e}', 0, 0]},
+                                'rightArm': {'rotation': [f'-60 * {e}', 0, f'10 * {e}']},
+                                'leftArm': {'rotation': [f'-60 * {e}', 0, f'-10 * {e}']},
+                                'rightLeg': {'rotation': [f'-95 * {e}', 0, 0]},
+                                'leftLeg': {'rotation': [f'-95 * {e}', 0, 0]}}, 0.5, cancel=False)
     sp = ease(0.0, 0.6)
     dn = ease(0.6, 0.85)
     e = env(0.05, 0.95, 1.2)
@@ -417,5 +431,5 @@ def build():
 POSES = ['swing_r', 'swing_l', 'release_front', 'release_back', 'release_spin', 'release_side', 'fall', 'glide',
          'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll', 'stance']
 ACTS = ['thwip_r', 'thwip_l', 'thwip_both', 'jab', 'hook', 'kick', 'uppercut', 'spin_kick', 'slam', 'web_strike',
-        'yank', 'dodge_l', 'dodge_r', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop',
+        'yank', 'dodge_l', 'dodge_r', 'dodge_back', 'dodge_roll', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop',
         'breathe', 'roar']

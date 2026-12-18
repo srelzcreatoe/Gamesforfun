@@ -2,6 +2,7 @@ import {
   BlockVolume, Dimension, Entity, ItemStack, Player, system, Vector3, world,
 } from '@minecraft/server';
 import { progress } from './bus';
+import { CITY_DIM } from './dims';
 import { arrivalScene, victoryScene } from './cinema';
 import { stopMusic, victoryStinger } from './music';
 import { cityInfo, CitySink, generateCity, SIZE } from './citygen';
@@ -10,17 +11,21 @@ import {
   actionbar, cmd, particle, players, psound, rand, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
 
-/** The ruined city is built far out in The End, where the void below and the dark sky sell the
- *  "torn loose from its universe" look. */
-export const ORIGIN: Vector3 = { x: 30000, y: 140, z: 30000 };
-export const END = 'minecraft:the_end';
-const CITY_VERSION = 2;
+/**
+ * The ruined city is its own dimension, Earth-96283: an empty void world (registered at startup in
+ * main.ts) that the add-on builds the city into. Nothing else lives there.
+ */
+export { CITY_DIM };
+export const ORIGIN: Vector3 = { x: 0, y: 100, z: 0 };
+/** Kept for older code paths: the id of the dimension the city stands in. */
+export const END = CITY_DIM;
+const CITY_VERSION = 4;
 const INFO = cityInfo();
 
 export const toWorld = (v: Vector3): Vector3 => ({ x: ORIGIN.x + v.x, y: ORIGIN.y + v.y, z: ORIGIN.z + v.z });
 
-function endDim(): Dimension {
-  return world.getDimension('the_end');
+export function endDim(): Dimension {
+  return world.getDimension(CITY_DIM);
 }
 
 export function inCity(p: Player): boolean {
@@ -35,8 +40,8 @@ let buildPct = 0;
 const waiting: (() => void)[] = [];
 
 export function cityStatus(): string {
-  if (wdata().cityBuilt) return 'stable';
-  return building ? `forming ${Math.round(buildPct * 100)}%` : 'not yet formed';
+  if (building) return `forming ${Math.round(buildPct * 100)}%`;
+  return wdata().cityBuilt ? 'stable' : 'not yet formed';
 }
 
 class WorldSink implements CitySink {
@@ -104,7 +109,8 @@ export function buildCity(then?: () => void) {
 function* job(dim: Dimension): Generator<void, void, void> {
   const sink = new WorldSink(dim);
   const t0 = Date.now();
-  if (wdata().cityVersion > 0) {
+  // version 3 moved the city out of The End: there is nothing to wipe in the new dimension
+  if (wdata().cityVersion >= 3) {
     // an older city is standing: wipe it first so nothing of it is left floating
     for (let y = -30; y <= 255 - ORIGIN.y; y++) {
       sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, 'minecraft:air');
@@ -187,7 +193,11 @@ export function openRiftNear(p: Player) {
 }
 
 export function enterCity(p: Player) {
-  if (!wdata().cityBuilt) {
+  const w = wdata();
+  // an older city (from an earlier version of the add-on) is rebuilt first, but only while nobody
+  // is inside it
+  const outdated = w.cityBuilt && w.cityVersion !== CITY_VERSION && !players().some((q) => inCity(q));
+  if (!w.cityBuilt || outdated || building) {
     actionbar(p, `§5The rift is still stabilising... ${cityStatus()}`);
     buildCity();
     return;
@@ -266,7 +276,7 @@ export function removeFog(p: Player) {
 // ------------------------------------------------------------------ rifts
 export function tickRifts() {
   const now = Date.now();
-  for (const dimId of ['overworld', 'nether', 'the_end']) {
+  for (const dimId of ['overworld', 'nether', 'the_end', CITY_DIM]) {
     const dim = world.getDimension(dimId);
     const rifts = safe(() => dim.getEntities({ type: 'spidey:incursion_rift' }), []) ?? [];
     for (const r of rifts) {
@@ -298,9 +308,77 @@ const ECHO_TEXT = [
   'A little house in Queens. Breakfast on the table, a note on the fridge: "Be careful. Come home."',
 ];
 
+const nextSky = new Map<string, { streak: number; pulse: number; glitch: number }>();
+
+/**
+ * The sky of a dying universe: burning debris streaks across it and crashes in the distance, the
+ * colliding Earth pulses (a deep hum, the ground trembles, everything is pulled upward for a moment),
+ * and reality glitches around you.
+ */
+function skyEvents(p: Player, t: number) {
+  let n = nextSky.get(p.id);
+  if (!n) {
+    n = { streak: t + 100, pulse: t + 500, glitch: t + 300 };
+    nextSky.set(p.id, n);
+  }
+  const dim = p.dimension;
+  const at = p.location;
+  if (t >= n.streak) {
+    n.streak = t + Math.floor(rand(120, 260));
+    const ang = rand(0, Math.PI * 2);
+    const far = rand(40, 70);
+    const end = { x: at.x + Math.cos(ang) * far, y: ORIGIN.y + rand(0, 6), z: at.z + Math.sin(ang) * far };
+    const side = ang + rand(-1.2, 1.2);
+    const start = { x: end.x + Math.cos(side) * 35, y: end.y + rand(45, 65), z: end.z + Math.sin(side) * 35 };
+    for (let i = 0; i <= 14; i++) {
+      system.runTimeout(() => {
+        if (!valid(p)) return;
+        const q = V.lerp(start, end, i / 14);
+        particle(dim, 'spidey:ember', q);
+        particle(dim, 'spidey:smoke', q);
+        if (i === 14) {
+          particle(dim, 'minecraft:huge_explosion_emitter', end);
+          sound(dim, 'spidey.heavy_impact', end, 3, 0.55);
+        }
+      }, i);
+    }
+  }
+  if (t >= n.pulse) {
+    n.pulse = t + Math.floor(rand(700, 1100));
+    sound(dim, 'spidey.core_hum', at, 1, 0.5);
+    sound(dim, 'spidey.rumble', at, 0.8, 0.6);
+    cmd(p, 'camerashake add @s 0.12 1.8 rotational');
+    for (let i = 0; i < 10; i++) {
+      particle(dim, 'spidey:rift_debris', { x: at.x + rand(-12, 12), y: at.y + rand(0, 6), z: at.z + rand(-12, 12) });
+    }
+    actionbar(p, '§6§lINCURSION PULSE §r§7- the other Earth is getting closer');
+  }
+  if (t >= n.glitch) {
+    n.glitch = t + Math.floor(rand(400, 800));
+    const g = { x: at.x + rand(-6, 6), y: at.y + rand(1, 4), z: at.z + rand(-6, 6) };
+    for (let i = 0; i < 4; i++) particle(dim, 'spidey:glitch', V.add(g, { x: rand(-1, 1), y: rand(-1, 1), z: rand(-1, 1) }));
+    particle(dim, 'spidey:rift_spark', g);
+    sound(dim, 'spidey.rift', g, 0.5, rand(1.4, 1.8));
+  }
+}
+
+/** Where 2.0.x built the city: in The End, at x/z 30000. */
+function inOldCity(p: Player): boolean {
+  if (p.dimension.id !== 'minecraft:the_end') return false;
+  const l = p.location;
+  return l.x > 29900 && l.x < 30300 && l.z > 29900 && l.z < 30300;
+}
+
 export function tickCityPlayer(p: Player) {
+  // a player who logged off in the old city (2.0.x) would be stranded in The End: send them home
+  if (system.currentTick % 40 === 0 && inOldCity(p) && (travelCooldown.get(p.id) ?? 0) <= system.currentTick) {
+    tell(p, '§7The ruined city has moved into its own dimension. Taking you home - step through a rift to go back.');
+    exitCity(p);
+    return;
+  }
   if (!inCity(p)) {
     if (fogged.has(p.id)) removeFog(p);
+    nextSky.delete(p.id);
     return;
   }
   if (!fogged.has(p.id)) applyFog(p);
@@ -314,6 +392,7 @@ export function tickCityPlayer(p: Player) {
       particle(p.dimension, 'spidey:smoke', V.add(p.location, { x: rand(-14, 14), y: rand(2, 10), z: rand(-14, 14) }));
     }
   }
+  skyEvents(p, t);
   // the colliding Earth pulls debris up toward the sky
   if (t % 30 === 0) {
     const r = toWorld(INFO.arena);
@@ -354,6 +433,18 @@ export function tickCityPlayer(p: Player) {
 }
 
 let lastArenaIntro = -99999;
+
+/** True when the core stands with its shield down (both guardians beaten); undefined if it isn't loaded. */
+export function coreShieldDown(): boolean | undefined {
+  const core = findNear('spidey:incursion_core', toWorld(INFO.core), 16)[0];
+  if (!core) return undefined;
+  return safe(() => core.getProperty('spidey:shield')) === false;
+}
+
+/** A rift for this player to step through, if one is open near them. */
+export function riftNear(p: Player, r = 48): boolean {
+  return (safe(() => p.dimension.getEntities({ location: p.location, maxDistance: r, type: 'spidey:incursion_rift' }), []) ?? []).length > 0;
+}
 
 function bossesAlive(): Entity[] {
   const at = toWorld(INFO.arena);

@@ -1,0 +1,64 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "spidey:hench_bullet",
+      "is_spawnable": false,
+      "is_summonable": true
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "bullet",
+          "hench_bullet",
+          "projectile"
+        ]
+      },
+      "minecraft:collision_box": {
+        "width": 0.15,
+        "height": 0.15
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:projectile": {
+        "on_hit": {
+          "remove_on_hit": {}
+        },
+        "power": 2.6,
+        "gravity": 0.0,
+        "inertia": 1.0,
+        "liquid_inertia": 0.8,
+        "anchor": "eye_height",
+        "offset": [
+          0,
+          -0.1,
+          0
+        ],
+        "uncertainty_base": 0,
+        "uncertainty_multiplier": 0,
+        "ignored_entities": [
+          "spidey:web_ball",
+          "spidey:bullet",
+          "spidey:hench_bullet",
+          "spidey:rocket",
+          "spidey:incursion_rift",
+          "spidey:incursion_planet",
+          "spidey:echo_fragment",
+          "spidey:meteor",
+          "spidey:popup",
+          "spidey:web_line",
+          "spidey:sym_aura",
+          "spidey:spider_drone",
+          "spidey:web_shield",
+          "spidey:aura",
+          "spidey:thug"
+        ],
+        "isolated_physics": true
+      },
+      "minecraft:conditional_bandwidth_optimization": {}
+    }
+  }
+}

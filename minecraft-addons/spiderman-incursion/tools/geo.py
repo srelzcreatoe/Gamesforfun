@@ -423,49 +423,112 @@ def planet():
 # ---------------------------------------------------------------------------
 # Web rope / tendril / zap line: one block long along -Z (the way a model's face points). The client
 # animation turns it toward the far end and stretches it to length.
+# A line attached to a player starts on their body: one rope bone per start point (right, up,
+# forward in blocks, matching FROM in src/lines.ts). Bone 0 starts at the entity itself.
+LINE_STARTS = [(0, 0, 0), (0.42, 2.05, 0.2), (-0.42, 2.05, 0.2), (0.36, 1.32, 0.7), (-0.36, 1.32, 0.7),
+               (0, 1.3, -0.25), (0, 1.2, 0.2)]
+
+
+# Effects attached to a player ride an anchor that sits on the player's left shoulder (0.4 left,
+# 1.42 up, 0.1 back from the feet, measured on a server). Riders don't turn with the player, so
+# each attached model has an "align" bone that the animation turns to the player's body yaw, and
+# everything under it is moved by this offset (model px: +X is left, +Z is back) to the feet.
+SHOULDER = (6.4, 22.72, 1.6)
+
+
+def at_feet(x, y, z):
+    return [x - SHOULDER[0], y - SHOULDER[1], z - SHOULDER[2]]
+
+
 def web_line():
-    bones = [bone("rope", [0, 0, 0], [cube([-0.5, -0.5, -16], [1, 1, 16], [0, 0])])]
+    # bone "rope" is a free line (it starts at the entity); rope1..6 start on the player's body
+    bones = [bone("rope", [0, 0, 0], [cube([-0.5, -0.5, -16], [1, 1, 16], [0, 0])]),
+             bone("align", [0, 0, 0])]
+    for i, (r, u, f) in enumerate(LINE_STARTS):
+        if i == 0:
+            continue
+        px, py, pz = at_feet(-r * 16, u * 16, -f * 16)      # the right side is -X, forward is -Z
+        bones.append(bone(f"rope{i}", [px, py, pz], [cube([px - 0.5, py - 0.5, pz - 16], [1, 1, 16], [0, 0])],
+                          parent="align"))
     return geo("geometry.spidey.web_line", bones, tw=64, th=32, vb=(170, 170, (0, 0, 0)))
 
 
 def spider_drone():
     """Palm-sized robot spider that hovers next to you and zaps enemies."""
+    # mounted drones sit on the player's shoulder anchor: content is moved to the feet (see SHOULDER)
+    o = lambda x, y, z: at_feet(x, y, z)
+    oc = lambda origin, size, uv: cube(o(*origin), size, uv)
     bones = [
-        bone("root", [0, 6, 0]),
-        bone("body", [0, 6, 0], [
-            cube([-3, 4, -1], [6, 4, 7], [0, 0]),          # abdomen
-            cube([-2.5, 4.5, -4], [5, 3, 3], [0, 11]),     # head
-            cube([-1.5, 3, 0], [3, 1, 3], [16, 11]),       # thruster
-            cube([-0.5, 8, 1], [1, 2, 1], [26, 0]),        # antenna
+        bone("align", [0, 0, 0]),
+        bone("root", o(0, 6, 0), parent="align"),
+        bone("body", o(0, 6, 0), [
+            oc([-3, 4, -1], [6, 4, 7], [0, 0]),          # abdomen
+            oc([-2.5, 4.5, -4], [5, 3, 3], [0, 11]),     # head
+            oc([-1.5, 3, 0], [3, 1, 3], [16, 11]),       # thruster
+            oc([-0.5, 8, 1], [1, 2, 1], [26, 0]),        # antenna
         ], parent="root"),
-        bone("eyes", [0, 6, -4], [cube([-2, 5.5, -4.2], [4, 1, 0.2], [24, 4])], parent="body"),
+        bone("eyes", o(0, 6, -4), [oc([-2, 5.5, -4.2], [4, 1, 0.2], [24, 4])], parent="body"),
     ]
     for side, sx in (("l", 1), ("r", -1)):
         for k in range(4):
             z = -2.5 + k * 2.2
             name = f"leg_{side}{k}"
-            bones.append(bone(name, [sx * 3, 6, z], [
-                cube([sx * 3 if sx > 0 else sx * 3 - 5, 5.5, z - 0.5], [5, 1, 1], [0, 20]),
+            bones.append(bone(name, o(sx * 3, 6, z), [
+                oc([sx * 3 if sx > 0 else sx * 3 - 5, 5.5, z - 0.5], [5, 1, 1], [0, 20]),
             ], parent="body", rotation=[0, (k - 1.5) * 14 * sx, sx * 28]))
-    return geo("geometry.spidey.spider_drone", bones, tw=32, th=32, vb=(1, 1, (0, 0.4, 0)))
+    return geo("geometry.spidey.spider_drone", bones, tw=32, th=32, vb=(6, 6, (0, 0, 0)))
 
 
 def web_shield():
     """A dome of webbing around the player: three rings of twelve panels curving in, and a cap."""
     face = lambda: {"north": {"uv": [0, 0], "uv_size": [32, 32]}, "south": {"uv": [0, 0], "uv_size": [32, 32]}}
     cap = lambda: {"up": {"uv": [0, 0], "uv_size": [32, 32]}, "down": {"uv": [0, 0], "uv_size": [32, 32]}}
-    bones = [bone("root", [0, 0, 0])]
+    bones = [bone("align", [0, 0, 0]), bone("root", at_feet(0, 0, 0), parent="align")]
     # ring 0 upright, ring 1 and 2 lean inward (a negative x rotation tips a front panel's top toward the centre)
     rings = [(0.0, -26.0, 14.0, 22.0, 0.0), (22.0, -26.0, 12.0, 14.0, -40.0), (32.72, -17.0, 8.0, 13.0, -72.0)]
     for k in range(12):
         cubes = []
         for (y, z, w, h, tilt) in rings:
-            c = cube([-w / 2, y, z], [w, h, 0], face(), rotation=[tilt, 0, 0] if tilt else None,
-                     pivot=[0, y, z] if tilt else None)
+            c = cube(at_feet(-w / 2, y, z), [w, h, 0], face(), rotation=[tilt, 0, 0] if tilt else None,
+                     pivot=at_feet(0, y, z) if tilt else None)
             cubes.append(c)
-        bones.append(bone(f"panel{k}", [0, 0, 0], cubes, parent="root", rotation=[0, k * 30, 0] if k else None))
-    bones.append(bone("cap", [0, 36.74, 0], [cube([-5, 36.74, -5], [10, 0, 10], cap())], parent="root"))
-    return geo("geometry.spidey.web_shield", bones, tw=32, th=32, vb=(4, 4, (0, 1.6, 0)))
+        bones.append(bone(f"panel{k}", at_feet(0, 0, 0), cubes, parent="root", rotation=[0, k * 30, 0] if k else None))
+    bones.append(bone("cap", at_feet(0, 36.74, 0), [cube(at_feet(-5, 36.74, -5), [10, 0, 10], cap())], parent="root"))
+    return geo("geometry.spidey.web_shield", bones, tw=32, th=32, vb=(6, 6, (0, 0, 0)))
+
+
+# Symbiote tendrils on the player's back (Venom Rage) and the spikes of the Symbiote Explosion.
+# The entity rides on the player, so the model moves and turns with them like part of the suit.
+SYM_TENDRILS = [(-2.3, 22.5, 1), (2.3, 22.5, 1), (-1.7, 17.0, 0), (1.7, 17.0, 0), (0.0, 20.0, 2)]
+SYM_SEG = [(2.6, 5.0), (2.2, 5.0), (1.8, 4.6), (1.4, 4.2), (1.0, 4.0), (0.6, 3.4)]
+SYM_SPIKES = 16
+
+
+def sym_aura():
+    o = at_feet
+    bones = [bone("align", [0, 0, 0]), bone("root", o(0, 0, 0), parent="align"),
+             bone("spine", o(0, 20, 2.6), parent="root")]
+    bones[2]["locators"] = {"back": o(0, 20, 3)}
+    for i, (x, y, _kind) in enumerate(SYM_TENDRILS):
+        z = 2.4
+        parent = "spine"
+        for j, (w, ln) in enumerate(SYM_SEG):
+            name = f"t{i}_{j}"
+            bones.append(bone(name, o(x, y, z), [cube(o(x - w / 2, y - w / 2, z), [w, w, ln], [0, j * 5])], parent=parent))
+            parent = name
+            z += ln
+        # a hooked claw on the tip
+        bones.append(bone(f"t{i}_tip", o(x, y, z), [cube(o(x - 0.3, y - 0.3, z), [0.6, 0.6, 3.2], [24, 0],
+                                                         rotation=[25, 0, 0], pivot=o(x, y, z))], parent=parent))
+    bones.append(bone("burst", o(0, 18, 0), parent="root"))
+    for k in range(SYM_SPIKES):
+        elev = (-25, 5, 30, -5)[k % 4]
+        bones.append(bone(f"spike{k}", o(0, 18, 0), [
+            cube(o(-1.1, 16.9, 1.5), [2.2, 2.2, 10], [32, 0]),
+            cube(o(-0.6, 17.4, 11.5), [1.2, 1.2, 9], [32, 12]),
+            cube(o(-0.25, 17.75, 20.5), [0.5, 0.5, 5], [32, 22]),
+        ], parent="burst", rotation=[elev, k * 360 / SYM_SPIKES, 0]))
+    return geo("geometry.spidey.sym_aura", bones, tw=64, th=32, vb=(8, 8, (0, 0, 0)))
 
 
 ALL = {
@@ -476,9 +539,6 @@ ALL = {
     "wolverine": wolverine,
     "deadpool": deadpool,
     "venom": venom,
-    "thug": thug,
-    "altered_spider": altered_spider,
-    "symbiote": symbiote,
     "web_ball": web_ball,
     "bullet": bullet,
     "rift": rift,
@@ -494,6 +554,7 @@ ALL = {
     "web_line": web_line,
     "spider_drone": spider_drone,
     "web_shield": web_shield,
+    "sym_aura": sym_aura,
 }
 
 

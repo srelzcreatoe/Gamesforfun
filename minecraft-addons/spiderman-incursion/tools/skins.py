@@ -791,5 +791,4 @@ MOBS = {
     'wolverine': skin_wolverine,
     'deadpool': skin_deadpool,
     'venom': skin_venom,
-    'thug': skin_thug,
 }

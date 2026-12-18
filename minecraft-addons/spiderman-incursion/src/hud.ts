@@ -8,7 +8,7 @@ import { data } from './data';
 import {
   ammo, cooldown, gadgetLevel, selectedGadget, selectedSym, shieldState, SUIT_POWERS, suitPowerKey,
 } from './kit';
-import { state, swingPreview, swingRange, WEB_TOOLS, webLength } from './powers';
+import { moveInfo, state, swingPreview, swingRange, WEB_TOOLS, webLength } from './powers';
 import { worn } from './suits';
 import { clamp, hudBar, noteAge, safe } from './util';
 
@@ -38,8 +38,10 @@ const POPUP_TICKS = 44;
 function swingLine(p: Player): string {
   const s = state(p);
   const len = webLength(p);
-  if (s.swing && len !== undefined) return `§f${G.dot} §aWeb Connected §7· §f${len}m`;
-  if (s.zip && len !== undefined) return `§f${G.dot} §aWeb Zip §7· §f${len}m`;
+  const mi = moveInfo(p);
+  const fast = `§7· §b${mi.speed} m/s${mi.chain >= 2 ? ` §7· §6Chain x${mi.chain}` : ''}`;
+  if (s.swing && len !== undefined) return `§f${G.dot} §aWeb Connected §7· §f${len}m ${fast}\n§8jump at the top of the arc: §bPerfect Release`;
+  if (s.zip && len !== undefined) return `§f${G.dot} §aWeb Zip §7· §f${len}m ${fast}`;
   let c = preview.get(p.id);
   if (!c || system.currentTick - c.at >= 8) {
     c = { at: system.currentTick, v: safe(() => swingPreview(p)) };
@@ -122,7 +124,7 @@ export function tickHud(p: Player) {
   let text = d.powers ? panel(p, key) : undefined;
   const crime = activeCrime(p);
   if (crime) {
-    const line = `§f${G.crime} §cCRIME §7${crime.kind} §f${crime.dist}m ${crime.dir} §7(${crime.left}/${crime.total})`;
+    const line = `§f${G.crime} §cCRIME §f${crime.kind} ${crime.threatName} §f${crime.dist}m ${crime.rel} §7(${crime.left}/${crime.total})`;
     text = text ? `${line}\n${text}` : line;
   }
   if (!text && d.powers && state(p).focus > 0 && comboCount(p) >= 2) text = focusLine(p);

@@ -65,6 +65,32 @@
       }
     ]
   },
+  "spidey_slide_in": {
+    "anim_type": "offset",
+    "easing": "out_cubic",
+    "duration": 0.22,
+    "from": [
+      0,
+      18
+    ],
+    "to": [
+      0,
+      0
+    ]
+  },
+  "spidey_wheel_in": {
+    "anim_type": "offset",
+    "easing": "out_back",
+    "duration": 0.26,
+    "from": [
+      0,
+      12
+    ],
+    "to": [
+      0,
+      0
+    ]
+  },
   "spidey_form": {
     "type": "panel",
     "size": [
@@ -76,6 +102,9 @@
       272
     ],
     "layer": 2,
+    "anims": [
+      "@server_form.spidey_slide_in"
+    ],
     "bindings": [
       {
         "binding_name": "#title_text"
@@ -565,6 +594,9 @@
       184
     ],
     "layer": 2,
+    "anims": [
+      "@server_form.spidey_wheel_in"
+    ],
     "bindings": [
       {
         "binding_name": "#title_text"

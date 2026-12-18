@@ -10,7 +10,25 @@
           "type": "int",
           "range": [
             0,
-            8
+            15
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "spidey:variant": {
+          "type": "int",
+          "range": [
+            0,
+            6
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "spidey:tier": {
+          "type": "int",
+          "range": [
+            0,
+            4
           ],
           "default": 0,
           "client_sync": true
@@ -28,14 +46,14 @@
         ]
       },
       "minecraft:health": {
-        "value": 26,
-        "max": 26
+        "value": 24,
+        "max": 24
       },
       "minecraft:attack": {
         "damage": 4
       },
       "minecraft:movement": {
-        "value": 0.27
+        "value": 0.28
       },
       "minecraft:movement.basic": {},
       "minecraft:navigation.walk": {
@@ -92,11 +110,6 @@
           }
         ]
       },
-      "minecraft:behavior.melee_box_attack": {
-        "priority": 3,
-        "speed_multiplier": 1.25,
-        "track_target": true
-      },
       "minecraft:behavior.random_stroll": {
         "priority": 6,
         "speed_multiplier": 0.8
@@ -117,6 +130,643 @@
       },
       "minecraft:experience_reward": {
         "on_death": "query.last_hit_by_player ? 6 : 0"
+      }
+    },
+    "component_groups": {
+      "spidey:melee": {
+        "minecraft:behavior.melee_box_attack": {
+          "priority": 3,
+          "speed_multiplier": 1.25,
+          "track_target": true
+        }
+      },
+      "spidey:rifle": {
+        "minecraft:shooter": {
+          "def": "spidey:hench_bullet"
+        },
+        "minecraft:behavior.ranged_attack": {
+          "priority": 3,
+          "attack_interval_min": 1.8,
+          "attack_interval_max": 2.8,
+          "attack_radius": 18,
+          "burst_shots": 3,
+          "burst_interval": 0.2,
+          "speed_multiplier": 1.0
+        }
+      },
+      "spidey:launcher": {
+        "minecraft:shooter": {
+          "def": "spidey:rocket"
+        },
+        "minecraft:behavior.ranged_attack": {
+          "priority": 3,
+          "attack_interval_min": 4.0,
+          "attack_interval_max": 6.0,
+          "attack_radius": 22,
+          "speed_multiplier": 0.9
+        }
+      },
+      "spidey:brute": {
+        "minecraft:collision_box": {
+          "width": 0.9,
+          "height": 2.5
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.7
+        }
+      },
+      "spidey:s0_1": {
+        "minecraft:health": {
+          "value": 24,
+          "max": 24
+        },
+        "minecraft:attack": {
+          "damage": 4.0
+        },
+        "minecraft:movement": {
+          "value": 0.28
+        }
+      },
+      "spidey:s0_2": {
+        "minecraft:health": {
+          "value": 38,
+          "max": 38
+        },
+        "minecraft:attack": {
+          "damage": 5.4
+        },
+        "minecraft:movement": {
+          "value": 0.294
+        }
+      },
+      "spidey:s0_3": {
+        "minecraft:health": {
+          "value": 58,
+          "max": 58
+        },
+        "minecraft:attack": {
+          "damage": 7.0
+        },
+        "minecraft:movement": {
+          "value": 0.308
+        }
+      },
+      "spidey:s0_4": {
+        "minecraft:health": {
+          "value": 82,
+          "max": 82
+        },
+        "minecraft:attack": {
+          "damage": 9.2
+        },
+        "minecraft:movement": {
+          "value": 0.33
+        }
+      },
+      "spidey:s1_1": {
+        "minecraft:health": {
+          "value": 26,
+          "max": 26
+        },
+        "minecraft:attack": {
+          "damage": 4.0
+        },
+        "minecraft:movement": {
+          "value": 0.29
+        }
+      },
+      "spidey:s1_2": {
+        "minecraft:health": {
+          "value": 42,
+          "max": 42
+        },
+        "minecraft:attack": {
+          "damage": 5.4
+        },
+        "minecraft:movement": {
+          "value": 0.304
+        }
+      },
+      "spidey:s1_3": {
+        "minecraft:health": {
+          "value": 62,
+          "max": 62
+        },
+        "minecraft:attack": {
+          "damage": 7.0
+        },
+        "minecraft:movement": {
+          "value": 0.319
+        }
+      },
+      "spidey:s1_4": {
+        "minecraft:health": {
+          "value": 88,
+          "max": 88
+        },
+        "minecraft:attack": {
+          "damage": 9.2
+        },
+        "minecraft:movement": {
+          "value": 0.342
+        }
+      },
+      "spidey:s2_1": {
+        "minecraft:health": {
+          "value": 22,
+          "max": 22
+        },
+        "minecraft:attack": {
+          "damage": 3.0
+        },
+        "minecraft:movement": {
+          "value": 0.25
+        }
+      },
+      "spidey:s2_2": {
+        "minecraft:health": {
+          "value": 35,
+          "max": 35
+        },
+        "minecraft:attack": {
+          "damage": 4.1
+        },
+        "minecraft:movement": {
+          "value": 0.263
+        }
+      },
+      "spidey:s2_3": {
+        "minecraft:health": {
+          "value": 53,
+          "max": 53
+        },
+        "minecraft:attack": {
+          "damage": 5.2
+        },
+        "minecraft:movement": {
+          "value": 0.275
+        }
+      },
+      "spidey:s2_4": {
+        "minecraft:health": {
+          "value": 75,
+          "max": 75
+        },
+        "minecraft:attack": {
+          "damage": 6.9
+        },
+        "minecraft:movement": {
+          "value": 0.295
+        }
+      },
+      "spidey:s3_1": {
+        "minecraft:health": {
+          "value": 34,
+          "max": 34
+        },
+        "minecraft:attack": {
+          "damage": 4.0
+        },
+        "minecraft:movement": {
+          "value": 0.24
+        }
+      },
+      "spidey:s3_2": {
+        "minecraft:health": {
+          "value": 54,
+          "max": 54
+        },
+        "minecraft:attack": {
+          "damage": 5.4
+        },
+        "minecraft:movement": {
+          "value": 0.252
+        }
+      },
+      "spidey:s3_3": {
+        "minecraft:health": {
+          "value": 82,
+          "max": 82
+        },
+        "minecraft:attack": {
+          "damage": 7.0
+        },
+        "minecraft:movement": {
+          "value": 0.264
+        }
+      },
+      "spidey:s3_4": {
+        "minecraft:health": {
+          "value": 116,
+          "max": 116
+        },
+        "minecraft:attack": {
+          "damage": 9.2
+        },
+        "minecraft:movement": {
+          "value": 0.283
+        }
+      },
+      "spidey:s4_1": {
+        "minecraft:health": {
+          "value": 22,
+          "max": 22
+        },
+        "minecraft:attack": {
+          "damage": 3.0
+        },
+        "minecraft:movement": {
+          "value": 0.25
+        }
+      },
+      "spidey:s4_2": {
+        "minecraft:health": {
+          "value": 35,
+          "max": 35
+        },
+        "minecraft:attack": {
+          "damage": 4.1
+        },
+        "minecraft:movement": {
+          "value": 0.263
+        }
+      },
+      "spidey:s4_3": {
+        "minecraft:health": {
+          "value": 53,
+          "max": 53
+        },
+        "minecraft:attack": {
+          "damage": 5.2
+        },
+        "minecraft:movement": {
+          "value": 0.275
+        }
+      },
+      "spidey:s4_4": {
+        "minecraft:health": {
+          "value": 75,
+          "max": 75
+        },
+        "minecraft:attack": {
+          "damage": 6.9
+        },
+        "minecraft:movement": {
+          "value": 0.295
+        }
+      },
+      "spidey:s5_1": {
+        "minecraft:health": {
+          "value": 28,
+          "max": 28
+        },
+        "minecraft:attack": {
+          "damage": 5.0
+        },
+        "minecraft:movement": {
+          "value": 0.31
+        }
+      },
+      "spidey:s5_2": {
+        "minecraft:health": {
+          "value": 45,
+          "max": 45
+        },
+        "minecraft:attack": {
+          "damage": 6.8
+        },
+        "minecraft:movement": {
+          "value": 0.326
+        }
+      },
+      "spidey:s5_3": {
+        "minecraft:health": {
+          "value": 67,
+          "max": 67
+        },
+        "minecraft:attack": {
+          "damage": 8.8
+        },
+        "minecraft:movement": {
+          "value": 0.341
+        }
+      },
+      "spidey:s5_4": {
+        "minecraft:health": {
+          "value": 95,
+          "max": 95
+        },
+        "minecraft:attack": {
+          "damage": 11.5
+        },
+        "minecraft:movement": {
+          "value": 0.366
+        }
+      },
+      "spidey:s6_1": {
+        "minecraft:health": {
+          "value": 64,
+          "max": 64
+        },
+        "minecraft:attack": {
+          "damage": 8.0
+        },
+        "minecraft:movement": {
+          "value": 0.23
+        }
+      },
+      "spidey:s6_2": {
+        "minecraft:health": {
+          "value": 102,
+          "max": 102
+        },
+        "minecraft:attack": {
+          "damage": 10.8
+        },
+        "minecraft:movement": {
+          "value": 0.242
+        }
+      },
+      "spidey:s6_3": {
+        "minecraft:health": {
+          "value": 154,
+          "max": 154
+        },
+        "minecraft:attack": {
+          "damage": 14.0
+        },
+        "minecraft:movement": {
+          "value": 0.253
+        }
+      },
+      "spidey:s6_4": {
+        "minecraft:health": {
+          "value": 218,
+          "max": 218
+        },
+        "minecraft:attack": {
+          "damage": 18.4
+        },
+        "minecraft:movement": {
+          "value": 0.271
+        }
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_0_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s0_1"
+          ]
+        }
+      },
+      "spidey:setup_0_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s0_2"
+          ]
+        }
+      },
+      "spidey:setup_0_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s0_3"
+          ]
+        }
+      },
+      "spidey:setup_0_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s0_4"
+          ]
+        }
+      },
+      "spidey:setup_1_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s1_1"
+          ]
+        }
+      },
+      "spidey:setup_1_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s1_2"
+          ]
+        }
+      },
+      "spidey:setup_1_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s1_3"
+          ]
+        }
+      },
+      "spidey:setup_1_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s1_4"
+          ]
+        }
+      },
+      "spidey:setup_2_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s2_1",
+            "spidey:launcher"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_2_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s2_2",
+            "spidey:launcher"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_2_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s2_3",
+            "spidey:launcher"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_2_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s2_4",
+            "spidey:launcher"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_3_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s3_1"
+          ]
+        }
+      },
+      "spidey:setup_3_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s3_2"
+          ]
+        }
+      },
+      "spidey:setup_3_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s3_3"
+          ]
+        }
+      },
+      "spidey:setup_3_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s3_4"
+          ]
+        }
+      },
+      "spidey:setup_4_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s4_1",
+            "spidey:rifle"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_4_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s4_2",
+            "spidey:rifle"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_4_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s4_3",
+            "spidey:rifle"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_4_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s4_4",
+            "spidey:rifle"
+          ]
+        },
+        "remove": {
+          "component_groups": [
+            "spidey:melee"
+          ]
+        }
+      },
+      "spidey:setup_5_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s5_1"
+          ]
+        }
+      },
+      "spidey:setup_5_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s5_2"
+          ]
+        }
+      },
+      "spidey:setup_5_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s5_3"
+          ]
+        }
+      },
+      "spidey:setup_5_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s5_4"
+          ]
+        }
+      },
+      "spidey:setup_6_1": {
+        "add": {
+          "component_groups": [
+            "spidey:s6_1",
+            "spidey:brute"
+          ]
+        }
+      },
+      "spidey:setup_6_2": {
+        "add": {
+          "component_groups": [
+            "spidey:s6_2",
+            "spidey:brute"
+          ]
+        }
+      },
+      "spidey:setup_6_3": {
+        "add": {
+          "component_groups": [
+            "spidey:s6_3",
+            "spidey:brute"
+          ]
+        }
+      },
+      "spidey:setup_6_4": {
+        "add": {
+          "component_groups": [
+            "spidey:s6_4",
+            "spidey:brute"
+          ]
+        }
       }
     }
   }

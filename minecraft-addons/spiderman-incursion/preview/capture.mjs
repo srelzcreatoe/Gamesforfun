@@ -30,7 +30,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on('console', (m) => { if (m.type() === 'error') console.error('[page]', m.text()); });
 page.on('pageerror', (e) => console.error('[pageerror]', e.message));
-await page.goto(`http://localhost:${port}/preview/dist/index.html`);
+await page.goto(`http://localhost:${port}/preview/dist/index.html${process.env.Q ? "?" + process.env.Q : ""}`);
 await page.waitForFunction(() => window.READY === true);
 await page.evaluate((s) => window.SPIDEY.init(s), scene);
 

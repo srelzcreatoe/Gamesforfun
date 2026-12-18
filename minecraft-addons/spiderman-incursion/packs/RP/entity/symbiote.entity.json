@@ -21,7 +21,8 @@
       "scripts": {
         "animate": [
           "wobble"
-        ]
+        ],
+        "scale": "0.75"
       },
       "spawn_egg": {
         "base_color": "#050508",

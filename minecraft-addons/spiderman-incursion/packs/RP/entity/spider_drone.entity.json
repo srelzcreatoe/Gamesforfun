@@ -23,6 +23,8 @@
           "fly"
         ],
         "pre_animation": [
+          "v.py = (v.pinit ?? 0.0) ? v.py + (q.property('spidey:pyaw') - v.py - 360.0 * math.round((q.property('spidey:pyaw') - v.py) / 360.0)) * math.clamp(q.delta_time * 24.0, 0.0, 1.0) : q.property('spidey:pyaw');",
+          "v.pinit = 1.0;",
           "v.k = math.clamp(q.delta_time * 8.0, 0.0, 1.0);",
           "v.fx = (v.init ?? 0.0) ? v.fx + (q.property('spidey:fx') - v.fx) * v.k : q.property('spidey:fx');",
           "v.fz = (v.init ?? 0.0) ? v.fz + (q.property('spidey:fz') - v.fz) * v.k : q.property('spidey:fz');",

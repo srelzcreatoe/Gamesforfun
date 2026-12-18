@@ -36,13 +36,20 @@ def main():
         for piece, icon in tm.suit_icons(img).items():
             icon.save(out('textures', 'spidey', 'items', f'{sid}_{piece}.png'))
 
+    # henchmen (7 looks)
+    import henchmen
+    henchmen.build()
+    # HD creatures: the altered spider and the symbiote
+    import creatures
+    creatures.build()
+
     # humanoid mobs
     for mid, fn in skins.MOBS.items():
         fn().img.save(out('textures', 'spidey', 'entity', f'{mid}.png'))
 
     # creatures / props
     for name, fn in {
-        'altered_spider': tm.tex_altered_spider, 'symbiote': tm.tex_symbiote, 'web_ball': tm.tex_web_ball,
+        'web_ball': tm.tex_web_ball,
         'bullet': tm.tex_bullet, 'rift': tm.tex_rift, 'core': tm.tex_core, 'echo_fragment': tm.tex_echo,
         'meteor': tm.tex_meteor, 'planet': tm.tex_planet, 'wrist_shooters': tm.tex_wrist_shooters,
         'claws': tm.tex_claws, 'katana': tm.tex_katana, 'phone': tm.tex_phone, 'empty': tm.tex_empty,

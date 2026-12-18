@@ -2,14 +2,17 @@ import { Dimension, Entity, ItemStack, Player, system, Vector3 } from '@minecraf
 import { instinctUntil, rageUntil, raging } from './buffs';
 import { hurt } from './combat';
 import { data, PData, save } from './data';
-import { flashLine, KEEP, killLine, LINE_DARK, LINE_TENDRIL, LINE_WEB, LINE_ZAP, spawnLine, aimLine } from './lines';
+import {
+  aimLine, attach, bodyPoint, flashLine, flashPlayerLine, FROM_BACK, FROM_CHEST, FROM_RHAND, isAttached, KEEP, killLine,
+  LINE_DARK, LINE_TENDRIL, LINE_WEB, LINE_ZAP, playerLine,
+} from './lines';
 import { hasMod, hasSkill } from './perks';
 import { act } from './pose';
 import {
-  addFocus, aimTarget, bodyCenter, handPos, hostilesNear, setVelocity, shotPress, state, throwWebBomb, webBurst, webEntity,
+  addFocus, aimTarget, bodyCenter, dodgeDash, hostilesNear, setVelocity, shotPress, state, throwWebBomb, webBurst, webEntity,
 } from './powers';
 import { addXp, gadgetCooldown, meleeBonus, rank, webRange } from './stats';
-import { SuitId, worn } from './suits';
+import { SuitId, symActive, worn } from './suits';
 import { actionbar, cmd, effect, isSolid, particle, psound, rand, safe, sound, V, valid, yawDir } from './util';
 
 /**
@@ -35,6 +38,7 @@ interface Kit {
   ready: Record<string, number>;
   cdLen: Record<string, number>;
   rageLines: Entity[];
+  symFx?: Entity;
   shield?: { e?: Entity; hits: number; max: number; until: number };
   drones: Drone[];
   dronesUntil: number;
@@ -53,12 +57,12 @@ function kit(p: Player): Kit {
 }
 
 function symbiote(p: Player, d: PData) {
-  return d.bonded || worn(p).full === 'black';
+  return symActive(p, d);
 }
 
-/** The symbiote's powers answer once you have bonded with it, beaten Saga 2 (you keep a piece of it) or wear its suit. */
+/** The symbiote's powers answer only while you wear the full Symbiote Suit. */
 export function symbioteReady(p: Player, d: PData) {
-  return d.bonded || d.done.includes(2) || worn(p).full === 'black';
+  return symActive(p, d);
 }
 
 const now = () => system.currentTick;
@@ -245,8 +249,11 @@ function electricWeb(p: Player, d: PData): boolean {
   chain.forEach((e, i) => {
     system.runTimeout(() => {
       if (!valid(e) || !valid(p)) return;
-      const from = i === 0 ? () => handPos(p, 'r') : () => (valid(chain[i - 1]) ? center(chain[i - 1]) : center(e));
-      flashLine(p.dimension, 6, LINE_ZAP, () => (valid(e) ? { at: from(), to: center(e) } : undefined), 1);
+      if (i === 0) flashPlayerLine(p, 6, LINE_ZAP, () => (valid(e) ? center(e) : undefined), 1, FROM_RHAND);
+      else {
+        const prev = chain[i - 1];
+        flashLine(p.dimension, 6, LINE_ZAP, () => (valid(e) ? { at: valid(prev) ? center(prev) : center(e), to: center(e) } : undefined), 1);
+      }
       hurt(p, e, i === 0 ? dmg : dmg * 0.7, '§b');
       webEntity(e, 1, p);
       effect(e, 'slowness', 70, 3, false);
@@ -265,7 +272,7 @@ function impactWeb(p: Player, d: PData): boolean {
   if (!t) return noTarget(p, 'Impact Web');
   act(p, 'thwip_both');
   sound(p.dimension, 'spidey.thwip', p.location, 1, 0.8);
-  flashLine(p.dimension, 4, LINE_WEB, () => (valid(t) ? { at: handPos(p, 'r'), to: center(t) } : undefined), 1);
+  flashPlayerLine(p, 4, LINE_WEB, () => (valid(t) ? center(t) : undefined), 1, FROM_RHAND);
   const dir = V.norm({ x: t.location.x - p.location.x, y: 0, z: t.location.z - p.location.z });
   hurt(p, t, 3 + rank(d, 'webs') * 0.2, '§f');
   safe(() => t.applyKnockback({ x: dir.x * 2.2, z: dir.z * 2.2 }, 0.3));
@@ -328,6 +335,10 @@ function launchDrones(p: Player, d: PData, k: Kit): boolean {
     const e = safe(() => p.dimension.spawnEntity('spidey:spider_drone', V.add(p.location, { x: 0, y: 2.2, z: 0 })));
     if (!e) continue;
     KEEP.add(e.id);
+    // a drone rides on the player and circles them in its model, so it never falls behind
+    safe(() => e.setProperty('spidey:slot', Math.round(i * 5 / n) % 5));
+    const mounted = attach(p, e);
+    safe(() => e.setProperty('spidey:mounted', mounted));
     k.drones.push({ e, phase: (i / n) * Math.PI * 2, next: now() + 12 + i * 5 });
   }
   k.dronesUntil = now() + 400;
@@ -359,15 +370,21 @@ function tickDrones(p: Player, k: Kit, d: PData) {
   k.drones = k.drones.filter((dr) => valid(dr.e));
   for (const dr of k.drones) {
     const a = now() * 0.07 + dr.phase;
-    const pos = V.add(base, { x: Math.cos(a) * 1.7, y: Math.sin(now() * 0.11 + dr.phase) * 0.35, z: Math.sin(a) * 1.7 });
-    safe(() => dr.e.teleport(pos));
+    const mounted = isAttached(dr.e);
+    const pos = V.add(base, { x: Math.cos(a) * 1.6, y: Math.sin(now() * 0.11 + dr.phase) * 0.3, z: Math.sin(a) * 1.6 });
+    // (the model is drawn 1.42 below its entity, for the shoulder anchor; a free drone makes up for it)
+    if (!mounted) safe(() => dr.e.teleport(V.add(pos, { x: 0, y: 1.42, z: 0 })));
     let face = { x: -Math.sin(a), y: 0, z: Math.cos(a) };
     if (foes && foes.length && now() >= dr.next) {
       const target = foes.sort((x, y) => V.dist(x.location, pos) - V.dist(y.location, pos))[0];
       face = V.norm(V.sub(target.location, pos));
       dr.next = now() + 16;
-      const e = dr.e;
-      flashLine(p.dimension, 4, LINE_ZAP, () => (valid(e) && valid(target) ? { at: e.location, to: center(target) } : undefined), 1);
+      // the zap leaves from above the shoulder on the target's side, where a circling drone is
+      const zapFrom = () => {
+        const to = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
+        return V.add(p.location, { x: to.x * 1.3, y: 2.2, z: to.z * 1.3 });
+      };
+      flashLine(p.dimension, 4, LINE_ZAP, () => (valid(p) && valid(target) ? { at: zapFrom(), to: center(target) } : undefined), 1);
       hurt(p, target, 2 + rank(d, 'webs') * 0.12, '§b');
       particle(target.dimension, 'spidey:hit_spark', center(target));
       if (Math.random() < 0.3) webEntity(target, 1, p);
@@ -384,7 +401,10 @@ function raiseShield(p: Player, d: PData, k: Kit): boolean {
   dropShield(k, false);
   const max = 10 + (hasSkill(d, 'shield_plus') ? 6 : 0);
   const e = safe(() => p.dimension.spawnEntity('spidey:web_shield', p.location));
-  if (e) KEEP.add(e.id);
+  if (e) {
+    KEEP.add(e.id);
+    attach(p, e);
+  }
   k.shield = { e, hits: max, max, until: now() + 300 };
   effect(p, 'resistance', 300, 1, false);
   act(p, 'blossom');
@@ -421,7 +441,8 @@ function tickShield(p: Player, k: Kit) {
     dropShield(k, true);
     return;
   }
-  if (sh.e && valid(sh.e)) safe(() => sh.e!.teleport(p.location));
+  // attached shields ride on the player; only a shield that could not attach is moved by hand
+  if (sh.e && valid(sh.e) && !isAttached(sh.e)) safe(() => sh.e!.teleport(V.add(p.location, { x: 0, y: 1.42, z: 0 })));
 }
 
 /**
@@ -447,8 +468,8 @@ export function absorbHit(p: Player, amount: number, cause: string): boolean {
   }
   if ((instinctUntil.get(p.id) ?? 0) > now()) {
     heal();
-    act(p, Math.random() < 0.5 ? 'dodge_l' : 'dodge_r');
-    sound(p.dimension, 'spidey.dodge', p.location, 0.8, 1.2);
+    const side = V.rotY(yawDir(p.getRotation().y), Math.random() < 0.5 ? 90 : -90);
+    system.runTimeout(() => valid(p) && dodgeDash(p, side, 0.9, 8), 1);
     actionbar(p, '§b§lINSTINCT DODGE');
     return true;
   }
@@ -464,9 +485,8 @@ function gravityWeb(p: Player, d: PData): boolean {
   act(p, 'blossom');
   sound(p.dimension, 'spidey.blossom', p.location, 1, 0.7);
   particle(p.dimension, 'spidey:vortex', V.add(p.location, { x: 0, y: 1, z: 0 }));
-  const c = V.add(p.location, { x: 0, y: 1, z: 0 });
   for (const e of foes) {
-    flashLine(p.dimension, 7, LINE_WEB, () => (valid(e) ? { at: c, to: center(e) } : undefined));
+    flashPlayerLine(p, 7, LINE_WEB, () => (valid(e) ? center(e) : undefined), 3, FROM_CHEST);
     effect(e, 'levitation', 55, 1, false);
     webEntity(e, 2, p);
     hurt(p, e, 2, '§f');
@@ -521,7 +541,7 @@ export function selectedSym(d: PData): SymPower {
 export function useSymbiote(p: Player) {
   const d = data(p);
   if (!d.powers || !symbioteReady(p, d)) {
-    actionbar(p, '§8Nothing answers. §7(Bond with the symbiote in Saga 2, or wear the full Symbiote Suit.)');
+    actionbar(p, '§8Nothing answers. §7(Symbiote powers work only while you wear the full Symbiote Suit.)');
     return;
   }
   const k = kit(p);
@@ -554,30 +574,76 @@ export function useSymbiote(p: Player) {
   }
 }
 
+// Every tendril starts on the player's body (back, chest or hand) and rides on them, so it stays
+// stuck to the suit while you move. The Rage tendrils and Explosion spikes are a model worn on
+// the player (spidey:sym_aura), which moves and turns with you like part of the suit.
+
+/** A tendril that whips from the player's body to `to` and pulls back in. */
+function tendril(p: Player, ticks: number, to: () => Vector3 | undefined, from = FROM_BACK, retract = 3) {
+  flashPlayerLine(p, ticks, LINE_TENDRIL, to, retract, from);
+}
+
+/** Wear the symbiote's tendrils (mode 0) or its burst of spikes (mode 1) for `ticks`. */
+function symWear(p: Player, mode: number, ticks: number): Entity | undefined {
+  const e = safe(() => p.dimension.spawnEntity('spidey:sym_aura', p.location));
+  if (!e) return undefined;
+  safe(() => e.setProperty('spidey:mode', mode));
+  KEEP.add(e.id);
+  // one that can't ride on the player would trail behind: better none at all
+  if (!attach(p, e)) {
+    KEEP.delete(e.id);
+    safe(() => e.remove());
+    return undefined;
+  }
+  system.runTimeout(() => {
+    KEEP.delete(e.id);
+    if (valid(e)) safe(() => e.remove());
+  }, ticks);
+  return e;
+}
+
+/** A tendril hit: damage, a dark spark, and a shove away from the player. */
+function symHit(p: Player, e: Entity, dmg: number, push: number, lift: number) {
+  if (!valid(e)) return;
+  hurt(p, e, dmg, '§5');
+  particle(e.dimension, 'spidey:hit_spark_dark', center(e));
+  const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+  if (push || lift) safe(() => e.applyKnockback({ x: out.x * push, z: out.z * push }, lift));
+}
+
 function tendrilLash(p: Player, d: PData): boolean {
   act(p, 'tendril_lash');
-  sound(p.dimension, 'spidey.tendril', p.location, 1, rand(0.9, 1.1));
+  sound(p.dimension, 'spidey.tendril', p.location, 1.2, rand(0.85, 1.0));
+  sound(p.dimension, 'spidey.whoosh', p.location, 0.8, 0.7);
   const look = p.getViewDirection();
   const flat = V.norm({ x: look.x, y: 0, z: look.z });
-  const targets = hostilesNear(p, p.location, 7).filter((e) => {
+  const targets = hostilesNear(p, p.location, 8).filter((e) => {
     const to = V.norm(V.sub(e.location, p.location));
-    return V.dot({ x: to.x, y: 0, z: to.z }, flat) > -0.2;
-  }).slice(0, 5);
+    return V.dot({ x: to.x, y: 0, z: to.z }, flat) > -0.25;
+  }).slice(0, 6);
   const bonus = meleeBonus(d, true);
   if (!targets.length) {
-    for (const off of [-30, 0, 30]) {
+    // nothing in reach: four tendrils crack the air in a fan in front of you
+    [-36, -12, 12, 36].forEach((off, i) => {
       const dir = V.rotY(flat, off);
-      flashLine(p.dimension, 6, LINE_TENDRIL, () => (valid(p) ? { at: chest(p), to: V.add(chest(p), V.add(V.mul(dir, 5), { x: 0, y: 0.4, z: 0 })) } : undefined));
-    }
+      system.runTimeout(() => {
+        if (valid(p)) tendril(p, 6, () => V.add(bodyPoint(p, FROM_CHEST), V.add(V.mul(dir, 5.5), { x: 0, y: 0.5 - i * 0.2, z: 0 })));
+      }, i);
+    });
     return true;
   }
-  for (const e of targets) {
-    flashLine(p.dimension, 7, LINE_TENDRIL, () => (valid(p) && valid(e) ? { at: chest(p), to: center(e) } : undefined));
-    hurt(p, e, 5 + bonus, '§5');
-    particle(p.dimension, 'spidey:hit_spark_dark', center(e));
-    const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
-    safe(() => e.applyKnockback({ x: out.x * 1.3, z: out.z * 1.3 }, 0.4));
-  }
+  targets.forEach((e, i) => {
+    system.runTimeout(() => {
+      if (!valid(p) || !valid(e)) return;
+      tendril(p, 7, () => (valid(e) ? center(e) : undefined));
+      system.runTimeout(() => {
+        if (!valid(p) || !valid(e)) return;
+        symHit(p, e, 5 + bonus, 1.5, 0.38);
+        sound(e.dimension, 'spidey.kick_hit', e.location, 0.8, rand(0.7, 0.85));
+      }, 2);
+    }, i);
+  });
+  cmd(p, 'camerashake add @s 0.18 0.15 positional');
   addFocus(p, 4 + targets.length * 2);
   return true;
 }
@@ -589,57 +655,65 @@ function symbioteYank(p: Player, d: PData): boolean {
     return false;
   }
   act(p, 'yank');
-  sound(p.dimension, 'spidey.tendril', p.location, 1.2, 0.8);
-  flashLine(p.dimension, 11, LINE_TENDRIL, () => (valid(p) && valid(t) ? { at: chest(p), to: center(t) } : undefined));
+  sound(p.dimension, 'spidey.tendril', p.location, 1.3, 0.75);
+  tendril(p, 14, () => (valid(t) ? center(t) : undefined), FROM_RHAND, 3);
   const boss = safe(() => t.matches({ families: ['spidey_boss'] }), false) === true || t.typeId === 'spidey:venom';
   for (let i = 2; i <= 8; i += 2) {
     system.runTimeout(() => {
       if (!valid(t) || !valid(p)) return;
       const to = V.norm({ x: p.location.x - t.location.x, y: 0, z: p.location.z - t.location.z });
-      const far = V.dist(t.location, p.location) > 2.2;
-      if (far) safe(() => t.applyKnockback({ x: to.x * (boss ? 0.5 : 1.5), z: to.z * (boss ? 0.5 : 1.5) }, 0.22));
+      if (V.dist(t.location, p.location) > 2.2) safe(() => t.applyKnockback({ x: to.x * (boss ? 0.5 : 1.6), z: to.z * (boss ? 0.5 : 1.6) }, 0.22));
     }, i);
   }
+  // lift it overhead, then a second tendril from the back slams it into the ground
   system.runTimeout(() => {
     if (!valid(t) || !valid(p)) return;
-    hurt(p, t, 6 + meleeBonus(d, true), '§5');
-    safe(() => t.applyKnockback({ x: 0, z: 0 }, 0.7));
+    safe(() => t.applyKnockback({ x: 0, z: 0 }, boss ? 0.4 : 0.9));
+    tendril(p, 8, () => (valid(t) ? V.add(t.location, { x: 0, y: 1.6, z: 0 }) : undefined));
+    sound(p.dimension, 'spidey.whoosh', p.location, 1, 0.6);
+  }, 10);
+  system.runTimeout(() => {
+    if (!valid(t) || !valid(p)) return;
+    safe(() => t.applyKnockback({ x: 0, z: 0 }, -1.6));
+  }, 15);
+  system.runTimeout(() => {
+    if (!valid(t) || !valid(p)) return;
+    hurt(p, t, 8 + meleeBonus(d, true) * 1.2, '§5');
     particle(t.dimension, 'spidey:hit_spark_dark', center(t));
     particle(t.dimension, 'spidey:shockwave_dark', t.location);
-    sound(t.dimension, 'spidey.kick_hit', t.location, 1, 0.8);
+    sound(t.dimension, 'spidey.heavy_impact', t.location, 1.2, 0.75);
+    cmd(p, 'camerashake add @s 0.35 0.25 positional');
+    for (const e of hostilesNear(p, t.location, 3.5)) if (e.id !== t.id) symHit(p, e, 3, 1.2, 0.4);
     addFocus(p, 8);
-  }, 10);
+  }, 18);
   return true;
 }
 
 function symbioteExplosion(p: Player, d: PData): boolean {
   act(p, 'surge');
-  sound(p.dimension, 'spidey.surge', p.location, 1.3, 1);
-  setVelocity(p, { x: 0, y: 0.45, z: 0 });
+  sound(p.dimension, 'spidey.surge', p.location, 1.3, 0.9);
+  setVelocity(p, { x: 0, y: 0.4, z: 0 });
   particle(p.dimension, 'spidey:goo_spiral', p.location);
-  safe(() => p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0.1, holdTime: 0.1, fadeOutTime: 0.4 } }));
   system.runTimeout(() => {
     if (!valid(p)) return;
-    const c = chest(p);
-    for (let i = 0; i < 12; i++) {
-      const dir = V.norm({ x: Math.cos(i * 0.5236), y: rand(-0.35, 0.6), z: Math.sin(i * 0.5236) });
-      const len = rand(5, 8);
-      flashLine(p.dimension, 9, LINE_TENDRIL, () => (valid(p) ? { at: chest(p), to: V.add(chest(p), V.mul(dir, len)) } : undefined), 4);
-    }
-    particle(p.dimension, 'spidey:shockwave_dark', p.location);
-    particle(p.dimension, 'spidey:shockwave_dark', c);
-    sound(p.dimension, 'spidey.heavy_impact', p.location, 1.5, 0.6);
-    cmd(p, 'camerashake add @s 0.5 0.5 positional');
+    symWear(p, 1, 16);
     const bonus = meleeBonus(d, true);
     const reach = 8 + rank(d, 'strength', true) * 0.15;
-    for (const e of hostilesNear(p, p.location, reach)) {
-      const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
-      hurt(p, e, 12 + bonus * 2, '§5');
-      safe(() => e.applyKnockback({ x: out.x * 2.4, z: out.z * 2.4 }, 0.85));
+    const foes = hostilesNear(p, p.location, reach);
+    // the worn spikes burst out in every direction; real tendrils also spear the closest enemies
+    foes.slice(0, 6).forEach((e) => tendril(p, 8, () => (valid(e) ? center(e) : undefined), FROM_CHEST, 4));
+    particle(p.dimension, 'spidey:shockwave_dark', p.location);
+    particle(p.dimension, 'spidey:shockwave_dark', chest(p));
+    sound(p.dimension, 'spidey.heavy_impact', p.location, 1.6, 0.55);
+    sound(p.dimension, 'spidey.roar', p.location, 0.7, 1.3);
+    cmd(p, 'camerashake add @s 0.55 0.5 positional');
+    safe(() => p.camera.fade({ fadeColor: { red: 0.05, green: 0, blue: 0.08 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.35 } }));
+    for (const e of foes) {
+      symHit(p, e, 12 + bonus * 2, 2.6, 0.9);
       effect(e, 'weakness', 100, 1, false);
     }
     addXp(p, 4);
-  }, 10);
+  }, 8);
   return true;
 }
 
@@ -649,16 +723,14 @@ function venomRage(p: Player, k: Kit): boolean {
   effect(p, 'speed', 400, 1, false);
   effect(p, 'resistance', 400, 1, false);
   effect(p, 'regeneration', 400, 1, false);
-  sound(p.dimension, 'spidey.roar', p.location, 1.4, 0.8);
+  sound(p.dimension, 'spidey.roar', p.location, 1.5, 0.75);
+  sound(p.dimension, 'spidey.surge', p.location, 1, 0.7);
   safe(() => p.camera.fade({ fadeColor: { red: 0.25, green: 0, blue: 0.05 }, fadeTime: { fadeInTime: 0.1, holdTime: 0.25, fadeOutTime: 0.6 } }));
   cmd(p, 'camerashake add @s 0.4 0.6 positional');
   act(p, 'roar');
   particle(p.dimension, 'spidey:goo_spiral', p.location);
   killRage(k);
-  for (let i = 0; i < 4; i++) {
-    const e = spawnLine(p.dimension, chest(p), V.add(chest(p), { x: 0, y: 2, z: 0 }), LINE_TENDRIL);
-    if (e) k.rageLines.push(e);
-  }
+  k.symFx = symWear(p, 0, 400);
   actionbar(p, '§4§lVENOM RAGE §r§7+50% damage for 20 seconds');
   return true;
 }
@@ -666,44 +738,34 @@ function venomRage(p: Player, k: Kit): boolean {
 function killRage(k: Kit) {
   for (const e of k.rageLines) killLine(e);
   k.rageLines = [];
+  if (k.symFx) {
+    KEEP.delete(k.symFx.id);
+    if (valid(k.symFx)) safe(() => k.symFx!.remove());
+    k.symFx = undefined;
+  }
 }
 
 function tickRage(p: Player, k: Kit) {
-  if (!k.rageLines.length) return;
-  if (!raging(p)) {
+  if (!k.symFx) return;
+  if (!raging(p) || !valid(k.symFx) || !symActive(p, data(p))) {
     killRage(k);
+    if (raging(p)) rageUntil.delete(p.id);
     return;
   }
-  if (now() % 2) return;
-  const c = chest(p);
-  const yaw = p.getRotation().y;
-  const t = now() * 0.18;
-  // every second, each tendril whips out at an enemy close by
-  if (now() % 20 === 0) {
-    const d = data(p);
-    const foes = hostilesNear(p, p.location, 7.5).slice(0, k.rageLines.length);
-    foes.forEach((e, i) => {
-      const line = k.rageLines[i];
+  // every 3/4 second the tendrils on your back lash out at up to three enemies close by
+  if (now() % 15 !== 0) return;
+  const d = data(p);
+  hostilesNear(p, p.location, 8).slice(0, 3).forEach((e, i) => {
+    system.runTimeout(() => {
+      if (!valid(p) || !valid(e)) return;
+      tendril(p, 6, () => (valid(e) ? center(e) : undefined));
       system.runTimeout(() => {
         if (!valid(p) || !valid(e)) return;
-        if (valid(line)) aimLine(line, chest(p), center(e));
-        hurt(p, e, 4 + meleeBonus(d, true) * 0.5, '§4');
-        particle(p.dimension, 'spidey:hit_spark_dark', center(e));
+        symHit(p, e, 4 + meleeBonus(d, true) * 0.5, 0.9, 0.25);
         sound(p.dimension, 'spidey.tendril', e.location, 0.6, rand(0.8, 1.1));
-      }, i * 2);
-    });
-    if (foes.length) return;
-  }
-  k.rageLines.forEach((e, i) => {
-    const side = V.rotY(yawDir(yaw + 180), (i - 1.5) * 38);
-    const tip = V.add(c, {
-      x: side.x * (2.0 + Math.sin(t + i) * 0.4),
-      y: 0.9 + Math.sin(t * 1.3 + i * 1.7) * 0.7,
-      z: side.z * (2.0 + Math.sin(t + i) * 0.4),
-    });
-    aimLine(e, c, tip);
+      }, 2);
+    }, i * 2);
   });
-  if (now() % 10 === 0) particle(p.dimension, 'spidey:goo', V.add(p.location, { x: rand(-0.5, 0.5), y: rand(0.4, 1.8), z: rand(-0.5, 0.5) }));
 }
 
 // ------------------------------------------------------------------ suit powers
@@ -763,7 +825,7 @@ export function useSuitPower(p: Player) {
         particle(p.dimension, 'spidey:web_burst', c);
         for (const e of foes) {
           if (!valid(e)) continue;
-          flashLine(p.dimension, 9, LINE_WEB, () => (valid(e) ? { at: c, to: center(e) } : undefined));
+          flashPlayerLine(p, 9, LINE_WEB, () => (valid(e) ? center(e) : undefined), 3, FROM_CHEST);
           webEntity(e, 3, p);
           hurt(p, e, 4 + bonus * 0.5, '§f');
         }
@@ -781,7 +843,7 @@ export function useSuitPower(p: Player) {
       act(p, 'surge');
       sound(p.dimension, 'spidey.symbiote', p.location, 1.4, 0.7);
       for (const e of foes) {
-        flashLine(p.dimension, 10, LINE_TENDRIL, () => (valid(p) && valid(e) ? { at: chest(p), to: center(e) } : undefined));
+        tendril(p, 10, () => (valid(e) ? center(e) : undefined));
         for (let i = 1; i <= 7; i += 2) {
           system.runTimeout(() => {
             if (!valid(e) || !valid(p)) return;
@@ -795,6 +857,7 @@ export function useSuitPower(p: Player) {
         particle(p.dimension, 'spidey:shockwave_dark', p.location);
         sound(p.dimension, 'spidey.heavy_impact', p.location, 1.5, 0.5);
         cmd(p, 'camerashake add @s 0.6 0.5 positional');
+        symWear(p, 1, 16);
         for (const e of hostilesNear(p, p.location, 6)) {
           hurt(p, e, 10 + bonus, '§5');
           safe(() => e.applyKnockback({ x: 0, z: 0 }, 0.9));
@@ -861,6 +924,8 @@ export function dropKit(id: string) {
 }
 
 void LINE_DARK;
+void aimLine;
+void playerLine;
 
 /** Spider-Sense + sneak: spend half a Focus bar to heal. */
 export function focusHeal(p: Player) {

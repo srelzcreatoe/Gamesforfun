@@ -21,7 +21,8 @@
       "scripts": {
         "animate": [
           "walk"
-        ]
+        ],
+        "scale": "0.5"
       },
       "spawn_egg": {
         "base_color": "#1e3a8c",

@@ -1,5 +1,6 @@
 import { Container, ItemLockMode, ItemStack, Player } from '@minecraft/server';
 import { data, PData, save } from './data';
+import { symActive } from './suits';
 import { psound, safe, tell, title } from './util';
 
 /**
@@ -16,7 +17,7 @@ import { psound, safe, tell, title } from './util';
  *   slot 3  Spider Strike  attack: Strike hit (double damage) · use: dash · sneak + attack: launcher
  *   slot 4  Web Gadgets    use: fire the selected gadget · sneak + use: next gadget
  *   slot 5  Spider-Sense   use: sense pulse (reveal + slow enemies)
- *   slot 6  Symbiote       use: selected symbiote power · sneak + use: next power   (once bonded)
+ *   slot 6  Symbiote       use: selected symbiote power · sneak + use: next power   (full Symbiote Suit on)
  *   slot 7  Suit Power     use: the power of the full suit you wear
  *   slot 9  Spider Wheel   use: open the Spider Wheel menu
  */
@@ -30,7 +31,7 @@ export interface Ability {
   ids: string[];
   /** which variant the player should hold */
   variant: (d: PData) => string;
-  owned: (d: PData) => boolean;
+  owned: (d: PData, p: Player) => boolean;
   /** can be switched off in Spider Wheel > Abilities */
   optional: boolean;
   lore: string[];
@@ -89,11 +90,12 @@ export const ABILITIES: Ability[] = [
     key: 'symbiote', name: 'Symbiote', color: '§7', slot: 5, lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_symbiote'],
     variant: () => 'spidey:ab_symbiote',
-    owned: (d) => d.powers && (d.bonded || d.done.includes(2)),
+    // only while the full Symbiote Suit is on: take it off and the powers go with it
+    owned: (d, p) => symActive(p, d),
     short: 'Power · Sneak: next power',
     lore: ['§8Ability · the symbiote', '§7Use: the selected power', '§7Sneak + use: switch power',
       '§7Tendril Lash · Symbiote Yank · Symbiote Explosion · Venom Rage',
-      '§8Needs the symbiote bonded or the Symbiote Suit.'],
+      '§8Only while you wear the full Symbiote Suit.'],
   },
   {
     key: 'power', name: 'Suit Power', color: '§6', slot: 6, lock: ItemLockMode.slot, optional: true,
@@ -134,8 +136,8 @@ function styled(a: Ability, id: string): ItemStack {
   return it;
 }
 
-function active(d: PData, a: Ability): boolean {
-  return a.owned(d) && !(a.optional && d.hiddenAbilities.includes(a.key));
+function active(p: Player, d: PData, a: Ability): boolean {
+  return a.owned(d, p) && !(a.optional && d.hiddenAbilities.includes(a.key));
 }
 
 function firstEmpty(inv: Container, from: number, to: number): number {
@@ -197,7 +199,7 @@ export function ensureAbilities(p: Player, announceNew = true) {
       const t = inv.getItem(i)?.typeId;
       if (t && a.ids.includes(t)) slots.push(i);
     }
-    if (!active(d, a)) {
+    if (!active(p, d, a)) {
       for (const s of slots) inv.setItem(s, undefined);
       continue;
     }

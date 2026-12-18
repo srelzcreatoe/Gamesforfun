@@ -7,13 +7,25 @@
         "default": "entity_alphatest"
       },
       "textures": {
-        "default": "textures/spidey/entity/thug"
+        "v0": "textures/spidey/entity/thug_v0",
+        "v1": "textures/spidey/entity/thug_v1",
+        "v2": "textures/spidey/entity/thug_v2",
+        "v3": "textures/spidey/entity/thug_v3",
+        "v4": "textures/spidey/entity/thug_v4",
+        "v5": "textures/spidey/entity/thug_v5",
+        "v6": "textures/spidey/entity/thug_v6"
       },
       "geometry": {
-        "default": "geometry.spidey.thug"
+        "v0": "geometry.spidey.thug_v0",
+        "v1": "geometry.spidey.thug_v1",
+        "v2": "geometry.spidey.thug_v2",
+        "v3": "geometry.spidey.thug_v3",
+        "v4": "geometry.spidey.thug_v4",
+        "v5": "geometry.spidey.thug_v5",
+        "v6": "geometry.spidey.thug_v6"
       },
       "render_controllers": [
-        "controller.render.spidey.default"
+        "controller.render.spidey.thug"
       ],
       "animations": {
         "look": "animation.spidey.humanoid.look",
@@ -27,20 +39,69 @@
         "slam": "animation.spidey.humanoid.slam",
         "guard": "animation.spidey.humanoid.guard",
         "taunt": "animation.spidey.humanoid.taunt",
-        "life": "animation.spidey.humanoid.life"
+        "life": "animation.spidey.humanoid.life",
+        "slash": "animation.spidey.humanoid.slash",
+        "uppercut": "animation.spidey.humanoid.uppercut",
+        "lunge": "animation.spidey.humanoid.lunge",
+        "spin": "animation.spidey.humanoid.spin",
+        "throw": "animation.spidey.humanoid.throw",
+        "guns": "animation.spidey.humanoid.guns",
+        "dance": "animation.spidey.humanoid.dance",
+        "walk_legs": "animation.spidey.thug.walk_legs",
+        "walk_arms": "animation.spidey.thug.walk_arms",
+        "walk_rarm": "animation.spidey.thug.walk_rarm",
+        "hold_melee": "animation.spidey.thug.hold_melee",
+        "hold_launcher": "animation.spidey.thug.hold_launcher",
+        "hold_shield": "animation.spidey.thug.hold_shield",
+        "hold_rifle": "animation.spidey.thug.hold_rifle",
+        "hold_raider": "animation.spidey.thug.hold_raider",
+        "hold_hammer": "animation.spidey.thug.hold_hammer",
+        "coat": "animation.spidey.thug.coat",
+        "smash": "animation.spidey.thug.smash",
+        "aim_launcher": "animation.spidey.thug.aim_launcher"
       },
       "scripts": {
         "animate": [
           "look",
           "life",
           {
-            "walk": "q.property('spidey:anim') == 0"
+            "walk_legs": "q.property('spidey:anim') == 0"
           },
           {
-            "idle": "q.property('spidey:anim') == 0"
+            "walk_arms": "q.property('spidey:anim') == 0 && (q.property('spidey:variant') == 0 || q.property('spidey:variant') == 1 || q.property('spidey:variant') == 5)"
+          },
+          {
+            "walk_rarm": "q.property('spidey:anim') == 0 && q.property('spidey:variant') == 3"
+          },
+          {
+            "idle": "q.property('spidey:anim') == 0 && (q.property('spidey:variant') == 0 || q.property('spidey:variant') == 1 || q.property('spidey:variant') == 5)"
           },
           {
             "attack": "q.property('spidey:anim') == 0"
+          },
+          {
+            "hold_melee": "q.property('spidey:anim') == 0 && (q.property('spidey:variant') == 0 || q.property('spidey:variant') == 1 || q.property('spidey:variant') == 3 || q.property('spidey:variant') == 5)"
+          },
+          {
+            "hold_launcher": "(q.property('spidey:anim') == 0 || q.property('spidey:anim') == 3) && q.property('spidey:variant') == 2"
+          },
+          {
+            "aim_launcher": "q.property('spidey:anim') == 3 && q.property('spidey:variant') == 2"
+          },
+          {
+            "hold_shield": "q.property('spidey:variant') == 3 && q.property('spidey:anim') != 4"
+          },
+          {
+            "hold_rifle": "q.property('spidey:anim') == 0 && q.property('spidey:variant') == 4"
+          },
+          {
+            "hold_raider": "q.property('spidey:anim') == 0 && q.property('spidey:variant') == 5"
+          },
+          {
+            "hold_hammer": "q.property('spidey:anim') == 0 && q.property('spidey:variant') == 6"
+          },
+          {
+            "coat": "q.property('spidey:variant') == 5"
           },
           {
             "leap": "q.property('spidey:anim') == 1"
@@ -49,21 +110,37 @@
             "roar": "q.property('spidey:anim') == 2"
           },
           {
-            "aim": "q.property('spidey:anim') == 3"
+            "aim": "q.property('spidey:anim') == 3 && q.property('spidey:variant') != 2"
           },
           {
             "stunned": "q.property('spidey:anim') == 4"
           },
           {
-            "slam": "q.property('spidey:anim') == 5"
+            "smash": "q.property('spidey:anim') == 5"
           },
           {
             "guard": "q.property('spidey:anim') == 6"
           },
           {
             "taunt": "q.property('spidey:anim') == 7"
+          },
+          {
+            "slash": "q.property('spidey:anim') == 9"
+          },
+          {
+            "uppercut": "q.property('spidey:anim') == 10"
+          },
+          {
+            "lunge": "q.property('spidey:anim') == 11"
+          },
+          {
+            "spin": "q.property('spidey:anim') == 12"
+          },
+          {
+            "throw": "q.property('spidey:anim') == 13"
           }
-        ]
+        ],
+        "scale": "q.property('spidey:variant') == 6 ? 1.3 : (q.property('spidey:tier') == 4 ? 1.07 : 1.0)"
       },
       "spawn_egg": {
         "base_color": "#3b3b46",

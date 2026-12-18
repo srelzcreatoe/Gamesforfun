@@ -3,13 +3,13 @@ import {
 } from '@minecraft/server';
 import { progress } from './bus';
 import { hasMod, hasSkill } from './perks';
-import { aimLine, flashLine, killLine, LINE_DARK, LINE_WEB, spawnLine } from './lines';
+import { aimLine, flashPlayerLine, FROM_LHAND_UP, FROM_RHAND, FROM_RHAND_UP, killLine, LINE_DARK, LINE_WEB, playerLine } from './lines';
 import { data, PData, save, wdata, wsave } from './data';
 import { act, clearPose, landed, pose, poseAge, poseName, repose } from './pose';
 import {
   addXp, autoDodge, damageReduction, knockScale, meleeBonus, rank, senseRange, swingBoost, webDamage, webRange,
 } from './stats';
-import { SUIT_BY_ID, worn } from './suits';
+import { SUIT_BY_ID, symActive, worn } from './suits';
 import {
   actionbar, clamp, cmd, effect, isSolid, line, particle, pick, psound, rand, safe, sound, V, valid, yawDir,
 } from './util';
@@ -37,6 +37,7 @@ interface Swing {
   stuck: number;    // ticks spent pinned against a wall
   dropped: boolean; // has swung down into the arc
   rising: boolean;  // past the bottom, climbing the far side
+  swooped: boolean; // the whoosh at the bottom of the arc has played
 }
 
 interface Zip {
@@ -77,6 +78,11 @@ interface State {
   markTick: number;
   sneakSince: number;
   pulseReady: number;
+  lastSneakTap: number;
+  dashReady: number;
+  counterUntil: number; // a hit before this tick is a counter (after a perfect dodge)
+  chain: number;      // webs swung in a row without touching the ground
+  windAt: number;     // next tick the wind sound may play
 }
 
 const states = new Map<string, State>();
@@ -88,6 +94,7 @@ export function state(p: Player): State {
       crawl: false, wallRun: false, glide: false, slam: false, stance: false, lastUse: -10, pressTick: -10, holdMode: false,
       nextHand: 'r', senseCooldown: 0, lastAlert: -100, dodgeUntil: -1, invulnUntil: -1, fallSpeed: 0, airborne: 0,
       lastVel: V.zero(), focus: 0, bombReady: 0, blossomReady: 0, glideSound: 0, glideVel: V.zero(), holding: false, chainAt: 0, chainOrganic: false, markTick: 0, sneakSince: -1, pulseReady: 0,
+      lastSneakTap: -100, dashReady: 0, counterUntil: 0, chain: 0, windAt: 0,
     };
     states.set(p.id, s);
   }
@@ -121,28 +128,30 @@ export function addFocus(p: Player, n: number) {
 }
 
 function symbiote(p: Player, d: PData) {
-  return d.bonded || worn(p).full === 'black';
+  return symActive(p, d);
 }
 
 // ------------------------------------------------------------------ the 3D web rope
-// One rope per player (the swing or zip web). It sits at the anchor and points at the hand,
-// a little ahead along the player's motion so it meets the hand you see on screen.
+// One rope per player (the swing or zip web). It rides on the player and starts in the raised
+// hand, so that end never lags; the far end is the web's anchor on the building. Between server
+// ticks the player keeps moving while the rope's vector waits for the next update, so the vector
+// is aimed half a tick ahead.
 const ropes = new Map<string, Entity>();
-const LEAD = 1.5;
+const LEAD = 0.5;
 
 function ropeKind(p: Player) {
   return symbiote(p, data(p)) ? LINE_DARK : LINE_WEB;
 }
 
-function setRope(p: Player, anchor: Vector3, hand: Vector3) {
+function setRope(p: Player, anchor: Vector3, h: Hand = 'r', from?: number) {
   clearRope(p);
-  const e = spawnLine(p.dimension, anchor, hand, ropeKind(p));
+  const e = playerLine(p, anchor, ropeKind(p), from ?? (h === 'r' ? FROM_RHAND_UP : FROM_LHAND_UP));
   if (e) ropes.set(p.id, e);
 }
 
 function aimRope(p: Player, anchor: Vector3, hand: Vector3, vel: Vector3) {
   const e = ropes.get(p.id);
-  if (e) aimLine(e, anchor, V.add(hand, V.mul(vel, LEAD)));
+  if (e) aimLine(e, hand, V.sub(anchor, V.mul(vel, LEAD)));
 }
 
 export function clearRope(p: Player | string) {
@@ -153,9 +162,8 @@ export function clearRope(p: Player | string) {
 
 /** A short-lived web between the hand and a moving target. */
 function webTether(p: Player, target: Entity, ticks: number) {
-  flashLine(p.dimension, ticks, ropeKind(p), () => valid(p) && valid(target)
-    ? { at: handPos(p, 'r'), to: V.add(target.location, { x: 0, y: 1, z: 0 }) }
-    : undefined);
+  flashPlayerLine(p, ticks, ropeKind(p), () => (valid(target) ? V.add(target.location, { x: 0, y: 1, z: 0 }) : undefined),
+    3, FROM_RHAND);
 }
 
 // ------------------------------------------------------------------ velocity control
@@ -411,13 +419,17 @@ function webShot(p: Player, target: Entity, organic: boolean, d: PData) {
   const h = s.nextHand;
   s.nextHand = h === 'r' ? 'l' : 'r';
   const from = handPos(p, h);
-  const aim = V.norm(V.sub(bodyCenter(target), from));
+  const speed = 2.6 + rank(d, 'webs') * 0.04;
+  const at = bodyCenter(target);
+  // aim a touch high to make up for the web's slight drop (gravity 0.02 a tick)
+  const ticks = V.dist(from, at) / speed;
+  const aim = V.norm(V.sub(V.add(at, { x: 0, y: 0.01 * ticks * ticks, z: 0 }), from));
   const ball = safe(() => p.dimension.spawnEntity('spidey:web_ball', V.add(from, V.mul(aim, 0.8))));
   if (!ball) return;
   const proj = safe(() => ball.getComponent('minecraft:projectile'));
   if (proj) {
     proj.owner = p;
-    proj.shoot(V.mul(aim, 2.6 + rank(d, 'webs') * 0.04), { uncertainty: 0 });
+    proj.shoot(V.mul(aim, speed), { uncertainty: 0 });
   }
   sound(p.dimension, 'spidey.thwip', from, 0.9, rand(1.1, 1.3));
   act(p, h === 'r' ? 'thwip_r' : 'thwip_l');
@@ -444,6 +456,8 @@ function guideWeb(p: Player, ball: Entity, target: Entity) {
       return;
     }
     const now = { ...ball.location };
+    // a web strand trails behind the shot
+    line(dim, webParticle(p), g.last, now, 0.3, 12);
     const near = passedNear(g.last, now, target);
     g.last = now;
     if (!near) return;
@@ -494,7 +508,7 @@ export function onWebBallHit(ballId: string, owner: Entity | undefined, dim: Dim
   // the Web Power stat: every point adds web damage
   if (p && valid(p) && isShootable(hit)) {
     const d = data(p);
-    const dmg = webDamage(d, d.bonded || worn(p).full === 'black');
+    const dmg = webDamage(d, symActive(p, d));
     // 'projectile' needs a projectile entity, and this web is already gone: count it as the player's hit
     safe(() => hit.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
   }
@@ -527,7 +541,7 @@ function webStrike(p: Player, target: Entity, organic: boolean, d: PData) {
   s.swing = undefined;
   s.glide = false;
   s.crawl = false;
-  setRope(p, s.zip.target, handPos(p, 'r'));
+  setRope(p, s.zip.target, 'r', FROM_RHAND);
   particle(p.dimension, 'spidey:web_splat', s.zip.target);
   sound(p.dimension, 'spidey.zip', p.location, 1, rand(1.1, 1.25));
   act(p, 'thwip_both');
@@ -648,14 +662,16 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
   s.swing = {
     anchor: a.pivot, hit: a.pos, len: Math.max(4, Math.min(maxLen, V.dist(from, a.pivot) * 0.97)), vel, last: from, ticks: 0, hand: h,
     sky: a.sky, organic, traveled: 0, prevMeasured: V.zero(), calib: { set: 0, add: 0, half: 0, n: 0 }, held,
-    engaged: !ground, maxLen, stuck: 0, dropped: false, rising: false,
+    engaged: !ground, maxLen, stuck: 0, dropped: false, rising: false, swooped: false,
   };
+  if (!ground) s.chain++;
+  else s.chain = 1;
   s.zip = undefined;
   s.crawl = false;
   s.glide = false;
   s.slam = false;
   line(p.dimension, webParticle(p), handPos(p, h), a.pos, 0.9, 40);
-  setRope(p, a.pos, handPos(p, h));
+  setRope(p, a.pos, h);
   if (!a.sky) particle(p.dimension, 'spidey:web_splat', a.pos);
   sound(p.dimension, 'spidey.thwip', p.location, 1, rand(0.9, 1.1));
   sound(p.dimension, 'spidey.swing', p.location, 0.6, rand(0.9, 1.1));
@@ -667,7 +683,7 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
 
 const RELEASES = ['release_front', 'release_back', 'release_spin', 'release_side'];
 
-export function release(p: Player, fling: boolean, chain = false) {
+export function release(p: Player, fling: boolean, chain = false, boost: 'none' | 'boost' | 'perfect' = 'none') {
   const s = state(p);
   const sw = s.swing;
   if (!sw) return;
@@ -683,11 +699,22 @@ export function release(p: Player, fling: boolean, chain = false) {
     const v = sw.vel;
     const hs = Math.hypot(v.x, v.z);
     const h = hs > 0.01 ? { x: v.x / hs, y: 0, z: v.z / hs } : yawDir(p.getRotation().y);
-    const up = 0.36 + rank(d, 'speed') * 0.0075;
-    const nv = V.clampLen({ x: v.x + h.x * 0.22, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * 0.22 }, 2.0);
+    // a jump at the release adds a launch; timed at the top of the arc it's a perfect release
+    const extra = boost === 'perfect' ? 1 : boost === 'boost' ? 0.5 : 0;
+    const up = 0.36 + rank(d, 'speed') * 0.0075 + extra * 0.3;
+    const fwd = 0.22 + extra * 0.34;
+    const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 2.0 + extra * 0.45);
     setVelocity(p, nv);
-    sound(p.dimension, 'spidey.whoosh', p.location, 0.7, rand(0.9, 1.2));
-    if (d.settings.tricks && hs > 0.55) repose(p, pick(RELEASES));
+    sound(p.dimension, 'spidey.whoosh', p.location, 0.7 + extra * 0.4, rand(0.9, 1.2) + extra * 0.2);
+    if (boost === 'perfect') {
+      particle(p.dimension, 'spidey:shockwave', V.add(p.location, { x: 0, y: 0.6, z: 0 }));
+      particle(p.dimension, 'spidey:sense', p.location);
+      sound(p.dimension, 'spidey.swing', p.location, 0.8, 1.6);
+      actionbar(p, `§b§lPERFECT RELEASE${s.chain >= 3 ? `  §6Chain x${s.chain}` : ''}`);
+      addXp(p, 2 + Math.min(s.chain, 10) * 0.5);
+      addFocus(p, 4);
+    }
+    if (d.settings.tricks && (hs > 0.55 || extra > 0)) repose(p, extra > 0 ? pick(['release_spin', 'release_back', 'release_side']) : pick(RELEASES));
     else repose(p, 'release_front');
   } else if (!p.isOnGround) {
     repose(p, 'fall');
@@ -723,7 +750,8 @@ function tickSwing(p: Player, s: State, d: PData) {
     (hasSkill(d, 'swing_boost') ? 1.1 : 1);
 
   let v = { ...sw.vel };
-  v.y -= GRAVITY;
+  // a heavier drop into the arc and a lighter climb out of it: a fast swoop and a moment of hang time
+  v.y -= v.y < 0 ? GRAVITY * 1.1 : GRAVITY * 0.92;
   const mv = safe(() => p.inputInfo.getMovementVector(), { x: 0, y: 0 }) ?? { x: 0, y: 0 };
   const yaw = p.getRotation().y;
   const look = yawDir(yaw);
@@ -736,8 +764,9 @@ function tickSwing(p: Player, s: State, d: PData) {
     let diff = want - curA;
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
-    const maxTurn = (mv.y > 0.2 ? 4.0 : 2.0) * Math.PI / 180;
-    const a = curA + clamp(diff, -maxTurn, maxTurn);
+    const maxTurn = (mv.y > 0.2 ? 5.5 : 3.0) * Math.PI / 180;
+    // strafing turns the swing too, for tight corners
+    const a = curA + clamp(diff, -maxTurn, maxTurn) - mv.x * 2.2 * Math.PI / 180;
     v.x = Math.cos(a) * hs;
     v.z = Math.sin(a) * hs;
   }
@@ -746,9 +775,16 @@ function tickSwing(p: Player, s: State, d: PData) {
   const below = toAnchor.y > sw.len * 0.55;
   v = V.add(v, V.mul(look, (below ? 0.034 : 0.012) * boost * (mv.y > 0.2 ? 1 : 0.35)));
   v = V.add(v, V.mul(left, mv.x * 0.022));
-  // hold jump to reel in
-  const jump = safe(() => p.inputInfo.getButtonState(InputButton.Jump)) === ButtonState.Pressed;
-  if (jump) sw.len = Math.max(4, sw.len - 0.35);
+  // keep the bottom of the arc clear of the ground: the web shortens itself over low ground
+  if (sw.ticks % 4 === 0) {
+    const below = safe(() => p.dimension.getBlockFromRay(p.location, { x: 0, y: -1, z: 0 }, {
+      maxDistance: sw.len + 4, includePassableBlocks: false, includeLiquidBlocks: true,
+    }));
+    if (below) {
+      const room = sw.anchor.y - (below.block.location.y + 1) - 2.4;
+      if (room < sw.len) sw.len = Math.max(4, sw.len - Math.min(0.6, sw.len - room));
+    }
+  }
 
   // rope constraint (velocity based: removes outward speed, keeps the swing's energy)
   const off = V.sub(pos, sw.anchor);
@@ -771,6 +807,11 @@ function tickSwing(p: Player, s: State, d: PData) {
   sw.lastCmd = v;
   setVelocity(p, v);
 
+  // the bottom of the arc: a whoosh as you sweep through it at speed
+  if (sw.engaged && !sw.swooped && sw.dropped && v.y >= 0 && V.len(v) > 0.8) {
+    sw.swooped = true;
+    sound(p.dimension, 'spidey.whoosh', p.location, 0.45 + V.len(v) * 0.25, 0.75 + V.len(v) * 0.15);
+  }
   // the 3D web rope follows the swinging hand
   aimRope(p, sw.hit, handPos(p, sw.hand), v);
   if (sw.ticks % 3 === 0 && V.len(v) > 1.0) particle(p.dimension, 'spidey:trail', handPos(p, sw.hand === 'r' ? 'l' : 'r'));
@@ -857,7 +898,7 @@ function zip(p: Player, organic: boolean, d: PData) {
   s.swing = undefined;
   s.glide = false;
   s.crawl = false;
-  setRope(p, target, handPos(p, 'r'));
+  setRope(p, target, 'r', FROM_RHAND);
   particle(p.dimension, 'spidey:web_splat', target);
   sound(p.dimension, 'spidey.zip', p.location, 1, rand(0.95, 1.1));
   act(p, 'thwip_both');
@@ -932,7 +973,7 @@ export function throwWebBomb(p: Player): boolean {
   const proj = safe(() => ball.getComponent('minecraft:projectile'));
   if (proj) {
     proj.owner = p;
-    proj.shoot(V.mul(V.norm(V.add(aim, { x: 0, y: 0.12, z: 0 })), 1.7), { uncertainty: 0 });
+    proj.shoot(V.mul(V.norm(V.add(aim, { x: 0, y: 0.03, z: 0 })), 1.7), { uncertainty: 0 });
   }
   act(p, 'throw');
   sound(p.dimension, 'spidey.thwip', from, 1, 0.7);
@@ -951,7 +992,7 @@ export function webBurst(p: Player): boolean {
 export const NOT_TARGETS = new Set([
   'spidey:altered_spider', 'spidey:incursion_rift', 'spidey:incursion_planet', 'spidey:echo_fragment', 'spidey:meteor',
   'spidey:web_ball', 'spidey:bullet', 'spidey:symbiote', 'spidey:popup', 'spidey:web_line', 'spidey:web_shield',
-  'spidey:spider_drone',
+  'spidey:spider_drone', 'spidey:hench_bullet', 'spidey:rocket', 'spidey:sym_aura', 'spidey:aura',
 ]);
 
 export function hostilesNear(p: Player, at: Vector3, r: number): Entity[] {
@@ -981,7 +1022,7 @@ function blossom(p: Player, d: PData) {
     const c = V.add(p.location, { x: 0, y: 1, z: 0 });
     particle(p.dimension, 'spidey:web_burst', c);
     for (const e of hostilesNear(p, c, 8 + rank(d, 'webs') * 0.2)) {
-      flashLine(p.dimension, 8, ropeKind(p), () => (valid(e) ? { at: c, to: V.add(e.location, { x: 0, y: 1, z: 0 }) } : undefined));
+      flashPlayerLine(p, 8, ropeKind(p), () => (valid(e) ? V.add(e.location, { x: 0, y: 1, z: 0 }) : undefined));
       webEntity(e, 3, p);
       safe(() => e.applyDamage(4, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
     }
@@ -1171,6 +1212,10 @@ export function onButton(p: Player, button: InputButton, st: ButtonState) {
   const d = data(p);
   if (!d.powers) return;
   if (button === InputButton.Jump) {
+    if (s.swing) {
+      jumpRelease(p, s);
+      return;
+    }
     if (now <= s.dodgeUntil && !s.swing) {
       perfectDodge(p, s, d);
       return;
@@ -1186,6 +1231,14 @@ export function onButton(p: Player, button: InputButton, st: ButtonState) {
     return;
   }
   if (button === InputButton.Sneak) {
+    // double-tap sneak on the ground: a quick dodge (the way you move, or backwards)
+    const tap = s.lastSneakTap;
+    s.lastSneakTap = now;
+    if (now - tap <= 7 && p.isOnGround && !s.swing && !s.crawl && !s.zip && now >= s.dashReady) {
+      s.lastSneakTap = -100;
+      manualDodge(p, s, d);
+      return;
+    }
     if (s.swing) {
       release(p, false);
       return;
@@ -1203,6 +1256,23 @@ export function onButton(p: Player, button: InputButton, st: ButtonState) {
   }
 }
 
+/**
+ * Jump while swinging: let go with a launch. Timed as you climb the far side of the arc (the top of
+ * the swing) it's a Perfect Release: the biggest boost, a trick and a little XP. Still holding USE,
+ * the next web fires on its own.
+ */
+function jumpRelease(p: Player, s: State) {
+  const sw = s.swing!;
+  if (!sw.engaged || sw.ticks < 6) return;
+  const pos = V.add(p.location, { x: 0, y: 1, z: 0 });
+  const off = V.sub(pos, sw.anchor);
+  const dist = V.len(off) || 1;
+  const cosA = (sw.anchor.y - pos.y) / dist;
+  const farSide = off.x * sw.vel.x + off.z * sw.vel.z > 0;
+  const perfect = sw.rising && farSide && cosA < 0.93 && cosA > 0.2;
+  release(p, true, true, perfect ? 'perfect' : 'boost');
+}
+
 function superLeap(p: Player, s: State, d: PData) {
   s.sneakSince = -1;
   const sym = symbiote(p, d);
@@ -1217,18 +1287,80 @@ function superLeap(p: Player, s: State, d: PData) {
   }, 1);
 }
 
-function perfectDodge(p: Player, s: State, d: PData) {
+/**
+ * A real dodge: a fast, low dash of about 4-5 blocks (re-pushed for a few ticks so ground friction
+ * can't eat it), safe from hits while it lasts, with an afterimage trail. `dir` is flat.
+ * The flip matches the direction: backflip, cartwheel to either side, or a forward roll.
+ */
+export function dodgeDash(p: Player, dir: Vector3, power = 1.0, iframes = 12) {
+  const s = state(p);
+  const d = data(p);
+  const flat = V.norm({ x: dir.x, y: 0, z: dir.z });
+  const sym = symbiote(p, d);
+  const speed = (1.05 + rank(d, 'speed', sym) * 0.008) * power;
+  const yaw = p.getRotation().y;
+  const f = yawDir(yaw);
+  const right = rightOf(yaw);
+  const fwd = V.dot(flat, f);
+  const side = V.dot(flat, right);
+  const anim = Math.abs(fwd) >= Math.abs(side) ? (fwd < 0 ? 'dodge_back' : 'dodge_roll') : (side > 0 ? 'dodge_r' : 'dodge_l');
+  s.invulnUntil = Math.max(s.invulnUntil, system.currentTick + iframes);
+  s.dashReady = system.currentTick + 10;
+  act(p, anim);
+  sound(p.dimension, 'spidey.dodge', p.location, 1, rand(0.95, 1.1));
+  sound(p.dimension, 'spidey.whoosh', p.location, 0.7, rand(1.2, 1.4));
+  const trail = sym ? 'spidey:hit_spark_dark' : 'spidey:trail';
+  const curve = [1, 1, 0.9, 0.72, 0.5];
+  for (let i = 0; i < curve.length; i++) {
+    system.runTimeout(() => {
+      if (!valid(p)) return;
+      const k = curve[i];
+      const cur = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
+      // a small hop first: in the air friction is far lower, so the dash carries
+      setVelocity(p, { x: flat.x * speed * k, y: i === 0 ? 0.22 : Math.max(-0.3, Math.min(cur.y, 0.1)), z: flat.z * speed * k });
+      particle(p.dimension, trail, V.add(p.location, { x: 0, y: 1.0, z: 0 }));
+      particle(p.dimension, 'spidey:smoke', V.add(p.location, { x: 0, y: 0.1, z: 0 }));
+    }, i);
+  }
+}
+
+/** A perfect dodge makes the attackers stumble, like a moment of slow motion. */
+function slowNear(p: Player, at: Vector3) {
+  for (const e of hostilesNear(p, at, 5)) {
+    effect(e, 'slowness', 30, 3, false);
+    particle(e.dimension, 'spidey:sense', V.add(e.location, { x: 0, y: 1.8, z: 0 }));
+  }
+}
+
+function manualDodge(p: Player, s: State, d: PData) {
+  const yaw = p.getRotation().y;
+  const mv = safe(() => p.inputInfo.getMovementVector(), { x: 0, y: 0 }) ?? { x: 0, y: 0 };
+  const f = yawDir(yaw);
+  const r = rightOf(yaw);
+  // input x is +left on Bedrock's movement vector; no input = hop backwards out of trouble
+  let dir = V.add(V.mul(f, mv.y), V.mul(r, -mv.x));
+  if (V.len(dir) < 0.2) dir = V.mul(f, -1);
+  // inside a spider-sense window this is a perfect dodge
+  if (system.currentTick <= s.dodgeUntil) {
+    perfectDodge(p, s, d, dir);
+    return;
+  }
+  dodgeDash(p, dir, 1.0, 10);
+  d.stats.dodges++;
+  save(p);
+}
+
+function perfectDodge(p: Player, s: State, d: PData, want?: Vector3) {
   s.dodgeUntil = -1;
   const from = s.dodgeFrom ?? V.add(p.location, V.mul(yawDir(p.getRotation().y), 3));
   const away = V.norm({ x: p.location.x - from.x, y: 0, z: p.location.z - from.z });
   const side = Math.random() < 0.5 ? 1 : -1;
   const perp = { x: -away.z * side, y: 0, z: away.x * side };
-  const dir = V.norm(V.add(V.mul(perp, 0.8), V.mul(away, 0.5)));
-  setVelocity(p, { x: dir.x * 0.8, y: 0.34, z: dir.z * 0.8 });
-  s.invulnUntil = system.currentTick + 14;
-  act(p, side > 0 ? 'dodge_l' : 'dodge_r');
-  sound(p.dimension, 'spidey.dodge', p.location, 1, rand(0.95, 1.1));
-  actionbar(p, '§b§lPERFECT DODGE');
+  const dir = want ?? V.norm(V.add(V.mul(perp, 0.8), V.mul(away, 0.5)));
+  dodgeDash(p, dir, 1.15, 16);
+  slowNear(p, from);
+  actionbar(p, '§b§lPERFECT DODGE §r§7- hit back now to §6COUNTER');
+  s.counterUntil = system.currentTick + 40;
   s.lastAlert = system.currentTick;
   d.stats.dodges++;
   addFocus(p, 20);
@@ -1240,7 +1372,7 @@ function perfectDodge(p: Player, s: State, d: PData) {
 const THREAT_PROJECTILES = new Set([
   'minecraft:arrow', 'minecraft:small_fireball', 'minecraft:fireball', 'minecraft:thrown_trident',
   'minecraft:wither_skull', 'minecraft:wither_skull_dangerous', 'minecraft:shulker_bullet', 'minecraft:llama_spit',
-  'minecraft:breeze_wind_charge_projectile', 'spidey:bullet', 'minecraft:splash_potion',
+  'minecraft:breeze_wind_charge_projectile', 'spidey:bullet', 'spidey:hench_bullet', 'spidey:rocket', 'minecraft:splash_potion',
 ]);
 
 function direction(p: Player, at: Vector3): string {
@@ -1374,9 +1506,13 @@ export function onPlayerHurt(p: Player, cause: string, amount: number, attacker?
       : autoDodge(d, sym)) + reflex;
     if (Math.random() < chance) {
       heal(amount);
-      const side = V.rotY(yawDir(p.getRotation().y), Math.random() < 0.5 ? 90 : -90);
-      setVelocity(p, { x: side.x * 0.7, y: 0.25, z: side.z * 0.7 });
-      act(p, Math.random() < 0.5 ? 'dodge_l' : 'dodge_r');
+      // dash out sideways from whatever hit you (or from where you face)
+      const src = attacker ? attacker.location : V.add(p.location, yawDir(p.getRotation().y));
+      const away = V.norm({ x: p.location.x - src.x, y: 0, z: p.location.z - src.z });
+      const sgn = Math.random() < 0.5 ? 1 : -1;
+      const dir = V.norm(V.add({ x: -away.z * sgn, y: 0, z: away.x * sgn }, V.mul(away, 0.6)));
+      // a delay of one tick: the hit's own knockback lands first, then the dash replaces it
+      system.runTimeout(() => valid(p) && dodgeDash(p, dir, 0.9, 10), 1);
       actionbar(p, '§b§lDODGED! §r§7Spider-sense saved you.');
       s.lastAlert = system.currentTick;
       d.stats.dodges++;
@@ -1424,8 +1560,43 @@ function tickLanding(p: Player, s: State, d: PData) {
     }
     s.airborne = 0;
     s.fallSpeed = 0;
+    if (!s.swing) s.chain = 0;
   }
   s.lastVel = v;
+}
+
+/**
+ * Moving fast through the air: wind streaks rush past the camera and the wind picks up, both
+ * stronger the faster you go.
+ */
+function tickSpeedFx(p: Player, s: State) {
+  const v = s.lastVel;
+  const speed = V.len(v);
+  if (p.isOnGround || speed < 0.85 || !(s.swing || s.zip || s.airborne > 4)) return;
+  const dir = V.mul(v, 1 / speed);
+  const head = p.getHeadLocation();
+  const up = Math.abs(dir.y) > 0.95 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+  const right = V.norm(V.cross(dir, up));
+  const upv = V.cross(right, dir);
+  const n = speed > 1.45 ? 3 : speed > 1.1 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const ang = rand(0, Math.PI * 2);
+    const r = rand(1.0, 2.0);
+    const off = V.add(V.mul(right, Math.cos(ang) * r), V.mul(upv, Math.sin(ang) * r * 0.75));
+    const a = V.add(head, V.add(off, V.mul(dir, rand(1.5, 3.5))));
+    line(p.dimension, 'spidey:wind_dot', a, V.add(a, V.mul(dir, -(1.2 + speed * 0.7))), 0.2, 12);
+  }
+  const now = system.currentTick;
+  if (now >= s.windAt) {
+    s.windAt = now + 16;
+    sound(p.dimension, 'spidey.glide', p.location, clamp((speed - 0.7) * 0.5, 0.15, 0.7), 0.8 + speed * 0.2);
+  }
+}
+
+/** For the HUD: how fast you're moving (blocks a second) and how many webs in a row. */
+export function moveInfo(p: Player): { speed: number; chain: number } {
+  const s = state(p);
+  return { speed: Math.round(V.len(s.lastVel) * 20), chain: s.chain };
 }
 
 function updatePose(p: Player, s: State) {
@@ -1483,6 +1654,7 @@ export function tickPowers(p: Player) {
   if (!s.swing && !s.zip && !s.glide) tickCrawl(p, s, d);
   if (s.glide) tickGlide(p, s, d);
   tickLanding(p, s, d);
+  tickSpeedFx(p, s);
   updatePose(p, s);
   if (system.currentTick % 4 === 0) tickSense(p, s, d);
   if (s.focus > 0 && system.currentTick % 40 === 0) s.focus = Math.max(0, s.focus - 1);

@@ -278,6 +278,13 @@ export function* generateCity(sink: CitySink): Generator<number, void, unknown> 
     const cy = k < 8 ? rng.int(55, 80) : rng.int(86, 106);
     floatingRock(sink, rng, cx, cy, cz, rng.int(2, 6));
   }
+  // the other Earth's skyline breaking through the sky, hanging upside down
+  for (let k = 0; k < 7; k++) {
+    const ang = (k / 7) * Math.PI * 2 + rng.next() * 0.5;
+    const r = 44 + rng.next() * 30;
+    const cx = Math.round(80 + Math.cos(ang) * r), cz = Math.round(80 + Math.sin(ang) * r);
+    invertedTower(sink, rng, cx, rng.int(122, 140), cz);
+  }
   // cars and chunks of street hanging in the air, thickest around the core
   for (let k = 0; k < 16; k++) {
     const near = k < 9;
@@ -780,5 +787,52 @@ function floatingRock(sink: CitySink, rng: Rng, cx: number, cy: number, cz: numb
     const h = rng.int(3, 7);
     sink.fill(cx - 1, cy + 1, cz - 1, cx + 1, cy + h, cz + 1, rng.pick([B.brick, B.concrete, B.stoneBrick]));
     sink.fill(cx - 1, cy + 2, cz - 1, cx + 1, cy + h - 1, cz - 1, B.darkGlass);
+  }
+}
+
+/**
+ * A piece of the colliding Earth pushing through the sky: a slab of its street with a building
+ * hanging from it upside down, windows lit, its tip broken off, and glowing cracks where the two
+ * realities meet.
+ */
+function invertedTower(sink: CitySink, rng: Rng, cx: number, cy: number, cz: number) {
+  const r = rng.int(5, 8);
+  // the slab of the other street, its pavement facing down at us
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dz = -r; dz <= r; dz++) {
+      const edge = r - Math.hypot(dx, dz) + hash(cx + dx, cz + dz, 3) * 1.5;
+      if (edge <= 0) continue;
+      const top = Math.min(4, Math.floor(edge * 0.8) + 1);
+      sink.fill(cx + dx, cy + 1, cz + dz, cx + dx, cy + top, cz + dz, hash(dx, dz, 11) > 0.82 ? B.crying : B.deepslate);
+      sink.set(cx + dx, cy, cz + dz, Math.abs(dx) < 2 || Math.abs(dz) < 2 ? B.asphalt : B.sidewalk);
+    }
+  }
+  // the building, hanging down
+  const w = rng.int(2, 3);
+  const h = rng.int(10, 22);
+  const wall = rng.pick([B.concrete, B.brick, B.stoneBrick, B.andesite, B.white]);
+  const glass = rng.pick([B.darkGlass, B.glass, B.blackGlass]);
+  sink.fill(cx - w, cy - h, cz - w, cx + w, cy - 1, cz + w, wall);
+  for (let y = cy - h + 1; y <= cy - 2; y++) {
+    if ((cy - y) % 3 === 0) continue;
+    const lit = hash(cx, y, 12) > 0.75 ? B.litWindow : glass;
+    sink.fill(cx - w, y, cz - w + 1, cx - w, y, cz + w - 1, lit);
+    sink.fill(cx + w, y, cz - w + 1, cx + w, y, cz + w - 1, glass);
+    sink.fill(cx - w + 1, y, cz - w, cx + w - 1, y, cz - w, glass);
+    sink.fill(cx - w + 1, y, cz + w, cx + w - 1, y, cz + w, hash(cz, y, 13) > 0.7 ? B.litWindow : glass);
+  }
+  // the broken tip: chunks bitten out of the bottom floors
+  for (let dx = -w; dx <= w; dx++) {
+    for (let dz = -w; dz <= w; dz++) {
+      const bite = Math.floor(hash(cx + dx, cz + dz, 14) * 4);
+      if (bite > 0) sink.fill(cx + dx, cy - h, cz + dz, cx + dx, cy - h + bite - 1, cz + dz, B.air);
+    }
+  }
+  // glowing seams where it tears through
+  for (let k = 0; k < 6; k++) {
+    const a = rng.next() * Math.PI * 2;
+    const x = Math.round(cx + Math.cos(a) * (r - 1)), z = Math.round(cz + Math.sin(a) * (r - 1));
+    sink.set(x, cy, z, k % 2 ? B.amethyst : B.rift);
+    sink.set(x, cy - 1, z, B.rift);
   }
 }

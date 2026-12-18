@@ -37,7 +37,24 @@
           0
         ],
         "uncertainty_base": 0,
-        "uncertainty_multiplier": 0
+        "uncertainty_multiplier": 0,
+        "ignored_entities": [
+          "spidey:web_ball",
+          "spidey:bullet",
+          "spidey:hench_bullet",
+          "spidey:rocket",
+          "spidey:incursion_rift",
+          "spidey:incursion_planet",
+          "spidey:echo_fragment",
+          "spidey:meteor",
+          "spidey:popup",
+          "spidey:web_line",
+          "spidey:sym_aura",
+          "spidey:spider_drone",
+          "spidey:web_shield",
+          "spidey:aura"
+        ],
+        "isolated_physics": true
       },
       "minecraft:conditional_bandwidth_optimization": {}
     }

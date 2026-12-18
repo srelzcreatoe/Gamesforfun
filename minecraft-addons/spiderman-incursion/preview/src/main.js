@@ -218,7 +218,20 @@ SCENES.city = async () => {
   scene.add(planet.root);
   const ash = await particles(scene, 1500, [-90, 0, -90, 90, 90, 90], 2, 0xcccccc, 0.5);
   const embers = await particles(scene, 600, [-90, 0, -90, 90, 60, 90], 3, 0xffaa55, 0.7, 9);
+  const up = new URLSearchParams(location.search).get('up');
   return (t) => {
+    if (up) {
+      // from a rooftop, look up at the upside-down towers hanging from the other Earth
+      const qs = new URLSearchParams(location.search);
+      const a = parseFloat(qs.get('a') || '0');
+      cam.position.set(Math.cos(a) * 10, 70 + t * 0.6, Math.sin(a) * 10);
+      cam.lookAt(Math.cos(a) * 60, 112, Math.sin(a) * 60);
+      planet.root.rotation.y = t * 0.05;
+      drift(ash, t, -1.5, 1.0, [-90, 0, -90, 90, 90, 90]);
+      drift(embers, t, 2.0, 1.2, [-90, 0, -90, 90, 60, 90]);
+      renderer.render(scene, cam);
+      return;
+    }
     // rise out of the avenue and tilt up to the other Earth hanging over the city
     const f = Math.min(1, t / 10), e = f * f * (3 - 2 * f);
     // crane shot: start at street level at the south end of the avenue, rise
@@ -523,7 +536,7 @@ SCENES.moves = async () => {
   const A = await anims();
   const red = await hero('bnd', ['shooters']);
   const black = await hero('black', []);
-  const thug = await humanoidMob('thug');
+  const thug = await model('thug_v1', 'textures/spidey/entity/thug_v1.png', { emissive: true });
   scene.add(red.root, black.root, thug.root);
   // heroes face +z (toward the dummy); the camera looks from the side-front
   const SEQ = [
@@ -814,10 +827,10 @@ SCENES.origin = async () => {
   scene.add(new THREE.AmbientLight(0xffffff, 1.1));
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-2, 4, -3); scene.add(key);
   const spider = await model('altered_spider', 'textures/spidey/entity/altered_spider.png');
-  spider.root.scale.setScalar(3 / 16);
+  spider.root.scale.setScalar(1.5 / 16);
   scene.add(spider.root);
   const sym = await model('symbiote', 'textures/spidey/entity/symbiote.png');
-  sym.root.scale.setScalar(1.2 / 16);
+  sym.root.scale.setScalar(0.9 / 16);
   sym.root.position.set(-2.2, 0, 1.5);
   scene.add(sym.root);
   const rift = await model('rift', 'textures/spidey/entity/rift.png', { emissive: true, doubleSide: true });
@@ -934,7 +947,7 @@ SCENES.kit = async () => {
   const red = await hero('bnd', ['shooters']);
   const black = await hero('black', []);
   scene.add(red.root, black.root);
-  const thugs = [await humanoidMob('thug'), await humanoidMob('thug')];
+  const thugs = [await model('thug_v0', 'textures/spidey/entity/thug_v0.png'), await model('thug_v3', 'textures/spidey/entity/thug_v3.png')];
   for (const th of thugs) scene.add(th.root);
   const drones = [await model('spider_drone', 'textures/spidey/entity/spider_drone.png', { emissive: true }),
     await model('spider_drone', 'textures/spidey/entity/spider_drone.png', { emissive: true })];
@@ -1063,6 +1076,93 @@ SCENES.portrait = async () => {
     h.pose([[vanillaBase(t, 0), t, 0.6], [A['player.stance'], 2]], { life_time: t });
     cam.position.set(0, 1.0, 5.2);
     cam.lookAt(0, 0.95, 0);
+    renderer.render(scene, cam);
+  };
+};
+
+// Close-up of the two HD creatures (models at 2x, drawn at half scale in game)
+SCENES.creatures = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0b0f1e', '#1d2742', true);
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 100);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+  const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-3, 5, -4); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x6080ff, 1.6); rim.position.set(4, 2, 5); scene.add(rim);
+  const spider = await model('altered_spider', 'textures/spidey/entity/altered_spider.png');
+  spider.root.scale.setScalar(1.7 / 32);
+  spider.root.position.set(-0.75, 0, 0);
+  scene.add(spider.root);
+  const sym = await model('symbiote', 'textures/spidey/entity/symbiote.png');
+  sym.root.scale.setScalar(1.7 * 0.75 / 32);
+  sym.root.position.set(0.85, 0, 0);
+  scene.add(sym.root);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshLambertMaterial({ color: 0x252a36 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  label('Altered Spider', W * 0.3, H * 0.88, 22);
+  label('The Symbiote', W * 0.72, H * 0.88, 22);
+  const qs = new URLSearchParams(location.search);
+  const yaw = parseFloat(qs.get('yaw') || '2.5');
+  const syaw = parseFloat(qs.get('syaw') || '2.9');
+  return (t) => {
+    spider.root.rotation.y = yaw + Math.sin(t * 0.7) * 0.4;
+    sym.root.rotation.y = syaw + Math.sin(t * 0.5) * 0.5;
+    for (let k = 0; k < 4; k++) {
+      poseBone(spider, `legR${k}`, [0, Math.sin(t * 6 + k * 1.6) * 10, Math.abs(Math.cos(t * 6 + k * 1.6)) * 8]);
+      poseBone(spider, `legL${k}`, [0, -Math.sin(t * 6 + k * 1.6 + 1) * 10, Math.abs(Math.cos(t * 6 + k * 1.6 + 1)) * 8]);
+    }
+    for (let k = 0; k < 6; k++) poseBone(sym, `tendril${k}`, [Math.sin(t * 2 + k) * 14, Math.cos(t * 1.7 + k) * 10, 0]);
+    cam.position.set(0, 1.25, 3.9);
+    cam.lookAt(0, 0.22, 0);
+    renderer.render(scene, cam);
+  };
+};
+
+// The 7 henchmen (spidey:thug variants) in their hold poses, as the game's animations set them
+const HENCH_HOLD = [
+  { rightArm: [-14, 0, 0] },
+  { rightArm: [-14, 0, 0] },
+  { rightArm: [-80, -15, 0], leftArm: [-80, 25, 0] },
+  { rightArm: [-14, 0, 0], leftArm: [-55, 10, 0] },
+  { rightArm: [-40, -10, 0], leftArm: [-45, 35, 0] },
+  { rightArm: [-14, 0, 0], leftArm: [-20, 0, -8] },
+  { rightArm: [-35, -10, 0], leftArm: [-40, 28, 0] },
+];
+SCENES.henchmen = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0c0f1c', '#2a0a10');
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.7));
+  const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-3, 6, -7); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x6688ff, 1.6); rim.position.set(4, 3, 6); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.MeshLambertMaterial({ color: 0x15161e }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const names = ['Street Crew', 'Volt Gang', 'Jack Crew', 'Redline Riot', 'Redline Rifle', 'Chrono Raider', 'Chrono Brute'];
+  const only = new URLSearchParams(location.search).get('v');
+  const mobs = [];
+  for (let k = 0; k < 7; k++) {
+    const m = await model(`thug_v${k}`, `textures/spidey/entity/thug_v${k}.png`, { emissive: true });
+    const n = 7;
+    m.root.position.set((k - (n - 1) / 2) * -1.45, 0, Math.abs(k - 3) * 0.35);
+    m.root.rotation.y = Math.PI + (k - 3) * 0.1;
+    if (k === 6) m.root.scale.setScalar(1.3 / 16);
+    scene.add(m.root);
+    mobs.push(m);
+  }
+  const labels = names.map((nm) => label(nm, 0, 0, 15));
+  return (t) => {
+    const yaw = Number(new URLSearchParams(location.search).get('yaw') ?? window.HENCH_YAW ?? 0);
+    const a = Math.sin(t * 0.4) * 0.1 + yaw;
+    cam.position.set(Math.sin(a) * 12.5, 1.9, Math.cos(a) * 12.5);
+    cam.lookAt(0, 1.05, 0);
+    cam.updateMatrixWorld();
+    mobs.forEach((m, k) => {
+      const h = HENCH_HOLD[k];
+      for (const b of ['rightArm', 'leftArm']) poseBone(m, b, h[b] || [Math.sin(t * 2 + k) * 4, 0, b === 'rightArm' ? 4 : -4]);
+      if (k === 6) poseBone(m, 'head', [5, 0, 0]);
+      const v = new THREE.Vector3(m.root.position.x, k === 6 ? 2.9 : 2.3, m.root.position.z).project(cam);
+      labels[k].style.left = ((v.x + 1) / 2 * W) + 'px';
+      labels[k].style.top = ((1 - v.y) / 2 * H - 24 - (k % 2) * 20) + 'px';
+    });
     renderer.render(scene, cam);
   };
 };

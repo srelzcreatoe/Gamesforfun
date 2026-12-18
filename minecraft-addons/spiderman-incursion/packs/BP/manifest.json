@@ -1,18 +1,18 @@
 {
   "format_version": 2,
   "header": {
-    "name": "§cSpider-Man§r: §6Incursion§r §ev2.0.1§r §7(Behavior)",
+    "name": "§cSpider-Man§r: §6Incursion§r §ev2.1.0§r §7(Behavior)",
     "description": "Unofficial fan-made Spider-Man adventure: suits, web-swinging, the arachnid hormone, the symbiote, sagas and a multiverse incursion. Not affiliated with Marvel, Sony or Mojang.",
     "uuid": "e2f5877b-ce8f-5730-9bee-5edf22fe52f9",
     "version": [
       2,
-      0,
-      1
+      1,
+      0
     ],
     "min_engine_version": [
       1,
-      21,
-      130
+      26,
+      30
     ]
   },
   "modules": [
@@ -21,8 +21,8 @@
       "uuid": "5224a450-834d-58c4-b58f-ee041a951ac1",
       "version": [
         2,
-        0,
-        1
+        1,
+        0
       ]
     },
     {
@@ -31,8 +31,8 @@
       "uuid": "91b48fb8-95d3-5c9d-9e10-0d3e556013e0",
       "version": [
         2,
-        0,
-        1
+        1,
+        0
       ],
       "entry": "scripts/main.js"
     }
@@ -42,13 +42,13 @@
       "uuid": "2b45a136-5884-5d18-a976-358566751651",
       "version": [
         2,
-        0,
-        1
+        1,
+        0
       ]
     },
     {
       "module_name": "@minecraft/server",
-      "version": "2.4.0"
+      "version": "2.8.0"
     },
     {
       "module_name": "@minecraft/server-ui",

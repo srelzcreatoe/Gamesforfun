@@ -41,6 +41,24 @@
           ],
           "default": 0,
           "client_sync": true
+        },
+        "spidey:from": {
+          "type": "int",
+          "range": [
+            0,
+            6
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "spidey:pyaw": {
+          "type": "float",
+          "range": [
+            -180.0,
+            180.0
+          ],
+          "default": 0.0,
+          "client_sync": true
         }
       }
     },
@@ -48,6 +66,7 @@
       "minecraft:type_family": {
         "family": [
           "web_line",
+          "spidey_fx",
           "inanimate",
           "spidey_prop"
         ]
