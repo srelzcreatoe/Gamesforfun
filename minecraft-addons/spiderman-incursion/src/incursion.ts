@@ -5,6 +5,7 @@ import { progress } from './bus';
 import { CITY_DIM } from './dims';
 import { arrivalScene, victoryScene } from './cinema';
 import { stopMusic, victoryStinger } from './music';
+import { bossEntrance } from './bosses';
 import { cityInfo, CitySink, generateCity, SIZE } from './citygen';
 import { data, save, wdata, wsave } from './data';
 import {
@@ -38,6 +39,17 @@ export function inCity(p: Player): boolean {
 let building = false;
 let buildPct = 0;
 const waiting: (() => void)[] = [];
+
+/** For /scriptevent spidey:arena: where the fight is and who's in it. */
+export function arenaInfo(): string {
+  const core = theCore();
+  const g = guardians().map((e) => `${e.typeId.slice(7)} hp=${Math.round(safe(() => e.getComponent('minecraft:health')?.currentValue, 0) ?? 0)}` +
+    ` at ${Math.round(e.location.x)},${Math.round(e.location.y)},${Math.round(e.location.z)}`);
+  const w = wdata();
+  return `stage=${arenaStage()} dp=${w.dpBeaten} wv=${w.wvBeaten} coreGone=${w.coreDestroyed} v2=${w.arenaV2} ` +
+    `core=${core ? `shield:${safe(() => core.getProperty('spidey:shield'))}` : 'none'} guardians=[${g.join('; ')}]` +
+    ` cores=${safe(() => endDim().getEntities({ type: 'spidey:incursion_core' }).length, -1)}`;
+}
 
 export function cityStatus(): string {
   if (building) return `forming ${Math.round(buildPct * 100)}%`;
@@ -158,12 +170,9 @@ export function ensureCityEntities() {
     const ent = ensure('spidey:echo_fragment', e.pos, 3);
     safe(() => ent?.setDynamicProperty('spidey:echo', e.id));
   }
-  const coreAlive = findNear('spidey:incursion_core', toWorld(INFO.core), 12).length > 0;
-  const w = wdata();
-  if (!coreAlive && system.currentTick - w.arenaClearTick > 2400) {
-    const core = ensure('spidey:incursion_core', INFO.core, 12);
-    safe(() => core?.setProperty('spidey:shield', true));
-  }
+  migrateArena();
+  // the core is there until it is destroyed: it never comes back on its own (only a saga replay resets it)
+  if (!wdata().coreDestroyed) syncCore(ensure('spidey:incursion_core', INFO.core, 12));
 }
 
 // ------------------------------------------------------------------ travel
@@ -432,7 +441,6 @@ export function tickCityPlayer(p: Player) {
   }
 }
 
-let lastArenaIntro = -99999;
 
 /** True when the core stands with its shield down (both guardians beaten); undefined if it isn't loaded. */
 export function coreShieldDown(): boolean | undefined {
@@ -446,72 +454,260 @@ export function riftNear(p: Player, r = 48): boolean {
   return (safe(() => p.dimension.getEntities({ location: p.location, maxDistance: r, type: 'spidey:incursion_rift' }), []) ?? []).length > 0;
 }
 
-function bossesAlive(): Entity[] {
-  const at = toWorld(INFO.arena);
-  return [...findNear('spidey:deadpool', at, 80), ...findNear('spidey:wolverine', at, 80)];
+/** Everything allowed in the city besides players: the two guardians, the core, scenery and effects. */
+const CITY_ALLOWED = new Set(['spidey:deadpool', 'spidey:wolverine', 'spidey:incursion_core', 'minecraft:armor_stand']);
+
+/** Debug only (/scriptevent spidey:citymobs allow), never saved: lets the test bots fight zombies in the city. */
+let freeCity = false;
+export function setFreeCity(v: boolean) {
+  freeCity = v;
+}
+
+/** True for a mob that doesn't belong in the ruined city (monsters, animals, henchmen, Venom...). */
+export function unwelcomeInCity(e: Entity): boolean {
+  if (freeCity) return false;
+  const type = safe(() => e.typeId) ?? '';
+  if (type === 'minecraft:player' || CITY_ALLOWED.has(type)) return false;
+  // living mobs only: items, xp, projectiles and the add-on's props and effects are left alone
+  return !!safe(() => e.matches({ families: ['mob'] }), false);
+}
+
+/** Clear any mob that got into the city anyway (spawned before this version, or by natural spawning). */
+export function sweepCity() {
+  if (!wdata().cityBuilt) return;
+  for (const e of safe(() => endDim().getEntities({ families: ['mob'] }), []) ?? []) {
+    if (unwelcomeInCity(e)) safe(() => e.remove());
+  }
 }
 
 export function cityPlayers(): Player[] {
   return players().filter(inCity);
 }
 
+// ------------------------------------------------------------------ the boss fight
+/*
+ * A one-on-one fight, one guardian at a time, and only as part of the story (the Incursion saga's
+ * "Defeat Deadpool" and "Defeat Wolverine" steps): Deadpool first; once he is down, Wolverine drops
+ * in. Beating Wolverine drops the core's shield. Every guardian is fought once: nothing respawns
+ * after a kill, and the core never comes back by itself. Leave the arena (or die) mid-fight and the
+ * guardian leaves too, then comes back fresh when you return. Replaying the saga resets the fight.
+ */
+export type ArenaStage = 'deadpool' | 'wolverine' | 'core' | 'done';
+const GUARDIANS = ['spidey:deadpool', 'spidey:wolverine'];
+const LEASH = INFO.arenaRadius + 12;   // a guardian further than this from the arena is brought back
+const PRESENCE = INFO.arenaRadius + 26; // a player closer than this counts as "in the fight"
+
+/** Set by the saga tracker: is this player on one of the fight steps? */
+let fightWanted: (p: Player) => boolean = () => false;
+export function setFightCheck(fn: (p: Player) => boolean) {
+  fightWanted = fn;
+}
+
+export function arenaStage(): ArenaStage {
+  const w = wdata();
+  if (w.coreDestroyed) return 'done';
+  if (w.wvBeaten) return 'core';
+  if (w.dpBeaten) return 'wolverine';
+  return 'deadpool';
+}
+
+/** Saga replay: the core comes back with its shield up and both guardians are waiting again. */
+export function resetArena() {
+  const w = wdata();
+  w.dpBeaten = false;
+  w.wvBeaten = false;
+  w.coreDestroyed = false;
+  wsave();
+  for (const g of guardians()) safe(() => g.remove());
+  if (w.cityBuilt) ensureCityEntities();
+}
+
+function guardians(): Entity[] {
+  const dim = endDim();
+  return GUARDIANS.flatMap((type) => safe(() => dim.getEntities({ type }), []) ?? []);
+}
+
+function theCore(): Entity | undefined {
+  return findNear('spidey:incursion_core', toWorld(INFO.core), 16)[0];
+}
+
+/** Keep the core's shield in step with the fight (up until Wolverine is beaten). */
+function syncCore(core: Entity | undefined) {
+  if (!core) return;
+  const up = !wdata().wvBeaten;
+  if (safe(() => core.getProperty('spidey:shield')) !== up) safe(() => core.setProperty('spidey:shield', up));
+  const tag = up ? 'Incursion Core' : 'Incursion Core (Exposed)';
+  if (safe(() => core.nameTag) !== tag) safe(() => { core.nameTag = tag; });
+}
+
+/** Worlds from 2.1 and older: read the old fight's state from the core once. */
+function migrateArena() {
+  const w = wdata();
+  if (w.arenaV2) return;
+  const core = theCore();
+  if (core) {
+    if (safe(() => core.getProperty('spidey:shield')) === false) {
+      w.dpBeaten = true;
+      w.wvBeaten = true;
+    }
+  } else if (w.arenaClearTick > -99999) {
+    // the core was destroyed in an older version
+    w.dpBeaten = true;
+    w.wvBeaten = true;
+    w.coreDestroyed = true;
+  } else {
+    return; // not loaded yet: look again later
+  }
+  // leftover guardians from the old two-at-once fight: start clean
+  for (const g of guardians()) safe(() => g.remove());
+  w.arenaV2 = true;
+  wsave();
+}
+
+let nextGuardianAt = 0;
+let emptySince = -1;
+let lastPolice = 0;
+
+function inArena(p: Player, r = INFO.arenaRadius + 4): boolean {
+  const arena = toWorld(INFO.arena);
+  return Math.hypot(p.location.x - arena.x, p.location.z - arena.z) < r && Math.abs(p.location.y - arena.y) < 14;
+}
+
 function triggerArena(p: Player) {
   progress(p, 'arena');
-  const t = system.currentTick;
-  const core = findNear('spidey:incursion_core', toWorld(INFO.core), 16)[0];
+  migrateArena();
+  const st = arenaStage();
+  if (st === 'done') return;
+  const core = theCore();
   if (!core) {
-    if (t - wdata().arenaClearTick > 2400) ensureCityEntities();
+    ensureCityEntities();
     return;
   }
-  const shield = safe(() => core.getProperty('spidey:shield')) as boolean | undefined;
-  if (!shield || bossesAlive().length) return;
-  if (t - lastArenaIntro < 200) return;
-  lastArenaIntro = t;
-  const dp = safe(() => endDim().spawnEntity('spidey:deadpool', toWorld(INFO.deadpool)));
-  const wv = safe(() => endDim().spawnEntity('spidey:wolverine', toWorld(INFO.wolverine)));
-  for (const e of [dp, wv]) {
-    if (!e) continue;
-    particle(e.dimension, 'spidey:glitch', e.location);
-    safe(() => e.setProperty('spidey:anim', e === dp ? 7 : 2));
-    system.runTimeout(() => safe(() => e.setProperty('spidey:anim', 0)), 50);
-  }
-  sound(endDim(), 'spidey.snikt', toWorld(INFO.wolverine), 2, 1);
+  syncCore(core);
+  if (st === 'core') return;
+  if (guardians().length || system.currentTick < nextGuardianAt || !fightWanted(p)) return;
+  spawnGuardian(st === 'deadpool' ? 'spidey:deadpool' : 'spidey:wolverine');
+}
+
+const seenIntro = new Set<string>();
+
+function spawnGuardian(type: string) {
+  const dp = type === 'spidey:deadpool';
+  const home = toWorld(dp ? INFO.deadpool : INFO.wolverine);
+  // Deadpool teleports in; Wolverine drops from the rooftops and lands with a slam
+  const at = dp ? home : V.add(home, { x: 0, y: 16, z: 0 });
+  const e = safe(() => endDim().spawnEntity(type, at));
+  if (!e) return;
+  safe(() => e.setDynamicProperty('spidey:home', home));
+  bossEntrance(e);
+  const dim = endDim();
+  for (let i = 0; i < 6; i++) particle(dim, 'spidey:glitch', V.add(home, { x: rand(-1.5, 1.5), y: rand(0, 2.5), z: rand(-1.5, 1.5) }));
+  particle(dim, 'spidey:shockwave', home);
+  sound(dim, dp ? 'spidey.teleport' : 'spidey.snikt', home, 2.5, dp ? 1.1 : 0.9);
+  sound(dim, 'spidey.rumble', home, 1.5, 0.7);
+  const again = seenIntro.has(type);
+  seenIntro.add(type);
   for (const pl of cityPlayers()) {
-    title(pl, '§c§lBOSS FIGHT', '§cDeadpool §f& §eWolverine §7· guardians of the Incursion Core', 90);
+    cmd(pl, 'camerashake add @s 0.25 0.8 positional');
+    title(pl, dp ? '§c§lDEADPOOL' : '§e§lWOLVERINE',
+      dp ? '§fBoss fight 1 of 2 · §7the Merc with a Mouth' : '§fBoss fight 2 of 2 · §7adamantium, healing factor, bad temper', 90);
   }
-  system.runTimeout(() => {
-    for (const pl of cityPlayers()) {
-      tell(pl, '§cDeadpool:§f "Oh good, a Spider-Man. Do you know how hard it is to get a cameo in a block game?"');
+  const lines: [number, string][] = dp
+    ? (again
+      ? [[30, '§cDeadpool:§f "Round two! I had a nap. And a chimichanga. Mostly the chimichanga."']]
+      : [[30, '§cDeadpool:§f "Oh good, a Spider-Man. Do you know how hard it is to get a cameo in a block game?"'],
+        [110, `§cDeadpool:§f "Logan's up next, but he called dibs on 'brooding in the corner'. So it's you and me, Spidey."`]])
+    : (again
+      ? [[30, '§eWolverine:§f "Back for more, bub?"']]
+      : [[25, '§eWolverine:§f "Wade went down to a kid in pyjamas? ...Figures."'],
+        [95, '§eWolverine:§f "My turn. Try not to bleed on the claws."']]);
+  for (const [delay, msg] of lines) system.runTimeout(() => cityPlayers().forEach((pl) => tell(pl, msg)), delay);
+}
+
+/** Every second: one guardian at a time, the right one, staying in the arena; reset when nobody's there. */
+export function tickArena() {
+  const t = system.currentTick;
+  if (t - lastPolice < 20) return;
+  lastPolice = t;
+  if (!wdata().cityBuilt || freeCity) return;
+  const st = arenaStage();
+  const want = st === 'deadpool' ? 'spidey:deadpool' : st === 'wolverine' ? 'spidey:wolverine' : undefined;
+  const list = guardians();
+  let kept: Entity | undefined;
+  for (const g of list) {
+    if (g.typeId !== want || kept) {
+      // the wrong guardian for this point of the fight, or a second copy
+      particle(g.dimension, 'spidey:glitch', g.location);
+      safe(() => g.remove());
+      continue;
     }
-  }, 40);
-  system.runTimeout(() => {
-    for (const pl of cityPlayers()) tell(pl, '§eWolverine:§f "Quit talkin\'. Kid wants a fight, kid gets a fight."');
-  }, 110);
+    kept = g;
+  }
+  syncCore(theCore());
+  if (!kept) {
+    emptySince = -1;
+    return;
+  }
+  const arena = toWorld(INFO.arena);
+  const home = (safe(() => kept!.getDynamicProperty('spidey:home')) as Vector3 | undefined) ?? arena;
+  const l = kept.location;
+  if (Math.hypot(l.x - arena.x, l.z - arena.z) > LEASH || l.y < arena.y - 8 || l.y > arena.y + 30) {
+    particle(kept.dimension, 'spidey:glitch', l);
+    safe(() => kept!.teleport(home));
+    particle(kept.dimension, 'spidey:glitch', home);
+  }
+  // nobody left in the fight (left the arena or died): the guardian leaves, and comes back fresh
+  const anyone = cityPlayers().some((pl) => inArena(pl, PRESENCE));
+  if (anyone) {
+    emptySince = -1;
+    return;
+  }
+  if (emptySince < 0) emptySince = t;
+  if (t - emptySince > 160) {
+    particle(kept.dimension, 'spidey:glitch', kept.location);
+    safe(() => kept!.remove());
+    emptySince = -1;
+  }
 }
 
 /** Called from the global death handler. */
 export function onCityDeath(type: string, where: Vector3) {
-  if (type === 'spidey:wolverine' || type === 'spidey:deadpool') {
-    for (const pl of cityPlayers()) progress(pl, 'bosses_dead');
-    if (type === 'spidey:wolverine') {
-      for (const pl of cityPlayers()) tell(pl, '§cDeadpool:§f "He\'ll be fine. He\'s always fine. It\'s kind of his whole thing."');
-    } else {
-      for (const pl of cityPlayers()) tell(pl, '§eWolverine:§f "...He\'ll grow back. Unfortunately."');
+  const w = wdata();
+  if (type === 'spidey:deadpool' && !w.dpBeaten) {
+    w.dpBeaten = true;
+    wsave();
+    nextGuardianAt = system.currentTick + 120;
+    for (const pl of cityPlayers()) {
+      progress(pl, 'deadpool_dead');
+      title(pl, '§a§lDEADPOOL DOWN', '§7...something is coming', 60);
+      tell(pl, '§cDeadpool:§f "Tell my agent... I want... a sequel..." §7(He\'ll be fine. He always is.)');
     }
     system.runTimeout(() => {
-      if (bossesAlive().length) return;
-      const core = findNear('spidey:incursion_core', toWorld(INFO.core), 16)[0];
-      if (!core) return;
-      safe(() => core.setProperty('spidey:shield', false));
-      safe(() => { core.nameTag = 'Incursion Core (Exposed)'; });
-      sound(endDim(), 'spidey.core_hum', core.location, 2, 0.6);
       for (const pl of cityPlayers()) {
-        title(pl, '§d§lSHIELD DOWN', '§fDestroy the Incursion Core!', 70);
+        sound(pl.dimension, 'spidey.snikt', pl.location, 1.5, 0.85);
+        tell(pl, '§7A metal §fSNIKT§7 echoes off the girders above you.');
       }
-    }, 20);
+    }, 70);
+  }
+  if (type === 'spidey:wolverine' && !w.wvBeaten) {
+    w.wvBeaten = true;
+    wsave();
+    for (const pl of cityPlayers()) {
+      progress(pl, 'wolverine_dead');
+      tell(pl, '§eWolverine:§f "...Not bad, kid. Now finish it." §7(He\'ll heal. Eventually.)');
+    }
+    system.runTimeout(() => {
+      const core = theCore();
+      if (!core) return;
+      syncCore(core);
+      sound(endDim(), 'spidey.core_hum', core.location, 2, 0.6);
+      particle(endDim(), 'spidey:shockwave', core.location);
+      for (const pl of cityPlayers()) title(pl, '§d§lSHIELD DOWN', '§fDestroy the Incursion Core!', 70);
+    }, 30);
   }
   if (type === 'spidey:incursion_core') {
-    wdata().arenaClearTick = system.currentTick;
+    w.coreDestroyed = true;
+    w.arenaClearTick = system.currentTick;
     wsave();
     particle(endDim(), 'spidey:shockwave', where);
     for (let i = 0; i < 6; i++) {

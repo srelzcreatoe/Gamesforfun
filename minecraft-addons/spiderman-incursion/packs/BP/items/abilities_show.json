@@ -1,0 +1,30 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:abilities_show",
+      "menu_category": {
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_abilities_show",
+      "minecraft:display_name": {
+        "value": "Abilities"
+      },
+      "minecraft:rarity": "uncommon",
+      "minecraft:max_stack_size": 1,
+      "minecraft:interact_button": "Bring Back",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:ability"
+        ]
+      },
+      "minecraft:should_despawn": false,
+      "minecraft:cooldown": {
+        "category": "spidey_abilities_show",
+        "duration": 0.3
+      }
+    }
+  }
+}

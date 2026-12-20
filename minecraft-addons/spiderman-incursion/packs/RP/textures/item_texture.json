@@ -95,6 +95,12 @@
     "spidey_spider_wheel": {
       "textures": "textures/spidey/items/spider_wheel"
     },
+    "spidey_abilities_hide": {
+      "textures": "textures/spidey/items/abilities_hide"
+    },
+    "spidey_abilities_show": {
+      "textures": "textures/spidey/items/abilities_show"
+    },
     "spidey_web_fluid": {
       "textures": "textures/spidey/items/web_fluid"
     },

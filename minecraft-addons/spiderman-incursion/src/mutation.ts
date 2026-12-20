@@ -151,7 +151,7 @@ export function bondSymbiote(p: Player, sym?: Entity) {
     if (!valid(p)) return;
     title(p, '§f§lBONDED', '§7An alien organism, far beyond any suit built on Earth', 80);
     tell(p, '§fThe symbiote has taken hold. While you wear the full §8Symbiote Suit§f you get its strength, its ' +
-      'healing and the §8Symbiote§f ability (slot 6). It is still settling in: darkness comes and goes until the ' +
+      'healing and the §8Symbiote§f ability (in your hotbar, next to the others). It is still settling in: darkness comes and goes until the ' +
       '§5bond§f reaches 100%, then it stops. Take the suit off and its powers go with it.');
   };
   bondScene(p, wear, done);

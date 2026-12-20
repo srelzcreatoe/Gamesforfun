@@ -1,7 +1,7 @@
 import {
   ButtonState, Entity, InputButton, ItemStack, Player, ScriptEventSource, system, Vector3, world,
 } from '@minecraft/server';
-import { abilityOf, ABILITIES, ABILITY_ITEMS, ensureAbilities } from './abilities';
+import { abilityOf, ABILITIES, ABILITY_ITEMS, ensureAbilities, setAbilitiesOpen, TOGGLE_HIDE, TOGGLES } from './abilities';
 import { onBossDeath, onBossHurt, forgetBrain, tickBosses } from './bosses';
 import { progress } from './bus';
 import { abort as abortCinematic, biteScene, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
@@ -21,8 +21,8 @@ import { dropPose } from './pose';
 import { addXp, spend } from './stats';
 import { data, flush, forget, save, StatKey, wdata, wsave } from './data';
 import {
-  buildCity, CITY_DIM, endDim, enterCity, ensureCityEntities, exitCity, inCity, onCityDeath, removeFog, tickCityPlayer,
-  tickRifts, toWorld, ORIGIN,
+  buildCity, CITY_DIM, endDim, enterCity, ensureCityEntities, exitCity, inCity, onCityDeath, removeFog, sweepCity, tickArena,
+  arenaInfo, setFightCheck, setFreeCity, tickCityPlayer, tickRifts, toWorld, ORIGIN, unwelcomeInCity,
 } from './incursion';
 import {
   bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, tickMutation,
@@ -31,10 +31,15 @@ import {
   aimTarget, dropState, NOT_TARGETS, onButton, onPlayerHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
   useWebTool, WEB_TOOLS, webPress, webRelease,
 } from './powers';
-import { checkState, completeAll, currentObjective, dropSaga, randomThugNight, spawnVenomFor, startSaga, tickMeteors } from './story';
+import {
+  checkState, completeAll, currentObjective, dropSaga, onFightStep, randomThugNight, spawnVenomFor, startSaga, tickMeteors,
+} from './story';
 import { forceWear, giveSuit, stripSuit, SuitId, symActive, worn } from './suits';
 import { openHome, openWheel } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid, yawDir } from './util';
+
+// the arena (incursion.ts) spawns a guardian only for a player on the saga's fight steps
+setFightCheck(onFightStep);
 
 const NOT_ENEMIES = NOT_TARGETS;
 const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minecraft:ghast', 'minecraft:phantom', 'minecraft:shulker']);
@@ -43,9 +48,9 @@ const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minec
 const lastUse = new Map<string, number>();
 
 /** Shown in chat when you join: if you don't see it, the world is running an older copy of the add-on. */
-export const ADDON_VERSION = '2.1.0';
+export const ADDON_VERSION = '2.2.0';
 
-const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS])];
+const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS, ...TOGGLES])];
 
 function handleUse(p: Player, item: ItemStack | undefined, source: 'use' | 'block' = 'use') {
   if (!item) return;
@@ -60,6 +65,15 @@ function handleUse(p: Player, item: ItemStack | undefined, source: 'use' | 'bloc
   lastUse.set(key, t);
   if (item.typeId === 'spidey:altered_spider_jar') {
     useJar(p);
+    return;
+  }
+  if (TOGGLES.includes(item.typeId)) {
+    if (p.isSneaking) return openWheel(p);
+    const closing = item.typeId === TOGGLE_HIDE;
+    if (closing && state(p).swing) release(p, false);
+    if (setAbilitiesOpen(p, !closing)) {
+      actionbar(p, closing ? '§7Abilities put away · §eslot 9§7 brings them back' : '§aAbilities out · §cslot 9§7 puts them away');
+    }
     return;
   }
   switch (abilityOf(item.typeId)?.key) {
@@ -174,7 +188,8 @@ world.afterEvents.entityHurt.subscribe((ev) => {
   // a player who just left (or a mob just removed) can still have a hurt event queued
   if (!valid(e)) return;
   const src = ev.damageSource;
-  const attacker = src.damagingEntity;
+  // the attacker may already be gone (a bullet that hit, a boss that just died): treat it as no attacker
+  const attacker = src.damagingEntity && valid(src.damagingEntity) ? src.damagingEntity : undefined;
   if (e.typeId === 'minecraft:player') {
     const p = e as Player;
     if (attacker?.typeId === 'spidey:altered_spider') {
@@ -252,6 +267,11 @@ world.afterEvents.entityDie.subscribe((ev) => {
 world.afterEvents.entitySpawn.subscribe((ev) => {
   const e = ev.entity;
   const type = safe(() => e.typeId);
+  // the ruined city belongs to Deadpool and Wolverine: no other mobs, henchmen or monsters spawn there
+  if (safe(() => e.dimension.id) === CITY_DIM && unwelcomeInCity(e)) {
+    safe(() => e.remove());
+    return;
+  }
   if (type === 'spidey:thug') {
     onHenchSpawn(e);
   } else if (type === 'spidey:rocket' || type === 'spidey:hench_bullet') onAmmoSpawn(e);
@@ -302,7 +322,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
       if (!valid(p)) return;
       ensureAbilities(p, false);
       sweepProps(p.dimension, p.location);
-      p.sendMessage(`§c§lSpider-Man: Incursion §r§ev${ADDON_VERSION}§a loaded.§7 Abilities: hotbar slots 1-7 · menu: Spider Wheel (slot 9).`);
+      p.sendMessage(`§c§lSpider-Man: Incursion §r§ev${ADDON_VERSION}§a loaded.§7 Abilities: hotbar from slot 1 · slot 9: put away / bring back (sneak: Spider Wheel).`);
     }, 40);
   } else {
     system.runTimeout(() => valid(p) && ensureAbilities(p, false), 5);
@@ -361,6 +381,8 @@ system.runInterval(() => {
     }
   }
   if (t % 2 === 0) tickBosses();
+  tickArena();
+  if (t % 100 === 0) sweepCity();
   if (t % 5 === 0) tickRifts();
   tickMeteors();
   tickRockets();
@@ -437,6 +459,12 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       log('city flagged for rebuild');
       return;
     }
+    case 'arena':
+      return log(arenaInfo());
+    case 'citymobs':
+      // debug: allow lets mobs exist in the city (for test bots); block is the normal rule
+      setFreeCity(args[0] === 'allow');
+      return log(`city mobs ${args[0] === 'allow' ? 'allowed (debug)' : 'blocked'}`);
     case 'citycheck': {
       const end = endDim();
       const probes: [string, Vector3][] = [
@@ -536,7 +564,11 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       if (p) openWheel(p);
       return log('wheel opened');
     case 'abilities':
-      if (p) ensureAbilities(p, true);
+      // /function spidey/abilities: every ability back in the hotbar (brings them out if put away)
+      if (p) {
+        if (data(p).powers && !data(p).abilitiesOpen) setAbilitiesOpen(p, true);
+        else ensureAbilities(p, true);
+      }
       return log('abilities placed');
     case 'spend':
       // spend <stat> [n]

@@ -6,26 +6,29 @@ import { psound, safe, tell, title } from './util';
 /**
  * The ability hotbar.
  *
- * As soon as you have spider powers, every ability gets its own item in a fixed hotbar slot,
- * locked there (the red marker in the slot corner): it can't be moved, dropped or lost, and it
- * stays with you when you die. The Spider Wheel (your menu) is locked to your inventory (yellow
- * marker) from the moment you join. Missing ability items come back by themselves within two
- * seconds. Ability items are invisible in your hand; Web Shooters show as bands on both wrists.
+ * As soon as you have spider powers, every ability gets its own item in the hotbar, packed together
+ * from slot 1 with no gaps, and locked there (the red marker in the slot corner): it can't be moved,
+ * dropped or lost, and it stays with you when you die. Slot 9 holds the ability toggle, locked the same
+ * way: tap the X to put the abilities away (your own items come back to the hotbar), tap it again to
+ * bring them back. Sneak + tap opens the Spider Wheel either way. Missing ability items come back by
+ * themselves within two seconds. Ability items are invisible in your hand.
  *
- *   slot 1  Web Swing      hold use: swing and chain · sneak + use: point launch
- *   slot 2  Web Shot       use: web shot / yank · sneak + use: web strike
- *   slot 3  Spider Strike  attack: Strike hit (double damage) · use: dash · sneak + attack: launcher
- *   slot 4  Web Gadgets    use: fire the selected gadget · sneak + use: next gadget
- *   slot 5  Spider-Sense   use: sense pulse (reveal + slow enemies)
- *   slot 6  Symbiote       use: selected symbiote power · sneak + use: next power   (full Symbiote Suit on)
- *   slot 7  Suit Power     use: the power of the full suit you wear
- *   slot 9  Spider Wheel   use: open the Spider Wheel menu
+ *   Web Swing      hold use: swing and chain · sneak + use: point launch
+ *   Web Shot       use: web shot / yank · sneak + use: web strike
+ *   Spider Strike  attack: Strike hit (double damage) · use: dash · sneak + attack: launcher
+ *   Web Gadgets    use: fire the selected gadget · sneak + use: next gadget
+ *   Spider-Sense   use: sense pulse (reveal + slow enemies)
+ *   Symbiote       use: selected symbiote power · sneak + use: next power   (full Symbiote Suit on)
+ *   Suit Power     use: the power of the full suit you wear
+ *   Spider Wheel   use: open the Spider Wheel menu
+ *   slot 9         the toggle (X: put away · spider: bring back)
+ *
+ * Before you have powers there is no toggle: the Spider Wheel sits alone in slot 9.
  */
 export interface Ability {
   key: string;
   name: string;
   color: string;
-  slot: number;
   lock: ItemLockMode;
   /** item ids that count as this ability (variants), the first one is the default */
   ids: string[];
@@ -42,7 +45,7 @@ const organic = (d: PData) => d.hormone >= 2;
 
 export const ABILITIES: Ability[] = [
   {
-    key: 'swing', name: 'Web Swing', color: '§b', slot: 0, lock: ItemLockMode.slot, optional: false,
+    key: 'swing', name: 'Web Swing', color: '§b', lock: ItemLockMode.slot, optional: false,
     ids: ['spidey:ab_swing', 'spidey:ab_swing_organic'],
     variant: (d) => (organic(d) ? 'spidey:ab_swing_organic' : 'spidey:ab_swing'),
     owned: (d) => d.powers,
@@ -51,7 +54,7 @@ export const ABILITIES: Ability[] = [
       '§7Sneak + use: point launch', '§7Jump in mid-air: web wings'],
   },
   {
-    key: 'webs', name: 'Web Shot', color: '§f', slot: 1, lock: ItemLockMode.slot, optional: true,
+    key: 'webs', name: 'Web Shot', color: '§f', lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_webs', 'spidey:ab_webs_organic'],
     variant: (d) => (organic(d) ? 'spidey:ab_webs_organic' : 'spidey:ab_webs'),
     owned: (d) => d.powers,
@@ -60,7 +63,7 @@ export const ABILITIES: Ability[] = [
       '§7Sneak + use: web strike (zip-kick)'],
   },
   {
-    key: 'strike', name: 'Spider Strike', color: '§c', slot: 2, lock: ItemLockMode.slot, optional: true,
+    key: 'strike', name: 'Spider Strike', color: '§c', lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_strike'],
     variant: () => 'spidey:ab_strike',
     owned: (d) => d.powers,
@@ -69,7 +72,7 @@ export const ABILITIES: Ability[] = [
       '§7Sneak + attack: launcher · in the air: air combo', '§7Full Focus: takedown'],
   },
   {
-    key: 'gadgets', name: 'Web Gadgets', color: '§e', slot: 3, lock: ItemLockMode.slot, optional: true,
+    key: 'gadgets', name: 'Web Gadgets', color: '§e', lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_gadgets'],
     variant: () => 'spidey:ab_gadgets',
     owned: (d) => d.powers,
@@ -78,7 +81,7 @@ export const ABILITIES: Ability[] = [
       '§7More gadgets unlock as you level up'],
   },
   {
-    key: 'sense', name: 'Spider-Sense', color: '§6', slot: 4, lock: ItemLockMode.slot, optional: true,
+    key: 'sense', name: 'Spider-Sense', color: '§6', lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_sense'],
     variant: () => 'spidey:ab_sense',
     owned: (d) => d.powers,
@@ -87,7 +90,7 @@ export const ABILITIES: Ability[] = [
       '§7Always on: warns you before hits land'],
   },
   {
-    key: 'symbiote', name: 'Symbiote', color: '§7', slot: 5, lock: ItemLockMode.slot, optional: true,
+    key: 'symbiote', name: 'Symbiote', color: '§7', lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_symbiote'],
     variant: () => 'spidey:ab_symbiote',
     // only while the full Symbiote Suit is on: take it off and the powers go with it
@@ -98,7 +101,7 @@ export const ABILITIES: Ability[] = [
       '§8Only while you wear the full Symbiote Suit.'],
   },
   {
-    key: 'power', name: 'Suit Power', color: '§6', slot: 6, lock: ItemLockMode.slot, optional: true,
+    key: 'power', name: 'Suit Power', color: '§6', lock: ItemLockMode.slot, optional: true,
     ids: ['spidey:ab_power'],
     variant: () => 'spidey:ab_power',
     owned: (d) => d.powers,
@@ -107,7 +110,7 @@ export const ABILITIES: Ability[] = [
       '§7Every suit has its own power'],
   },
   {
-    key: 'wheel', name: 'Spider Wheel', color: '§c', slot: 8, lock: ItemLockMode.inventory, optional: false,
+    key: 'wheel', name: 'Spider Wheel', color: '§c', lock: ItemLockMode.slot, optional: false,
     ids: ['spidey:spider_wheel'],
     variant: () => 'spidey:spider_wheel',
     owned: () => true,
@@ -145,85 +148,180 @@ function firstEmpty(inv: Container, from: number, to: number): number {
   return -1;
 }
 
-/** Move whatever unlocked item sits in `slot` out of the way. */
-function clearSlot(p: Player, inv: Container, slot: number): boolean {
-  const cur = inv.getItem(slot);
-  if (!cur) return true;
-  if (cur.lockMode !== ItemLockMode.none || abilityOf(cur.typeId)) return false;
-  const spare = firstEmpty(inv, 9, inv.size);
-  if (spare >= 0) inv.setItem(spare, cur);
-  else {
-    safe(() => p.dimension.spawnItem(cur, p.location));
-    tell(p, `§7Your inventory is full: §f${cur.typeId.replace(/^.*:/, '').replace(/_/g, ' ')}§7 was dropped at your feet ` +
-      'to make room for an ability.');
-  }
-  inv.setItem(slot, undefined);
-  return true;
+// ------------------------------------------------------------------ the toggle
+export const TOGGLE_SLOT = 8;
+export const TOGGLE_HIDE = 'spidey:abilities_hide';
+export const TOGGLE_SHOW = 'spidey:abilities_show';
+export const TOGGLES = [TOGGLE_HIDE, TOGGLE_SHOW];
+
+function toggleItem(open: boolean): ItemStack {
+  const it = new ItemStack(open ? TOGGLE_HIDE : TOGGLE_SHOW, 1);
+  it.lockMode = ItemLockMode.slot;
+  it.keepOnDeath = true;
+  safe(() => it.setLore(open
+    ? ['§cPut your abilities away', '§7Tap: your own items come back', '§7to the hotbar', '§8Sneak + tap: Spider Wheel']
+    : ['§eBring your abilities back', '§7Tap: abilities return to the hotbar,', '§7your items go to your inventory',
+      '§8Sneak + tap: Spider Wheel']));
+  return it;
 }
 
-function place(p: Player, inv: Container, a: Ability, id: string): boolean {
-  if (clearSlot(p, inv, a.slot)) {
-    inv.setItem(a.slot, styled(a, id));
-    return true;
-  }
-  // the preferred slot holds another ability: take the nearest free hotbar slot
-  for (let i = 0; i < 9; i++) {
-    if (!inv.getItem(i)) {
-      inv.setItem(i, styled(a, id));
-      return true;
-    }
-  }
-  if (a.lock === ItemLockMode.inventory) {
-    const spare = firstEmpty(inv, 9, inv.size);
-    if (spare >= 0) {
-      inv.setItem(spare, styled(a, id));
-      return true;
-    }
-  }
-  return false;
+function isOurs(typeId: string): boolean {
+  return !!abilityOf(typeId) || TOGGLES.includes(typeId);
+}
+
+/** The abilities in hotbar order, packed together from slot 1 (at most 8, slot 9 is the toggle). */
+export function layout(p: Player, d: PData): Ability[] {
+  if (!d.powers) return [];
+  return ABILITIES.filter((a) => active(p, d, a)).slice(0, TOGGLE_SLOT);
+}
+
+/** The hotbar slot (0-8) an ability sits in right now, if it is out. */
+export function slotOf(p: Player, d: PData, key: string): number | undefined {
+  if (!d.powers) return key === 'wheel' ? TOGGLE_SLOT : undefined;
+  if (!d.abilitiesOpen) return undefined;
+  const i = layout(p, d).findIndex((a) => a.key === key);
+  return i >= 0 ? i : undefined;
 }
 
 /**
- * Make the inventory match the abilities the player has: add missing ones, swap variants (e.g.
- * mechanical -> organic webs), lock them, remove extra copies and abilities that were switched off.
+ * Empty a hotbar slot for an ability: an item of ours is simply removed (it is re-created where it
+ * belongs); a player's item moves into a free slot of the main inventory and is remembered, so it can
+ * go back when the abilities are put away. Nothing is ever dropped: with no free slot, it stays put.
+ */
+function makeRoom(d: PData, inv: Container, slot: number): boolean {
+  const cur = inv.getItem(slot);
+  if (!cur) return true;
+  if (isOurs(cur.typeId)) {
+    inv.setItem(slot, undefined);
+    return true;
+  }
+  // another add-on's item locked to this slot stays where it is
+  if (cur.lockMode === ItemLockMode.slot) return false;
+  const spare = firstEmpty(inv, 9, inv.size);
+  if (spare < 0) return false;
+  inv.setItem(spare, cur);
+  inv.setItem(slot, undefined);
+  d.stash = d.stash.filter((s) => s.to !== spare && s.from !== slot);
+  d.stash.push({ from: slot, to: spare, id: cur.typeId });
+  return true;
+}
+
+/** Put the items the abilities pushed out back into the hotbar slots they came from. */
+function restoreStash(d: PData, inv: Container) {
+  for (const s of d.stash) {
+    if (s.from >= TOGGLE_SLOT || inv.getItem(s.from)) continue;
+    const it = inv.getItem(s.to);
+    if (!it || it.typeId !== s.id) continue;
+    inv.setItem(s.from, it);
+    inv.setItem(s.to, undefined);
+  }
+  d.stash = [];
+}
+
+/** Free main-inventory slots needed to bring the abilities out, and free slots available. */
+function roomCheck(p: Player, d: PData, inv: Container): { need: number; free: number } {
+  const want = layout(p, d);
+  let need = 0;
+  for (let i = 0; i < want.length; i++) {
+    const it = inv.getItem(i);
+    if (it && !isOurs(it.typeId)) need++;
+  }
+  let free = 0;
+  for (let i = 9; i < inv.size; i++) if (!inv.getItem(i)) free++;
+  return { need, free };
+}
+
+/**
+ * The toggle: put the abilities away (your own items return to the hotbar) or bring them back (your
+ * items move to the inventory). Returns false if there was no room to bring them back.
+ */
+export function setAbilitiesOpen(p: Player, open: boolean): boolean {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const d = data(p);
+  if (!inv || !d.powers) return false;
+  if (open) {
+    const r = roomCheck(p, d, inv);
+    if (r.need > r.free) {
+      title(p, '§c§lINVENTORY FULL', `§7Free §f${r.need - r.free}§7 more slot${r.need - r.free > 1 ? 's' : ''} to bring your abilities back`, 50);
+      psound(p, 'note.bass', 0.8, 0.7);
+      return false;
+    }
+    d.stash = [];
+    d.abilitiesOpen = true;
+    save(p);
+    ensureAbilities(p, false);
+    psound(p, 'spidey.thwip', 0.6, 1.4);
+    return true;
+  }
+  d.abilitiesOpen = false;
+  save(p);
+  ensureAbilities(p, false);
+  restoreStash(d, inv);
+  save(p);
+  psound(p, 'spidey.thwip', 0.5, 0.8);
+  return true;
+}
+
+const roomWarned = new Map<string, number>();
+
+/**
+ * Make the inventory match the abilities the player has: packed together from slot 1, the toggle in
+ * slot 9 (or, before powers, the Spider Wheel alone in slot 9). Adds missing ones, swaps variants (e.g.
+ * mechanical -> organic webs), shifts them when the set changes (the symbiote's comes and goes with its
+ * suit), locks them, and removes extra copies and abilities that were switched off or put away.
  * Cheap: runs every two seconds and right after anything that grants an ability.
  */
 export function ensureAbilities(p: Player, announceNew = true) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   if (!inv) return;
   const d = data(p);
+  const open = d.abilitiesOpen;
+  const target = new Map<number, { a: Ability; id: string }>();
+  if (!d.powers) target.set(TOGGLE_SLOT, { a: ABILITY_BY_KEY.wheel, id: ABILITY_BY_KEY.wheel.variant(d) });
+  else if (open) layout(p, d).forEach((a, i) => target.set(i, { a, id: a.variant(d) }));
+  const toggle = d.powers ? (open ? TOGGLE_HIDE : TOGGLE_SHOW) : undefined;
+
+  // 1. remove every ability item and toggle that isn't exactly where it belongs (and extra copies)
+  for (let i = 0; i < inv.size; i++) {
+    const it = inv.getItem(i);
+    if (!it || !isOurs(it.typeId)) continue;
+    if (TOGGLES.includes(it.typeId)) {
+      if (i !== TOGGLE_SLOT || it.typeId !== toggle || it.lockMode !== ItemLockMode.slot || !it.keepOnDeath) inv.setItem(i, undefined);
+      continue;
+    }
+    const a = abilityOf(it.typeId)!;
+    const tg = target.get(i);
+    if (!tg || tg.a !== a || tg.id !== it.typeId || it.lockMode !== a.lock || !it.keepOnDeath) inv.setItem(i, undefined);
+  }
+
+  // 2. the toggle
+  if (toggle && inv.getItem(TOGGLE_SLOT)?.typeId !== toggle && makeRoom(d, inv, TOGGLE_SLOT)) {
+    inv.setItem(TOGGLE_SLOT, toggleItem(open));
+  }
+
+  // 3. every ability in its slot
   const fresh: Ability[] = [];
-  for (const a of ABILITIES) {
-    const slots: number[] = [];
-    for (let i = 0; i < inv.size; i++) {
-      const t = inv.getItem(i)?.typeId;
-      if (t && a.ids.includes(t)) slots.push(i);
-    }
-    if (!active(p, d, a)) {
-      for (const s of slots) inv.setItem(s, undefined);
+  const blocked: Ability[] = [];
+  for (const [slot, { a, id }] of target) {
+    if (inv.getItem(slot)?.typeId === id) continue;
+    if (!makeRoom(d, inv, slot)) {
+      blocked.push(a);
       continue;
     }
-    const want = a.variant(d);
-    if (!slots.length) {
-      if (!place(p, inv, a, want)) continue;
-      if (!d.abilities.includes(a.key)) {
-        d.abilities.push(a.key);
-        save(p);
-        fresh.push(a);
-      }
-      continue;
-    }
+    inv.setItem(slot, styled(a, id));
     if (!d.abilities.includes(a.key)) {
       d.abilities.push(a.key);
-      save(p);
+      fresh.push(a);
     }
-    // keep one copy (in the hotbar if possible), remove the rest
-    slots.sort((x, y) => (x < 9 ? 0 : 1) - (y < 9 ? 0 : 1) || Math.abs(x - a.slot) - Math.abs(y - a.slot));
-    const [keep, ...extra] = slots;
-    for (const s of extra) inv.setItem(s, undefined);
-    const it = inv.getItem(keep);
-    if (!it) continue;
-    if (it.typeId !== want || it.lockMode !== a.lock || !it.keepOnDeath) inv.setItem(keep, styled(a, want));
+  }
+  save(p);
+  if (blocked.length) {
+    const now = Date.now();
+    if (now - (roomWarned.get(p.id) ?? 0) > 30000) {
+      roomWarned.set(p.id, now);
+      tell(p, `§cYour inventory is full:§7 make room so ${blocked.map((a) => `${a.color}${a.name}§7`).join(', ')} can go ` +
+        'in your hotbar. Your items are never dropped to make room.');
+    }
   }
   if (fresh.length && announceNew) announce(p, fresh);
 }

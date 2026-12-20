@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [2, 1, 0]
+VERSION = [2, 2, 0]
 VERSION_TEXT = '.'.join(map(str, VERSION))
 MIN_ENGINE = [1, 26, 30]
 ITEM_FMT = '1.21.60'
@@ -182,6 +182,9 @@ def items():
     ability('ab_symbiote', 'Symbiote', 'Tendril Lash', rarity='epic', glint=True, cooldown=0.4)
     ability('ab_power', 'Suit Power', 'Suit Power', rarity='epic', glint=True, cooldown=1.0)
     ability('spider_wheel', 'Spider Wheel', 'Open Spider Wheel', rarity='uncommon', cooldown=0.4)
+    # the toggle at the end of the hotbar: put the abilities away, or bring them back
+    ability('abilities_hide', 'Put Abilities Away', 'Put Away', rarity='uncommon', cooldown=0.3)
+    ability('abilities_show', 'Abilities', 'Bring Back', rarity='uncommon', cooldown=0.3)
     tool('web_fluid', 'Web Fluid', {'minecraft:max_stack_size': 64})
     tool('arachnid_hormone', 'Arachnid Hormone', {
         'minecraft:max_stack_size': 16,
@@ -253,6 +256,8 @@ def items():
         'ab_sense': ('empty', 'geometry.spidey.empty', None),
         'ab_symbiote': ('empty', 'geometry.spidey.empty', None),
         'spider_wheel': ('empty', 'geometry.spidey.empty', None),
+        'abilities_hide': ('empty', 'geometry.spidey.empty', None),
+        'abilities_show': ('empty', 'geometry.spidey.empty', None),
         'ab_power': ('empty', 'geometry.spidey.empty', None),
         'adamantium_claws': ('claws', 'geometry.spidey.claws', 'left'),
         'katana': ('katana', 'geometry.spidey.katana', None),
@@ -560,23 +565,26 @@ def entities():
 
     boss_sensor = {'triggers': [
         {'cause': 'fall', 'deals_damage': 'no'},
+        # the arena brings a guardian back if it falls out: falling into the void never wins the fight
+        {'cause': 'void', 'deals_damage': 'no'},
+        {'cause': 'suffocation', 'deals_damage': 'no'},
         {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'spidey_boss'}},
          'deals_damage': 'no'},
     ]}
     E['wolverine'] = base_entity('spidey:wolverine', fighter(
-        'spidey:wolverine', ['wolverine', 'spidey_boss', 'monster', 'mob'], 260, 0.34, 7, (0.7, 1.9),
-        loot_table='wolverine', boss_name='Wolverine', kb_res=0.6, follow=64, target_radius=48,
+        'spidey:wolverine', ['wolverine', 'spidey_boss', 'monster', 'mob'], 640, 0.37, 10, (0.7, 1.9),
+        loot_table='wolverine', boss_name='Wolverine', kb_res=0.85, follow=64, target_radius=48,
         extra={'minecraft:damage_sensor': boss_sensor,
-               'minecraft:experience_reward': {'on_death': '150'}}), props=prop_anim())
+               'minecraft:experience_reward': {'on_death': '300'}}), props=prop_anim())
     E['deadpool'] = base_entity('spidey:deadpool', fighter(
-        'spidey:deadpool', ['deadpool', 'spidey_boss', 'monster', 'mob'], 230, 0.33, 6, (0.6, 1.9),
-        loot_table='deadpool', boss_name='Deadpool', kb_res=0.4, follow=64, target_radius=48,
+        'spidey:deadpool', ['deadpool', 'spidey_boss', 'monster', 'mob'], 520, 0.36, 9, (0.6, 1.9),
+        loot_table='deadpool', boss_name='Deadpool', kb_res=0.75, follow=64, target_radius=48,
         extra={'minecraft:damage_sensor': boss_sensor,
-               'minecraft:experience_reward': {'on_death': '150'}}), props=prop_anim())
+               'minecraft:experience_reward': {'on_death': '250'}}), props=prop_anim())
 
     E['web_ball'] = base_entity('spidey:web_ball', projectile(['web_ball'], 0, 1.0, 0.02),
                                 spawnable=False)
-    E['bullet'] = base_entity('spidey:bullet', projectile(['bullet'], 4, 3.0, 0.0, 0.15), spawnable=False)
+    E['bullet'] = base_entity('spidey:bullet', projectile(['bullet'], 6, 3.0, 0.0, 0.15), spawnable=False)
     # henchmen ammo: the script deals the damage, scaled by the shooter's tier
     E['hench_bullet'] = base_entity('spidey:hench_bullet', projectile(['bullet', 'hench_bullet'], 0, 2.6, 0.0, 0.15, ['spidey:thug']),
                                     spawnable=False)

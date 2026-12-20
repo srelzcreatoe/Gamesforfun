@@ -4,7 +4,7 @@ import { Player } from '@minecraft/server';
 export type Progress =
   | 'bitten' | 'swing' | 'web' | 'zip' | 'kill' | 'kill_black' | 'bond' | 'meteor_found' | 'bell_venom'
   | 'venom_dead' | 'organic_web' | 'episode' | 'suppress' | 'hormone' | 'rift_enter' | 'echo' | 'arena'
-  | 'bosses_dead' | 'core_dead' | 'thug';
+  | 'bosses_dead' | 'deadpool_dead' | 'wolverine_dead' | 'core_dead' | 'thug';
 
 type Fn = (p: Player, kind: Progress, amount: number) => void;
 const subs: Fn[] = [];

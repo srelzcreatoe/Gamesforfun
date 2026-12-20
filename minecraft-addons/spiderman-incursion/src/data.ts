@@ -55,6 +55,8 @@ export interface PData {
   seenCine: string[];
   abilities: string[]; // abilities ever granted (their items return if lost)
   hiddenAbilities: string[]; // optional abilities switched off in Spider Wheel > Abilities
+  abilitiesOpen: boolean; // abilities out in the hotbar (false: put away with the toggle in slot 9)
+  stash: { from: number; to: number; id: string }[]; // player items the abilities pushed out of the hotbar
   gadget: string;      // selected gadget
   symPower: string;    // selected symbiote power
   mods: string[];      // equipped suit mods (2 slots)
@@ -87,6 +89,8 @@ export function defaults(): PData {
     seenCine: [],
     abilities: [],
     hiddenAbilities: [],
+    abilitiesOpen: true,
+    stash: [],
     gadget: 'bomb',
     symPower: 'lash',
     mods: [],
@@ -118,6 +122,10 @@ export function data(p: Player): PData {
         seenCine: Array.isArray(parsed.seenCine) ? parsed.seenCine : [],
         abilities: Array.isArray(parsed.abilities) ? parsed.abilities : [],
         hiddenAbilities: Array.isArray(parsed.hiddenAbilities) ? parsed.hiddenAbilities : [],
+        abilitiesOpen: parsed.abilitiesOpen !== false,
+        stash: Array.isArray(parsed.stash)
+          ? parsed.stash.filter((s: any) => s && Number.isInteger(s.from) && Number.isInteger(s.to) && typeof s.id === 'string')
+          : [],
         mods: Array.isArray(parsed.mods) ? parsed.mods : [],
         skills: Array.isArray(parsed.skills) ? parsed.skills : [],
       };
@@ -166,13 +174,20 @@ export interface WData {
   cityVersion: number;
   arenaClearTick: number;
   kbMode: string;
+  dpBeaten: boolean;      // the Incursion boss fight: Deadpool beaten
+  wvBeaten: boolean;      // Wolverine beaten (the core's shield is down)
+  coreDestroyed: boolean; // the core is gone for good (until the saga is replayed)
+  arenaV2: boolean;       // the old fight's state has been read (worlds from 2.1 and older)
 }
 
 let wcache: WData | undefined;
 
 export function wdata(): WData {
   if (wcache) return wcache;
-  wcache = { cityBuilt: false, cityVersion: 0, arenaClearTick: -99999, kbMode: '' };
+  wcache = {
+    cityBuilt: false, cityVersion: 0, arenaClearTick: -99999, kbMode: '', dpBeaten: false, wvBeaten: false,
+    coreDestroyed: false, arenaV2: false,
+  };
   try {
     const raw = world.getDynamicProperty('spidey:world');
     if (typeof raw === 'string') wcache = { ...wcache, ...(JSON.parse(raw) as Partial<WData>) };

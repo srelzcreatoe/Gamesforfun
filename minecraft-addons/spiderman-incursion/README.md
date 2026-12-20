@@ -1,14 +1,15 @@
-# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.1.0)
+# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.2.0)
 
 An unofficial **fan-made** add-on for **Minecraft Bedrock Edition** (Android, iOS, Windows,
-consoles). You get Spider-Man powers as **seven ability items locked in your hotbar**:
+consoles). You get Spider-Man powers as **ability items locked together in your hotbar**, with a
+**toggle in slot 9** that puts them away and brings them back:
 web-swinging with a visible web line, a full combat moveset, nine web gadgets, spider-sense,
 symbiote powers and suit powers. A **Spider Wheel** and a console-style **SPIDER-OS** menu hold
 your **stats** (spend points on Strength, Durability, Health, Speed, Spider-Sense and Web Power),
 a **skill tree**, **suits and suit mods**, **street crimes** and four story **sagas**. The suits
 mix the Raimi-era classic look with the newer Brand New Day style. There's also the **Arachnid
 Hormone**, the **symbiote**, and a multiverse **Incursion** that drops you into a destroyed New
-York, a dimension of its own, to fight **Wolverine and Deadpool**. Seven kinds of **henchmen** in
+York, a dimension of its own, to fight **Deadpool, then Wolverine**, one-on-one. Seven kinds of **henchmen** in
 four difficulty tiers run the streets, from Street Crew bruisers to time-rift **Chrono Raiders**.
 
 > **Disclaimer:** This is a free fan project. It is not affiliated with, endorsed by or
@@ -16,7 +17,9 @@ four difficulty tiers run the streets, from Street Crew bruisers to time-rift **
 > sounds, music and dialogue were made from scratch for this add-on. No movie, comic or
 > game assets, logos or quotes are included.
 
-![The v2 HUD: abilities locked in the hotbar (mockup)](previews/hud_mockup.png)
+| | |
+|---|---|
+| ![Abilities out: packed together, the X in slot 9 (mockup)](previews/hud_toggle_open.png) | ![Abilities put away: your own items are back (mockup)](previews/hud_toggle_closed.png) |
 
 | | |
 |---|---|
@@ -43,16 +46,42 @@ Videos: [`kit`](previews/kit.mp4) (web line, gadgets, drones, shield, tendrils) 
 
 ## Updating
 
-- **From 2.0.x:** import the new `.mcaddon`. 2.1.0 has the same pack IDs and a higher version,
-  so Minecraft replaces 2.0.x and your worlds keep their progress. The ruined city is rebuilt in
+- **From 2.0.x or 2.1.0:** import the new `.mcaddon`. 2.2.0 has the same pack IDs and a higher
+  version, so Minecraft replaces the old one and your worlds keep their progress. The ruined city is rebuilt in
   its new dimension the next time you go through the rift. If you logged off inside the old city,
   you're sent home when you join.
 - **From 1.x:** v2 is a **new pack** (new pack IDs). A world that still has Spider-Man:
   Incursion 1.0 or 1.1 on it keeps running the old version. **Create a new world**, or remove
   the old packs from the world's Behavior and Resource Packs first.
 
-When the new version is running you see **"Spider-Man: Incursion v2.1.0 loaded"** in chat when
+When the new version is running you see **"Spider-Man: Incursion v2.2.0 loaded"** in chat when
 you join.
+
+### What's new in 2.2.0
+
+- **Ability toggle in hotbar slot 9.** Tap the **X** to put your abilities away: they leave the
+  hotbar and your own items come back to the slots they were in. Tap it again (now a spider
+  badge) to bring the abilities back. The toggle is locked in slot 9 like the abilities: it
+  can't be moved, dropped or lost, and you keep it when you die. **Sneak + tap** opens the
+  Spider Wheel. Your items are **never dropped** to make room: if your inventory is too full to
+  bring the abilities back, you're told how many slots to free.
+- **All abilities sit together** from slot 1 with no gaps. The Symbiote ability slots in next to
+  the others while you wear the Symbiote Suit and the rest close up when you take it off.
+- **Boss fight, one-on-one:** **Deadpool first**, then **Wolverine** drops in from the rooftops
+  once Deadpool is down. Both are much tougher: Deadpool 520 health, Wolverine 640, harder
+  hits, and new moves (Wolverine's berserker **cyclone**, Deadpool's **teleport combo**). Their
+  second phase starts at half health.
+- **No more respawning bosses.** Each one is fought once. The Incursion Core no longer comes back
+  two minutes after you destroy it (that is what kept bringing both bosses back). Leave the
+  arena or die mid-fight and the boss leaves too, then comes back at full health when you
+  return. Replaying the Incursion saga starts the fight over.
+- **Nothing else in the ruined city:** no monsters, animals, henchmen or Venom spawn there, and
+  the core no longer summons henchmen. Only Deadpool and Wolverine, and only as part of the story.
+- **Better swinging:** a chained web catches you without killing your speed; every web chained
+  without touching the ground lets you go a little faster (up to +30%); pushing forward out of
+  the bottom of an arc gives a **slingshot** boost; the next web is picked further ahead and
+  higher when you're fast, and avoids arcs that would scrape the street; clipping the edge of a
+  building slides you along it instead of stopping you (a head-on hit still lands you on the wall).
 
 ### What's new in 2.1.0
 
@@ -107,10 +136,11 @@ one at a time.
 ## Getting started
 
 - When you join you get the **Spider Wheel** in hotbar **slot 9**. Tap it to open the wheel;
-  **sneak + tap** opens the full **SPIDER-OS** list.
+  **sneak + tap** opens the full **SPIDER-OS** list. Once you have powers, slot 9 becomes the
+  **ability toggle** and the Spider Wheel joins your abilities.
 - To play the origin story, start **Saga 1: With Great Power**. Find an **Altered Spider**
   (a small red-and-blue spider on the surface) and let it bite you, or catch it in a glass
-  bottle and use the jar. A cutscene plays and your abilities appear in slots 1-7.
+  bottle and use the jar. A cutscene plays and your abilities appear in the hotbar from slot 1.
 - To skip the story, pick **Quick Start** in the menu: powers and the Homemade Suit right away.
 - To unlock everything at once: **SPIDER-OS → Settings → Complete all sagas** (no cheats
   needed), or `/function spidey/complete_all`. You get every saga reward, and every saga can
@@ -119,13 +149,18 @@ one at a time.
 ## Your abilities (hotbar)
 
 Every ability is an item **locked in its slot** (Bedrock's red corner marker): it can't be
-moved, dropped or lost, and you **keep it when you die**. The Spider Wheel is locked in your
-inventory (yellow marker). If one goes missing (say after `/clear`) it comes back by itself,
-or run `/function spidey/abilities`. Ability items are invisible in your hand. While you hold
+moved, dropped or lost, and you **keep it when you die**. They sit **together from slot 1**, in
+the order below, with no gaps. If one goes missing (say after `/clear`) it comes back by itself,
+or run `/function spidey/abilities`.
+
+**Slot 9 is the toggle**, locked the same way. Tap the **X** to put the abilities away: your own
+items come back to the hotbar slots they were in. Tap it again to bring the abilities back (your
+items move to your inventory). Sneak + tap opens the Spider Wheel. Nothing is ever dropped to
+make room. If your inventory is full you're asked to free a few slots first. Ability items are invisible in your hand. While you hold
 one, a **HUD panel** above the hotbar shows its state: swing point and distance, web ammo,
 Focus and combo, gadget cooldown, shield hits.
 
-| Slot | Ability | Use | Sneak + use |
+| Slot (all out) | Ability | Use | Sneak + use |
 |---|---|---|---|
 | 1 | **Web Swing** | Hold: swing, keep holding to chain swings; let go to fling with a flip | Point Launch to where you look |
 | 2 | **Web Shot** | Web shot (3 hits = webbed up); on a webbed enemy: yank | Web Strike: zip in with a flying kick |
@@ -134,10 +169,12 @@ Focus and combo, gadget cooldown, shield hits.
 | 5 | **Spider-Sense** | Sense pulse: enemies glow through walls and slow down | **Focus Heal** (half a Focus bar → +8 health) |
 | 6 | **Symbiote** | Selected symbiote power | Switch power |
 | 7 | **Suit Power** | The special move of the full suit you wear | — |
-| 9 | **Spider Wheel** | Open the wheel | Open SPIDER-OS |
+| 8 | **Spider Wheel** | Open the wheel | Open SPIDER-OS |
+| 9 | **Toggle** | **X**: put the abilities away · spider badge: bring them back | Open the Spider Wheel |
 
-Slot 6 appears once you bond with the symbiote (Saga 2) and works only while you wear the full
-Symbiote Suit. With the hormone at Stage 2, slots 1 and 2 turn into **organic** webs. The
+The **Symbiote** ability is there only while you wear the full, bonded Symbiote Suit (Saga 2).
+Without it, Suit Power moves up to slot 6 and the Spider Wheel to slot 7: the abilities always
+stay together. Switching an optional ability off in Spider Wheel → Abilities closes the gap too. With the hormone at Stage 2, slots 1 and 2 turn into **organic** webs. The
 cooldown sweep on each icon matches the real recharge time.
 
 **3D gear:** Web Shooters wrap around **both wrists** as 3D launcher bands. **Adamantium Claws**
@@ -267,12 +304,12 @@ stage.
 ## The Symbiote
 
 A meteor crashes near you during *Back in Black*, in a cutscene. The black ooze inside bonds
-with you and gives you the **Symbiote Suit** and the **Symbiote** ability (slot 6). It's an alien
+with you and gives you the **Symbiote Suit** and the **Symbiote** ability (next to your other abilities). It's an alien
 organism, so it's **far stronger than any suit made on Earth**: Strength IV, Resistance III,
 Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing speed.
 
-- **Symbiote powers work only while you wear the full Symbiote Suit.** Take it off and slot 6
-  goes quiet, and every symbiote effect ends.
+- **Symbiote powers work only while you wear the full Symbiote Suit.** Take it off and the Symbiote
+  ability leaves the hotbar (the others close the gap), and every symbiote effect ends.
 - **Bonding:** while you wear it, the bond fills from 0 to 100% (about 80 seconds; fights speed
   it up). Until then, darkness pulses now and then and the symbiote whispers. At **100%** you
   are **fully bonded**: the darkness stops for good.
@@ -289,7 +326,7 @@ Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing spe
 
 ## Suits
 
-| Suit | How to get | Perks (full set) | Suit Power (slot 7) |
+| Suit | How to get | Perks (full set) | Suit Power (Suit Power ability) |
 |---|---|---|---|
 | Homemade | Craft · Quick Start | Speed I, good dodge | **Underdog**: heal, half a Focus bar, speed and toughness |
 | Classic (Tobey-inspired) | Craft · Saga 1 reward | Speed I, Jump II, +10% swing | **Web Blast**: webs every enemy around you |
@@ -311,8 +348,8 @@ anvil.
 4. **Incursion** (Multiverse): step through the rift into **Earth-96283**, a dimension of its
    own: a ruined New York under a red sky, with another Earth hanging overhead and upside-down
    towers from it reaching down. Collect 3 memory **Echoes** (the
-   church, the train, the house in Queens), then fight **Wolverine and Deadpool** in the arena.
-   Finish by shattering the **Incursion Core**.
+   church, the train, the house in Queens), then two one-on-one boss fights in the arena:
+   **Deadpool** first, then **Wolverine**. Finish by shattering the **Incursion Core**.
 
 Saga 1 unlocks the rest. Quick Start counts as finishing it, and Settings has an *Unlock
 everything* switch. If you already did an objective before its step comes up (say the symbiote
@@ -370,9 +407,14 @@ dodge it.
 | Altered Spider | Small, climbs walls; its bite grants powers |
 | Symbiote | Living ooze from the meteor |
 | **Venom** | Boss: tendril pulls, leap slams, a roar at half health. Bells stun him |
-| **Wolverine** | Boss, fights up close: three-hit claw combos, a low pounce that pins you for a flurry of slashes, leaping slams, blocks with crossed claws and counters, a healing surge when nearly down, berserker rage below 40% |
-| **Deadpool** | Boss, unpredictable: katana combos with a spinning finisher, gun-kata bursts from both pistols, teleports behind you for a backstab, grenades, dance breaks that leave him open, a chimichanga break to heal, "Maximum Effort" below 40%. Talks constantly |
-| Incursion Core | Shielded while the bosses live; summons henchmen, pulses damage |
+| **Deadpool** | Boss fight 1 (520 health): katana combos with a spinning finisher, gun-kata bursts from both pistols, teleports behind you for a backstab, grenades, dance breaks that leave him open, a chimichanga break to heal. "Maximum Effort" at half health: faster, and a three-hit **teleport combo**. Talks constantly |
+| **Wolverine** | Boss fight 2 (640 health), drops in once Deadpool is down: three-hit claw combos, a low pounce that pins you for a flurry of slashes, leaping slams, blocks with crossed claws and counters, a healing surge when nearly down. Berserker rage at half health with a **claw cyclone** that drags you in |
+| Incursion Core | Shielded until Wolverine is beaten, then pulses damage at anyone close. Never comes back once destroyed (replay the saga to fight again) |
+
+**The arena:** one boss at a time, and only while you're on the Incursion saga's boss steps. The
+boss stays inside the arena; leave it (or die) and the boss leaves too, then returns at full
+health when you come back. Nothing else spawns in the ruined city: no monsters, animals,
+henchmen or Venom.
 
 ## Music & cutscenes
 
@@ -392,11 +434,33 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
 
 ## Testing notes
 
-- Tested on **Bedrock Dedicated Server 1.26.71** with a scripted test player (2.1.0):
+- Tested on **Bedrock Dedicated Server 1.26.71** with a scripted test player (2.2.0):
   - **Loading:** all packs, items, entities, animations and recipes load with no content-log
     errors.
-  - **Abilities:** a new player gets the Spider Wheel in slot 9. With powers, the abilities are
-    locked in slots 1-7, and they're all still there after death.
+  - **Abilities and the toggle:**
+    - A new player gets the Spider Wheel in slot 9. With powers, the abilities are packed from
+      slot 1 and the toggle is locked in slot 9.
+    - Items the player had in the hotbar move to the inventory, and putting the abilities away puts
+      them back in the same slots. Nothing was dropped at any point.
+    - With the Symbiote Suit on, the Symbiote ability slots in after Spider-Sense. Taking the suit
+      off closes the gap.
+    - With a full inventory, bringing the abilities back is refused and nothing moves.
+    - Put-away abilities stay put away after death, and the toggle is kept.
+  - **Boss fight:**
+    - Walking into the arena spawns nobody unless you're on the saga's boss step. On that step
+      only Deadpool spawns.
+    - A stray Wolverine during the Deadpool fight is removed.
+    - Leaving the arena sends Deadpool away, and he comes back at full health (520) when you
+      return.
+    - Beating him drops Wolverine (640) in from the rooftops, and Deadpool never returns.
+    - Beating Wolverine drops the core's shield. Once destroyed, the core stays gone (even after
+      the city check that used to respawn it).
+    - Replaying the saga resets the fight.
+    - Wolverine's berserk cyclone and Deadpool's moves fire and hit.
+  - **City:** zombies, skeletons, a creeper, a pig, a henchman and Venom spawned in the city are
+    all gone within 4 ticks.
+  - **Swinging:** a chained web now keeps the swing's speed (0.78 blocks a tick after the catch,
+    where 2.1.0 dropped to 0.46). The test swing covered 72 blocks in 5 seconds.
   - **Swinging and movement:** swing, chain swings, jump release, glide, dive slam and super leap
     all work. The web line exists while swinging and is gone after letting go. A double-tap
     sneak dodge moved the player 5 blocks.
@@ -457,7 +521,7 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
 `/scriptevent spidey:<cmd>` where `<cmd>` is one of: `powers`, `complete_all`, `abilities`,
 `xp <n>`, `spend <stat> [n]`, `learn <skill>`, `mod <a> <b>`, `gadget <id>`, `sym <id>`,
 `use <ability>`, `aim [range]`, `cdreset`, `focusheal [focus]`, `crime`, `kit`, `hp`, `wheel`, `form`, `suit`,
-`saga <n> [obj]`, `enter`, `exit`, `city`, `cityreset`, `citycheck`, `bond`, `unbond`, `hormone`,
+`saga <n> [obj]`, `enter`, `exit`, `city`, `cityreset`, `citycheck`, `arena`, `citymobs <allow|block>`, `bond`, `unbond`, `hormone`,
 `hench [variant] [tier]`, `radar`,
 `cine <bite|bond|victory|status>`, `swing`, `release`, `state`, `kb`, `kbmode [set|add|half]`,
 `data`, `flush`, `where`, `items`, `entities`.

@@ -26,8 +26,8 @@
         "on_hit": {
           "impact_damage": {
             "damage": {
-              "min": 4,
-              "max": 4
+              "min": 6,
+              "max": 6
             },
             "knockback": true,
             "destroy_on_hit": true

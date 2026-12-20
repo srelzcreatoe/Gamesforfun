@@ -1,7 +1,7 @@
 import { Dimension, Entity, EntityDamageCause, Player, system, Vector3, world } from '@minecraft/server';
 import { data } from './data';
 import { CITY_DIM } from './dims';
-import { forgetHench, POOL_CITY, setupHench, tickHench } from './enemies';
+import { forgetHench, tickHench } from './enemies';
 import { setVelocity } from './powers';
 import {
   effect, healthOf, line, particle, pick, rand, safe, sound, tell, V, valid,
@@ -138,6 +138,25 @@ const A_THROW = 13;
 const A_GUNS = 14;
 const A_DANCE = 15;
 
+/** The two Incursion guardians hit this much harder than the base numbers below. */
+const BUFF = 1.6;
+
+/**
+ * A guardian arriving for the fight (see the arena in incursion.ts): Wolverine is dropped from the
+ * rooftops and lands with a slam, Deadpool takes a bow. Both get a moment before they attack.
+ */
+export function bossEntrance(e: Entity) {
+  const b = brain(e);
+  const t = system.currentTick;
+  for (const k of Object.keys(b.next)) b.next[k] = Math.max(b.next[k], t + 50);
+  if (e.typeId === 'spidey:wolverine') {
+    b.leaping = t;
+    anim(e, b, 1, 40);
+  } else {
+    anim(e, b, A_TAUNT, 40);
+  }
+}
+
 function say(e: Entity, who: string, msg: string) {
   for (const p of safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 48 }), []) ?? []) {
     safe(() => p.sendMessage(`${who}§f "${msg}"`));
@@ -193,7 +212,7 @@ function tickWolverine(e: Entity) {
     for (let i = 0; i < 5; i++) particle(e.dimension, 'spidey:glow', V.add(e.location, { x: 0, y: 0.4 + i * 0.4, z: 0 }));
     say(e, '§eWolverine:', 'Healin\' factor, bub. I don\'t stay down.');
   }
-  if (b.phase === 0 && hpFrac(e) < 0.4) {
+  if (b.phase === 0 && hpFrac(e) < 0.5) {
     b.phase = 1;
     anim(e, b, A_ROAR, 40);
     sound(e.dimension, 'spidey.roar', e.location, 2, 1.25);
@@ -206,7 +225,7 @@ function tickWolverine(e: Entity) {
   if (!target) return;
   quip(e, b, WOLVERINE_QUIPS, '§eWolverine:');
   const dist = V.dist(target.location, e.location);
-  const dmg = berserk ? 1.4 : 1;
+  const dmg = (berserk ? 1.4 : 1) * BUFF;
 
   // a claw combo in progress: slash, slash, rising stab that launches you
   if (b.combo > 0) {
@@ -250,15 +269,42 @@ function tickWolverine(e: Entity) {
   if (b.leaping) {
     if (t - b.leaping > 6 && safe(() => e.isOnGround)) {
       b.leaping = 0;
-      slam(e, b, berserk ? 8 : 6, 3.5);
+      slam(e, b, (berserk ? 8 : 6) * BUFF, 4);
       sound(e.dimension, 'spidey.slash', e.location, 1.5, 0.9);
+    }
+    return;
+  }
+  // berserker cyclone: spins through everything around him and drags you in
+  if (berserk && dist < 7 && t > (b.next.cyclone ?? 0)) {
+    b.next.cyclone = t + 160 + Math.floor(rand(0, 60));
+    b.next.combo = t + 40;
+    say(e, '§eWolverine:', pick(['RRRAAAGH!', 'Get over here!', 'Snikt, bub.']));
+    sound(e.dimension, 'spidey.roar', e.location, 2, 1.3);
+    for (let i = 0; i < 6; i++) {
+      system.runTimeout(() => {
+        if (!valid(e)) return;
+        anim(e, b, A_SPIN, 6);
+        sound(e.dimension, 'spidey.slash', e.location, 1.4, 0.9 + i * 0.07);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + i;
+          particle(e.dimension, 'spidey:claw_slash', V.add(e.location, { x: Math.cos(a) * 2.2, y: 1, z: Math.sin(a) * 2.2 }));
+        }
+        for (const p of safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 7 }), []) ?? []) {
+          const d = V.dist(p.location, e.location);
+          if (d < 3.2) strike(e, p, 2.5 * BUFF, 3.4, 0.15, 0.05, 'spidey:claw_slash');
+          else {
+            const to = V.norm(V.sub(e.location, p.location));
+            setVelocity(p, { x: to.x * 0.55, y: 0.05, z: to.z * 0.55 });
+          }
+        }
+      }, 4 + i * 4);
     }
     return;
   }
   if (dist < 3.0 && t > b.next.combo) {
     b.combo = 1;
     b.comboAt = t + 4;
-    b.next.combo = t + (berserk ? 30 : 50) + Math.floor(rand(0, 15));
+    b.next.combo = t + (berserk ? 26 : 44) + Math.floor(rand(0, 15));
     sound(e.dimension, 'spidey.snikt', e.location, 1.4, rand(0.95, 1.1));
     return;
   }
@@ -295,7 +341,7 @@ function tickDeadpool(e: Entity) {
   if (stunned(e)) return;
   if (t - b.lastHurt > 80 && t % 20 === 0) heal(e, 2);
   const max = b.phase === 1;
-  if (b.phase === 0 && hpFrac(e) < 0.4) {
+  if (b.phase === 0 && hpFrac(e) < 0.5) {
     b.phase = 1;
     anim(e, b, A_TAUNT, 30);
     effect(e, 'speed', 99999, 1, false);
@@ -337,7 +383,7 @@ function tickDeadpool(e: Entity) {
     if (b.combo <= 2) {
       anim(e, b, A_SLASH, 7);
       sound(e.dimension, 'spidey.slash', e.location, 1.2, b.combo === 1 ? 1.2 : 1.35);
-      strike(e, target, 3.5, 3.3, 0.3, 0.05, 'spidey:katana_slash');
+      strike(e, target, 3.5 * BUFF, 3.3, 0.3, 0.05, 'spidey:katana_slash');
       b.combo++;
       b.comboAt = t + 6;
     } else {
@@ -346,7 +392,7 @@ function tickDeadpool(e: Entity) {
       sound(e.dimension, 'spidey.whoosh', e.location, 1.3, 0.8);
       sound(e.dimension, 'spidey.slash', e.location, 1.4, 0.9);
       for (const p of safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 3.6 }), []) ?? []) {
-        strike(e, p, 5, 3.6, 0.9, 0.4, 'spidey:katana_slash');
+        strike(e, p, 5 * BUFF, 3.6, 0.9, 0.4, 'spidey:katana_slash');
       }
       b.combo = 0;
     }
@@ -356,6 +402,27 @@ function tickDeadpool(e: Entity) {
     b.combo = 1;
     b.comboAt = t + 3;
     b.next.combo = t + Math.floor((45 + rand(0, 20)) * cd);
+    return;
+  }
+  // Maximum Effort: three teleport slashes in a row from different sides
+  if (max && t > (b.next.chain ?? 0) && dist < 16) {
+    b.next.chain = t + 220 + Math.floor(rand(0, 60));
+    b.next.combo = t + 50;
+    say(e, '§cDeadpool:', pick(['Teleport combo! I\'ve been saving this one.', 'Bamf! Bamf! Bamf! ...Wrong guy. Still cool.']));
+    for (let i = 0; i < 3; i++) {
+      system.runTimeout(() => {
+        if (!valid(e) || !valid(target)) return;
+        const a = rand(0, Math.PI * 2);
+        const to = V.add(target.location, { x: Math.cos(a) * 1.8, y: 0, z: Math.sin(a) * 1.8 });
+        particle(e.dimension, 'spidey:glitch', e.location);
+        sound(e.dimension, 'spidey.teleport', e.location, 1.2, 1.4 + i * 0.1);
+        if (!safe(() => e.tryTeleport(to, { checkForBlocks: true, keepVelocity: false, facingLocation: target.location }))) return;
+        particle(e.dimension, 'spidey:glitch', to);
+        anim(e, b, A_SLASH, 6);
+        sound(e.dimension, 'spidey.slash', to, 1.3, 1.2);
+        strike(e, target, 3 * BUFF, 3.4, 0.4, i === 2 ? 0.6 : 0.1, 'spidey:katana_slash');
+      }, 2 + i * 8);
+    }
     return;
   }
   // teleport behind you, then a backstab
@@ -436,7 +503,7 @@ function grenade(e: Entity, to: Vector3) {
     particle(dim, 'spidey:shockwave', to);
     particle(dim, 'spidey:smoke', V.add(to, { x: 0, y: 0.5, z: 0 }));
     sound(dim, 'spidey.heavy_impact', to, 2, 0.6);
-    safe(() => dim.createExplosion(V.add(to, { x: 0, y: 0.3, z: 0 }), 2.2, { breaksBlocks: false, causesFire: false, source: valid(e) ? e : undefined }));
+    safe(() => dim.createExplosion(V.add(to, { x: 0, y: 0.3, z: 0 }), 2.8, { breaksBlocks: false, causesFire: false, source: valid(e) ? e : undefined }));
   }, flight + 16);
 }
 
@@ -512,26 +579,8 @@ function tickCore(e: Entity) {
     if (!home) safe(() => e.setDynamicProperty('spidey:home', e.location));
     else if (V.dist(home, e.location) > 0.5) safe(() => e.teleport(home));
   }
-  if (shield) {
-    // summon variant thugs to defend while the guardians fight
-    if (t > b.next.spawn) {
-      b.next.spawn = t + 240;
-      const thugs = safe(() => e.dimension.getEntities({ type: 'spidey:thug', location: e.location, maxDistance: 40 }), []) ?? [];
-      const anyone = safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 36 }), []) ?? [];
-      if (anyone.length && thugs.length < 3) {
-        for (let i = 0; i < 2; i++) {
-          const ang = Math.random() * Math.PI * 2;
-          const at = { x: e.location.x + Math.cos(ang) * 8, y: e.location.y - 23, z: e.location.z + Math.sin(ang) * 8 };
-          const th = safe(() => e.dimension.spawnEntity('spidey:thug', at));
-          if (th) {
-            setupHench(th, { pool: POOL_CITY, tag: 'spidey_story' });
-            particle(e.dimension, 'spidey:glitch', at);
-          }
-        }
-      }
-    }
-    return;
-  }
+  // shielded while its guardians stand (the fight is one-on-one: it summons nobody)
+  if (shield) return;
   // exposed: energy pulses punish players who hug it
   if (t > b.next.pulse) {
     b.next.pulse = t + 50;

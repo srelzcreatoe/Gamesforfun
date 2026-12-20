@@ -1,5 +1,5 @@
 import {
-  ButtonState, Dimension, Entity, EntityDamageCause, GameMode, InputButton, ItemStack, Player, system, Vector3,
+  ButtonState, Dimension, Direction, Entity, EntityDamageCause, GameMode, InputButton, ItemStack, Player, system, Vector3,
 } from '@minecraft/server';
 import { progress } from './bus';
 import { hasMod, hasSkill } from './perks';
@@ -38,6 +38,8 @@ interface Swing {
   dropped: boolean; // has swung down into the arc
   rising: boolean;  // past the bottom, climbing the far side
   swooped: boolean; // the whoosh at the bottom of the arc has played
+  slung: boolean;   // the slingshot boost at the bottom of the arc has been given
+  glance: number;   // last tick the swing slid along a wall
 }
 
 interface Zip {
@@ -558,7 +560,17 @@ function findAnchor(p: Player, d: PData, h: Hand): { pos: Vector3; pivot: Vector
   const vel = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
   const hv = { x: vel.x, y: 0, z: vel.z };
   const look = yawDir(yaw);
-  const fwd = V.len(hv) > 0.25 ? V.norm(V.add(V.mul(look, 0.65), V.mul(V.norm(hv), 0.35))) : look;
+  // the faster you go, the more the next web follows your momentum down the street (and the
+  // further ahead and higher it reaches, for a bigger arc)
+  const speed = V.len(hv);
+  const fast = clamp((speed - 0.4) / 1.0, 0, 1);
+  const fwd = speed > 0.25 ? V.norm(V.add(V.mul(look, 0.65 - fast * 0.2), V.mul(V.norm(hv), 0.35 + fast * 0.2))) : look;
+  const wantHeight = 14 + fast * 5;
+  const wantAhead = 10 + fast * 8;
+  const floor = safe(() => p.dimension.getBlockFromRay(p.location, { x: 0, y: -1, z: 0 }, {
+    maxDistance: 48, includePassableBlocks: false, includeLiquidBlocks: true,
+  }));
+  const floorY = floor ? floor.block.location.y + 1 : undefined;
   const side = V.mul(rightOf(yaw), h === 'r' ? 1 : -1);
   const range = 16 + webRange(d);
   const ray = (dir: Vector3) => safe(() => p.dimension.getBlockFromRay(head, dir, {
@@ -590,7 +602,11 @@ function findAnchor(p: Player, d: PData, h: Hand): { pos: Vector3; pivot: Vector
       const ahead = V.dot(rel, fwd);
       if (ahead < 1) continue;
       const height = rel.y;
-      const score = -Math.abs(height - 15) * 0.6 - Math.abs(ahead - 11) * 0.45 + (V.dot(rel, side) > 0 ? 2 : 0);
+      // an arc whose lowest point would scrape the street gets cut short: prefer one that clears it
+      const bottom = pos.y - V.dist(pos, head);
+      const scrape = floorY === undefined ? 0 : Math.max(0, floorY + 2.5 - bottom) * 0.5;
+      const score = -Math.abs(height - wantHeight) * 0.6 - Math.abs(ahead - wantAhead) * 0.45 +
+        (V.dot(rel, side) > 0 ? 2 : 0) - scrape;
       if (score > bestScore) {
         bestScore = score;
         best = pos;
@@ -662,7 +678,7 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
   s.swing = {
     anchor: a.pivot, hit: a.pos, len: Math.max(4, Math.min(maxLen, V.dist(from, a.pivot) * 0.97)), vel, last: from, ticks: 0, hand: h,
     sky: a.sky, organic, traveled: 0, prevMeasured: V.zero(), calib: { set: 0, add: 0, half: 0, n: 0 }, held,
-    engaged: !ground, maxLen, stuck: 0, dropped: false, rising: false, swooped: false,
+    engaged: !ground, maxLen, stuck: 0, dropped: false, rising: false, swooped: false, slung: false, glance: -99,
   };
   if (!ground) s.chain++;
   else s.chain = 1;
@@ -748,6 +764,8 @@ function tickSwing(p: Player, s: State, d: PData) {
   const suit = SUIT_BY_ID[worn(p).full ?? ''];
   const boost = (suit?.swing ?? 1) * swingBoost(d, symbiote(p, d)) * (d.hormone >= 3 ? 1.05 : 1) *
     (hasSkill(d, 'swing_boost') ? 1.1 : 1);
+  // momentum: every web chained without touching the ground lets you go a little faster (up to +30%)
+  const flow = 1 + Math.min(Math.max(0, s.chain - 1), 6) * 0.05;
 
   let v = { ...sw.vel };
   // a heavier drop into the arc and a lighter climb out of it: a fast swoop and a moment of hang time
@@ -773,7 +791,7 @@ function tickSwing(p: Player, s: State, d: PData) {
   // pumping: pushing forward through the bottom of the arc adds speed; strafing leans the swing
   const toAnchor = V.sub(sw.anchor, pos);
   const below = toAnchor.y > sw.len * 0.55;
-  v = V.add(v, V.mul(look, (below ? 0.034 : 0.012) * boost * (mv.y > 0.2 ? 1 : 0.35)));
+  v = V.add(v, V.mul(look, (below ? 0.034 : 0.012) * boost * flow * (mv.y > 0.2 ? 1 : 0.35)));
   v = V.add(v, V.mul(left, mv.x * 0.022));
   // keep the bottom of the arc clear of the ground: the web shortens itself over low ground
   if (sw.ticks % 4 === 0) {
@@ -799,10 +817,26 @@ function tickSwing(p: Player, s: State, d: PData) {
   const next = V.dist(V.add(pos, v), sw.anchor);
   if (sw.engaged && next > sw.len) {
     const vr = V.dot(v, r);
-    if (vr > 0) v = V.sub(v, V.mul(r, vr));
+    if (vr > 0) {
+      // the rope turns your fall into forward speed instead of eating it: most of what pulled
+      // against the web comes back along the arc (a chained web catches you without a jolt)
+      const speed = V.len(v);
+      v = V.sub(v, V.mul(r, vr));
+      const t = V.len(v);
+      if (t > 0.05) v = V.mul(v, (t + (speed - t) * 0.7) / t);
+    }
     if (dist > sw.len) v = V.sub(v, V.mul(r, Math.min(0.3, (dist - sw.len) * 0.5)));
   }
-  v = V.clampLen(V.mul(v, 0.997), Math.min(2.3, 1.5 * boost));
+  // slingshot: sweeping up out of the bottom of the arc while pushing forward throws you onward
+  if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) {
+    sw.slung = true;
+    if (mv.y > 0.2 && V.len(v) > 0.6) {
+      v = V.mul(v, 1.05 + Math.min(s.chain, 6) * 0.008);
+      sound(p.dimension, 'spidey.swing', p.location, 0.55, 1.35 + Math.min(s.chain, 6) * 0.04);
+    }
+  }
+  v = glanceOffWalls(p, sw, v);
+  v = V.clampLen(V.mul(v, 0.997), Math.min(2.3 * flow, 1.5 * boost * flow));
   sw.vel = v;
   sw.lastCmd = v;
   setVelocity(p, v);
@@ -843,6 +877,43 @@ function tickSwing(p: Player, s: State, d: PData) {
     }
   }
   if (sw.engaged && pos.y > sw.anchor.y - 1.0 && v.y > 0 && sw.ticks > 10) release(p, true, true);
+}
+
+const FACE_NORMAL: Partial<Record<Direction, Vector3>> = {
+  [Direction.North]: { x: 0, y: 0, z: -1 }, [Direction.South]: { x: 0, y: 0, z: 1 },
+  [Direction.East]: { x: 1, y: 0, z: 0 }, [Direction.West]: { x: -1, y: 0, z: 0 },
+};
+
+/**
+ * Clipping the corner of a building mid-swing slides you along its face instead of stopping you
+ * dead. A head-on hit is left alone: that's how you land on a wall to crawl it.
+ */
+function glanceOffWalls(p: Player, sw: Swing, v: Vector3): Vector3 {
+  const hv = Math.hypot(v.x, v.z);
+  if (!sw.engaged || hv < 0.35) return v;
+  const dir = { x: v.x / hv, y: 0, z: v.z / hv };
+  let n: Vector3 | undefined;
+  for (const y of [0.3, 1.4]) {
+    const hit = safe(() => p.dimension.getBlockFromRay(V.add(p.location, { x: 0, y, z: 0 }), dir, {
+      maxDistance: 0.9 + hv * 2.2, includePassableBlocks: false, includeLiquidBlocks: false,
+    }));
+    n = hit ? FACE_NORMAL[hit.face] : undefined;
+    if (n) break;
+  }
+  if (!n) return v;
+  const into = v.x * n.x + v.z * n.z; // < 0: heading into the wall
+  if (into >= 0 || -into / hv > 0.82) return v;
+  // remove the part going into the wall and give it back along the wall, so no speed is lost
+  const out = { x: v.x - n.x * into * 1.1, y: v.y, z: v.z - n.z * into * 1.1 };
+  const oh = Math.hypot(out.x, out.z);
+  if (oh < 0.05) return v;
+  const k = Math.min(1.5, (hv * 0.95) / oh);
+  if (system.currentTick - sw.glance > 10) {
+    sound(p.dimension, 'spidey.whoosh', p.location, 0.35, 1.5);
+    particle(p.dimension, 'spidey:hit_spark', V.add(p.location, { x: -n.x * 0.4, y: 1, z: -n.z * 0.4 }));
+  }
+  sw.glance = system.currentTick;
+  return { x: out.x * k, y: out.y, z: out.z * k };
 }
 
 /**
@@ -1507,7 +1578,7 @@ export function onPlayerHurt(p: Player, cause: string, amount: number, attacker?
     if (Math.random() < chance) {
       heal(amount);
       // dash out sideways from whatever hit you (or from where you face)
-      const src = attacker ? attacker.location : V.add(p.location, yawDir(p.getRotation().y));
+      const src = (attacker && safe(() => attacker.location)) || V.add(p.location, yawDir(p.getRotation().y));
       const away = V.norm({ x: p.location.x - src.x, y: 0, z: p.location.z - src.z });
       const sgn = Math.random() < 0.5 ? 1 : -1;
       const dir = V.norm(V.add({ x: -away.z * sgn, y: 0, z: away.x * sgn }, V.mul(away, 0.6)));

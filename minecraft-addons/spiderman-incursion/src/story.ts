@@ -11,7 +11,9 @@ import { giveSuit, ownedSuits, SuitId, worn } from './suits';
 import {
   actionbar, cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
-import { beginIncursionSaga, coreShieldDown, inCity, openRiftNear, riftNear } from './incursion';
+import {
+  arenaStage, beginIncursionSaga, inCity, openRiftNear, resetArena, riftNear,
+} from './incursion';
 
 export interface Objective {
   text: string;
@@ -281,13 +283,19 @@ export const SAGAS: Saga[] = [
         hint: 'Head for the construction site in the south-east, under the glowing crystal.',
       },
       {
-        text: 'Defeat Deadpool and Wolverine', goal: 2, kind: 'bosses_dead',
-        hint: 'Webs slow them down. They heal if you give them time.',
-        // a guardian beaten while you were away still counts: the core's shield tells
-        met: () => coreShieldDown() === true,
+        text: 'Boss fight 1: defeat Deadpool', goal: 1, kind: 'deadpool_dead',
+        hint: 'One-on-one in the arena. He teleports behind you and heals if you let him snack: keep the pressure on.',
+        // beaten earlier (or by a friend) still counts
+        met: () => arenaStage() !== 'deadpool',
+      },
+      {
+        text: 'Boss fight 2: defeat Wolverine', goal: 1, kind: 'wolverine_dead',
+        hint: 'He drops in once Deadpool is down. Dodge the pounce, punish his combos, don\'t let him heal.',
+        met: () => arenaStage() === 'core' || arenaStage() === 'done',
       },
       {
         text: 'Destroy the Incursion Core', goal: 1, kind: 'core_dead',
+        met: () => arenaStage() === 'done',
         hint: 'With its guardians gone the core\'s shield is down. Hit it!',
       },
     ],
@@ -312,6 +320,13 @@ const pending = new Set<string>();
 const begunAt = new Map<string, number>();
 const lastEnsure = new Map<string, number>();
 
+/** Is this player on one of the Incursion boss-fight steps? (main.ts hands this to the arena.) */
+export function onFightStep(p: Player): boolean {
+  const d = data(p);
+  const o = currentObjective(d);
+  return d.saga === 4 && (o?.kind === 'deadpool_dead' || o?.kind === 'wolverine_dead');
+}
+
 export function startSaga(p: Player, id: number) {
   const s = SAGA_BY_ID[id];
   const d = data(p);
@@ -319,8 +334,9 @@ export function startSaga(p: Player, id: number) {
   d.saga = id;
   d.obj = 0;
   d.prog = 0;
-  // replaying the Incursion: the echoes are out there to find again
+  // replaying the Incursion: the echoes are out there to find again, and the fight starts over
   if (id === 4 && d.done.includes(4)) d.echoes = [];
+  if (id === 4 && (d.done.includes(4) || arenaStage() === 'done')) resetArena();
   save(p);
   psound(p, 'spidey.chapter', 1, 1);
   title(p, `§c§lSAGA ${id}`, `§f${s.title} §7· ${s.tag}`, 70);

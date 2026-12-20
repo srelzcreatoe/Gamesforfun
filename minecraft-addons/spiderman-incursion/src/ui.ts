@@ -2,7 +2,7 @@ import { ItemStack, Player, system } from '@minecraft/server';
 import { ActionFormData, FormCancelationReason } from '@minecraft/server-ui';
 import { data, reset, save } from './data';
 import { buildCity, cityStatus, exitCity, inCity, openRiftNear } from './incursion';
-import { ABILITIES, abilityShown, ensureAbilities, setAbilityShown } from './abilities';
+import { ABILITIES, abilityShown, ensureAbilities, setAbilityShown, layout, slotOf, TOGGLE_SLOT } from './abilities';
 import { activeCrime, radarBlips, radarGrid, relDir, startCrime } from './crimes';
 import {
   cooldown, GADGETS, gadgetUnlocked, resetCooldowns, selectedGadget, selectedSym, selectGadget, SUIT_POWERS, SYM_POWERS,
@@ -17,6 +17,16 @@ import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, skipObjective,
 import { equipFromInventory, ownedSuits, SUIT_BY_ID, SuitId, SUITS, symActive, worn } from './suits';
 import { G, segBar } from './hud';
 import { psound, safe, tell } from './util';
+
+/** Where an ability sits right now, for menu text: "slot 4", "put away" or "not in your hotbar". */
+function at(p: Player, key: string): string {
+  const d = data(p);
+  const n = slotOf(p, d, key);
+  if (n !== undefined) return `slot ${n + 1}`;
+  if (d.powers && !d.abilitiesOpen) return 'put away: tap slot 9 to bring it back';
+  return 'not in your hotbar';
+}
+
 
 /** Hidden formatting-code tag: the resource pack's server_form.json themes any form whose title has it. */
 export const TAG = '§s§p§d§r';
@@ -132,7 +142,7 @@ export function openHome(p: Player) {
       () => openSkills(p));
   }
   m.button('Suits\n§7Suits, suit mods, suit powers', 'textures/spidey/items/bnd_mask', () => openSuits(p));
-  m.button('Gadgets\n§7Pick the gadget in slot 4', MENU + 'g_bomb', () => openGadgets(p));
+  m.button('Gadgets\n§7Pick the gadget Web Gadgets fires', MENU + 'g_bomb', () => openGadgets(p));
   m.button('Symbiote\n§7Tendril powers and Venom Rage', 'textures/spidey/items/ab_symbiote', () => openSymbiote(p));
   m.button('Abilities\n§7Your hotbar abilities', 'textures/spidey/items/ab_swing', () => openAbilities(p));
   m.button('Sagas\n§7Stories & objectives', ICON + 'sagas', () => openSagas(p));
@@ -248,7 +258,7 @@ function openSuit(p: Player, id: SuitId) {
     m.button('§aEquip', ICON + 'check', () => {
       const n = equipFromInventory(p, id);
       psound(p, 'armor.equip_leather', 1, 1);
-      tell(p, n === 4 ? `§fSuited up: ${s.color}${s.name}§f. Suit Power: §6${sp.name}§f (slot 7).` :
+      tell(p, n === 4 ? `§fSuited up: ${s.color}${s.name}§f. Suit Power: §6${sp.name}§f (Suit Power ability in your hotbar).` :
         `§7Equipped ${n}/4 pieces of the ${s.name}.`);
     });
   }
@@ -291,7 +301,7 @@ function openMods(p: Player) {
 function openSuitPowers(p: Player) {
   const owned = ownedSuits(p);
   const full = worn(p).full;
-  const lines = ['§6Every suit has its own Suit Power. Wear the full suit, then use §fSuit Power§6 (hotbar slot 7).', ''];
+  const lines = ['§6Every suit has its own Suit Power. Wear the full suit, then use the §fSuit Power§6 ability in your hotbar.', ''];
   for (const s of SUITS) {
     const sp = SUIT_POWERS[s.id];
     const cd = cooldown(p, 'p:' + s.id);
@@ -309,7 +319,7 @@ function openGadgets(p: Player) {
   if (!d.powers) return noPowers(p, 'GADGETS');
   const sel = selectedGadget(d);
   const lines = [badge(p), '', `§eSelected: §f§l${sel.name}§r`, `§7${sel.desc}`, '',
-    '§7Use §fWeb Gadgets§7 (slot 4) to fire the selected gadget. §fSneak + use§7 cycles through them.',
+    `§7Use §fWeb Gadgets§7 (${at(p, 'gadgets')}) to fire the selected gadget. §fSneak + use§7 cycles through them.`,
     '§7Web Power stat makes gadgets recharge faster.'];
   const m = new Menu('GADGETS').body(lines.join('\n'));
   for (const g of GADGETS) {
@@ -320,7 +330,7 @@ function openGadgets(p: Player) {
       if (open) {
         selectGadget(p, g.id);
         psound(p, 'random.click', 0.7, 1.4);
-        tell(p, `§eGadget: §f${g.name}§7 - fire it with Web Gadgets (slot 4).`);
+        tell(p, `§eGadget: §f${g.name}§7 - fire it with Web Gadgets (${at(p, 'gadgets')}).`);
       } else {
         psound(p, 'note.bass', 0.6, 0.8);
       }
@@ -339,7 +349,7 @@ function openSymbiote(p: Player) {
   const lines = [badge(p), ''];
   if (bonded) {
     lines.push(`§5Symbiote power: §f§l${sel.name}§r`, `§7${sel.desc}`, '',
-      '§7Use §fSymbiote§7 (slot 6). §fSneak + use§7 cycles powers.',
+      `§7Use §fSymbiote§7 (${at(p, 'symbiote')}). §fSneak + use§7 cycles powers.`,
       d.corruption >= 100 ? '§5§lFULLY BONDED§r§7 - no more darkness. A ringing bell still tears it off.'
         : `§5Bond ${segBar(d.corruption / 100, G.purple, 14)} §f${Math.floor(d.corruption)}%§7 - darkness comes and goes until it is complete.`);
   } else {
@@ -425,7 +435,7 @@ export function openAbilities(p: Player) {
     const state = !have ? '§8LOCKED' : on ? '§aIN HOTBAR' : '§7HIDDEN';
     m.button(`${a.color}§l${a.name}§r  ${state}\n§7${a.short}`, `textures/spidey/items/${a.ids[0].slice(7)}`, () => {
       const page = new Menu(a.name.toUpperCase()).body([`${a.color}§l${a.name}§r`, ...a.lore.slice(1),
-        '', have ? (on ? `§aIn your hotbar, slot ${a.slot + 1}.` : '§7Hidden from your hotbar.') :
+        '', have ? (on ? `§aIn your hotbar: ${at(p, a.key)}.` : '§7Hidden from your hotbar.') :
           a.key === 'symbiote' ? '§8Unlocks when you bond with the symbiote (Saga 2).' : '§8Unlocks with your powers.'].join('\n'));
       if (have && a.optional) {
         page.button(on ? 'Take it off my hotbar' : 'Put it back in my hotbar', ICON + (on ? 'close' : 'check'), () => {
@@ -509,15 +519,26 @@ function openSaga(p: Player, s: Saga) {
   m.show(p);
 }
 
+/** "Slot 1 Web Swing  Slot 2 Web Shot ..." for the abilities as they sit in the hotbar right now. */
+function hotbarLine(p: Player): string {
+  const d = data(p);
+  if (!d.powers) return '§8Slot 9: Spider Wheel. Abilities appear once you have powers.';
+  if (!d.abilitiesOpen) return '§eAbilities put away§7 - tap slot 9 to bring them back.';
+  const parts = layout(p, d).map((a, i) => `§fSlot ${i + 1} ${a.color}${a.name}`);
+  parts.push(`§fSlot ${TOGGLE_SLOT + 1} §cPut Away`);
+  return parts.join('  ');
+}
+
 function openPowers(p: Player) {
   const m = new Menu('MOVES & CONTROLS').body([badge(p), '',
-    '§7Your abilities sit in hotbar slots 1-7, locked in place and kept when you die. Slot 9 is the Spider Wheel.',
-    '§fSlot 1 §bWeb Swing  §fSlot 2 §fWeb Shot  §fSlot 3 §cSpider Strike  §fSlot 4 §eGadgets',
-    '§fSlot 5 §6Spider-Sense  §fSlot 6 §5Symbiote  §fSlot 7 §6Suit Power  §fSlot 9 §bSpider Wheel'].join('\n'));
+    '§7Your abilities sit together in the hotbar from slot 1, locked in place and kept when you die.',
+    '§7Slot 9 is the toggle: §ctap the X§7 to put them away (your items come back), §etap again§7 to bring them back.',
+    '§7Sneak + tap slot 9: Spider Wheel. The Symbiote ability appears only while you wear the full Symbiote Suit.',
+    hotbarLine(p)].join('\n'));
   const page = (title: string, lines: string[]) => () => new Menu(title).body(lines.join('\n'))
     .button('Back', ICON + 'back', () => openPowers(p)).show(p);
   m.button('Traversal\n§7Swing, chain, launch, glide, crawl, dive', 'textures/spidey/items/ab_swing', page('TRAVERSAL', [
-    '§bWEB SWING §7(slot 1)',
+    `§bWEB SWING §7(${at(p, 'swing')})`,
     '§f• §eHold use§f: a web line shoots from your hand to the best building ahead and you swing.',
     '§f  The HUD shows §aSwing Point§f and its distance before you fire.',
     '§f• Keep holding: at the bottom of the arc you speed up; at the end you let go with a flip and',
@@ -535,40 +556,40 @@ function openPowers(p: Player) {
     '§6LANDING: §fno fall damage. Land hard for a superhero landing, fast for a roll.',
   ]));
   m.button('Combat\n§7Combos, launcher, air combo, takedowns', 'textures/spidey/items/ab_strike', page('COMBAT', [
-    '§cSPIDER STRIKE §7(slot 3)',
+    `§cSPIDER STRIKE §7(${at(p, 'strike')})`,
     '§f• §eattack§f a mob while holding it: a §cStrike§f hit at §edouble damage§f. Keep attacking',
     '§f  for the combo: jab, hook, kick, jab, spin kick, uppercut (plain punches build the combo too).',
     '§f• §euse§f: dash to the enemy nearest to where you look and hit.',
     '§f• §esneak + attack§f (or sneak + use): §6Launcher§f (knock them up and follow them).',
     '§f• in the air: §6Air Combo§f, every 4th hit spikes them down.',
     '§f• Hits fill your §6FOCUS§f bar. Full Focus + §esneak + use§f on a weakened enemy: §6TAKEDOWN§f.',
-    '§f• Focus Heal: §esneak + use Spider-Sense§f (slot 5) spends half a Focus bar for +8 health.',
+    '§f• Focus Heal: §esneak + use Spider-Sense§f spends half a Focus bar for +8 health.',
     '',
-    '§fWEB SHOT §7(slot 2): §euse§f = web shot (3 shots = webbed up), §esneak + use§f = Web Strike',
+    `§fWEB SHOT §7(${at(p, 'webs')}): §euse§f = web shot (3 shots = webbed up), §esneak + use§f = Web Strike`,
     '§f(zip in with a flying kick). Shots use ammo: §a20+§f webs that reload by themselves.',
     '§6PERFECT DODGE: §fwhen Spider-Sense flashes §c\u26A0§f, press §ejump§f. Hit back within 2 seconds',
     '§ffor a §6COUNTER§f (heavier, always staggers). §eDouble-tap sneak§f on the ground: quick dodge.',
     '§fEvery hit adds your §cStrength§f bonus. Upgrade it in §eStats§f.',
   ]));
   m.button('Gadgets\n§7Nine web gadgets', MENU + 'g_bomb', page('GADGETS', [
-    '§eWEB GADGETS §7(slot 4): §euse§f fires the selected gadget, §esneak + use§f switches gadget.',
+    `§eWEB GADGETS §7(${at(p, 'gadgets')}): §euse§f fires the selected gadget, §esneak + use§f switches gadget.`,
     '§fPick one in §eSpider Wheel > Gadgets§f. New gadgets unlock as you level up:',
     ...GADGETS.map((g) => `§e${g.name} §8(LV ${g.level})§7 - ${g.desc}`),
   ]));
   m.button('Spider-Sense\n§7Warnings, pulse, Focus Heal', 'textures/spidey/items/ab_sense', page('SPIDER-SENSE', [
-    '§6SPIDER-SENSE §7(slot 5)',
+    `§6SPIDER-SENSE §7(${at(p, 'sense')})`,
     '§f• Always on: your head tingles §c\u26A0§f before a hit lands - press §ejump§f to dodge.',
     '§f• §euse§f: sense pulse. Every enemy around you glows through walls and slows down.',
     '§f• §esneak + use§f: Focus Heal.',
     '§f• The §eSpider-Sense§f stat gives earlier warnings, a bigger pulse and auto-dodges.',
   ]));
   m.button('Symbiote & Suit Powers\n§7Tendrils, Venom Rage, suit specials', 'textures/spidey/items/ab_symbiote', page('SYMBIOTE & SUIT POWERS', [
-    '§5SYMBIOTE §7(slot 6, only with the full Symbiote Suit on): §euse§f = selected power, §esneak + use§f = next power.',
+    '§5SYMBIOTE §7(only with the full Symbiote Suit on): §euse§f = selected power, §esneak + use§f = next power.',
     ...SYM_POWERS.map((x) => `§5${x.name}§7 (${Math.round(x.cd / 20)}s) - ${x.desc}`),
     '§fThe symbiote is alien: it beats every suit made on Earth (+8 Strength, +8 Durability,',
     '§f+6 Health ranks) and heals you. It bonds while you wear it: darkness comes and goes until the bond is full.',
     '',
-    '§6SUIT POWER §7(slot 7): wear a full suit, then use it.',
+    '§6SUIT POWER §7(only with a full suit on): use it for the suit\'s special.',
     ...SUITS.map((x) => `${x.color}${SUIT_POWERS[x.id].name}§8 (${x.name})§7 - ${SUIT_POWERS[x.id].desc}`),
   ]));
   m.button('Mutation\n§7Hormone, instability', 'textures/spidey/items/arachnid_hormone', page('MUTATION', [

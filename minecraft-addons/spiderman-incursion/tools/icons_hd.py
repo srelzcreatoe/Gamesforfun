@@ -526,6 +526,45 @@ def ab_power():
     return finish(gloss(img, inner), size=BADGE)
 
 
+def abilities_hide():
+    """Ability toggle while the abilities are out: a glowing red X over a faint spider."""
+    img, inner = badge('#ff6a5a', '#6a0a0e', '#241018', '#060104')
+    glyph = layer()
+    em = mask()
+    spider_emblem(ImageDraw.Draw(em), 128, 128, 46, 70)
+    fill(glyph, em, rgba('#ff4a4a'))
+    x = mask()
+    dx = ImageDraw.Draw(x)
+    dx.line([(78, 78), (178, 178)], fill=255, width=34)
+    dx.line([(178, 78), (78, 178)], fill=255, width=34)
+    for cx, cy in ((78, 78), (178, 178), (178, 78), (78, 178)):
+        dx.ellipse([cx - 17, cy - 17, cx + 17, cy + 17], fill=255)
+    glyph = glow(glyph, x, rgba('#ff2020'), radius=10, strength=1.5)
+    fill(glyph, x, gradient(rgba('#ffffff'), rgba('#ffb4b0'), angle=90))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
+def abilities_show():
+    """Ability toggle while the abilities are put away: a spider with ability badges fanning out."""
+    img, inner = badge('#ffe27a', '#8a5a06', '#2a0a10', '#060104')
+    glyph = layer()
+    dots = mask()
+    dd = ImageDraw.Draw(dots)
+    for k in range(5):
+        a = math.radians(-160 + k * 35)
+        cx, cy = 128 + math.cos(a) * 70, 150 + math.sin(a) * 70
+        dd.ellipse([cx - 15, cy - 15, cx + 15, cy + 15], fill=255)
+    glyph = glow(glyph, dots, rgba('#60e0ff'), radius=8, strength=1.3)
+    fill(glyph, dots, gradient(rgba('#e8fcff'), rgba('#3cb8f0'), angle=90))
+    em = mask()
+    spider_emblem(ImageDraw.Draw(em), 128, 150, 40, 255)
+    glyph = glow(glyph, em, rgba('#ff2020'), radius=8, strength=1.3)
+    fill(glyph, em, gradient(rgba('#ff5a50'), rgba('#9a0810'), angle=90))
+    img.alpha_composite(Image.composite(glyph, layer(), inner))
+    return finish(gloss(img, inner), size=BADGE)
+
+
 ICONS = {
     'web_shooter': web_shooter,
     'ab_power': ab_power,
@@ -538,4 +577,6 @@ ICONS = {
     'ab_sense': ab_sense,
     'ab_symbiote': ab_symbiote,
     'spider_wheel': spider_wheel,
+    'abilities_hide': abilities_hide,
+    'abilities_show': abilities_show,
 }

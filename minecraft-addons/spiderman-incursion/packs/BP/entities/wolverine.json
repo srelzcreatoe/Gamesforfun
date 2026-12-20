@@ -27,14 +27,14 @@
         ]
       },
       "minecraft:health": {
-        "value": 260,
-        "max": 260
+        "value": 640,
+        "max": 640
       },
       "minecraft:attack": {
-        "damage": 7
+        "damage": 10
       },
       "minecraft:movement": {
-        "value": 0.34
+        "value": 0.37
       },
       "minecraft:movement.basic": {},
       "minecraft:navigation.walk": {
@@ -60,7 +60,7 @@
         "max": 64
       },
       "minecraft:knockback_resistance": {
-        "value": 0.6
+        "value": 0.85
       },
       "minecraft:nameable": {},
       "minecraft:breathable": {
@@ -115,6 +115,14 @@
             "deals_damage": "no"
           },
           {
+            "cause": "void",
+            "deals_damage": "no"
+          },
+          {
+            "cause": "suffocation",
+            "deals_damage": "no"
+          },
+          {
             "on_damage": {
               "filters": {
                 "test": "is_family",
@@ -136,7 +144,7 @@
       },
       "minecraft:fire_immune": {},
       "minecraft:experience_reward": {
-        "on_death": "150"
+        "on_death": "300"
       }
     }
   }

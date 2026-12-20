@@ -1,0 +1,127 @@
+<!doctype html>
+<!--
+  Browser MOCKUP of the 2.2 hotbar toggle (src/abilities.ts): ?state=open shows the abilities
+  packed together from slot 1 with the X (Put Abilities Away) locked in slot 9; ?state=closed shows
+  the player's own items back in the hotbar and the spider badge (Abilities) in slot 9.
+  Ability and toggle icons are the add-on's real item textures. The player's own items are simple
+  stand-in pixel icons drawn here (Minecraft's textures aren't part of this project). The panel
+  text is the string hud.ts shows while the toggle is held.
+  Render: node preview/ui_mockup.mjs previews/hud_toggle_open.png 'hud_toggle.html?state=open'
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; background: #000; font-family: "DejaVu Sans Mono", monospace; }
+  .bg { position: absolute; inset: 0; background: url(../previews/city.png) center/cover; filter: brightness(.5) saturate(1.1); }
+  h1 { position: absolute; top: 26px; width: 100%; text-align: center; margin: 0; color: #fff; font: bold 34px "Trebuchet MS", sans-serif; text-shadow: 0 3px 0 #000; }
+  .sub { position: absolute; top: 76px; width: 100%; text-align: center; color: #ffcf6b; font: 19px "Trebuchet MS", sans-serif; text-shadow: 0 2px 0 #000; }
+  .notes { position: absolute; top: 140px; left: 50%; transform: translateX(-50%); width: 940px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .note { background: rgba(10, 18, 24, .86); border: 2px solid #1d5560; padding: 12px 16px; color: #d4dde0; font: 16px/1.45 "Trebuchet MS", sans-serif; }
+  .note b { color: #fff; }
+  .panel { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); background: rgba(0, 0, 0, .55); padding: 6px 14px; font-size: 20px; line-height: 28px; white-space: pre; text-align: center; text-shadow: 1px 1px 0 #2a2a2a; }
+  .hotbar { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: flex; padding: 4px; background: #1d1d1d; border: 3px solid #000; box-shadow: inset 0 0 0 2px #5a5a5a; }
+  .slot { position: relative; width: 84px; height: 84px; margin: 2px; background: #8b8b8b; box-shadow: inset 4px 4px 0 #373737, inset -4px -4px 0 #ffffff; }
+  .slot img, .slot canvas { position: absolute; left: 12px; top: 12px; width: 60px; height: 60px; image-rendering: pixelated; }
+  .slot.sel { outline: 5px solid #fff; outline-offset: 1px; z-index: 2; }
+  .lock { position: absolute; left: 4px; top: 4px; width: 0; height: 0; border-top: 18px solid #e0201b; border-right: 18px solid transparent; }
+  .num { position: absolute; right: 5px; bottom: 2px; color: #fff; font: bold 16px "DejaVu Sans Mono", monospace; text-shadow: 2px 2px 0 #3f3f3f; }
+  .tag { position: absolute; top: -26px; left: 0; right: 0; text-align: center; color: #fff; font: 13px "Trebuchet MS", sans-serif; text-shadow: 0 1px 0 #000; }
+  .foot { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; color: #9aa0aa; font: 12px "Trebuchet MS", sans-serif; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<h1 id="title"></h1>
+<div class="sub" id="sub"></div>
+<div class="notes" id="notes"></div>
+<div class="panel" id="panel"></div>
+<div class="hotbar" id="hotbar"></div>
+<div class="foot">MOCKUP drawn in a browser &middot; real ability and toggle icons from the add-on &middot; your own items are stand-in icons &middot; Minecraft's font and exact layout will differ in-game</div>
+<script>
+  const C = { 0: '#000', 4: '#a00', 5: '#a0a', 6: '#fa0', 7: '#aaa', 8: '#555', a: '#5f5', b: '#5ff', c: '#f55', e: '#ff5', f: '#fff' };
+  function render(s) {
+    let html = '', color = '#fff', bold = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '§') { const c = s[++i]; if (c === 'l') bold = true; else if (c === 'r') { bold = false; color = '#fff'; } else if (C[c]) color = C[c]; continue; }
+      if (ch === '\n') { html += '\n'; continue; }
+      html += `<span style="color:${color};${bold ? 'font-weight:bold' : ''}">${ch.replace('<', '&lt;')}</span>`;
+    }
+    return html;
+  }
+  // stand-in pixel icons for the player's own items (16x16, drawn here)
+  const PIX = {
+    sword: { pal: { a: '#e8f4f8', b: '#9fb7bf', c: '#6b4a2b', d: '#3a2a1a' }, rows: [
+      '.............aa.', '............aab.', '...........aab..', '..........aab...', '.........aab....', '........aab.....',
+      '.......aab......', '..d...aab.......', '..dd.aab........', '...ddab.........', '....dd..........', '...dcdd.........',
+      '..dc..dd........', '.dc.............', 'dd..............', '................'] },
+    pick: { pal: { a: '#d8e0e4', b: '#8a989e', c: '#7a5532' }, rows: [
+      '....aaaaaa......', '...abbbbbba.....', '..ab......ba....', '.ab...c....ba...', '.a....c.....a...', '......c.........',
+      '......c.........', '......c.........', '......c.........', '......c.........', '......c.........', '......c.........',
+      '......c.........', '......c.........', '......c.........', '................'] },
+    torch: { pal: { a: '#ffe070', b: '#ff9a20', c: '#7a5532', d: '#5a3d22' }, rows: [
+      '................', '.......a........', '......aba.......', '......aba.......', '.......c........', '.......c........',
+      '.......c........', '.......d........', '.......c........', '.......c........', '.......d........', '.......c........',
+      '.......c........', '.......d........', '................', '................'] },
+    bread: { pal: { a: '#e9b25c', b: '#b9792e', c: '#f6d48e' }, rows: [
+      '................', '................', '................', '.....bbbbbb.....', '...bbaaaaaabb...', '..baacaacaacab..',
+      '.baaaaaaaaaaaab.', '.baaaaaaaaaaaab.', '.bbaaaaaaaaaabb.', '..bbbbbbbbbbbb..', '................', '................',
+      '................', '................', '................', '................'] },
+    block: { pal: { a: '#8e8e8e', b: '#6f6f6f', c: '#a8a8a8' }, rows: [
+      'cccccccccccccccc', 'caaaaabaaaaaaaab', 'caaabaaaaaacaaab', 'caaaaaaabaaaaaab', 'cabaaacaaaaaabab', 'caaaaaaaaabaaaab',
+      'caacaaabaaaaaaab', 'caaaaaaaaaacaaab', 'cabaaaaaabaaaaab', 'caaaabaaaaaaabab', 'caaaaaaacaaaaaab', 'caacaaaaaaabaaab',
+      'caaaaabaaaaaaaab', 'cabaaaaaaacaaaab', 'caaaaaaabaaaaaab', 'bbbbbbbbbbbbbbbb'] },
+    apple: { pal: { a: '#e23b2e', b: '#a51f18', c: '#5aa02c', d: '#6b4a2b', e: '#ff8a7a' }, rows: [
+      '................', '.......d.c......', '.......dcc......', '....aaadaaa.....', '...aeaaaaaab....', '..aeaaaaaaaab...',
+      '..aaaaaaaaaab...', '..aaaaaaaaaab...', '..aaaaaaaaaab...', '...aaaaaaaab....', '...baaaaaabb....', '....bbaabbb.....',
+      '................', '................', '................', '................'] },
+  };
+  function pix(name) {
+    const p = PIX[name]; const cv = document.createElement('canvas'); cv.width = 16; cv.height = 16;
+    const cx = cv.getContext('2d');
+    p.rows.forEach((r, y) => [...r].forEach((ch, x) => { if (p.pal[ch]) { cx.fillStyle = p.pal[ch]; cx.fillRect(x, y, 1, 1); } }));
+    return cv;
+  }
+  const I = '../packs/RP/textures/spidey/items/';
+  const open = new URLSearchParams(location.search).get('state') !== 'closed';
+  const OPEN = [['ab_swing'], ['ab_webs'], ['ab_strike'], ['ab_gadgets'], ['ab_sense'], ['ab_power'], ['spider_wheel'], null, ['abilities_hide', 'X']];
+  const CLOSED = [['pick', 0], ['sword', 0], ['block', 64], ['torch', 32], ['bread', 7], ['apple', 3], null, ['block', 12], ['abilities_show', '']];
+  document.getElementById('title').textContent = open ? 'Abilities out: all together, the X in slot 9' : 'Abilities put away: your items are back';
+  document.getElementById('sub').textContent = open
+    ? 'packed from slot 1 with no gaps · locked (red marker) · kept when you die · tap the X to put them away'
+    : 'your own items return to the slots they were in · tap the spider badge to bring the abilities back';
+  const notes = open ? [
+    '<b>Slot 9: Put Abilities Away.</b> Tap it and every ability leaves the hotbar. Your own items come back to the slots they came from.',
+    '<b>Locked like the abilities.</b> It can\'t be moved, dropped or lost, and stays when you die. <b>Sneak + tap</b> opens the Spider Wheel.',
+    '<b>Always together.</b> Wear the full Symbiote Suit and the Symbiote ability slots in after Spider-Sense. Take it off and the gap closes.',
+    '<b>Nothing is dropped.</b> Your items move to your inventory to make room, never onto the ground.',
+  ] : [
+    '<b>Slot 9 is now the spider badge (Abilities).</b> Tap it to bring every ability back from slot 1.',
+    '<b>Your items move aside, never drop.</b> If your inventory is too full, it tells you how many slots to free.',
+    '<b>Still locked and kept on death.</b> Put away stays put away until you bring the abilities back.',
+    '<b>Sneak + tap</b> still opens the Spider Wheel while the abilities are put away.',
+  ];
+  document.getElementById('notes').innerHTML = notes.map((n) => `<div class="note">${n}</div>`).join('');
+  document.getElementById('panel').innerHTML = render(open
+    ? '§c\u2716 §fTap: §cput abilities away§7 (your items come back)\n§7Sneak + tap: §fSpider Wheel'
+    : '§e\u2726 §fTap: §ebring abilities back\n§7Sneak + tap: §fSpider Wheel');
+  const bar = document.getElementById('hotbar');
+  (open ? OPEN : CLOSED).forEach((s, i) => {
+    const el = document.createElement('div');
+    el.className = 'slot' + (i === 8 ? ' sel' : '');
+    if (s) {
+      if (PIX[s[0]]) {
+        el.appendChild(pix(s[0]));
+        if (s[1] > 1) el.insertAdjacentHTML('beforeend', `<span class="num">${s[1]}</span>`);
+      } else {
+        el.insertAdjacentHTML('beforeend', `<img src="${I}${s[0]}.png"><span class="lock"></span>`);
+      }
+    }
+    if (i === 8) el.insertAdjacentHTML('beforeend', `<div class="tag">slot 9</div>`);
+    bar.appendChild(el);
+  });
+  Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))).then(() => { window.READY = true; });
+</script>
+</body>
+</html>

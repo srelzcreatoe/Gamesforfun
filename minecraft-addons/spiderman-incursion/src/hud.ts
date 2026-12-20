@@ -1,5 +1,5 @@
 import { Player, system } from '@minecraft/server';
-import { abilityOf } from './abilities';
+import { abilityOf, TOGGLE_HIDE, TOGGLE_SHOW } from './abilities';
 import { raging } from './buffs';
 import { inCinematic } from './cinema';
 import { comboCount } from './combat';
@@ -95,6 +95,10 @@ function panel(p: Player, key: string | undefined): string | undefined {
       const rage = raging(p) ? '  §4§lRAGE' : '';
       return `§f${G.symbiote} §5${pw.name} §r${cdText(c.left)}${rage}\n${segBar(c.frac, G.purple)}`;
     }
+    case 'toggle_hide':
+      return '§c\u2716 §fTap: §cput abilities away§7 (your items come back)\n§7Sneak + tap: §fSpider Wheel';
+    case 'toggle_show':
+      return '§e\u2726 §fTap: §ebring abilities back\n§7Sneak + tap: §fSpider Wheel';
     case 'power': {
       const k = suitPowerKey(p);
       const full = worn(p).full;
@@ -120,7 +124,8 @@ export function tickHud(p: Player) {
   }
   if (system.currentTick - ls.at < POPUP_TICKS) return;
   const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
-  const key = held ? (WEB_TOOLS.includes(held) ? 'swing' : abilityOf(held)?.key) : undefined;
+  const key = !held ? undefined : WEB_TOOLS.includes(held) ? 'swing' : held === TOGGLE_HIDE ? 'toggle_hide'
+    : held === TOGGLE_SHOW ? 'toggle_show' : abilityOf(held)?.key;
   let text = d.powers ? panel(p, key) : undefined;
   const crime = activeCrime(p);
   if (crime) {
