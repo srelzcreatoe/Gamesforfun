@@ -527,39 +527,172 @@ function downtownLot(sink: CitySink, rng: Rng, x0: number, z0: number, x1: numbe
   }
 }
 
+/**
+ * St. Mary's: a gothic church, half wrecked by the incursion. A long nave with flying buttresses and
+ * tall pointed windows, a rose window over the arched portal, a bell tower with a spire (the bell the
+ * symbiote hates is up there), columns and pews inside, the echo on the altar, and a graveyard.
+ */
 function church(sink: CitySink, x0: number, z0: number, x1: number, z1: number, info: CityInfo) {
-  // nave
-  const nx0 = x0 + 4, nx1 = x0 + 24, nz0 = z0 + 6, nz1 = z1 - 6;
-  sink.fill(nx0, 1, nz0, nx1, 12, nz1, B.stoneBrick);
-  sink.fill(nx0 + 1, 1, nz0 + 1, nx1 - 1, 11, nz1 - 1, B.air);
-  // stained glass windows
-  for (let x = nx0 + 3; x < nx1 - 1; x += 4) {
-    sink.fill(x, 4, nz0, x + 1, 9, nz0, x % 8 < 4 ? B.redGlass : B.blueGlass);
-    sink.fill(x, 4, nz1, x + 1, 9, nz1, x % 8 < 4 ? B.yellowGlass : B.redGlass);
+  const W = B.stoneBrick, TRIM = B.chiseled, DARK = B.pillar;
+  const nx0 = x0 + 6, nx1 = x0 + 27, nz0 = z0 + 9, nz1 = z0 + 23; // nave walls (x 6..27, z 89..103)
+  const cz = Math.floor((nz0 + nz1) / 2);                         // 96: the axis
+  const H = 14;
+  // stone forecourt and steps
+  sink.fill(x0 + 3, 0, z0 + 4, x1 - 1, 0, z1 - 4, B.sidewalk);
+  sink.fill(nx1 + 1, 1, cz - 3, nx1 + 2, 1, cz + 3, B.stoneBrick);
+  sink.fill(nx1 + 3, 0, cz - 3, nx1 + 3, 0, cz + 3, B.curb);
+  // nave shell
+  sink.fill(nx0, 1, nz0, nx1, H, nz1, W);
+  sink.fill(nx0 + 1, 1, nz0 + 1, nx1 - 1, H, nz1 - 1, B.air);
+  sink.fill(nx0 + 1, 0, nz0 + 1, nx1 - 1, 0, nz1 - 1, B.deckSlab);
+  // a dark plinth and a cornice band
+  sink.fill(nx0, 1, nz0, nx1, 1, nz0, DARK);
+  sink.fill(nx0, 1, nz1, nx1, 1, nz1, DARK);
+  sink.fill(nx0 - 1, H, nz0 - 1, nx1 + 1, H, nz0 - 1, TRIM);
+  sink.fill(nx0 - 1, H, nz1 + 1, nx1 + 1, H, nz1 + 1, TRIM);
+  // buttresses with flying arches and pinnacles, lancet windows between them
+  for (let x = nx0 + 2; x <= nx1 - 2; x += 4) {
+    for (const [wz, out] of [[nz0, -1], [nz1, 1]]) {
+      // the pier against the wall and the free-standing buttress
+      sink.fill(x, 1, wz + out, x, H - 2, wz + out, DARK);
+      sink.fill(x, 1, wz + out * 3, x, H - 5, wz + out * 3, W);
+      sink.set(x, H - 4, wz + out * 3, TRIM);
+      sink.set(x, H - 3, wz + out * 3, B.lantern);
+      // the flying arch: two steps up toward the wall
+      sink.set(x, H - 5, wz + out * 2, W);
+      sink.set(x, H - 4, wz + out * 2, W);
+      sink.set(x, H - 3, wz + out, W);
+    }
+    // pointed windows (2 wide, 7 tall, narrowing to a point)
+    const wx = x + 2;
+    if (wx < nx1 - 1) {
+      const glass = (wx / 4) % 3 < 1 ? B.redGlass : (wx / 4) % 3 < 2 ? B.blueGlass : B.yellowGlass;
+      for (const wz of [nz0, nz1]) {
+        sink.fill(wx - 1, 3, wz, wx, 9, wz, glass);
+        sink.set(wx - 1, 9, wz, W);
+        sink.set(wx, 10, wz, glass);
+        sink.set(wx - 1, 2, wz, TRIM);
+        sink.set(wx, 2, wz, TRIM);
+      }
+    }
   }
-  // pitched roof (stepped)
-  for (let k = 0; k < 6; k++) sink.fill(nx0, 13 + k, nz0 + k, nx1, 13 + k, nz1 - k, B.roof);
-  // door
-  sink.fill(nx1, 1, Math.floor((nz0 + nz1) / 2) - 1, nx1, 5, Math.floor((nz0 + nz1) / 2) + 1, B.air);
-  // bell tower at the west end
-  const bx = info.bell.x, bz = info.bell.z;
-  sink.fill(bx - 3, 1, bz - 3, bx + 3, 34, bz + 3, B.stoneBrick);
-  sink.fill(bx - 2, 1, bz - 2, bx + 2, 34, bz + 2, B.air);
-  sink.fill(bx - 3, 27, bz - 3, bx + 3, 30, bz + 3, B.air);
-  for (const [cx, cz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) sink.fill(bx + cx, 27, bz + cz, bx + cx, 30, bz + cz, B.chiseled);
-  sink.fill(bx - 3, 26, bz - 3, bx + 3, 26, bz + 3, B.stoneBrick);
-  sink.set(bx, info.bell.y - 1, bz, B.stoneBrick);
-  sink.set(bx, info.bell.y, bz, B.bell);
-  for (let k = 0; k < 5; k++) sink.fill(bx - 3 + k, 35 + k, bz - 3 + k, bx + 3 - k, 35 + k, bz + 3 - k, B.roof);
-  // inner staircase (stacked platforms to climb or crawl)
-  for (let y = 4; y < 26; y += 4) sink.fill(bx - 2, y, bz - 2 + ((y / 4) % 2) * 3, bx + 2, y, bz - 1 + ((y / 4) % 2) * 3, B.stoneBrick);
-  // altar where the echo rests
+  // steep pitched roof of slate, ridge along the axis
+  for (let k = 0; k <= 8; k++) {
+    sink.fill(nx0, H + 1 + k, nz0 - 1 + k, nx1, H + 1 + k, nz0 - 1 + k, B.roof);
+    sink.fill(nx0, H + 1 + k, nz1 + 1 - k, nx1, H + 1 + k, nz1 + 1 - k, B.roof);
+    // gable ends filled in stone
+    sink.fill(nx1, H + 1 + k, nz0 + k, nx1, H + 1 + k, nz1 - k, W);
+  }
+  sink.fill(nx0, H + 9, cz - 1, nx1, H + 9, cz + 1, B.roof);
+  // east front: arched portal, rose window, two pinnacles
+  sink.fill(nx1, 1, cz - 1, nx1, 5, cz + 1, B.air);
+  sink.set(nx1, 6, cz, B.air);
+  sink.fill(nx1 + 1, 1, cz - 2, nx1 + 1, 7, cz - 2, TRIM);
+  sink.fill(nx1 + 1, 1, cz + 2, nx1 + 1, 7, cz + 2, TRIM);
+  sink.set(nx1 + 1, 7, cz - 1, TRIM);
+  sink.set(nx1 + 1, 7, cz + 1, TRIM);
+  sink.set(nx1 + 1, 8, cz, TRIM);
+  const ry = 12;
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dz = -3; dz <= 3; dz++) {
+      const r = Math.hypot(dy, dz);
+      if (r > 3.4) continue;
+      const ring = r > 2.5;
+      const spoke = dy === 0 || dz === 0 || Math.abs(dy) === Math.abs(dz);
+      sink.set(nx1, ry + dy, cz + dz, ring ? TRIM : r < 0.5 ? B.yellowGlass : spoke ? B.redGlass : B.blueGlass);
+    }
+  }
+  for (const pz of [nz0, nz1]) {
+    sink.fill(nx1 + 1, 1, pz, nx1 + 1, H + 4, pz, DARK);
+    sink.set(nx1 + 1, H + 5, pz, TRIM);
+    sink.set(nx1 + 1, H + 6, pz, B.bars);
+  }
+  // inside: two rows of columns with arches, pews, the chancel and the altar with the echo
+  for (let x = nx0 + 3; x <= nx1 - 3; x += 4) {
+    for (const z of [nz0 + 3, nz1 - 3]) {
+      sink.fill(x, 1, z, x, H - 1, z, DARK);
+      sink.set(x, H - 2, z + (z < cz ? -1 : 1), W);
+      sink.set(x, H - 1, z + (z < cz ? -1 : 1), W);
+    }
+  }
+  for (let x = nx0 + 9; x <= nx1 - 3; x += 2) {
+    sink.fill(x, 1, nz0 + 5, x, 1, cz - 1, B.deadLog);
+    sink.fill(x, 1, cz + 1, x, 1, nz1 - 5, B.deadLog);
+  }
+  // red carpet down the aisle
+  sink.fill(nx0 + 4, 0, cz, nx1 - 1, 0, cz, B.red);
+  // chancel: raised floor at the west end with candles (lanterns)
+  sink.fill(nx0 + 1, 1, nz0 + 1, nx0 + 6, 1, nz1 - 1, B.chiseled);
   const e = info.echoes[0].pos;
   sink.fill(Math.floor(e.x) - 1, 1, Math.floor(e.z) - 1, Math.floor(e.x) + 1, 1, Math.floor(e.z) + 1, B.chiseled);
-  // damage
-  blast(sink, nx0 + 14, 12, nz0, 4);
-  blast(sink, nx1, 16, nz1 - 3, 3);
-  sink.set(nx0 + 6, 1, nz0 + 4, B.mossy);
+  sink.set(Math.floor(e.x) - 1, 2, Math.floor(e.z) - 1, B.lantern);
+  sink.set(Math.floor(e.x) + 1, 2, Math.floor(e.z) + 1, B.lantern);
+  for (const [lx, lz] of [[nx0 + 2, nz0 + 2], [nx0 + 2, nz1 - 2]]) sink.set(lx, 2, lz, B.lantern);
+  // hanging lights down the nave
+  for (let x = nx0 + 5; x <= nx1 - 3; x += 6) sink.set(x, H - 1, cz, B.lantern);
+  // the bell tower at the west end, with belfry openings and a tall spire
+  const bx = info.bell.x, bz = info.bell.z;
+  sink.fill(bx - 3, 1, bz - 3, bx + 3, 34, bz + 3, W);
+  sink.fill(bx - 2, 1, bz - 2, bx + 2, 34, bz + 2, B.air);
+  for (const [cx, czz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) sink.fill(bx + cx, 1, bz + czz, bx + cx, 34, bz + czz, DARK);
+  for (let y = 6; y < 26; y += 7) {
+    sink.fill(bx - 3, y, bz - 3, bx + 3, y, bz + 3, TRIM);
+    sink.fill(bx - 2, y, bz - 2, bx + 2, y, bz + 2, B.air);
+  }
+  // slit windows up the tower
+  for (let y = 9; y < 25; y += 7) {
+    sink.fill(bx, y, bz - 3, bx, y + 2, bz - 3, B.blueGlass);
+    sink.fill(bx, y, bz + 3, bx, y + 2, bz + 3, B.blueGlass);
+  }
+  // belfry: pointed openings on all four sides
+  sink.fill(bx - 2, 27, bz - 3, bx + 2, 30, bz - 3, B.air);
+  sink.fill(bx - 2, 27, bz + 3, bx + 2, 30, bz + 3, B.air);
+  sink.fill(bx - 3, 27, bz - 2, bx - 3, 30, bz + 2, B.air);
+  sink.fill(bx + 3, 27, bz - 2, bx + 3, 30, bz + 2, B.air);
+  for (const d of [-2, 2]) {
+    sink.set(bx + d, 30, bz - 3, W);
+    sink.set(bx + d, 30, bz + 3, W);
+    sink.set(bx - 3, 30, bz + d, W);
+    sink.set(bx + 3, 30, bz + d, W);
+  }
+  sink.fill(bx - 3, 26, bz - 3, bx + 3, 26, bz + 3, W);
+  sink.set(bx, info.bell.y - 1, bz, W);
+  sink.set(bx, info.bell.y, bz, B.bell);
+  sink.fill(bx - 4, 34, bz - 4, bx + 4, 34, bz + 4, TRIM);
+  // the spire, with pinnacles on the four corners
+  for (let k = 0; k < 12; k++) {
+    const r = 3 - Math.floor(k / 3);
+    if (r < 0) break;
+    sink.fill(bx - r, 35 + k, bz - r, bx + r, 35 + k, bz + r, B.roof);
+  }
+  sink.fill(bx, 47, bz, bx, 49, bz, B.bars);
+  sink.set(bx, 50, bz, B.lantern);
+  for (const [cx, czz] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) {
+    sink.fill(bx + cx, 35, bz + czz, bx + cx, 37, bz + czz, DARK);
+    sink.set(bx + cx, 38, bz + czz, B.bars);
+  }
+  // climb the tower: stacked landings inside
+  for (let y = 4; y < 26; y += 4) sink.fill(bx - 2, y, bz - 2 + ((y / 4) % 2) * 3, bx + 2, y, bz - 1 + ((y / 4) % 2) * 3, W);
+  // the graveyard on the south side, behind an iron fence
+  for (let x = x0 + 4; x <= x1 - 2; x++) sink.set(x, 1, z1 - 3, B.bars);
+  for (let x = nx0 + 1; x <= nx1 - 1; x += 3) {
+    for (const gz of [nz1 + 5, nz1 + 7]) {
+      if (gz >= z1 - 3) continue;
+      sink.set(x, 1, gz, hash(x, gz, 41) > 0.5 ? B.cracked : B.mossy);
+      if (hash(x, gz, 42) > 0.4) sink.set(x, 2, gz, B.stoneBrick);
+    }
+  }
+  sink.fill(x0 + 4, 1, z1 - 6, x0 + 4, 5, z1 - 6, B.deadLog);
+  sink.set(x0 + 3, 5, z1 - 6, B.deadLog);
+  sink.set(x0 + 5, 4, z1 - 6, B.deadLog);
+  // the incursion's damage: a hole torn through the roof and the north wall, rubble, small fires
+  blast(sink, nx0 + 15, H + 4, nz0 + 2, 4);
+  blast(sink, nx1 - 4, 9, nz0, 3);
+  sink.fill(nx0 + 13, 1, nz0 + 2, nx0 + 17, 1, nz0 + 4, B.rubble);
+  sink.set(nx0 + 14, 2, nz0 + 3, B.cracked);
+  sink.set(nx0 + 16, 2, nz0 + 3, B.rubble);
+  smokeFire(sink, nx0 + 18, 1, nz0 - 4);
+  sink.set(nx0 + 8, 1, nz0 + 2, B.mossy);
 }
 
 function arena(sink: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1: number) {

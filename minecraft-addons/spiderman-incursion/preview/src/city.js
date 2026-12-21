@@ -34,6 +34,27 @@ const STYLE = {
   'minecraft:hay_block': ['#b8962c', 'planks'], 'minecraft:amethyst_block': ['#9a5cc6', 'noise', true],
   'minecraft:purple_stained_glass': ['#7b3fb0', 'glass', true], 'minecraft:gray_concrete_powder': ['#5b5e62', 'noise'],
   'minecraft:smooth_basalt': ['#47464b', 'smooth'],
+  'minecraft:glass_pane': ['#c8e0ea', 'glass'], 'minecraft:oak_planks': ['#a8834f', 'planks'], 'minecraft:dark_oak_planks': ['#4a3220', 'planks'],
+  'minecraft:stripped_spruce_log': ['#7a5a38', 'planks'], 'minecraft:oak_log': ['#6b5232', 'planks'], 'minecraft:oak_leaves': ['#3f7a2a', 'noise'],
+  'minecraft:polished_blackstone_wall': ['#302a32', 'bricks'], 'minecraft:cobblestone_wall': ['#6e6e6e', 'cobble'],
+  'minecraft:black_concrete': ['#16171b', 'flat'], 'minecraft:orange_concrete': ['#e06100', 'flat'], 'minecraft:green_concrete': ['#495b24', 'flat'],
+  'minecraft:lime_concrete': ['#5ea918', 'flat'], 'minecraft:red_wool': ['#a02722', 'noise'], 'minecraft:blue_wool': ['#35399d', 'noise'],
+  'minecraft:white_wool': ['#e9ecec', 'noise'], 'minecraft:gray_wool': ['#3e4447', 'noise'], 'minecraft:cyan_wool': ['#158991', 'noise'],
+  'minecraft:brown_wool': ['#724728', 'noise'], 'minecraft:red_carpet': ['#a02722', 'noise'], 'minecraft:light_gray_carpet': ['#8e8e86', 'noise'],
+  'minecraft:blue_carpet': ['#35399d', 'noise'], 'minecraft:bookshelf': ['#7a5a38', 'bricks'], 'minecraft:crafting_table': ['#8a6a3a', 'planks'],
+  'minecraft:furnace': ['#6e6e6e', 'smooth'], 'minecraft:cauldron': ['#3a3a3a', 'bars'], 'minecraft:brewing_stand': ['#c8b060', 'bars'],
+  'minecraft:barrel': ['#7a5a38', 'planks'], 'minecraft:chest': ['#a8782c', 'planks'], 'minecraft:verdant_froglight': ['#cfe8a0', 'flat', true],
+  'minecraft:redstone_lamp': ['#6b3a22', 'noise'], 'minecraft:quartz_block': ['#ece6df', 'smooth'], 'minecraft:quartz_pillar': ['#ece6df', 'planks'],
+  'minecraft:smooth_quartz': ['#ece6df', 'flat'], 'minecraft:cyan_stained_glass': ['#4c9cb0', 'glass'], 'minecraft:light_gray_stained_glass': ['#9a9a9a', 'glass'],
+  'minecraft:lime_stained_glass': ['#7fcc19', 'glass', true], 'minecraft:green_stained_glass': ['#5a7a2a', 'glass'], 'minecraft:water': ['#2f5fd0', 'glass'],
+  'minecraft:sand': ['#dbcfa3', 'noise'], 'minecraft:sandstone': ['#d8c690', 'bricks'], 'minecraft:smooth_sandstone': ['#dccf9e', 'flat'],
+  'minecraft:chiseled_sandstone': ['#d8c690', 'smooth'], 'minecraft:waxed_copper': ['#c0694e', 'smooth'], 'minecraft:waxed_oxidized_copper': ['#52a184', 'smooth'],
+  'minecraft:lightning_rod': ['#c0694e', 'bars'], 'minecraft:end_rod': ['#f0eadc', 'bars', true], 'minecraft:slime': ['#76be6d', 'glass'],
+  'minecraft:moss_block': ['#596e2d', 'noise'], 'minecraft:mossy_cobblestone': ['#6a7a5a', 'cobble'], 'minecraft:orange_terracotta': ['#a05325', 'noise'],
+  'minecraft:flower_pot': ['#7a4030', 'flat'], 'minecraft:ladder': ['#8a6a3a', 'bars'], 'minecraft:iron_trapdoor': ['#c8c8c8', 'bars'],
+  'minecraft:spruce_trapdoor': ['#6b4f2f', 'planks'], 'minecraft:stone_brick_slab': ['#7a7a7a', 'bricks'], 'minecraft:dark_oak_slab': ['#4a3220', 'planks'],
+  'minecraft:blackstone_slab': ['#2c2830', 'noise'], 'minecraft:red_sandstone_slab': ['#b5612a', 'smooth'], 'minecraft:stone_brick_stairs': ['#7a7a7a', 'bricks'],
+  'minecraft:dark_oak_stairs': ['#4a3220', 'planks'], 'minecraft:spruce_stairs': ['#6b4f2f', 'planks'], 'minecraft:chiseled_stone_bricks': ['#7a7a7a', 'smooth'],
 };
 
 function tile(ctx, x0, y0, [hex, pat], seed) {
@@ -56,15 +77,16 @@ function tile(ctx, x0, y0, [hex, pat], seed) {
   }
 }
 
-export function runGenerator() {
+export function runGenerator(gen = generateCity, SX = SIZE, SZ = SIZE, prefill = null) {
   const ids = ['minecraft:air'];
   const idx = { 'minecraft:air': 0 };
-  const grid = new Uint8Array(SIZE * SIZE * HY);
-  const at = (x, y, z) => (y - Y_MIN) * SIZE * SIZE + z * SIZE + x;
+  const grid = new Uint8Array(SX * SZ * HY);
+  const at = (x, y, z) => (y - Y_MIN) * SX * SZ + z * SX + x;
   const id = (b) => (idx[b] ??= (ids.push(b), ids.length - 1));
   const sink = {
     set(x, y, z, b) {
-      if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < Y_MIN || y >= Y_MAX) return;
+      if (x < 0 || z < 0 || x >= SX || z >= SZ || y < Y_MIN || y >= Y_MAX) return;
+      b = b.split('[')[0];
       if (b === 'minecraft:light_block_15') return; // invisible
       grid[at(x, y, z)] = id(b);
     },
@@ -74,12 +96,14 @@ export function runGenerator() {
           for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) this.set(x, y, z, b);
     },
   };
-  for (const _ of generateCity(sink)) { /* run to completion */ }
+  if (prefill) prefill(sink);
+  for (const _ of gen(sink)) { /* run to completion */ }
   return { grid, ids, at };
 }
 
-export async function buildCity(scene, { origin = [0, 0, 0] } = {}) {
-  const { grid, ids, at } = runGenerator();
+export async function buildCity(scene, { origin = [0, 0, 0], gen = generateCity, w = SIZE, d = SIZE, prefill = null } = {}) {
+  const SX = w, SZ = d;
+  const { grid, ids, at } = runGenerator(gen, SX, SZ, prefill);
   // atlas
   const n = ids.length;
   const cols = 16;
@@ -96,10 +120,10 @@ export async function buildCity(scene, { origin = [0, 0, 0] } = {}) {
   const atlas = new THREE.CanvasTexture(cv);
   atlas.magFilter = THREE.NearestFilter; atlas.minFilter = THREE.NearestFilter; atlas.flipY = false;
   atlas.colorSpace = THREE.SRGBColorSpace;
-  const transparent = new Set(['minecraft:iron_bars', 'minecraft:fire', 'minecraft:rail', 'minecraft:spruce_fence', 'minecraft:lantern', 'minecraft:bell'].map((b) => ids.indexOf(b)).filter((k) => k > 0));
+  const transparent = new Set(['minecraft:iron_bars', 'minecraft:fire', 'minecraft:rail', 'minecraft:spruce_fence', 'minecraft:lantern', 'minecraft:bell', 'minecraft:glass_pane', 'minecraft:ladder', 'minecraft:iron_trapdoor', 'minecraft:oak_leaves', 'minecraft:water', 'minecraft:end_rod', 'minecraft:lightning_rod', 'minecraft:brewing_stand', 'minecraft:cauldron', 'minecraft:flower_pot'].map((b) => ids.indexOf(b)).filter((k) => k > 0));
 
   const buckets = { lit: { p: [], n: [], u: [], c: [] }, glow: { p: [], n: [], u: [], c: [] } };
-  const get = (x, y, z) => (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y < Y_MIN || y >= Y_MAX) ? 0 : grid[at(x, y, z)];
+  const get = (x, y, z) => (x < 0 || z < 0 || x >= SX || z >= SZ || y < Y_MIN || y >= Y_MAX) ? 0 : grid[at(x, y, z)];
   const DIRS = [
     [1, 0, 0, [[1, 1, 1], [1, 1, 0], [1, 0, 0], [1, 0, 1]], 0.8], [-1, 0, 0, [[0, 1, 0], [0, 1, 1], [0, 0, 1], [0, 0, 0]], 0.8],
     [0, 1, 0, [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], 1.0], [0, -1, 0, [[0, 0, 1], [1, 0, 1], [1, 0, 0], [0, 0, 0]], 0.5],
@@ -112,8 +136,8 @@ export async function buildCity(scene, { origin = [0, 0, 0] } = {}) {
     return c[0] * dx + c[1] * dy + c[2] * dz < 0;
   });
   for (let y = Y_MIN; y < Y_MAX; y++) {
-    for (let z = 0; z < SIZE; z++) {
-      for (let x = 0; x < SIZE; x++) {
+    for (let z = 0; z < SZ; z++) {
+      for (let x = 0; x < SX; x++) {
         const b = grid[at(x, y, z)];
         if (!b) continue;
         for (let di = 0; di < 6; di++) {

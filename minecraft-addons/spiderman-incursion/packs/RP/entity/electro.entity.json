@@ -1,0 +1,105 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:electro",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/electro"
+      },
+      "geometry": {
+        "default": "geometry.spidey.electro"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "look": "animation.spidey.humanoid.look",
+        "walk": "animation.spidey.humanoid.walk",
+        "idle": "animation.spidey.humanoid.idle",
+        "attack": "animation.spidey.humanoid.attack",
+        "leap": "animation.spidey.humanoid.leap",
+        "roar": "animation.spidey.humanoid.roar",
+        "aim": "animation.spidey.humanoid.aim",
+        "stunned": "animation.spidey.humanoid.stunned",
+        "slam": "animation.spidey.humanoid.slam",
+        "guard": "animation.spidey.humanoid.guard",
+        "taunt": "animation.spidey.humanoid.taunt",
+        "life": "animation.spidey.humanoid.life",
+        "slash": "animation.spidey.humanoid.slash",
+        "uppercut": "animation.spidey.humanoid.uppercut",
+        "lunge": "animation.spidey.humanoid.lunge",
+        "spin": "animation.spidey.humanoid.spin",
+        "throw": "animation.spidey.humanoid.throw",
+        "guns": "animation.spidey.humanoid.guns",
+        "dance": "animation.spidey.humanoid.dance",
+        "crackle": "animation.spidey.electro.crackle"
+      },
+      "scripts": {
+        "animate": [
+          "look",
+          "life",
+          {
+            "walk": "q.property('spidey:anim') == 0"
+          },
+          {
+            "idle": "q.property('spidey:anim') == 0"
+          },
+          {
+            "attack": "q.property('spidey:anim') == 0"
+          },
+          {
+            "leap": "q.property('spidey:anim') == 1"
+          },
+          {
+            "roar": "q.property('spidey:anim') == 2"
+          },
+          {
+            "aim": "q.property('spidey:anim') == 3"
+          },
+          {
+            "stunned": "q.property('spidey:anim') == 4"
+          },
+          {
+            "slam": "q.property('spidey:anim') == 5"
+          },
+          {
+            "guard": "q.property('spidey:anim') == 6"
+          },
+          {
+            "taunt": "q.property('spidey:anim') == 7"
+          },
+          {
+            "slash": "q.property('spidey:anim') == 9"
+          },
+          {
+            "uppercut": "q.property('spidey:anim') == 10"
+          },
+          {
+            "lunge": "q.property('spidey:anim') == 11"
+          },
+          {
+            "spin": "q.property('spidey:anim') == 12"
+          },
+          {
+            "throw": "q.property('spidey:anim') == 13"
+          },
+          {
+            "guns": "q.property('spidey:anim') == 14"
+          },
+          {
+            "dance": "q.property('spidey:anim') == 15"
+          },
+          "crackle"
+        ],
+        "scale": "1.0"
+      },
+      "spawn_egg": {
+        "base_color": "#1d2c4e",
+        "overlay_color": "#ffe04a"
+      }
+    }
+  }
+}

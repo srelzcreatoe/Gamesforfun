@@ -163,7 +163,7 @@ export function giveItemOnce(p: Player, id: string) {
   if (!inv) return;
   for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === id) return;
   const left = inv.addItem(new ItemStack(id, 1));
-  if (left) p.dimension.spawnItem(left, p.location);
+  if (left) safe(() => p.dimension.spawnItem(left, p.location));
 }
 
 /** Ringing a bell shakes the symbiote loose (classic church bell moment). */

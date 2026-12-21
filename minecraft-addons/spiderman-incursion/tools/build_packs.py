@@ -17,7 +17,7 @@ ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [2, 2, 0]
+VERSION = [2, 3, 0]
 VERSION_TEXT = '.'.join(map(str, VERSION))
 MIN_ENGINE = [1, 26, 30]
 ITEM_FMT = '1.21.60'
@@ -372,6 +372,8 @@ def loot():
     table('symbiote', [{'rolls': 1, 'entries': [entry('spidey:symbiote_sample', 1, 2)]}])
     table('venom', [{'rolls': 1, 'entries': [entry('spidey:symbiote_sample', 3, 5)]},
                     {'rolls': 1, 'entries': [entry('minecraft:diamond', 1, 3)]}])
+    table('villain', [{'rolls': 1, 'entries': [entry('spidey:suit_token', 2, 4)]},
+                      {'rolls': 1, 'entries': [entry('spidey:spider_dna', 1, 3)]}])
     table('wolverine', [{'rolls': 1, 'entries': [entry('spidey:adamantium_claws')]},
                         {'rolls': 1, 'entries': [entry('minecraft:iron_ingot', 3, 7)]}])
     table('deadpool', [{'rolls': 1, 'entries': [entry('spidey:katana')]},
@@ -588,7 +590,7 @@ def entities():
                                         'breathes_water': True, 'breathes_lava': True, 'breathes_solids': True}}))
 
     E['venom'] = base_entity('spidey:venom', fighter(
-        'spidey:venom', ['venom', 'symbiote', 'spidey_boss', 'monster', 'mob'], 320, 0.31, 9, (1.0, 3.0),
+        'spidey:venom', ['venom', 'symbiote', 'spidey_boss', 'monster', 'mob'], 500, 0.31, 9, (1.0, 3.0),
         loot_table='venom', boss_name='Venom', kb_res=0.85, follow=64, target_radius=48,
         extra={'minecraft:experience_reward': {'on_death': '120'}}), props=prop_anim())
 
@@ -601,15 +603,63 @@ def entities():
          'deals_damage': 'no'},
     ]}
     E['wolverine'] = base_entity('spidey:wolverine', fighter(
-        'spidey:wolverine', ['wolverine', 'spidey_boss', 'monster', 'mob'], 640, 0.37, 10, (0.7, 1.9),
+        'spidey:wolverine', ['wolverine', 'spidey_boss', 'monster', 'mob'], 800, 0.37, 10, (0.7, 1.9),
         loot_table='wolverine', boss_name='Wolverine', kb_res=0.85, follow=64, target_radius=48,
         extra={'minecraft:damage_sensor': boss_sensor,
                'minecraft:experience_reward': {'on_death': '300'}}), props=prop_anim())
     E['deadpool'] = base_entity('spidey:deadpool', fighter(
-        'spidey:deadpool', ['deadpool', 'spidey_boss', 'monster', 'mob'], 520, 0.36, 9, (0.6, 1.9),
+        'spidey:deadpool', ['deadpool', 'spidey_boss', 'monster', 'mob'], 680, 0.36, 9, (0.6, 1.9),
         loot_table='deadpool', boss_name='Deadpool', kb_res=0.75, follow=64, target_radius=48,
         extra={'minecraft:damage_sensor': boss_sensor,
                'minecraft:experience_reward': {'on_death': '250'}}), props=prop_anim())
+
+    # ---- saga 5: villains from three film eras (subdued and cured, see villains.ts) + allied Spider-Men
+    villain_props = prop_anim() | {'spidey:phase': {'type': 'int', 'range': [0, 3], 'default': 0, 'client_sync': True}}
+    villain_sensor = {'triggers': [
+        {'cause': 'fall', 'deals_damage': 'no'},
+        {'cause': 'suffocation', 'deals_damage': 'no'},
+        {'cause': 'drowning', 'deals_damage': 'no'},
+        {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'spidey_boss'}},
+         'deals_damage': 'no'},
+        {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'spidey_ally'}},
+         'deals_damage': 'yes'},
+        # a subdued villain waits for the cure: nothing hurts it any more
+        {'on_damage': {'filters': {'test': 'has_tag', 'subject': 'self', 'value': 'spidey_subdued'}},
+         'deals_damage': 'no'},
+    ]}
+    VILLAINS = {
+        # id: (display, health, speed, damage, size, kb_res, xp)
+        'doc_ock': ('Doctor Octopus', 520, 0.3, 9, (0.8, 2.0), 0.9, 300),
+        'sandman': ('Sandman', 560, 0.28, 10, (0.9, 2.1), 0.95, 300),
+        'electro': ('Electro', 460, 0.33, 8, (0.7, 1.9), 0.7, 300),
+        'lizard': ('Lizard', 540, 0.36, 10, (0.9, 2.2), 0.85, 300),
+        'goblin': ('Green Goblin', 700, 0.34, 10, (0.7, 1.9), 0.85, 450),
+    }
+    for vid, (vname, hp, spd, dmg, size, kbr, xp) in VILLAINS.items():
+        E[vid] = base_entity(f'spidey:{vid}', fighter(
+            f'spidey:{vid}', [vid, 'spidey_villain', 'spidey_boss', 'monster', 'mob'], hp, spd, dmg, size,
+            loot_table='villain', boss_name=vname, kb_res=kbr, follow=64, target_radius=48,
+            extra={'minecraft:damage_sensor': villain_sensor,
+                   'minecraft:experience_reward': {'on_death': str(xp)}}), props=villain_props)
+        # villains walk and leap; they don't climb walls (a cliff next to a site would strand them)
+        E[vid]['minecraft:entity']['components'].pop('minecraft:can_climb', None)
+    ally = fighter('spidey:echo_spider', ['echo_spider', 'spidey_ally'], 200, 0.36, 7, (0.6, 1.8), kb_res=0.6,
+                   follow=48, target_radius=32, extra={
+                       'minecraft:behavior.nearest_attackable_target': {
+                           'priority': 2, 'reselect_targets': True, 'within_radius': 32,
+                           'entity_types': [{'filters': {'test': 'is_family', 'subject': 'other', 'value': 'monster'},
+                                             'max_dist': 32}]},
+                       'minecraft:behavior.hurt_by_target': {'priority': 1, 'entity_types': [
+                           {'filters': {'test': 'is_family', 'subject': 'other', 'operator': '!=', 'value': 'player'}}]},
+                       'minecraft:damage_sensor': {'triggers': [
+                           {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'player'}},
+                            'deals_damage': 'no'},
+                           {'cause': 'fall', 'deals_damage': 'no'},
+                           {'cause': 'suffocation', 'deals_damage': 'no'}]},
+                       'minecraft:fire_immune': {},
+                   })
+    E['echo_spider'] = base_entity('spidey:echo_spider', ally, props=prop_anim() | {
+        'spidey:variant': {'type': 'int', 'range': [0, 1], 'default': 0, 'client_sync': True}})
 
     E['web_ball'] = base_entity('spidey:web_ball', projectile(['web_ball'], 0, 1.0, 0.02),
                                 spawnable=False)
@@ -935,6 +985,55 @@ def animations():
     A['animation.spidey.venom.jaw'] = anim({
         'jaw': {'rotation': [f"math.max(variable.attack_time * 60, ({P} == 2) * (25 + math.sin(q.life_time * 1400) * 8))",
                              0, 0]}})
+    # ---- saga 5 villains
+    T = 'q.life_time'
+    ock = {}
+    for k in range(4):
+        ock[f'arm{k}_0'] = {'rotation': [f'math.sin({T} * {80 + k * 9} + {k * 90}) * 9',
+                                         f'math.cos({T} * {60 + k * 7} + {k * 70}) * 11', 0]}
+        for sgi in range(1, 4):
+            ock[f'arm{k}_{sgi}'] = {'rotation': [f'math.sin({T} * {110 + k * 13} + {k * 50 + sgi * 45}) * 11', 0, 0]}
+        ock[f'claw{k}'] = {'rotation': [0, 0, f'math.sin({T} * 160 + {k * 80}) * 25']}
+    A['animation.spidey.ock.arms'] = anim(ock)
+    A['animation.spidey.ock.slam'] = anim({
+        **{f'arm{k}_0': {'rotation': [60, 0, 0]} for k in range(4)},
+        **{f'arm{k}_{sgi}': {'rotation': [28, 0, 0]} for k in range(4) for sgi in range(1, 4)},
+    })
+    A['animation.spidey.ock.reach'] = anim({
+        **{f'arm{k}_0': {'rotation': [40, 0, 0]} for k in range(4)},
+        **{f'arm{k}_{sgi}': {'rotation': [16, 0, 0]} for k in range(4) for sgi in range(1, 4)},
+    })
+    A['animation.spidey.ock.throw'] = anim({
+        'arm0_0': {'rotation': [55, f'math.sin({T} * 600) * 45', 0]},
+        'arm2_0': {'rotation': [70, f'math.sin({T} * 600 + 90) * 45', 0]},
+        'arm0_1': {'rotation': [30, 0, 0]}, 'arm2_1': {'rotation': [30, 0, 0]},
+    })
+    A['animation.spidey.ock.spin'] = anim({f'arm{k}_0': {'rotation': [-10, f'{T} * 720', 0]} for k in range(4)})
+    A['animation.spidey.sandman.fists_off'] = anim({'sandFistR': {'scale': 0}, 'sandFistL': {'scale': 0}})
+    A['animation.spidey.sandman.swirl_off'] = anim({'sandSwirl': {'scale': 0}})
+    A['animation.spidey.sandman.swirl'] = anim({'sandSwirl': {'rotation': [0, f'{T} * 360', 0],
+                                                              'scale': f'1 + math.sin({T} * 400) * 0.05'}})
+    A['animation.spidey.electro.crackle'] = anim({
+        f'bolt{k}': {'scale': [1, f'0.75 + math.abs(math.sin({T} * {900 + k * 131} + {k * 47})) * 0.45', 1]}
+        for k in range(7)})
+    A['animation.spidey.lizard.tail'] = anim({
+        f'tail{k}': {'rotation': [f'math.sin({T} * 90 + {k * 40}) * 6', f'math.sin({T} * 70 + {k * 50}) * {10 + k * 4}', 0]}
+        for k in range(4)})
+    A['animation.spidey.lizard.whip'] = anim({
+        'tail0': {'rotation': [10, f'math.sin({T} * 900) * 70', 0]},
+        'tail1': {'rotation': [0, f'math.sin({T} * 900 - 40) * 30', 0]},
+        'body': {'rotation': [0, f'math.sin({T} * 900 + 180) * 15', 0]},
+    })
+    A['animation.spidey.lizard.jaw'] = anim({
+        'jaw': {'rotation': [f"math.max(variable.attack_time * 70, ({P} == 2) * (30 + math.sin({T} * 1400) * 6))", 0, 0]}})
+    A['animation.spidey.goblin.glider_off'] = anim({'glider': {'scale': 0}})
+    A['animation.spidey.goblin.ride'] = anim({
+        'rightLeg': {'rotation': [-18, 0, 6]}, 'leftLeg': {'rotation': [16, 0, -6]},
+        'body': {'rotation': [8, 0, 0]},
+        'rightArm': {'rotation': [f'-20 + math.sin({T} * 120) * 6', 0, 16]},
+        'leftArm': {'rotation': [f'-10 + math.sin({T} * 120 + 60) * 6', 0, -16]},
+        'glider': {'rotation': [f'math.sin({T} * 140) * 3', 0, f'math.sin({T} * 90) * 4']},
+    })
     A['animation.spidey.venom.breathe'] = anim({'jaw': {'rotation': ['4 + math.sin(q.life_time * 90) * 4', 0, 0]}})
     # spider
     legs = {}
@@ -1114,6 +1213,38 @@ def client_entities():
     C['venom'] = client_entity('spidey:venom', 'textures/spidey/entity/venom', 'geometry.spidey.venom', v,
                                hum_animate(False, ('tendrils', 'breathe', 'jaw')), scale=1.5,
                                egg=('#0b0b10', '#e8e8f0'))
+    # ---- saga 5 villains (emissive: glowing eyes, lights and lightning)
+    PH = "q.property('spidey:phase')"
+    vo = dict(hum, arms='animation.spidey.ock.arms', ock_slam='animation.spidey.ock.slam',
+              reach='animation.spidey.ock.reach', ock_throw='animation.spidey.ock.throw', ock_spin='animation.spidey.ock.spin')
+    C['doc_ock'] = client_entity('spidey:doc_ock', 'textures/spidey/entity/doc_ock', 'geometry.spidey.doc_ock', vo,
+                                 hum_animate(False, ('arms', {'ock_slam': f'{P} == 5'}, {'reach': f'{P} == 3'},
+                                                     {'ock_throw': f'{P} == 13'}, {'ock_spin': f'{P} == 12'})),
+                                 material='entity_emissive', scale=1.05, egg=('#3d3b2b', '#7d848c'))
+    vs = dict(hum, fists_off='animation.spidey.sandman.fists_off', swirl_off='animation.spidey.sandman.swirl_off',
+              swirl='animation.spidey.sandman.swirl')
+    C['sandman'] = client_entity('spidey:sandman', 'textures/spidey/entity/sandman', 'geometry.spidey.sandman', vs,
+                                 hum_animate(False, ({'fists_off': f'!({P} == 5 || {P} == 10 || {P} == 11 || {P} == 13)'},
+                                                     {'swirl_off': f'{PH} == 0'}, {'swirl': f'{PH} > 0'})),
+                                 material='entity_emissive', scale=f'{PH} == 2 ? 1.9 : 1.12', egg=('#c8a265', '#3d7a3a'))
+    ve = dict(hum, crackle='animation.spidey.electro.crackle')
+    C['electro'] = client_entity('spidey:electro', 'textures/spidey/entity/electro', 'geometry.spidey.electro', ve,
+                                 hum_animate(False, ('crackle',)), material='entity_emissive', scale=1.0,
+                                 egg=('#1d2c4e', '#ffe04a'))
+    vl = dict(hum, tail='animation.spidey.lizard.tail', whip='animation.spidey.lizard.whip',
+              ljaw='animation.spidey.lizard.jaw')
+    C['lizard'] = client_entity('spidey:lizard', 'textures/spidey/entity/lizard', 'geometry.spidey.lizard', vl,
+                                hum_animate(False, ({'tail': f'{P} != 12'}, {'whip': f'{P} == 12'}, 'ljaw')),
+                                material='entity_emissive', scale=1.2, egg=('#3f7d3a', '#c9c48a'))
+    vg = dict(hum, glider_off='animation.spidey.goblin.glider_off', ride='animation.spidey.goblin.ride')
+    C['goblin'] = client_entity('spidey:goblin', 'textures/spidey/entity/goblin', 'geometry.spidey.goblin', vg,
+                                hum_animate(False, ({'glider_off': f'{PH} == 2'}, {'ride': f'{PH} != 2'})),
+                                material='entity_emissive', scale=1.05, egg=('#3d6a22', '#4a2660'))
+    C['echo_spider'] = client_entity('spidey:echo_spider', 'textures/spidey/suits/classic', 'geometry.spidey.echo_spider',
+                                     hum, hum_animate(False), rc='controller.render.spidey.echo_spider',
+                                     egg=('#a8141b', '#1d4fae'))
+    C['echo_spider']['minecraft:client_entity']['description']['textures'] = {
+        'v0': 'textures/spidey/suits/classic', 'v1': 'textures/spidey/suits/amazing'}
     C['altered_spider'] = client_entity('spidey:altered_spider', 'textures/spidey/entity/altered_spider',
                                         'geometry.spidey.altered_spider',
                                         {'walk': 'animation.spidey.spider.walk'}, egg=('#1e3a8c', '#c8141e'),
@@ -1200,6 +1331,12 @@ def client_entities():
                 'geometry': "Array.geos[math.clamp(q.property('spidey:variant'), 0, 6)]",
                 'materials': [{'*': 'Material.default'}],
                 'textures': ["Array.skins[math.clamp(q.property('spidey:variant'), 0, 6)]"],
+            },
+            'controller.render.spidey.echo_spider': {
+                'arrays': {'textures': {'Array.skins': ['Texture.v0', 'Texture.v1']}},
+                'geometry': 'Geometry.default',
+                'materials': [{'*': 'Material.default'}],
+                'textures': ["Array.skins[math.clamp(q.property('spidey:variant'), 0, 1)]"],
             },
             'controller.render.spidey.web_line': {
                 'arrays': {'textures': {'Array.kinds': ['Texture.web', 'Texture.dark', 'Texture.tendril',
@@ -1871,6 +2008,8 @@ def lang(E):
         'echo_fragment': 'Echo Fragment', 'meteor': 'Meteor', 'popup': 'Damage', 'web_line': 'Web Line',
         'sym_aura': 'Symbiote', 'aura': 'Effect Anchor',
         'spider_drone': 'Spider-Drone', 'web_shield': 'Web Shield',
+        'doc_ock': 'Doctor Octopus', 'sandman': 'Sandman', 'electro': 'Electro', 'lizard': 'Lizard',
+        'goblin': 'Green Goblin', 'echo_spider': 'Spider-Man (Echo)',
     }
     lines = ['## Spider-Man: Incursion (unofficial fan add-on)']
     for k, v in names.items():

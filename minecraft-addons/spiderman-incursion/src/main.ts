@@ -2,9 +2,12 @@ import {
   ButtonState, Entity, InputButton, ItemStack, Player, ScriptEventSource, system, Vector3, world,
 } from '@minecraft/server';
 import { abilityOf, ABILITIES, ABILITY_ITEMS, ensureAbilities, setAbilitiesOpen, TOGGLE_HIDE, TOGGLES } from './abilities';
-import { onBossDeath, onBossHurt, forgetBrain, tickBosses } from './bosses';
+import { bdebug, onBossDeath, onBossHurt, forgetBrain, tickBosses } from './bosses';
+import { forgetVillain, isVillain, onVillainDeath, onVillainHurt, removeAllies, spawnAllies, spawnVillainFor, tickVillains, useCure, vdebug, VILLAIN_IDS } from './villains';
+import { allSites, buildHere, clearSites, openBackpack, siteArena, tickLandmarks } from './landmarks';
+import { siteInfo, SITE_KINDS, SiteKind } from './structgen';
 import { progress } from './bus';
-import { abort as abortCinematic, biteScene, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
+import { abort as abortCinematic, biteScene, echoFarewell, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
 import { dropBuffs } from './buffs';
 import { dropCombat, killXp, onMeleeHit, strikePress } from './combat';
 import { activeCrime, dropCrime, radarBlips, radarGrid, startCrime, tickCrimes } from './crimes';
@@ -50,7 +53,7 @@ const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minec
 const lastUse = new Map<string, number>();
 
 /** Shown in chat when you join: if you don't see it, the world is running an older copy of the add-on. */
-export const ADDON_VERSION = '2.2.0';
+export const ADDON_VERSION = '2.3.0';
 
 const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS, ...TOGGLES])];
 
@@ -67,6 +70,14 @@ function handleUse(p: Player, item: ItemStack | undefined, source: 'use' | 'bloc
   lastUse.set(key, t);
   if (item.typeId === 'spidey:altered_spider_jar') {
     useJar(p);
+    return;
+  }
+  if (item.typeId === 'spidey:cure_kit') {
+    useCure(p);
+    return;
+  }
+  if (item.typeId === 'spidey:backpack') {
+    openBackpack(p);
     return;
   }
   if (TOGGLES.includes(item.typeId)) {
@@ -152,7 +163,7 @@ world.afterEvents.playerInteractWithEntity.subscribe((ev) => {
       it.amount--;
       inv.setItem(p.selectedSlotIndex, it);
       const left = inv.addItem(new ItemStack('spidey:altered_spider_jar', 1));
-      if (left) p.dimension.spawnItem(left, p.location);
+      if (left) safe(() => p.dimension.spawnItem(left, p.location));
     } else {
       inv.setItem(p.selectedSlotIndex, new ItemStack('spidey:altered_spider_jar', 1));
     }
@@ -212,12 +223,19 @@ world.afterEvents.entityHurt.subscribe((ev) => {
         actionbar(p, '§8The goo recoils from you. It wants someone... special.');
       }
     }
+    // nothing can hurt you while a cutscene has your controls (powers or not)
+    if (inCinematic(p) && src.cause !== 'void' && src.cause !== 'override' && src.cause !== 'selfDestruct') {
+      const hp = safe(() => p.getComponent('minecraft:health'));
+      if (hp && hp.currentValue > 0) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + ev.damage)));
+      return;
+    }
     if (attacker?.typeId === 'spidey:thug') onHenchHit(p, attacker);
     if (absorbHit(p, ev.damage, src.cause)) return;
     onPlayerHurt(p, src.cause, ev.damage, attacker);
     return;
   }
   if (e.typeId === 'spidey:thug') onHenchHurt(e, attacker, ev.damage);
+  if (isVillain(e)) onVillainHurt(e, attacker);
   if (safe(() => e.matches({ families: ['spidey_boss'] }), false) || e.typeId === 'spidey:venom') onBossHurt(e, attacker, ev.damage);
 });
 
@@ -233,12 +251,14 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const where: Vector3 = safe(() => dead.location) ?? V.zero();
   const dim = safe(() => dead.dimension);
   forgetBrain(safe(() => dead.id) ?? '');
+  forgetVillain(safe(() => dead.id) ?? '');
   if (type === 'minecraft:player') {
     onKitDeath(safe(() => dead.id) ?? '');
     dropAttach(safe(() => dead.id) ?? '');
   }
   if (dim) {
     if (type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool') onBossDeath(type, where, dim);
+    onVillainDeath(type, where, dim);
     if (type === 'spidey:venom') {
       for (const p of safe(() => dim.getPlayers({ location: where, maxDistance: 64 }), []) ?? []) progress(p, 'venom_dead');
     }
@@ -391,6 +411,16 @@ system.runInterval(() => {
     }
   }
   if (t % 2 === 0) tickBosses();
+  try {
+    tickVillains();
+  } catch (e) {
+    console.warn(`[spidey] villains: ${e}`);
+  }
+  try {
+    tickLandmarks();
+  } catch (e) {
+    console.warn(`[spidey] landmarks tick: ${e}`);
+  }
   if (t % 5 === 0) {
     try {
       tickSidebar();
@@ -626,6 +656,50 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'powers':
       if (p) grantPowers(p, 'skip');
       return log('powers granted');
+    case 'site':
+      // site <kind>: build a landmark in front of you; site list: where they are
+      if (args[0] === 'list') return log(`sites: ${allSites().map((x) => `${x.k}@${x.x},${x.y},${x.z}`).join(' ')}`);
+      if (args[0] === 'clear') {
+        clearSites();
+        return log('site records cleared');
+      }
+      if (p && SITE_KINDS.includes(args[0] as SiteKind)) buildHere(p, args[0] as SiteKind);
+      return log(`building ${args[0]}`);
+    case 'sitecheck': {
+      // every site: chest contents and the backpack barrel
+      const ow = world.getDimension('overworld');
+      for (const st of allSites()) {
+        const info = siteInfo(st.k);
+        const chests = info.chests.map((c) => {
+          const b = safe(() => ow.getBlock({ x: st.x + c.pos.x, y: st.y + c.pos.y, z: st.z + c.pos.z }));
+          const inv = safe(() => b?.getComponent('minecraft:inventory'))?.container;
+          let n = 0;
+          for (let i = 0; inv && i < inv.size; i++) n += inv.getItem(i)?.amount ?? 0;
+          return `${b?.typeId ?? '?'}:${n}`;
+        });
+        const packs = info.packs.map((c) => {
+          const b = safe(() => ow.getBlock({ x: st.x + c.x, y: st.y + c.y, z: st.z + c.z }));
+          const inv = safe(() => b?.getComponent('minecraft:inventory'))?.container;
+          return `${b?.typeId ?? '?'}:${inv?.getItem(4)?.typeId ?? 'empty'}`;
+        });
+        log(`site ${st.k} @${st.x},${st.y},${st.z} chests=[${chests.join(' ')}] packs=[${packs.join(' ')}]`);
+      }
+      return;
+    }
+    case 'vdebug':
+      vdebug.on = args[0] !== 'off';
+      bdebug.on = vdebug.on;
+      return log(`villain move log ${vdebug.on ? 'on' : 'off'}`);
+    case 'villain': {
+      // villain <id>: spawn a saga 5 villain (with its entrance) at the nearest site arena, or in front of you
+      if (!p) return;
+      const type = 'spidey:' + (args[0] ?? 'doc_ock');
+      if (!VILLAIN_IDS.includes(type)) return log(`no villain ${type}`);
+      const near = allSites().find((x) => V.dist(siteArena(x), p.location) < 80);
+      const at = near ? siteArena(near) : V.add(p.location, V.mul(p.getViewDirection(), 8));
+      spawnVillainFor(p, type, at, near ? near.k : 'here');
+      return log(`spawned ${type}`);
+    }
     case 'complete_all':
       if (p) {
         completeAll(p);
@@ -692,6 +766,13 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
         const f = p.getViewDirection();
         const core = { x: p.location.x + f.x * 6, y: p.location.y + 2, z: p.location.z + f.z * 6 };
         victoryScene(p, core, { x: core.x + f.x * 80, y: core.y + 60, z: core.z + f.z * 80 }, () => log('victory scene done'));
+      }
+      if (p && args[0] === 'farewell') {
+        spawnAllies(p, p.location);
+        system.runTimeout(() => valid(p) && echoFarewell(p, () => {
+          removeAllies(p.dimension, p.location);
+          log('farewell scene done');
+        }), 10);
       }
       if (p && args[0] === 'status') return log(`in cinematic: ${inCinematic(p)}`);
       return log(`cine ${args[0]}`);

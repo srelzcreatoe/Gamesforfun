@@ -2,12 +2,15 @@ import { Dimension, ItemStack, Player, system, Vector3, world } from '@minecraft
 import { onProgress, progress, Progress } from './bus';
 import { data, PData, save, wdata } from './data';
 import { HenchOpts, setupHench } from './enemies';
-import { meteorImpact, meteorScene } from './cinema';
+import { meteorImpact, meteorScene, villainIntro } from './cinema';
+import { holdBoss } from './bosses';
 import { ensureAbilities } from './abilities';
 import { giveItemOnce, giveOrganicWebs, grantPowers } from './mutation';
 import { victoryStinger } from './music';
 import { addXp, bonusPoints } from './stats';
 import { giveSuit, ownedSuits, SuitId, worn } from './suits';
+import { ensureSite, hookLandmarks, nearestSite } from './landmarks';
+import { spawnVillainFor } from './villains';
 import {
   actionbar, cmd, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
@@ -46,7 +49,7 @@ export interface Saga {
 function give(p: Player, id: string, n = 1) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const left = inv?.addItem(new ItemStack(id, n));
-  if (left) p.dimension.spawnItem(left, p.location);
+  if (left) safe(() => p.dimension.spawnItem(left, p.location));
 }
 
 /** How many of `type` are within `r` blocks of the player. */
@@ -318,7 +321,67 @@ export const SAGAS: Saga[] = [
       give(p, 'spidey:incursion_shard', 4);
     },
   },
+  {
+    id: 5, title: 'Web of Echoes', tag: 'Spider-Verse', icon: 'textures/spidey/items/echo_fragment',
+    intro: 'Closing the incursion had a cost. The echoes of three universes leaked into yours, and five ' +
+      'villains from other Spider-Men\'s worlds came with them. They don\'t belong here, and killing them ' +
+      'would change their worlds forever. Subdue them, cure them, send them home. You won\'t be alone at the end.',
+    requires: [4],
+    objectives: [
+      {
+        text: 'Go to the Parker Apartments in Queens', goal: 1, kind: 'site_apartment',
+        hint: 'Follow the ➤ on the sidebar. Peter\'s stash is in the closet of his room (4th floor, fire escape side).',
+        start: (p) => {
+          give(p, 'spidey:cure_kit', 2);
+          ensureSite(p, 'apartment');
+        },
+        met: (p) => {
+          const s = nearestSite(p.location, 'apartment', 18);
+          return !!s && p.dimension.id === 'minecraft:overworld';
+        },
+      },
+      {
+        text: 'Cure Doctor Octopus at the Train Yard', goal: 1, kind: 'cure_doc_ock',
+        hint: 'He grabs and throws you, smashes the ground (red rings) and leaps. Bring him to 12%, then use an Echo Cure.',
+        start: (p) => ensureSite(p, 'trainyard'),
+      },
+      {
+        text: 'Cure Sandman at the Sand Quarry', goal: 1, kind: 'cure_sandman',
+        hint: 'Get out of his sandstorm (it heals him). At half health he turns giant: keep moving.',
+        start: (p) => ensureSite(p, 'quarry'),
+      },
+      {
+        text: 'Cure Electro at the Power Station', goal: 1, kind: 'cure_electro',
+        hint: 'Dodge the bolts, watch the sky for lightning markers. Water shorts him out.',
+        start: (p) => ensureSite(p, 'powerstation'),
+      },
+      {
+        text: 'Cure the Lizard in the Sewer Lab', goal: 1, kind: 'cure_lizard',
+        hint: 'Go down the manhole in the brick kiosk. Keep hitting him: he regenerates when left alone.',
+        start: (p) => ensureSite(p, 'sewerlab'),
+      },
+      {
+        text: 'Final battle: cure the Green Goblin at Osborn Tower', goal: 1, kind: 'cure_goblin',
+        hint: 'Two Spider-Men from other worlds fight beside you. Wreck his glider (45%), then finish it on the ground.',
+        start: (p) => ensureSite(p, 'tower'),
+      },
+    ],
+    reward: 'Amazing Suit, Black & Gold Suit, +6 stat points, 3 Echo Cures',
+    give: (p) => {
+      giveSuit(p, 'amazing');
+      giveSuit(p, 'integrated');
+      bonusPoints(p, 6);
+      give(p, 'spidey:cure_kit', 3);
+    },
+  },
 ];
+
+// saga 5: the landmarks know which objective you're on and spawn the villain when you arrive
+hookLandmarks((p) => {
+  const d = data(p);
+  if (d.saga !== 5 || pending.has(p.id)) return undefined;
+  return currentObjective(d)?.kind;
+}, spawnVillainFor);
 
 export const SAGA_BY_ID: Record<number, Saga> = Object.fromEntries(SAGAS.map((s) => [s.id, s]));
 
@@ -718,7 +781,8 @@ export function spawnVenomFor(p: Player) {
     sound(p.dimension, 'spidey.roar', at, 2, 0.9);
     safe(() => v.setProperty('spidey:anim', 2));
     system.runTimeout(() => safe(() => v.setProperty('spidey:anim', 0)), 40);
-    title(p, '§0§l§fVENOM', '§7The symbiote found a new host', 70);
+    holdBoss(v, 140);
+    villainIntro(p, v, 'Venom', 'The symbiote found a new host', 'You threw us away, little spider. Now we are HUNGRY.', () => undefined);
   }, 60);
 }
 

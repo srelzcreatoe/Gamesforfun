@@ -1,0 +1,505 @@
+{
+ "format_version": "1.16.0",
+ "minecraft:geometry": [
+  {
+   "description": {
+    "identifier": "geometry.spidey.electro",
+    "texture_width": 128,
+    "texture_height": 128,
+    "visible_bounds_width": 3,
+    "visible_bounds_height": 3.5,
+    "visible_bounds_offset": [
+     0,
+     1.6,
+     0
+    ]
+   },
+   "bones": [
+    {
+     "name": "root",
+     "pivot": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "body",
+     "pivot": [
+      0,
+      24,
+      0
+     ],
+     "parent": "root",
+     "cubes": [
+      {
+       "origin": [
+        -4,
+        12,
+        -2
+       ],
+       "size": [
+        8,
+        12,
+        4
+       ],
+       "uv": [
+        16,
+        16
+       ]
+      }
+     ]
+    },
+    {
+     "name": "head",
+     "pivot": [
+      0,
+      24,
+      0
+     ],
+     "parent": "body",
+     "cubes": [
+      {
+       "origin": [
+        -4,
+        24,
+        -4
+       ],
+       "size": [
+        8,
+        8,
+        8
+       ],
+       "uv": [
+        0,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "rightArm",
+     "pivot": [
+      -5,
+      22,
+      0
+     ],
+     "parent": "body",
+     "cubes": [
+      {
+       "origin": [
+        -8,
+        12,
+        -2
+       ],
+       "size": [
+        4,
+        12,
+        4
+       ],
+       "uv": [
+        40,
+        16
+       ]
+      }
+     ]
+    },
+    {
+     "name": "leftArm",
+     "pivot": [
+      5,
+      22,
+      0
+     ],
+     "parent": "body",
+     "cubes": [
+      {
+       "origin": [
+        4,
+        12,
+        -2
+       ],
+       "size": [
+        4,
+        12,
+        4
+       ],
+       "uv": [
+        32,
+        48
+       ]
+      }
+     ]
+    },
+    {
+     "name": "rightLeg",
+     "pivot": [
+      -1.9,
+      12,
+      0
+     ],
+     "parent": "root",
+     "cubes": [
+      {
+       "origin": [
+        -3.9,
+        0,
+        -2
+       ],
+       "size": [
+        4,
+        12,
+        4
+       ],
+       "uv": [
+        0,
+        16
+       ]
+      }
+     ]
+    },
+    {
+     "name": "leftLeg",
+     "pivot": [
+      1.9,
+      12,
+      0
+     ],
+     "parent": "root",
+     "cubes": [
+      {
+       "origin": [
+        -0.1,
+        0,
+        -2
+       ],
+       "size": [
+        4,
+        12,
+        4
+       ],
+       "uv": [
+        16,
+        48
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt0",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        4,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        -80
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt1",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        5,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        -55
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt2",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        5,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        -30
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt3",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        6,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt4",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        5,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        30
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt5",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        5,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        55
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "bolt6",
+     "pivot": [
+      0,
+      28,
+      -4.6
+     ],
+     "parent": "head",
+     "cubes": [
+      {
+       "origin": [
+        -0.5,
+        31,
+        -5.1
+       ],
+       "size": [
+        1,
+        4,
+        1
+       ],
+       "uv": [
+        64,
+        0
+       ],
+       "rotation": [
+        0,
+        0,
+        80
+       ],
+       "pivot": [
+        0,
+        28,
+        -4.6
+       ]
+      }
+     ]
+    },
+    {
+     "name": "coilR",
+     "pivot": [
+      -6,
+      14,
+      0
+     ],
+     "parent": "rightArm",
+     "cubes": [
+      {
+       "origin": [
+        -8.5,
+        13,
+        -2.5
+       ],
+       "size": [
+        5,
+        4,
+        5
+       ],
+       "uv": [
+        68,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "coilL",
+     "pivot": [
+      6,
+      14,
+      0
+     ],
+     "parent": "leftArm",
+     "cubes": [
+      {
+       "origin": [
+        3.5,
+        13,
+        -2.5
+       ],
+       "size": [
+        5,
+        4,
+        5
+       ],
+       "uv": [
+        68,
+        0
+       ],
+       "mirror": true
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

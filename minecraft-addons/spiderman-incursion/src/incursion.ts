@@ -5,7 +5,8 @@ import { progress } from './bus';
 import { CITY_DIM } from './dims';
 import { arrivalScene, victoryScene } from './cinema';
 import { stopMusic, victoryStinger } from './music';
-import { bossEntrance } from './bosses';
+import { bossEntrance, holdBoss } from './bosses';
+import { villainIntro } from './cinema';
 import { cityInfo, CitySink, generateCity, SIZE } from './citygen';
 import { data, save, wdata, wsave } from './data';
 import {
@@ -20,7 +21,7 @@ export { CITY_DIM };
 export const ORIGIN: Vector3 = { x: 0, y: 100, z: 0 };
 /** Kept for older code paths: the id of the dimension the city stands in. */
 export const END = CITY_DIM;
-const CITY_VERSION = 4;
+const CITY_VERSION = 5;
 const INFO = cityInfo();
 
 export const toWorld = (v: Vector3): Vector3 => ({ x: ORIGIN.x + v.x, y: ORIGIN.y + v.y, z: ORIGIN.z + v.z });
@@ -429,7 +430,7 @@ export function tickCityPlayer(p: Player) {
     save(p);
     const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
     const left = inv?.addItem(new ItemStack('spidey:echo_fragment', 1));
-    if (left) p.dimension.spawnItem(left, p.location);
+    if (left) safe(() => p.dimension.spawnItem(left, p.location));
     echoPickupFx(p, at);
     title(p, `§b§lECHO ${d.echoes.length}/3`, `§f${e.title}`, 60);
     tell(p, `§b✦ Echo — ${e.title}: §7§o${ECHO_TEXT[e.id]}`);
@@ -621,8 +622,20 @@ function spawnGuardian(type: string) {
   seenIntro.add(type);
   for (const pl of cityPlayers()) {
     cmd(pl, 'camerashake add @s 0.25 0.8 positional');
-    title(pl, dp ? '§c§lDEADPOOL' : '§e§lWOLVERINE',
-      dp ? '§fBoss fight 1 of 2 · §7the Merc with a Mouth' : '§fBoss fight 2 of 2 · §7adamantium, healing factor, bad temper', 90);
+    if (again) {
+      title(pl, dp ? '§c§lDEADPOOL' : '§e§lWOLVERINE', dp ? '§fBoss fight 1 of 2' : '§fBoss fight 2 of 2', 70);
+    }
+  }
+  if (!again) {
+    // the first time: an entrance cutscene (Wolverine's starts once he's landed)
+    holdBoss(e, dp ? 150 : 175);
+    system.runTimeout(() => {
+      if (!valid(e)) return;
+      for (const pl of cityPlayers()) {
+        villainIntro(pl, e, dp ? 'Deadpool' : 'Wolverine', dp ? 'Boss fight 1 of 2 · the Merc with a Mouth' : 'Boss fight 2 of 2 · adamantium and a bad temper',
+          dp ? 'Hi! Big fan. Let\'s ruin this nice ruined city.' : 'You beat Wade? Lucky shot, bub.', () => undefined);
+      }
+    }, dp ? 4 : 28);
   }
   const lines: [number, string][] = dp
     ? (again

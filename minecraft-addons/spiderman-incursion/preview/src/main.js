@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildModel, loadTexture, fetchJSON, poseBone } from './bedrock.js';
 import { buildCity } from './city.js';
+import { generateSite, siteInfo } from '../../src/structgen.ts';
 import { Hero, loadAnimations, sample, vanillaBase } from './anim.js';
 
 const RP = '/packs/RP/';
@@ -219,7 +220,23 @@ SCENES.city = async () => {
   const ash = await particles(scene, 1500, [-90, 0, -90, 90, 90, 90], 2, 0xcccccc, 0.5);
   const embers = await particles(scene, 600, [-90, 0, -90, 90, 60, 90], 3, 0xffaa55, 0.7, 9);
   const up = new URLSearchParams(location.search).get('up');
+  const camQ = new URLSearchParams(location.search).get('cam');
   return (t) => {
+    if (camQ) {
+      // a fixed shot (city coordinates): cam=x,y,z&look=x,y,z, slowly orbiting with orbit=radians/s
+      const qs = new URLSearchParams(location.search);
+      const [lx, ly, lz] = (qs.get('look') || '0,0,0').split(',').map(Number);
+      const [cx, cy, cz] = camQ.split(',').map(Number);
+      const orb = Number(qs.get('orbit') || 0) * t;
+      const dx = cx - lx, dz = cz - lz;
+      cam.position.set(lx - 80 + dx * Math.cos(orb) - dz * Math.sin(orb), cy, lz - 80 + dx * Math.sin(orb) + dz * Math.cos(orb));
+      cam.lookAt(lx - 80, ly, lz - 80);
+      planet.root.rotation.y = t * 0.05;
+      drift(ash, t, -1.5, 1.0, [-90, 0, -90, 90, 90, 90]);
+      drift(embers, t, 2.0, 1.2, [-90, 0, -90, 90, 60, 90]);
+      renderer.render(scene, cam);
+      return;
+    }
     if (up) {
       // from a rooftop, look up at the upside-down towers hanging from the other Earth
       const qs = new URLSearchParams(location.search);
@@ -1210,6 +1227,132 @@ SCENES.henchmen = async () => {
       labels[k].style.left = ((v.x + 1) / 2 * W) + 'px';
       labels[k].style.top = ((1 - v.y) / 2 * H - 24 - (k % 2) * 20) + 'px';
     });
+    renderer.render(scene, cam);
+  };
+};
+
+// Saga 5: the five villains and the two allied Spider-Men, posed with their real animations
+function mobPoseScaled(m, list, queries) {
+  const acc = {};
+  for (const [anim, time, w = 1] of list) {
+    if (!anim) continue;
+    for (const [bone, ch] of Object.entries(sample(anim, time, queries))) {
+      acc[bone] ??= { rotation: [0, 0, 0], position: [0, 0, 0], scale: null };
+      if (ch.rotation) for (let i = 0; i < 3; i++) acc[bone].rotation[i] += ch.rotation[i] * w;
+      if (ch.position) for (let i = 0; i < 3; i++) acc[bone].position[i] += ch.position[i] * w;
+      if (ch.scale) acc[bone].scale = ch.scale;
+    }
+  }
+  for (const [name, b] of Object.entries(m.bones)) {
+    const a = acc[name];
+    poseBone(m, name, a ? a.rotation : [0, 0, 0], a ? a.position : [0, 0, 0]);
+    const sc = a?.scale ?? [1, 1, 1];
+    b.scale.set(sc[0], sc[1], sc[2]);
+  }
+}
+
+SCENES.villains = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0a0d1c', '#2b0c12');
+  const cam = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.6); key.position.set(-3, 6, -7); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x6688ff, 1.5); rim.position.set(4, 3, 6); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshLambertMaterial({ color: 0x15161e }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const A = await anims();
+  const qs = new URLSearchParams(location.search);
+  const only = qs.get('v');
+  const LIST = [
+    { id: 'doc_ock', name: 'Doctor Octopus', scale: 1.05, anims: ['humanoid.idle', 'ock.arms'] },
+    { id: 'sandman', name: 'Sandman', scale: 1.12, anims: ['humanoid.slam'], hide: [] },
+    { id: 'electro', name: 'Electro', scale: 1.0, anims: ['humanoid.idle', 'electro.crackle'] },
+    { id: 'lizard', name: 'Lizard', scale: 1.2, anims: ['humanoid.idle', 'lizard.tail', 'lizard.jaw'] },
+    { id: 'goblin', name: 'Green Goblin', scale: 1.05, anims: ['goblin.ride'], y: 0.9 },
+  ];
+  const mobs = [];
+  const shown = only ? LIST.filter((v) => v.id === only) : LIST;
+  for (let k = 0; k < shown.length; k++) {
+    const v = shown[k];
+    const m = await model(v.id, `textures/spidey/entity/${v.id}.png`, { emissive: true });
+    const n = shown.length;
+    const a = n === 1 ? 0 : (k / (n - 1) - 0.5) * 2.1;
+    m.root.position.set(Math.sin(a) * 6.5, v.y ?? 0, -Math.cos(a) * 6.5 + 6.5);
+    m.root.rotation.y = Math.PI - a * 0.9;
+    m.root.scale.setScalar(v.scale / 16);
+    scene.add(m.root);
+    mobs.push({ m, v });
+  }
+  const labels = shown.map((v) => label(v.name, 0, 0, 17));
+  return (t) => {
+    const yaw = Number(qs.get('yaw') ?? 0);
+    const dist = Number(qs.get('dist') ?? (only ? 4.2 : 13.5));
+    const a = Math.sin(t * 0.4) * 0.12 + yaw;
+    cam.position.set(Math.sin(a) * dist, only ? 1.6 + (shown[0].y ?? 0) : 2.0, Math.cos(a) * dist);
+    cam.lookAt(0, only ? 1.3 + (shown[0].y ?? 0) * 0.8 : 1.2, 0);
+    cam.updateMatrixWorld();
+    mobs.forEach(({ m, v }, k) => {
+      mobPoseScaled(m, v.anims.map((nm) => [A[nm], t]), { life_time: t + k * 3, anim_time: t, property: () => (v.prop ?? 0) });
+      const p = new THREE.Vector3(m.root.position.x, (v.y ?? 0) + 2.75 * v.scale, m.root.position.z).project(cam);
+      labels[k].style.left = ((p.x + 1) / 2 * W) + 'px';
+      labels[k].style.top = ((1 - p.y) / 2 * H - 18 - (k % 2) * 18) + 'px';
+    });
+    renderer.render(scene, cam);
+  };
+};
+
+// Overworld landmarks, built by the SAME generator the add-on runs in-game (block tiles approximated).
+SCENES.sites = async () => {
+  const qs = new URLSearchParams(location.search);
+  const kind = qs.get('k') || 'apartment';
+  const info = siteInfo(kind);
+  const scene = new THREE.Scene();
+  const night = qs.get('night') === '1';
+  skyBackground(scene, night ? '#0b1030' : '#6fa8e8', night ? '#3a2340' : '#cfe3f5', night);
+  const cam = new THREE.PerspectiveCamera(40, W / H, 0.3, 900);
+  scene.add(new THREE.AmbientLight(0xffffff, night ? 0.7 : 1.35));
+  const sun = new THREE.DirectionalLight(night ? 0x8899ff : 0xfff2dd, night ? 0.8 : 1.6); sun.position.set(-30, 60, -20); scene.add(sun);
+  const below = info.below || 0;
+  const cut = qs.get('cut') === '1';
+  const prefill = (sink) => {
+    // surrounding ground for sites that dig in (not for a cutaway of the sewer lab)
+    if (cut) return;
+    if (below) sink.fill(0, -below, 0, info.w - 1, -1, info.d - 1, 'minecraft:dirt');
+  };
+  // cutaway: everything underground in front of z = cz, and the lab ceiling, is left out
+  const cz = Number(qs.get('cz') ?? 3), ceil = Number(qs.get('ceil') ?? -7);
+  const dropped = (x, y, z) => y < 0 && (z < cz || y >= ceil);
+  const cutSink = (sink) => ({
+    set: (x, y, z, b) => { if (!dropped(x, y, z)) sink.set(x, y, z, b); },
+    fill: (x0, y0, z0, x1, y1, z1, b) => {
+      for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++)
+        for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
+          for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) if (!dropped(x, y, z)) sink.set(x, y, z, b);
+    },
+  });
+  await buildCity(scene, { origin: [-info.w / 2, 0, -info.d / 2], gen: (sink) => generateSite(kind, cut ? cutSink(sink) : sink), w: info.w, d: info.d, prefill });
+  if (!cut) {
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: night ? 0x1f3418 : 0x5d8a3a }));
+    g.rotation.x = -Math.PI / 2; g.position.y = 0.98;
+    // a hole where the site is, so its own ground shows
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 1, 4), new THREE.MeshBasicMaterial({ visible: false }));
+    scene.add(ring);
+    const mask = new THREE.Shape([[-300, -300], [300, -300], [300, 300], [-300, 300]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const hw = info.w / 2, hd = info.d / 2;
+    mask.holes.push(new THREE.Path([[-hw, -hd], [-hw, hd], [hw, hd], [hw, -hd]].map(([x, y]) => new THREE.Vector2(x, y))));
+    const ground = new THREE.Mesh(new THREE.ShapeGeometry(mask), g.material);
+    ground.rotation.x = -Math.PI / 2; ground.position.y = 0.99;
+    scene.add(ground);
+  }
+  const yaw0 = Number(qs.get('yaw') ?? 0.7);
+  const dist = Number(qs.get('dist') ?? Math.max(info.w, info.d) * 1.25);
+  const elev = Number(qs.get('elev') ?? 0.5);
+  const lookY = Number(qs.get('ly') ?? Math.min(12, info.h * 0.3));
+  const spin = Number(qs.get('spin') ?? 0.08);
+  return (t) => {
+    const a = yaw0 + t * spin;
+    cam.position.set(Math.sin(a) * dist * Math.cos(elev), lookY + dist * Math.sin(elev), -Math.cos(a) * dist * Math.cos(elev));
+    cam.lookAt(0, lookY, 0);
     renderer.render(scene, cam);
   };
 };

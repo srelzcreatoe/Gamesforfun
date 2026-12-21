@@ -1,4 +1,4 @@
-# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.2.0)
+# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.3.0)
 
 An unofficial **fan-made** add-on for **Minecraft Bedrock Edition** (Android, iOS, Windows,
 consoles). You get Spider-Man powers as **ability items locked together in your hotbar**, with a
@@ -6,11 +6,14 @@ consoles). You get Spider-Man powers as **ability items locked together in your 
 web-swinging with a visible web line, a full combat moveset, nine web gadgets, spider-sense,
 symbiote powers and suit powers. A **Spider Wheel** and a console-style **SPIDER-OS** menu hold
 your **stats** (spend points on Strength, Durability, Health, Speed, Spider-Sense and Web Power),
-a **skill tree**, **suits and suit mods**, **street crimes** and four story **sagas**. The suits
+a **skill tree**, **suits and suit mods**, **street crimes** and five story **sagas**. The suits
 mix the Raimi-era classic look with the newer Brand New Day style. There's also the **Arachnid
 Hormone**, the **symbiote**, and a multiverse **Incursion** that drops you into a destroyed New
 York, a dimension of its own, to fight **Deadpool, then Wolverine**, one-on-one. Seven kinds of **henchmen** in
 four difficulty tiers run the streets, from Street Crew bruisers to time-rift **Chrono Raiders**.
+The fifth saga, **Web of Echoes**, brings five villains from other Spider-Men's worlds into yours
+(Doctor Octopus, Sandman, Electro, the Lizard and the Green Goblin). You subdue and **cure** them at
+new buildings that appear around your world, starting with the **Parker Apartments**.
 
 > **Disclaimer:** This is a free fan project. It is not affiliated with, endorsed by or
 > connected to Marvel, Disney, Sony Pictures or Mojang/Microsoft. All textures, models,
@@ -31,7 +34,12 @@ four difficulty tiers run the streets, from Street Crew bruisers to time-rift **
 | ![The seven henchmen](previews/henchmen.png) | ![Wolverine, Deadpool and Venom](previews/bosses.png) |
 | ![Altered Spider and the Symbiote](previews/creatures.png) | |
 
-Videos: [`kit`](previews/kit.mp4) (web line, gadgets, drones, shield, tendrils) ·
+| ![The Web of Echoes villains](previews/villains.png) | ![Parker Apartments, Train Yard, Sand Quarry, Power Station, Osborn Tower](previews/sites.png) |
+| ![The new gothic church in the ruined city](previews/church.png) | ![The redesigned Echo Fragment](previews/echo_fragment.png) |
+| ![SPIDER-OS sidebar (mockup)](previews/sidebar.png) | |
+
+Videos: [`villains`](previews/villains.mp4) · [`sites`](previews/sites.mp4) · [`echo`](previews/echo_fragment.mp4) ·
+[`kit`](previews/kit.mp4) (web line, gadgets, drones, shield, tendrils) ·
 [`moves`](previews/moves.mp4) · [`swing`](previews/swing.mp4) · [`gear`](previews/gear.mp4) ·
 [`meteor`](previews/meteor.mp4) · [`city`](previews/city.mp4) · [`bosses`](previews/bosses.mp4) ·
 [`suits`](previews/suits.mp4) · [`origin`](previews/origin.mp4) · [`henchmen`](previews/henchmen.mp4)
@@ -46,16 +54,69 @@ Videos: [`kit`](previews/kit.mp4) (web line, gadgets, drones, shield, tendrils) 
 
 ## Updating
 
-- **From 2.0.x or 2.1.0:** import the new `.mcaddon`. 2.2.0 has the same pack IDs and a higher
-  version, so Minecraft replaces the old one and your worlds keep their progress. The ruined city is rebuilt in
-  its new dimension the next time you go through the rift. If you logged off inside the old city,
-  you're sent home when you join.
+- **From 2.0.x, 2.1.0 or 2.2.0:** import the new `.mcaddon`. 2.3.0 has the same pack IDs and a
+  higher version, so Minecraft replaces the old one and your worlds keep their progress. The ruined
+  city is rebuilt (with the new church) the next time you go through the rift. If you logged off
+  inside the city, you're sent home when you join.
 - **From 1.x:** v2 is a **new pack** (new pack IDs). A world that still has Spider-Man:
   Incursion 1.0 or 1.1 on it keeps running the old version. **Create a new world**, or remove
   the old packs from the world's Behavior and Resource Packs first.
 
-When the new version is running you see **"Spider-Man: Incursion v2.2.0 loaded"** in chat when
+When the new version is running you see **"Spider-Man: Incursion v2.3.0 loaded"** in chat when
 you join.
+
+### What's new in 2.3.0
+
+- **Saga 5, Web of Echoes.** It unlocks after the Incursion saga. Five villains from other
+  Spider-Men's worlds leak into yours:
+  - **Doctor Octopus** at the Train Yard: smashes, grabs and throws, lobs debris, climbs and dives.
+  - **Sandman** at the Sand Quarry: hammer fists, sand waves, a healing sandstorm; turns giant at half health.
+  - **Electro** at the Power Station: bolts, chain lightning, lightning from the sky; water shorts him out.
+  - **The Lizard** in the Sewer Lab: claw combos, tail whips, pounces; regenerates if you stop hitting him.
+  - **The Green Goblin** at Osborn Tower: flies on his glider throwing pumpkin bombs and razor bats.
+    Wreck the glider at 45% and finish him on the ground.
+
+  You don't kill them. Bring one down to **12%** and they're **subdued**, then use an **Echo Cure**
+  next to them to send them home. You get a free Echo Cure if you run out. For the final battle, two
+  Spider-Men from other worlds swing in and fight beside you, and stay for a farewell cutscene.
+- **New buildings around your world.** The **Parker Apartments** is a five-storey brick building
+  with a fire escape, a water tower, Peter's room with a stash chest, and a backpack on the roof.
+  The saga also builds a Train Yard, a Sand Quarry, a Power Station, a Sewer Lab and Osborn Tower.
+  They appear on flat open ground away from your builds and spawn, and never on top of anything
+  you've made. Chests hold Suit Tokens, Echo Cures, Spider DNA and web fluid. **Backpacks** give
+  a short story note, Suit Tokens and items. You can turn new buildings off in Settings.
+- **Every suit can be earned.** Three new suits: the **Amazing Suit**, the white **Anti-Venom
+  Suit** (double damage to Venom and symbiotes) and the **Black & Gold Suit**. Every suit except
+  the living symbiote can also be built with **Suit Tokens** from the **Suit Fabricator** (Spider
+  Wheel → Suits → pick a suit → Fabricate). You get tokens from crimes, backpacks, chests, cures
+  and sagas.
+- **Bosses, buffed and with more moves.** Each move is on its own cooldown, and the big ones are
+  telegraphed with a red line or ring so you can dodge:
+  - **Wolverine** (800 health): a grab-and-toss, a **counter stance** (hit him while his claws
+    are crossed and he answers with a rising slash), a **berserker charge** you can sidestep
+    (into a wall it dazes him), and an **adamantium dive** from above.
+  - **Deadpool** (680 health): a **sniper shot** down a red laser (move before it fires), a
+    **katana dash** through you, a **smoke bomb** vanish, a spinning **bullet ring** and a
+    **sticky bomb** (dodge to shake it off).
+  - **Venom** (500 health, hits 1.5× harder): a **spike line** through the ground, a **web
+    pounce** into two claw swipes, a **shriek**, and a **devouring grab** (hit it three times
+    to break free). It **rages** at half health: faster, stronger, shorter cooldowns.
+- **SPIDER-OS sidebar.** The numbers that crowded the middle of the screen moved to a coloured
+  scoreboard on the right: swing speed, the nearest enemies and how far they are, the active
+  crime, boss health and your mission, with a ➤ arrow and distance to the next saga building.
+  Turn it off in Settings.
+- **Text that fits.** Pop-up titles are short now, with the details on a smaller line under them.
+- **Cutscenes:** entrance cutscenes for Deadpool, Wolverine, Venom and every saga 5 villain (a
+  wide shot, a push-in to their face with a name card, then back over your shoulder). A farewell
+  scene ends Web of Echoes. The older scenes got sound on their cuts, and **nothing can hurt you
+  while a cutscene plays**.
+- **The symbiote can't die before you bond with it.** It's immune to fire, lava, magma and
+  drowning, the meteor crater no longer has magma in it, and it climbs out of water. If it's lost
+  anyway, a new one appears right away for anyone who still needs it.
+- **Redesigned Echo Fragment:** a many-faced glowing crystal with a beam of light above it, and a
+  burst, chime and flash when you pick it up.
+- **Redesigned church** in the ruined city: a gothic church with a bell tower, spire, flying
+  buttresses, stained-glass windows, pews and a graveyard.
 
 ### What's new in 2.2.0
 
@@ -333,6 +394,13 @@ Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing spe
 | Brand New Day (Tom-inspired) | Craft · Saga 3 reward | Speed II, Jump II, Resistance I, +15% swing, better dodge | **Arachnid Instinct**: 15 s of dodging every hit |
 | **Symbiote** (alien) | Bond with the symbiote · craft | Strength IV, Resistance III, Regeneration, +8/+8/+6 stat ranks, +40% swing | **Dark Surge**: tendrils grab and slam everyone around |
 | Multiverse | Saga 4 reward · craft | Speed II, Strength I, Resistance II, Jump III, regen on kills, +25% swing | **Echo Strike**: echoes hit every enemy around three times |
+| Amazing (Andrew-inspired) | Saga 5 reward · craft | Speed II, Jump III, +20% swing, better dodge | **Web Lattice**: a huge net pulls every enemy in front together and sticks them |
+| Anti-Venom | Craft | Strength II, Resistance II, Regeneration, immune to poison and wither, double damage to symbiotes | **Purge**: a white shockwave heals you, clears bad effects and burns enemies (triple damage to symbiotes) |
+| Black & Gold | Saga 5 reward · craft | Speed II, Strength II, Resistance II, Jump III, fire resistance, +30% swing | **Golden Overdrive**: 12 s faster, harder hits and a golden web shock around you |
+
+**Suit Fabricator:** every suit except the Symbiote can also be built from **Suit Tokens**
+(Spider Wheel → Suits → pick one → Fabricate): Homemade 2, Classic 4, Brand New Day 6, Amazing 6,
+Anti-Venom 8, Multiverse 10, Black & Gold 10.
 
 Change suits and mods in **Spider Wheel → Suits**. Suits can be repaired with Web Fluid in an
 anvil.
@@ -350,6 +418,13 @@ anvil.
    towers from it reaching down. Collect 3 memory **Echoes** (the
    church, the train, the house in Queens), then two one-on-one boss fights in the arena:
    **Deadpool** first, then **Wolverine**. Finish by shattering the **Incursion Core**.
+
+5. **Web of Echoes** (Spider-Verse): go to the **Parker Apartments**, then cure **Doctor
+   Octopus** (Train Yard), **Sandman** (Sand Quarry), **Electro** (Power Station), **the Lizard**
+   (Sewer Lab, down the manhole in the brick kiosk) and finally the **Green Goblin** (Osborn Tower)
+   with two Spider-Men from other worlds at your side. Follow the ➤ on the sidebar to each
+   building: the saga builds it 70–110 blocks ahead of you if there isn't one nearby. Reward:
+   the Amazing and Black & Gold suits, +6 stat points and 3 Echo Cures.
 
 Saga 1 unlocks the rest. Quick Start counts as finishing it, and Settings has an *Unlock
 everything* switch. If you already did an objective before its step comes up (say the symbiote
@@ -369,9 +444,14 @@ bonded with you early), it's ticked off as soon as you get there.
 | Brand New Day piece | `D P D` / ` G `: D = Spider DNA, P = matching Classic piece, G = Diamond |
 | Black Suit piece | Classic piece + 2 Symbiote Samples |
 | Multiverse piece | Brand New Day piece + Incursion Shard + Echo Fragment + Gold Ingot |
+| Echo Cure | Spider DNA + Glowstone Dust + Glass Bottle (shapeless) |
+| Amazing piece | Classic piece + Overcharged Core + Lapis Lazuli |
+| Anti-Venom piece | Classic piece + Symbiote Sample + Echo Cure + White Dye |
+| Black & Gold piece | Brand New Day piece + Echo Fragment + Goblin Tech + 2 Gold Ingots |
 
 **Spider DNA** drops from Altered Spiders. **Symbiote Samples** drop from symbiotes and Venom.
-Wolverine drops **Adamantium Claws** and Deadpool drops a **Katana**.
+Wolverine drops **Adamantium Claws** and Deadpool drops a **Katana**. Curing Electro gives
+**Overcharged Cores** and curing the Goblin gives **Goblin Tech**.
 
 ## Mobs & bosses
 
@@ -406,10 +486,18 @@ dodge it.
 |---|---|
 | Altered Spider | Small, climbs walls; its bite grants powers |
 | Symbiote | Living ooze from the meteor |
-| **Venom** | Boss: tendril pulls, leap slams, a roar at half health. Bells stun him |
-| **Deadpool** | Boss fight 1 (520 health): katana combos with a spinning finisher, gun-kata bursts from both pistols, teleports behind you for a backstab, grenades, dance breaks that leave him open, a chimichanga break to heal. "Maximum Effort" at half health: faster, and a three-hit **teleport combo**. Talks constantly |
-| **Wolverine** | Boss fight 2 (640 health), drops in once Deadpool is down: three-hit claw combos, a low pounce that pins you for a flurry of slashes, leaping slams, blocks with crossed claws and counters, a healing surge when nearly down. Berserker rage at half health with a **claw cyclone** that drags you in |
+| **Venom** | Boss (500 health, 1.5× damage): tendril pulls, leap slams, a spike line through the ground, a web pounce into claw swipes, a shriek, and a devouring grab (hit it 3 times to break free). Rages at half health. Bells stun him |
+| **Deadpool** | Boss fight 1 (680 health): sniper shot down a red laser, katana dash, smoke-bomb vanish, spinning bullet ring, sticky bomb (dodge to shake it off), katana combos with a spinning finisher, gun-kata bursts from both pistols, teleports behind you for a backstab, grenades, dance breaks that leave him open, a chimichanga break to heal. "Maximum Effort" at half health: faster, and a three-hit **teleport combo**. Talks constantly |
+| **Wolverine** | Boss fight 2 (800 health), drops in once Deadpool is down: grab-and-toss, counter stance, berserker charge (into a wall it dazes him), adamantium dive, three-hit claw combos, a low pounce that pins you for a flurry of slashes, leaping slams, blocks with crossed claws and counters, a healing surge when nearly down. Berserker rage at half health with a **claw cyclone** that drags you in |
+| **Doctor Octopus** | Saga 5 (Train Yard): smash, grab-and-throw, debris lob, spin, climb-and-dive; reactor pull later in the fight |
+| **Sandman** | Saga 5 (Sand Quarry): hammer fists, uppercut, sand wave, a sandstorm that blinds you and heals him, burrowing; turns giant below half health |
+| **Electro** | Saga 5 (Power Station): bolts, chain lightning, a lightning dash, shock rings, lightning markers from the sky; hovers later in the fight; water hurts him |
+| **The Lizard** | Saga 5 (Sewer Lab): three-hit claws, tail whip, pounce, roar; regenerates when you stop hitting him; frenzy below half health |
+| **Green Goblin** | Saga 5 finale (Osborn Tower): circles you on his glider throwing pumpkin bombs and razor bats, glider ram, shocks; at 45% the glider breaks and he fights on foot |
 | Incursion Core | Shielded until Wolverine is beaten, then pulses damage at anyone close. Never comes back once destroyed (replay the saga to fight again) |
+
+**Saga 5 villains** are never killed: at 12% health they're subdued for 30 seconds (they
+recover to 35% if you wait too long). Use an **Echo Cure** within 8 blocks to send them home.
 
 **The arena:** one boss at a time, and only while you're on the Incursion saga's boss steps. The
 boss stays inside the arena; leave it (or die) and the boss leaves too, then returns at full
@@ -423,13 +511,15 @@ existing melodies): a main theme while you swing, a dark track for the symbiote,
 in the ruined city, battle music for the bosses and a short fanfare when you finish a saga.
 
 Cutscenes play for the spider bite (the spider sits on the back of your hand for the close-up),
-the meteor, the symbiote bonding, the arrival through the rift and the finale. They use film
-bars, subtitles and camera moves. **Sneak** skips one.
+the meteor, the symbiote bonding, the arrival through the rift, the finale, every boss and
+villain entrance, and the Web of Echoes farewell. They use film bars, subtitles and camera moves,
+and nothing can hurt you while one plays. **Sneak** skips one.
 
 ## Settings (Spider Wheel → More → Settings)
 
 You can toggle the soundtrack, cutscenes, flips & tricks, spider-sense alerts, sky webs,
-auto wall-cling, street crimes, the combat HUD and *Unlock everything*. There's also **Complete
+auto wall-cling, street crimes, the combat HUD, the SPIDER-OS sidebar, new buildings and
+*Unlock everything*. There's also **Complete
 all sagas** (every reward, sagas stay replayable) and a progress reset.
 
 ## Testing notes
@@ -522,8 +612,9 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
 `xp <n>`, `spend <stat> [n]`, `learn <skill>`, `mod <a> <b>`, `gadget <id>`, `sym <id>`,
 `use <ability>`, `aim [range]`, `cdreset`, `focusheal [focus]`, `crime`, `kit`, `hp`, `wheel`, `form`, `suit`,
 `saga <n> [obj]`, `enter`, `exit`, `city`, `cityreset`, `citycheck`, `arena`, `citymobs <allow|block>`, `bond`, `unbond`, `hormone`,
-`hench [variant] [tier]`, `radar`,
-`cine <bite|bond|victory|status>`, `swing`, `release`, `state`, `kb`, `kbmode [set|add|half]`,
+`hench [variant] [tier]`, `radar`, `site <apartment|trainyard|quarry|powerstation|sewerlab|tower|list|clear>`,
+`villain <doc_ock|sandman|electro|lizard|goblin>`, `vdebug [off]` (logs boss and villain moves),
+`cine <bite|bond|victory|farewell|status>`, `swing`, `release`, `state`, `kb`, `kbmode [set|add|half]`,
 `data`, `flush`, `where`, `items`, `entities`.
 
 ## Building from source

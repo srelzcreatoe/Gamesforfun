@@ -6,6 +6,7 @@ import { ammo } from './kit';
 import { direction, foeName, hostilesNear, moveInfo, state, webLength } from './powers';
 import { xpToNext } from './stats';
 import { currentObjective } from './story';
+import { navTarget } from './landmarks';
 import { worn } from './suits';
 import { players, safe, V, valid } from './util';
 
@@ -155,6 +156,11 @@ function soloLines(p: Player): string[] {
     out.push('§e§lMISSION');
     for (const l of wrap2(o.text)) out.push(` §f${l}`);
     if (o.goal > 1) out.push(` §7Progress §f${Math.min(d.prog, o.goal)}§7/${o.goal}`);
+    const nav = navTarget(p, o.kind);
+    if (nav) {
+      const dist = Math.round(V.dist(p.location, nav.at));
+      out.push(fit(` §b➤ ${nav.name} §f${dist}m ${arrow(direction(p, nav.at))}`));
+    }
   }
   if (worn(p).full === 'black' && d.corruption < 100) out.push(`§d§lBOND §r§f${Math.floor(d.corruption)}%`);
   return out;

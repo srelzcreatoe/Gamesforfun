@@ -47,6 +47,25 @@
         "Array.skins[math.clamp(q.property('spidey:variant'), 0, 6)]"
       ]
     },
+    "controller.render.spidey.echo_spider": {
+      "arrays": {
+        "textures": {
+          "Array.skins": [
+            "Texture.v0",
+            "Texture.v1"
+          ]
+        }
+      },
+      "geometry": "Geometry.default",
+      "materials": [
+        {
+          "*": "Material.default"
+        }
+      ],
+      "textures": [
+        "Array.skins[math.clamp(q.property('spidey:variant'), 0, 1)]"
+      ]
+    },
     "controller.render.spidey.web_line": {
       "arrays": {
         "textures": {

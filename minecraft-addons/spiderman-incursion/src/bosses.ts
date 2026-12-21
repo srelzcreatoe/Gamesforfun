@@ -2,7 +2,7 @@ import { Dimension, Entity, EntityDamageCause, Player, system, Vector3, world } 
 import { data } from './data';
 import { CITY_DIM } from './dims';
 import { forgetHench, tickHench } from './enemies';
-import { setVelocity } from './powers';
+import { setVelocity, state } from './powers';
 import {
   effect, healthOf, line, particle, pick, rand, safe, sound, tell, V, valid,
 } from './util';
@@ -21,6 +21,14 @@ interface Brain {
   snack: number;
   snacked: boolean;
   dance: number;
+  /** no new move starts before this tick (the current one is still playing out) */
+  busy: number;
+  /** Wolverine's counter stance */
+  guardUntil: number;
+  /** Venom's devour grab: until when, on whom, and how many hits you've landed to break out */
+  grab: number;
+  grabId: string;
+  grabHits: number;
 }
 
 const brains = new Map<string, Brain>();
@@ -30,9 +38,12 @@ function brain(e: Entity): Brain {
   if (!b) {
     const t = system.currentTick;
     b = { next: { leap: t + 80, gun: t + 60, blink: t + 200, pull: t + 100, roar: t + 40, spawn: t + 60, pulse: t + 80,
-      combo: t + 20, lunge: t + 50, nade: t + 140, dance: t + 300 },
+      combo: t + 20, lunge: t + 50, nade: t + 140, dance: t + 300,
+      toss: t + 60, counter: t + 140, charge: t + 90, dive: t + 170,
+      snipe: t + 120, dash: t + 70, smoke: t + 190, spinshot: t + 150, sticky: t + 210,
+      spikes: t + 60, pounce: t + 100, shriek: t + 220, devour: t + 160 },
       lastHurt: 0, phase: 0, animUntil: 0, leaping: 0, quipAt: t + 300, combo: 0, comboAt: 0, lunging: 0,
-      surged: false, snack: 0, snacked: false, dance: 0 };
+      surged: false, snack: 0, snacked: false, dance: 0, busy: 0, guardUntil: 0, grab: 0, grabId: '', grabHits: 0 };
     brains.set(e.id, b);
   }
   return b;
@@ -145,6 +156,19 @@ const BUFF = 1.6;
  * A guardian arriving for the fight (see the arena in incursion.ts): Wolverine is dropped from the
  * rooftops and lands with a slam, Deadpool takes a bow. Both get a moment before they attack.
  */
+/**
+ * Keeps a boss still and harmless for `ticks` (while an entrance cutscene plays): no moves start,
+ * it can't walk, and its punches do nothing.
+ */
+export function holdBoss(e: Entity, ticks: number) {
+  const b = brain(e);
+  const t = system.currentTick;
+  b.busy = Math.max(b.busy, t + ticks);
+  for (const k of Object.keys(b.next)) b.next[k] = Math.max(b.next[k], t + ticks);
+  effect(e, 'slowness', ticks, 255, false);
+  effect(e, 'weakness', ticks, 9, false);
+}
+
 export function bossEntrance(e: Entity) {
   const b = brain(e);
   const t = system.currentTick;
@@ -183,6 +207,105 @@ function strike(e: Entity, target: Player, dmg: number, reach: number, push: num
   particle(e.dimension, fx, at);
   particle(e.dimension, 'spidey:hit_spark', at);
   return true;
+}
+
+/** Logs each special move as it starts (scriptevent spidey:vdebug). */
+export const bdebug = { on: false };
+
+/** Venom hits this much harder than its base numbers (it's meant to out-muscle every suit). */
+const VBUFF = 1.5;
+
+function ready(b: Brain, key: string, t: number): boolean {
+  return t > (b.next[key] ?? 0);
+}
+
+/** Puts a move on cooldown: `base` ticks plus up to 30% more, scaled by `mult` (rage phases go faster). */
+function cool(b: Brain, key: string, base: number, mult = 1) {
+  if (bdebug.on) console.warn(`[spidey] boss move ${key}`);
+  b.next[key] = system.currentTick + Math.floor((base + rand(0, base * 0.3)) * mult);
+}
+
+function hurt(e: Entity, p: Player, dmg: number) {
+  safe(() => p.applyDamage(dmg, { cause: EntityDamageCause.entityAttack, damagingEntity: e }));
+}
+
+function flatTo(from: Vector3, to: Vector3): Vector3 {
+  return V.norm({ x: to.x - from.x, y: 0, z: to.z - from.z });
+}
+
+function playersNear(dim: Dimension, at: Vector3, r: number): Player[] {
+  return safe(() => dim.getPlayers({ location: at, maxDistance: r }), []) ?? [];
+}
+
+/** The warning before a big hit: a red ring where it lands and a rising tone. */
+function telegraph(dim: Dimension, at: Vector3, pitch = 1) {
+  particle(dim, 'spidey:telegraph', V.add(at, { x: 0, y: 0.1, z: 0 }));
+  sound(dim, 'spidey.sense', at, 0.8, pitch);
+}
+
+/** A red dotted line along the floor where a rush or a spike line is about to go. */
+function dangerLine(dim: Dimension, from: Vector3, dir: Vector3, len: number) {
+  for (let k = 1; k <= len; k++) particle(dim, 'spidey:sense_danger', V.add(from, { x: dir.x * k, y: 0.25, z: dir.z * k }));
+}
+
+/** The floor under a spot (the spot itself if nothing solid is within 12 blocks). */
+function groundAt(dim: Dimension, at: Vector3): Vector3 {
+  for (let dy = 0; dy < 12; dy++) {
+    const b = safe(() => dim.getBlock({ x: at.x, y: at.y - dy - 0.5, z: at.z }));
+    if (b && !b.isAir && !b.isLiquid) return { x: at.x, y: Math.floor(at.y - dy - 0.5) + 1, z: at.z };
+  }
+  return at;
+}
+
+/** True while the player is in the middle of a dodge (their dodge i-frames). */
+function dodging(p: Player): boolean {
+  return safe(() => state(p).invulnUntil > system.currentTick, false) ?? false;
+}
+
+/**
+ * Rushes `e` in a straight, flat line: `steps` ticks of `stride` blocks. Each player in `reach`
+ * is hit once. It steps up and down single blocks, stops at the edge of a real drop, and stops
+ * (calling `wall`) when it runs into something.
+ */
+function rush(e: Entity, dir: Vector3, steps: number, stride: number, reach: number,
+  hit: (p: Player) => void, wall?: () => void, fx = 'spidey:trail') {
+  const dim = e.dimension;
+  const done = new Set<string>();
+  let stopped = false;
+  for (let i = 0; i < steps; i++) {
+    system.runTimeout(() => {
+      if (stopped || !valid(e)) return;
+      let next = V.add(e.location, { x: dir.x * stride, y: 0, z: dir.z * stride });
+      const below = safe(() => dim.getBlock({ x: next.x, y: next.y - 0.5, z: next.z }));
+      if (below && below.isAir) {
+        // a one-block step down is fine; a real drop (a ledge, a roof edge) ends the rush
+        const deeper = safe(() => dim.getBlock({ x: next.x, y: next.y - 1.5, z: next.z }));
+        if (!deeper || deeper.isAir) {
+          stopped = true;
+          return;
+        }
+        next = V.add(next, { x: 0, y: -1, z: 0 });
+      }
+      const face = V.add(next, { x: dir.x * 3, y: 1.4, z: dir.z * 3 });
+      let ok = safe(() => e.tryTeleport(next, { checkForBlocks: true, keepVelocity: false, facingLocation: face }));
+      if (!ok) {
+        next = V.add(next, { x: 0, y: 1, z: 0 });
+        ok = safe(() => e.tryTeleport(next, { checkForBlocks: true, keepVelocity: false, facingLocation: face }));
+      }
+      if (!ok) {
+        stopped = true;
+        wall?.();
+        return;
+      }
+      particle(dim, fx, V.add(next, { x: 0, y: 1, z: 0 }));
+      particle(dim, 'spidey:smoke', V.add(next, { x: 0, y: 0.1, z: 0 }));
+      for (const p of playersNear(dim, next, reach + 1)) {
+        if (done.has(p.id) || V.dist(p.location, next) > reach) continue;
+        done.add(p.id);
+        hit(p);
+      }
+    }, i);
+  }
 }
 
 // ------------------------------------------------------------------ Wolverine
@@ -274,6 +397,14 @@ function tickWolverine(e: Entity) {
     }
     return;
   }
+  // counter stance: he just turns to face you, claws crossed (onBossHurt does the counter)
+  if (b.guardUntil > t) {
+    pressOn(e, target, 0);
+    if (t % 6 === 0) particle(e.dimension, 'spidey:hit_spark', V.add(e.location, { x: 0, y: 1.4, z: 0 }));
+    return;
+  }
+  if (t < b.busy) return;
+  if (wolverineSpecials(e, b, target, dist, t, berserk, dmg)) return;
   // berserker cyclone: spins through everything around him and drags you in
   if (berserk && dist < 7 && t > (b.next.cyclone ?? 0)) {
     b.next.cyclone = t + 160 + Math.floor(rand(0, 60));
@@ -324,6 +455,131 @@ function tickWolverine(e: Entity) {
     sound(e.dimension, 'spidey.snikt', e.location, 2, rand(0.9, 1.1));
     leap(e, b, target.location);
   }
+}
+
+
+/**
+ * Wolverine's heavier moves, each on its own cooldown (shorter when he's berserk):
+ * grab-and-toss, a counter stance, a berserker charge you can sidestep, and an adamantium dive.
+ */
+function wolverineSpecials(e: Entity, b: Brain, target: Player, dist: number, t: number, berserk: boolean, dmg: number): boolean {
+  const dim = e.dimension;
+  const cd = berserk ? 0.7 : 1;
+  // grab and toss: right up close he grabs you and throws you across the street
+  if (dist < 2.6 && ready(b, 'toss', t)) {
+    cool(b, 'toss', 220, cd);
+    b.busy = t + 24;
+    anim(e, b, A_THROW, 20);
+    sound(dim, 'spidey.snikt', e.location, 1.2, 0.8);
+    system.runTimeout(() => {
+      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 3.2 || dodging(target)) return;
+      effect(target, 'slowness', 14, 6, true);
+      hurt(e, target, 4 * dmg);
+      particle(dim, 'spidey:hit_spark', V.add(target.location, { x: 0, y: 1.2, z: 0 }));
+      say(e, '§eWolverine:', pick(['Outta my face!', 'Fly, bug!', 'Up ya go, bub.']));
+      system.runTimeout(() => {
+        if (!valid(e) || !valid(target)) return;
+        const f = flatTo(e.location, target.location);
+        setVelocity(target, { x: f.x * 1.7, y: 0.75, z: f.z * 1.7 });
+        sound(dim, 'spidey.whoosh', target.location, 1.2, 0.8);
+        particle(dim, 'spidey:impact_flash', V.add(target.location, { x: 0, y: 1, z: 0 }));
+      }, 8);
+    }, 6);
+    return true;
+  }
+  // counter stance: after you've been hitting him, he waits for your next swing
+  if (dist < 6 && t - b.lastHurt < 60 && ready(b, 'counter', t)) {
+    cool(b, 'counter', 280, cd);
+    b.guardUntil = t + 34;
+    b.busy = t + 36;
+    anim(e, b, A_GUARD, 34);
+    sound(dim, 'spidey.snikt', e.location, 1.5, 1.7);
+    say(e, '§eWolverine:', pick(['Go on. Take a swing.', 'C\'mon, kid. Hit me.', 'I\'m waitin\'.']));
+    return true;
+  }
+  // berserker charge: a roar, then a straight rush. Sidestep it; into a wall, it dazes him.
+  if (dist > 6 && dist < 16 && ready(b, 'charge', t)) {
+    cool(b, 'charge', 220, cd);
+    b.busy = t + 36;
+    const dir = flatTo(e.location, target.location);
+    anim(e, b, A_ROAR, 14);
+    sound(dim, 'spidey.roar', e.location, 2, 1.2);
+    dangerLine(dim, e.location, dir, Math.min(18, Math.ceil(dist) + 4));
+    system.runTimeout(() => {
+      if (!valid(e)) return;
+      anim(e, b, A_LUNGE, 16);
+      sound(dim, 'spidey.whoosh', e.location, 1.6, 0.7);
+      rush(e, dir, 16, 1.25, 1.9, p => {
+        hurt(e, p, 7 * dmg);
+        setVelocity(p, { x: dir.x * 1.2, y: 0.85, z: dir.z * 1.2 });
+        particle(dim, 'spidey:impact_flash', V.add(p.location, { x: 0, y: 1, z: 0 }));
+        sound(dim, 'spidey.heavy_impact', p.location, 1.6, 0.9);
+      }, () => {
+        if (!valid(e)) return;
+        safe(() => e.setDynamicProperty('spidey:stun', system.currentTick + 40));
+        anim(e, b, 4, 40);
+        particle(dim, 'spidey:shockwave', e.location);
+        sound(dim, 'spidey.heavy_impact', e.location, 1.6, 0.6);
+        say(e, '§eWolverine:', 'Ow. Who put a wall there?');
+      }, 'spidey:claw_slash');
+    }, 14);
+    return true;
+  }
+  // adamantium dive: straight up, a red ring where you stand, then down claws-first
+  if (dist > 5 && dist < 20 && ready(b, 'dive', t)) {
+    cool(b, 'dive', 300, cd);
+    b.busy = t + 42;
+    say(e, '§eWolverine:', pick(['Heads up, bub!', 'Look out below!']));
+    anim(e, b, 1, 26);
+    sound(dim, 'spidey.snikt', e.location, 2, 0.8);
+    safe(() => e.applyImpulse({ x: 0, y: 1.5, z: 0 }));
+    system.runTimeout(() => {
+      if (!valid(e) || !valid(target)) return;
+      const spot = groundAt(dim, target.location);
+      for (let i = 0; i < 4; i++) system.runTimeout(() => telegraph(dim, spot, 1 + i * 0.15), i * 4);
+      system.runTimeout(() => {
+        if (!valid(e)) return;
+        line(dim, 'spidey:claw_slash', V.add(e.location, { x: 0, y: 1, z: 0 }), V.add(spot, { x: 0, y: 1, z: 0 }), 1.2, 20);
+        if (!safe(() => e.tryTeleport(spot, { checkForBlocks: true, keepVelocity: false }))) return;
+        anim(e, b, 5, 12);
+        particle(dim, 'spidey:shockwave', spot);
+        particle(dim, 'spidey:impact_flash', V.add(spot, { x: 0, y: 0.6, z: 0 }));
+        sound(dim, 'spidey.heavy_impact', spot, 2, 0.7);
+        sound(dim, 'spidey.slash', spot, 1.6, 0.8);
+        for (let k = 0; k < 10; k++) {
+          const a = (k / 10) * Math.PI * 2;
+          particle(dim, 'spidey:claw_slash', V.add(spot, { x: Math.cos(a) * 2.4, y: 0.6, z: Math.sin(a) * 2.4 }));
+        }
+        for (const p of playersNear(dim, spot, 3.4)) {
+          hurt(e, p, 9 * dmg);
+          effect(p, 'wither', 60, 0);
+          const away = flatTo(spot, p.location);
+          setVelocity(p, { x: away.x, y: 0.6, z: away.z });
+        }
+      }, 16);
+    }, 10);
+    return true;
+  }
+  return false;
+}
+
+/** The counter from Wolverine's stance: he shrugs off your hit and answers with a rising slash. */
+function wolverineCounter(e: Entity, b: Brain, p: Player) {
+  const dim = e.dimension;
+  b.guardUntil = 0;
+  b.busy = system.currentTick + 16;
+  if (bdebug.on) console.warn('[spidey] boss move counter-hit');
+  if (V.dist(e.location, p.location) > 3.5) {
+    const to = V.add(p.location, V.mul(flatTo(p.location, e.location), 1.5));
+    particle(dim, 'spidey:trail', V.add(e.location, { x: 0, y: 1, z: 0 }));
+    safe(() => e.tryTeleport(to, { checkForBlocks: true, keepVelocity: false, facingLocation: p.location }));
+  }
+  anim(e, b, A_UPPER, 10);
+  sound(dim, 'spidey.snikt', e.location, 1.6, 1.4);
+  sound(dim, 'spidey.heavy_impact', e.location, 1.2, 1.1);
+  if (strike(e, p, 7 * BUFF * (b.phase ? 1.4 : 1), 4.5, 0.6, 0.85, 'spidey:claw_slash')) effect(p, 'wither', 60, 0);
+  safe(() => p.onScreenDisplay.setTitle(' ', { subtitle: '§6COUNTERED', fadeInDuration: 0, stayDuration: 20, fadeOutDuration: 6 }));
+  say(e, '§eWolverine:', pick(['Too slow.', 'Nice try, kid.', 'Read ya like a book.']));
 }
 
 // ------------------------------------------------------------------ Deadpool
@@ -425,6 +681,8 @@ function tickDeadpool(e: Entity) {
     }
     return;
   }
+  if (t < b.busy) return;
+  if (deadpoolSpecials(e, b, target, dist, t, cd)) return;
   // teleport behind you, then a backstab
   if (t > b.next.blink && dist < 24 && dist > 3) {
     b.next.blink = t + Math.floor((160 + rand(0, 80)) * cd);
@@ -486,6 +744,190 @@ function tickDeadpool(e: Entity) {
   }
 }
 
+
+/** Fires one of Deadpool's pistol bullets from `from` along `dir`. */
+function fireBullet(e: Entity, from: Vector3, dir: Vector3, speed = 2.4, spread = 1.5) {
+  const bullet = safe(() => e.dimension.spawnEntity('spidey:bullet', V.add(from, V.mul(dir, 0.9))));
+  const proj = bullet && safe(() => bullet.getComponent('minecraft:projectile'));
+  if (proj) {
+    proj.owner = e;
+    proj.shoot(V.mul(dir, speed), { uncertainty: spread });
+  }
+  particle(e.dimension, 'spidey:muzzle', V.add(from, V.mul(dir, 0.7)));
+  sound(e.dimension, 'spidey.gunshot', from, 1.3, rand(0.9, 1.2));
+}
+
+/**
+ * Deadpool's extra moves, each on its own cooldown (shorter at Maximum Effort): a sniper shot
+ * down a red laser, a katana dash, a smoke-bomb vanish, a spinning bullet ring and a sticky bomb.
+ */
+function deadpoolSpecials(e: Entity, b: Brain, target: Player, dist: number, t: number, cd: number): boolean {
+  const dim = e.dimension;
+  // sniper: a red laser tracks you, locks for a moment (move!), then one heavy shot down the line
+  if (dist > 12 && dist < 40 && ready(b, 'snipe', t)) {
+    cool(b, 'snipe', 340, cd);
+    b.busy = t + 40;
+    anim(e, b, A_GUNS, 38);
+    say(e, '§cDeadpool:', pick(['Sniper mode. Hold still, this is a one-take shot.', 'Red dot means you\'re special!']));
+    let aim = V.add(target.location, { x: 0, y: 1, z: 0 });
+    const muzzle = () => V.add(e.location, { x: 0, y: 1.5, z: 0 });
+    for (let i = 0; i <= 30; i += 2) {
+      system.runTimeout(() => {
+        if (!valid(e)) return;
+        if (i < 22 && valid(target)) aim = V.add(target.location, { x: 0, y: 1, z: 0 });
+        const from = muzzle();
+        const dir = V.norm(V.sub(aim, from));
+        line(dim, 'spidey:sense_danger', from, V.add(from, V.mul(dir, Math.min(42, V.dist(from, aim) + 3))), 0.7, 64);
+        if (i === 22) sound(dim, 'spidey.sense', from, 1.4, 2);
+        safe(() => e.teleport(e.location, { facingLocation: aim }));
+      }, i);
+    }
+    system.runTimeout(() => {
+      if (!valid(e)) return;
+      const from = muzzle();
+      const dir = V.norm(V.sub(aim, from));
+      const block = safe(() => dim.getBlockFromRay(from, dir, { maxDistance: 45, includePassableBlocks: false }));
+      const reach = block ? V.dist(from, block.block.location) : 45;
+      line(dim, 'spidey:trail', from, V.add(from, V.mul(dir, reach)), 0.6, 80);
+      particle(dim, 'spidey:muzzle', V.add(from, V.mul(dir, 0.8)));
+      sound(dim, 'spidey.gunshot', from, 3, 0.55);
+      sound(dim, 'spidey.heavy_impact', from, 1.2, 1.6);
+      for (const p of playersNear(dim, from, 46)) {
+        const rel = V.sub(V.add(p.location, { x: 0, y: 1, z: 0 }), from);
+        const along = V.dot(rel, dir);
+        if (along < 0 || along > reach) continue;
+        if (V.len(V.sub(rel, V.mul(dir, along))) > 1.1) continue;
+        hurt(e, p, 7 * BUFF);
+        setVelocity(p, { x: dir.x * 0.8, y: 0.3, z: dir.z * 0.8 });
+        particle(dim, 'spidey:impact_flash', V.add(p.location, { x: 0, y: 1, z: 0 }));
+      }
+    }, 32);
+    return true;
+  }
+  // katana dash: a flash of steel straight through you and out the other side
+  if (dist > 4 && dist < 12 && ready(b, 'dash', t)) {
+    cool(b, 'dash', 180, cd);
+    b.busy = t + 22;
+    const dir = flatTo(e.location, target.location);
+    const total = dist + 3;
+    anim(e, b, A_LUNGE, 14);
+    sound(dim, 'spidey.snikt', e.location, 1.4, 1.8);
+    dangerLine(dim, e.location, dir, Math.ceil(total));
+    system.runTimeout(() => {
+      if (!valid(e)) return;
+      if (Math.random() < 0.4) say(e, '§cDeadpool:', pick(['Zoom zoom!', 'Swish! Did it look cool? Tell me it looked cool.']));
+      sound(dim, 'spidey.whoosh', e.location, 1.5, 1.2);
+      rush(e, dir, 6, total / 6, 1.8, p => {
+        hurt(e, p, 6 * BUFF);
+        effect(p, 'wither', 40, 0);
+        sound(dim, 'spidey.slash', p.location, 1.4, 1.1);
+      }, undefined, 'spidey:katana_slash');
+      system.runTimeout(() => valid(e) && anim(e, b, A_SLASH, 8), 6);
+    }, 8);
+    return true;
+  }
+  // smoke bomb: a cloud, he vanishes, and then he's behind you
+  if (dist < 7 && ready(b, 'smoke', t)) {
+    cool(b, 'smoke', 320, cd);
+    b.busy = t + 40;
+    say(e, '§cDeadpool:', pick(['Ninja vanish!', 'Smoke bomb! Very ninja. Much stealth.']));
+    sound(dim, 'spidey.web_bomb', e.location, 1.5, 0.5);
+    for (let i = 0; i < 14; i++) {
+      particle(dim, 'spidey:smoke', V.add(e.location, { x: rand(-2.5, 2.5), y: rand(0.2, 2.2), z: rand(-2.5, 2.5) }));
+    }
+    for (const p of playersNear(dim, e.location, 6)) {
+      effect(p, 'blindness', 50, 0);
+      effect(p, 'slowness', 30, 0);
+    }
+    effect(e, 'invisibility', 40, 0);
+    system.runTimeout(() => {
+      if (!valid(e)) return;
+      safe(() => e.removeEffect('invisibility'));
+      if (!valid(target)) return;
+      const back = V.norm({ x: target.getViewDirection().x, y: 0, z: target.getViewDirection().z });
+      const behind = V.sub(target.location, V.mul(back, 2));
+      if (safe(() => e.tryTeleport(behind, { checkForBlocks: true, keepVelocity: false, facingLocation: target.location }))) {
+        particle(dim, 'spidey:smoke', V.add(behind, { x: 0, y: 1, z: 0 }));
+        sound(dim, 'spidey.teleport', behind, 1.2, 1.5);
+        say(e, '§cDeadpool:', 'Surprise!');
+        b.combo = 1;
+        b.comboAt = system.currentTick + 4;
+      }
+    }, 30);
+    return true;
+  }
+  // bullet ballet: a full spin, both pistols blazing in a ring
+  if (dist < 10 && ready(b, 'spinshot', t)) {
+    cool(b, 'spinshot', 260, cd);
+    b.busy = t + 32;
+    say(e, '§cDeadpool:', pick(['Bullet ballet!', 'Everybody get down! ...Or up. Up works.']));
+    anim(e, b, A_SPIN, 28);
+    for (let i = 0; i < 16; i++) {
+      system.runTimeout(() => {
+        if (!valid(e)) return;
+        const a = i * (Math.PI / 4) + i * 0.2;
+        const dir = { x: Math.cos(a), y: 0, z: Math.sin(a) };
+        fireBullet(e, V.add(e.location, { x: 0, y: 1.4, z: 0 }), dir, 2.2, 1);
+      }, 4 + Math.floor(i * 1.5));
+    }
+    return true;
+  }
+  // sticky bomb: it sticks to you and beeps. Dodge to shake it off before it goes off.
+  if (dist > 4 && dist < 18 && ready(b, 'sticky', t)) {
+    cool(b, 'sticky', 300, cd);
+    b.busy = t + 16;
+    anim(e, b, A_THROW, 12);
+    say(e, '§cDeadpool:', pick(['Sticky bomb! It\'s like a hug, but it explodes.', 'Catch!']));
+    const from = V.add(e.location, { x: 0, y: 1.8, z: 0 });
+    for (let i = 1; i <= 10; i++) {
+      system.runTimeout(() => {
+        if (!valid(target)) return;
+        const k = i / 10;
+        const to = V.add(target.location, { x: 0, y: 1.1, z: 0 });
+        particle(dim, 'spidey:grenade', V.add(V.lerp(from, to, k), { x: 0, y: Math.sin(k * Math.PI) * 2.5, z: 0 }));
+      }, i);
+    }
+    let stuck = true;
+    let pos = target.location;
+    system.runTimeout(() => {
+      if (!valid(target)) return;
+      if (dodging(target)) stuck = false;
+      pos = target.location;
+      safe(() => target.onScreenDisplay.setTitle(' ', { subtitle: stuck ? '§cSTICKY BOMB! §7Dodge!' : '§aDodged!', fadeInDuration: 0, stayDuration: 30, fadeOutDuration: 6 }));
+    }, 10);
+    for (let k = 12; k <= 50; k += 3) {
+      system.runTimeout(() => {
+        if (valid(target) && stuck) {
+          if (dodging(target)) {
+            stuck = false;
+            sound(dim, 'spidey.whoosh', target.location, 1, 1.6);
+            safe(() => target.onScreenDisplay.setTitle(' ', { subtitle: '§aShook it off!', fadeInDuration: 0, stayDuration: 16, fadeOutDuration: 6 }));
+          } else {
+            pos = target.location;
+          }
+        }
+        particle(dim, 'spidey:grenade', V.add(pos, { x: 0, y: stuck ? 1.1 : 0.15, z: 0 }));
+        sound(dim, 'spidey.sense', pos, 0.6, 1 + (k - 12) / 30);
+      }, k);
+    }
+    system.runTimeout(() => {
+      const at = V.add(pos, { x: 0, y: 0.5, z: 0 });
+      particle(dim, 'spidey:shockwave', pos);
+      particle(dim, 'spidey:impact_flash', at);
+      particle(dim, 'spidey:smoke', at);
+      sound(dim, 'spidey.heavy_impact', pos, 2, 0.6);
+      for (const p of playersNear(dim, pos, 3.2)) {
+        if (dodging(p)) continue;
+        hurt(e, p, 5 * BUFF);
+        const away = flatTo(pos, p.location);
+        setVelocity(p, { x: away.x * 0.6, y: 0.8, z: away.z * 0.6 });
+      }
+    }, 52);
+    return true;
+  }
+  return false;
+}
+
 /** A thrown grenade: it arcs to `to`, blinks, and goes off (hurts players, breaks no blocks). */
 function grenade(e: Entity, to: Vector3) {
   const dim = e.dimension;
@@ -533,18 +975,29 @@ function tickVenom(e: Entity) {
     }
     for (const p of safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 48 }), []) ?? []) {
       safe(() => p.sendMessage('§8Venom:§f "WE ARE NOT FINISHED WITH YOU."'));
+      safe(() => p.onScreenDisplay.setTitle(' ', { subtitle: '§8Venom §lRAGES', fadeInDuration: 5, stayDuration: 40, fadeOutDuration: 10 }));
     }
+    effect(e, 'speed', 99999, 1, false);
+    effect(e, 'strength', 99999, 1, false);
+  }
+  const rage = b.phase === 1;
+  if (rage && t % 8 === 0) particle(e.dimension, 'spidey:goo_spiral', V.add(e.location, { x: 0, y: 0.2, z: 0 }));
+  if (b.grab) {
+    devourTick(e, b, t, rage);
+    return;
   }
   if (b.leaping) {
     if (t - b.leaping > 6 && safe(() => e.isOnGround)) {
       b.leaping = 0;
-      slam(e, b, 7, 4);
+      slam(e, b, 7 * VBUFF * (rage ? 1.3 : 1), 4);
     }
     return;
   }
+  if (t < b.busy) return;
+  if (venomSpecials(e, b, target, dist, t, rage)) return;
   // tendril grab: yank the player in
   if (t > b.next.pull && dist > 5 && dist < 18) {
-    b.next.pull = t + 120 + Math.floor(rand(0, 60));
+    b.next.pull = t + Math.floor((120 + rand(0, 60)) * (rage ? 0.7 : 1));
     anim(e, b, 3, 16);
     sound(e.dimension, 'spidey.symbiote', e.location, 2, 0.8);
     for (let i = 0; i < 6; i++) {
@@ -564,6 +1017,139 @@ function tickVenom(e: Entity) {
     b.next.leap = t + 140 + Math.floor(rand(0, 60));
     sound(e.dimension, 'spidey.roar', e.location, 1.5, 1.1);
     leap(e, b, target.location, 1.1);
+  }
+}
+
+
+/**
+ * Venom's moves, each on its own cooldown (shorter in its rage phase): a line of spikes through
+ * the street, a web pounce into a two-claw combo, a shriek, and a devouring grab you have to
+ * punch your way out of.
+ */
+function venomSpecials(e: Entity, b: Brain, target: Player, dist: number, t: number, rage: boolean): boolean {
+  const dim = e.dimension;
+  const cd = rage ? 0.7 : 1;
+  const dmg = VBUFF * (rage ? 1.3 : 1);
+  // devour: grabbed right up close (hit it three times to break free)
+  if (dist < 2.8 && ready(b, 'devour', t)) {
+    cool(b, 'devour', 320, cd);
+    b.grab = t + 50;
+    b.grabId = target.id;
+    b.grabHits = 0;
+    b.busy = t + 54;
+    anim(e, b, 3, 50);
+    sound(dim, 'spidey.symbiote', e.location, 2, 0.6);
+    sound(dim, 'spidey.hiss', e.location, 1.6, 0.8);
+    say(e, '§8Venom:', pick(['WE ARE SO... HUNGRY.', 'Mmm. Brave little spider.', 'WE WILL EAT YOUR WEBS FIRST.']));
+    safe(() => target.onScreenDisplay.setTitle(' ', { subtitle: '§fHit Venom to break free!', fadeInDuration: 0, stayDuration: 40, fadeOutDuration: 6 }));
+    return true;
+  }
+  // spike line: tendrils burst out of the ground in a line toward you (sidestep it)
+  if (dist > 2.5 && dist < 14 && ready(b, 'spikes', t)) {
+    cool(b, 'spikes', 150, cd);
+    b.busy = t + 28;
+    anim(e, b, 5, 12);
+    sound(dim, 'spidey.rumble', e.location, 1.5, 0.7);
+    sound(dim, 'spidey.symbiote', e.location, 1.5, 0.9);
+    const dir = flatTo(e.location, target.location);
+    const start = e.location;
+    dangerLine(dim, start, dir, 14);
+    const done = new Set<string>();
+    for (let k = 1; k <= 11; k++) {
+      system.runTimeout(() => {
+        const at = V.add(start, { x: dir.x * k * 1.3, y: 0, z: dir.z * k * 1.3 });
+        particle(dim, 'spidey:tendril', V.add(at, { x: 0, y: 0.2, z: 0 }));
+        particle(dim, 'spidey:goo', V.add(at, { x: 0, y: 0.9, z: 0 }));
+        if (k % 3 === 0) particle(dim, 'spidey:shockwave_dark', at);
+        if (k % 2 === 0) sound(dim, 'spidey.tendril', at, 0.9, rand(0.8, 1.1));
+        for (const p of playersNear(dim, at, 2.6)) {
+          if (done.has(p.id)) continue;
+          if (Math.hypot(p.location.x - at.x, p.location.z - at.z) > 1.6 || Math.abs(p.location.y - at.y) > 2.5) continue;
+          done.add(p.id);
+          hurt(e, p, 5 * dmg);
+          setVelocity(p, { x: dir.x * 0.3, y: 0.85, z: dir.z * 0.3 });
+          particle(dim, 'spidey:hit_spark_dark', V.add(p.location, { x: 0, y: 1, z: 0 }));
+        }
+      }, 4 + k * 2);
+    }
+    return true;
+  }
+  // web pounce: a black web line to you, it zips in and rakes you twice
+  if (dist > 7 && dist < 22 && ready(b, 'pounce', t)) {
+    cool(b, 'pounce', 180, cd);
+    b.busy = t + 32;
+    anim(e, b, 3, 10);
+    sound(dim, 'spidey.thwip', e.location, 1.4, 0.6);
+    for (let i = 0; i < 5; i++) {
+      system.runTimeout(() => {
+        if (!valid(e) || !valid(target)) return;
+        line(dim, 'spidey:web_dot_dark', V.add(e.location, { x: 0, y: 2.2, z: 0 }), V.add(target.location, { x: 0, y: 1, z: 0 }), 0.45, 60);
+      }, i * 2);
+    }
+    system.runTimeout(() => {
+      if (!valid(e) || !valid(target)) return;
+      const dir = flatTo(e.location, target.location);
+      const d = Math.hypot(target.location.x - e.location.x, target.location.z - e.location.z);
+      anim(e, b, A_LUNGE, 8);
+      sound(dim, 'spidey.zip', e.location, 1.4, 0.7);
+      rush(e, dir, 5, Math.max(0, (d - 1.8) / 5), 0, () => undefined, undefined, 'spidey:hit_spark_dark');
+      for (let i = 0; i < 2; i++) {
+        system.runTimeout(() => {
+          if (!valid(e) || !valid(target)) return;
+          anim(e, b, A_SLASH, 6);
+          sound(dim, 'spidey.slash', e.location, 1.4, 0.7 + i * 0.1);
+          strike(e, target, 4 * dmg, 3.6, 0.4, i ? 0.6 : 0.15, 'spidey:claw_slash');
+        }, 7 + i * 6);
+      }
+    }, 9);
+    return true;
+  }
+  // shriek: a deafening roar that blasts you back and leaves you reeling
+  if (dist < 8 && ready(b, 'shriek', t)) {
+    cool(b, 'shriek', 300, cd);
+    b.busy = t + 30;
+    anim(e, b, 2, 30);
+    sound(dim, 'spidey.roar', e.location, 3, 0.55);
+    sound(dim, 'spidey.hiss', e.location, 2, 0.7);
+    for (let i = 0; i < 3; i++) system.runTimeout(() => valid(e) && particle(dim, 'spidey:shockwave_dark', e.location), i * 4);
+    for (const p of playersNear(dim, e.location, 8)) {
+      hurt(e, p, 3 * dmg);
+      const away = flatTo(e.location, p.location);
+      setVelocity(p, { x: away.x * 1.3, y: 0.5, z: away.z * 1.3 });
+      effect(p, 'nausea', 80, 0);
+      effect(p, 'slowness', 40, 1);
+    }
+    return true;
+  }
+  return false;
+}
+
+/** While Venom holds you: you're pinned in front of it and bitten until you break out or it throws you. */
+function devourTick(e: Entity, b: Brain, t: number, rage: boolean) {
+  const dim = e.dimension;
+  const p = safe(() => world.getEntity(b.grabId)) as Player | undefined;
+  const f = safe(() => flatTo(e.location, V.add(e.location, e.getViewDirection())), { x: 0, y: 0, z: 1 }) ?? { x: 0, y: 0, z: 1 };
+  if (!p || !valid(p) || V.dist(p.location, e.location) > 7 || t >= b.grab) {
+    // time's up: it hurls you away
+    b.grab = 0;
+    anim(e, b, A_THROW, 10);
+    if (p && valid(p) && V.dist(p.location, e.location) <= 7) {
+      hurt(e, p, 4 * VBUFF);
+      setVelocity(p, { x: f.x * 1.4, y: 0.6, z: f.z * 1.4 });
+      sound(dim, 'spidey.whoosh', p.location, 1.2, 0.7);
+    }
+    return;
+  }
+  if (t % 2 === 0) {
+    const at = V.add(e.location, { x: f.x * 1.7, y: 1.2, z: f.z * 1.7 });
+    safe(() => p.teleport(at, { facingLocation: V.add(e.location, { x: 0, y: 2.4, z: 0 }) }));
+  }
+  if ((b.grab - t) % 12 === 0) {
+    hurt(e, p, 3 * VBUFF * (rage ? 1.3 : 1));
+    heal(e, 8);
+    particle(dim, 'spidey:goo', V.add(p.location, { x: 0, y: 1.2, z: 0 }));
+    particle(dim, 'spidey:hit_spark_dark', V.add(p.location, { x: 0, y: 1.2, z: 0 }));
+    sound(dim, 'spidey.hiss', e.location, 1.4, rand(0.8, 1));
   }
 }
 
@@ -658,6 +1244,26 @@ export function onBossHurt(e: Entity, attacker?: Entity, amount = 0) {
   const b = brain(e);
   b.lastHurt = system.currentTick;
   const fromPlayer = attacker?.typeId === 'minecraft:player';
+  if (e.typeId === 'spidey:wolverine' && fromPlayer && amount > 0 && b.guardUntil > system.currentTick) {
+    // caught in the counter stance: the hit glances off and he answers
+    heal(e, amount);
+    wolverineCounter(e, b, attacker as Player);
+    return;
+  }
+  if (e.typeId === 'spidey:venom' && fromPlayer && b.grab && attacker!.id === b.grabId) {
+    b.grabHits++;
+    particle(e.dimension, 'spidey:hit_spark', V.add(e.location, { x: 0, y: 2, z: 0 }));
+    if (b.grabHits >= 3) {
+      b.grab = 0;
+      if (bdebug.on) console.warn('[spidey] boss move broke-free');
+      safe(() => e.setDynamicProperty('spidey:stun', system.currentTick + 40));
+      anim(e, b, 4, 40);
+      sound(e.dimension, 'spidey.roar', e.location, 1.6, 1.4);
+      const away = flatTo(e.location, attacker!.location);
+      setVelocity(attacker as Player, { x: away.x * 0.8, y: 0.4, z: away.z * 0.8 });
+      safe(() => (attacker as Player).onScreenDisplay.setTitle(' ', { subtitle: '§aBroke free!', fadeInDuration: 0, stayDuration: 20, fadeOutDuration: 6 }));
+    }
+  }
   if (e.typeId === 'spidey:wolverine' && fromPlayer && amount > 0 && !b.combo && !b.lunging && !b.leaping && !stunned(e)) {
     // blocks with crossed claws (more often when calm), then counters
     const facing = V.dot(V.norm(V.sub(attacker!.location, e.location)), e.getViewDirection()) > 0.3;

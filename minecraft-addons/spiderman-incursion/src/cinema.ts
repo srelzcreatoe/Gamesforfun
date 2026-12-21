@@ -204,7 +204,10 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
       psound(pl, 'spidey.heartbeat', 1, 1.1);
       particle(pl.dimension, 'spidey:dna', hand);
     } },
-    { at: 28, run: (pl) => camAt(pl, orbit(chest, yaw, 25, 2.4, 0.4), chest, 0.01) },
+    { at: 28, run: (pl) => {
+      camAt(pl, orbit(chest, yaw, 25, 2.4, 0.4), chest, 0.01);
+      psound(pl, 'spidey.cine_whoosh', 0.8, 1.1);
+    } },
     { at: 30, run: (pl) => {
       camAt(pl, orbit(chest, yaw, 110, 2.6, 0.2), chest, 1.8, E.InOutSine);
       psound(pl, 'spidey.heartbeat', 1, 1.2);
@@ -229,7 +232,10 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
       particle(pl.dimension, 'spidey:shockwave', base);
       shake(pl, 0.3, 0.4);
     } },
-    { at: 94, run: (pl) => camAt(pl, orbit(chest, yaw, 0, 4.2, -0.9), V.add(chest, { x: 0, y: 0.4, z: 0 }), 0.01) },
+    { at: 94, run: (pl) => {
+      camAt(pl, orbit(chest, yaw, 0, 4.2, -0.9), V.add(chest, { x: 0, y: 0.4, z: 0 }), 0.01);
+      psound(pl, 'spidey.stinger', 0.9, 1.1);
+    } },
     { at: 96, run: (pl) => camAt(pl, orbit(chest, yaw, 15, 5.5, -0.4), V.add(chest, { x: 0, y: 0.4, z: 0 }), 2.2, E.OutSine) },
     finishStep(104, finish),
   ], () => undefined);
@@ -347,9 +353,13 @@ export function bondScene(p: Player, applySuit: () => void, done: () => void) {
     { at: 30, run: (pl) => {
       fade(pl, 0, 0, 0, 0.2, 0.25, 0.5);
       psound(pl, 'spidey.heartbeat', 1, 0.7);
+      psound(pl, 'spidey.stinger', 0.8, 0.8);
     } },
     { at: 36, key: true, run: () => applySuit() },
-    { at: 40, run: (pl) => camAt(pl, orbit(chest, yaw, 180, 2.6, 0.6), V.add(chest, { x: 0, y: 0.3, z: 0 }), 0.01) },
+    { at: 40, run: (pl) => {
+      camAt(pl, orbit(chest, yaw, 180, 2.6, 0.6), V.add(chest, { x: 0, y: 0.3, z: 0 }), 0.01);
+      psound(pl, 'spidey.cine_whoosh', 0.8, 0.8);
+    } },
     { at: 42, run: (pl) => camAt(pl, orbit(chest, yaw, 250, 3.0, 0.1), chest, 2.0, E.InOutSine) },
     { at: 46, run: (pl) => cap(pl, '§8It doesn\'t want to let go. It wants to fight.', 55) },
     { at: 78, run: (pl) => cap(pl, '§7Stronger than any suit ever made.', 40) },
@@ -358,7 +368,10 @@ export function bondScene(p: Player, applySuit: () => void, done: () => void) {
       particle(pl.dimension, 'spidey:shockwave_dark', base);
       sound(pl.dimension, 'spidey.surge', base, 1, 0.8);
     } },
-    { at: 74, run: (pl) => camAt(pl, orbit(chest, yaw, 0, 3.4, -1.0), V.add(chest, { x: 0, y: 0.5, z: 0 }), 0.01) },
+    { at: 74, run: (pl) => {
+      camAt(pl, orbit(chest, yaw, 0, 3.4, -1.0), V.add(chest, { x: 0, y: 0.5, z: 0 }), 0.01);
+      psound(pl, 'spidey.cine_whoosh', 0.9, 0.9);
+    } },
     { at: 76, run: (pl) => camAt(pl, orbit(chest, yaw, 10, 4.6, -0.6), V.add(chest, { x: 0, y: 0.5, z: 0 }), 1.6, E.OutSine) },
     finishStep(92, done),
   );
@@ -374,6 +387,7 @@ export function arrivalScene(p: Player, a: { arrival: Vector3; planet: Vector3; 
     } },
     { at: 1, run: (pl) => camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4.0, E.InOutSine) },
     { at: 10, key: true, run: (pl) => title(pl, '§c§lEARTH-96283', '§7A New York lost to the multiverse', 90) },
+    { at: 10, run: (pl) => psound(pl, 'spidey.stinger', 1, 0.9) },
     { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
     { at: 84, run: (pl) => particle(pl.dimension, 'spidey:rift_debris', V.add(a.rift, { x: 0, y: 2, z: 0 })) },
     { at: 104, run: (pl) => cap(pl, '§7The rift threw you across the multiverse. Find a way home.', 45) },
@@ -396,8 +410,88 @@ export function victoryScene(p: Player, core: Vector3, planet: Vector3, done: ()
     { at: 55, run: (pl) => {
       fade(pl, 1, 1, 1, 0.3, 0.3, 1.2);
     } },
-    { at: 66, run: (pl) => camAt(pl, V.add(core, { x: 0, y: 30, z: -30 }), planet) },
+    { at: 66, run: (pl) => {
+      camAt(pl, V.add(core, { x: 0, y: 30, z: -30 }), planet);
+      psound(pl, 'spidey.cine_whoosh', 1, 0.7);
+    } },
     { at: 68, run: (pl) => camAt(pl, V.add(core, { x: 0, y: 40, z: -50 }), V.add(planet, { x: 0, y: 30, z: 0 }), 3.5, E.InOutSine) },
     finishStep(140, done),
+  ]);
+}
+
+/**
+ * A villain's entrance: a wide shot from behind them, a slow push-in to their face with the
+ * name card, a roar, then the camera swings back over your shoulder as the fight starts.
+ */
+export function villainIntro(p: Player, villain: Entity, name: string, place: string, line: string, done: () => void) {
+  const head = () => (valid(villain) ? V.add(villain.location, { x: 0, y: 1.7, z: 0 }) : V.add(p.location, { x: 0, y: 1.6, z: 0 }));
+  const toP = V.norm({ x: p.location.x - villain.location.x, y: 0, z: p.location.z - villain.location.z });
+  const sideV = { x: -toP.z, y: 0, z: toP.x };
+  const h0 = head();
+  play(p, 'villain_' + villain.typeId, 118, [
+    { at: 0, run: (pl) => {
+      fade(pl, 0, 0, 0, 0.1, 0.15, 0.6);
+      camAt(pl, V.add(h0, V.add(V.mul(toP, -7), V.add(V.mul(sideV, 5), { x: 0, y: 3.5, z: 0 }))), h0);
+      psound(pl, 'spidey.stinger', 1, 1);
+    } },
+    { at: 3, run: (pl) => camAt(pl, V.add(h0, V.add(V.mul(toP, -4), V.add(V.mul(sideV, 3), { x: 0, y: 1.2, z: 0 }))), h0, 2.2, E.InOutSine) },
+    { at: 48, run: (pl) => {
+      camAt(pl, V.add(h0, V.add(V.mul(toP, 3.6), V.add(V.mul(sideV, 0.8), { x: 0, y: -0.2, z: 0 }))), head(), 0.01);
+      psound(pl, 'spidey.cine_whoosh', 1, 1);
+    } },
+    { at: 50, run: (pl) => camAt(pl, V.add(h0, V.add(V.mul(toP, 2.6), V.add(V.mul(sideV, 0.5), { x: 0, y: -0.1, z: 0 }))), head(), 2.4, E.OutSine) },
+    { at: 52, key: true, run: (pl) => title(pl, `§c§l${name.toUpperCase()}`, `§7${place}`, 60) },
+    { at: 70, run: (pl) => {
+      cap(pl, `§f"${line}"`, 40);
+      shake(pl, 0.35, 0.5);
+    } },
+    { at: 94, run: (pl) => {
+      const back = V.add(pl.location, V.add(V.mul(toP, 3.2), { x: 0, y: 2.3, z: 0 }));
+      camAt(pl, back, head(), 1.1, E.InOutCubic);
+    } },
+    finishStep(116, done),
+  ]);
+}
+
+/**
+ * The end of Web of Echoes: the two visiting Spider-Men line up beside you, one last look at the
+ * three of you together, then they fade back to their own universes.
+ */
+export function echoFarewell(p: Player, done: () => void) {
+  const yaw = p.getRotation().y;
+  const base = { ...p.location };
+  const chest = V.add(base, { x: 0, y: 1.3, z: 0 });
+  const r = side(yaw);
+  const ahead = V.add(base, V.mul(yawDir(yaw), 6));
+  const allies = () => safe(() => p.dimension.getEntities({ type: 'spidey:echo_spider', location: base, maxDistance: 48 }), []) ?? [];
+  // stand them either side of you, all facing the same way
+  allies().forEach((a, i) => {
+    const spot = V.add(base, V.mul(r, i % 2 ? 1.8 : -1.8));
+    safe(() => a.teleport(spot, { facingLocation: V.add(ahead, V.mul(r, i % 2 ? 1.8 : -1.8)), keepVelocity: false }));
+  });
+  play(p, 'echo_farewell', 150, [
+    { at: 0, run: (pl) => {
+      camAt(pl, orbit(chest, yaw, 0, 7.5, 0.6), chest);
+      psound(pl, 'spidey.chapter', 1, 1);
+    } },
+    { at: 1, run: (pl) => camAt(pl, orbit(chest, yaw, 18, 4.6, 0.2), chest, 3.0, E.InOutSine) },
+    { at: 6, run: (pl) => cap(pl, '§7Three Spider-Men. Three worlds. One city saved.', 55) },
+    { at: 50, run: (pl) => {
+      camAt(pl, orbit(chest, yaw, -35, 3.2, -0.9), V.add(chest, { x: 0, y: 0.6, z: 0 }), 0.01);
+      psound(pl, 'spidey.cine_whoosh', 0.8, 1);
+    } },
+    { at: 52, run: (pl) => camAt(pl, orbit(chest, yaw, -65, 3.8, -0.5), V.add(chest, { x: 0, y: 0.5, z: 0 }), 2.4, E.InOutSine) },
+    { at: 56, run: (pl) => cap(pl, '§b"Same mask. Different worlds. Same job."', 45) },
+    { at: 92, run: (pl) => {
+      for (const a of allies()) {
+        particle(pl.dimension, 'spidey:portal_swirl', V.add(a.location, { x: 0, y: 1, z: 0 }));
+        particle(pl.dimension, 'spidey:echo_arrive', V.add(a.location, { x: 0, y: 1, z: 0 }));
+      }
+      psound(pl, 'spidey.echo', 1, 0.9);
+      cap(pl, '§7The echoes fade back home. The rift is quiet.', 45);
+    } },
+    finishStep(100, done),
+    { at: 104, run: (pl) => camAt(pl, orbit(chest, yaw, 180, 6, 3), chest, 2.0, E.InOutSine) },
+    { at: 130, run: (pl) => fade(pl, 0, 0, 0, 0.6, 0.2, 0.6) },
   ]);
 }

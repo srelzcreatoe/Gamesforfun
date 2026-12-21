@@ -150,7 +150,7 @@ export function giveSuit(p: Player, suit: SuitId) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   for (let k = 0; k < 4; k++) {
     const left = inv?.addItem(new ItemStack(suitPieceId(suit, k), 1));
-    if (left) p.dimension.spawnItem(left, p.location);
+    if (left) safe(() => p.dimension.spawnItem(left, p.location));
   }
 }
 
@@ -165,7 +165,7 @@ export function forceWear(p: Player, suit: SuitId) {
     eq.setEquipment(slot, new ItemStack(suitPieceId(suit, k), 1));
     if (old) {
       const left = inv?.addItem(old);
-      if (left) p.dimension.spawnItem(left, p.location);
+      if (left) safe(() => p.dimension.spawnItem(left, p.location));
     }
   });
 }
@@ -183,7 +183,7 @@ export function stripSuit(p: Player, suit: SuitId, keep: boolean): number {
     n++;
     if (keep) {
       const left = inv?.addItem(it);
-      if (left) p.dimension.spawnItem(left, p.location);
+      if (left) safe(() => p.dimension.spawnItem(left, p.location));
     }
   }
   return n;

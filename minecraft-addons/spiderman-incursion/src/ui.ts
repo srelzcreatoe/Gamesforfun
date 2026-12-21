@@ -486,7 +486,7 @@ function quickStart(p: Player) {
   grantPowers(p, 'skip');
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const left = inv?.addItem(new ItemStack('spidey:web_shooter', 1));
-  if (left) p.dimension.spawnItem(left, p.location);
+  if (left) safe(() => p.dimension.spawnItem(left, p.location));
   ensureAbilities(p);
   const d = data(p);
   if (!d.done.includes(1)) d.done.push(1);
@@ -763,7 +763,7 @@ function openStats(p: Player) {
   new Menu('RECORDS').body(text.join('\n')).button('Back', ICON + 'back', () => openWheel(p)).show(p);
 }
 
-type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks' | 'crimes' | 'sidebar';
+type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks' | 'crimes' | 'sidebar' | 'landmarks';
 const SETTINGS: [Key, string, string][] = [
   ['music', 'Soundtrack', 'Original score while swinging, in the city and in boss fights'],
   ['cinematics', 'Cutscenes', 'Camera scenes for the bite, meteor, symbiote and rift'],
@@ -773,6 +773,7 @@ const SETTINGS: [Key, string, string][] = [
   ['cling', 'Auto wall-cling', 'Grab walls when you fall against them'],
   ['hud', 'Combat HUD', 'Focus, ammo, cooldown and swing panels above the hotbar'],
   ['sidebar', 'SPIDER-OS sidebar', 'Speed, enemies, crime and mission on the right'],
+  ['landmarks', 'New landmarks', 'Apartments and saga sites appear as you explore (never on your builds)'],
   ['crimes', 'Street crimes', 'Crimes break out near you every few minutes'],
   ['unlockAll', 'Unlock everything', 'Play stories in any order, every gadget and mod open'],
 ];

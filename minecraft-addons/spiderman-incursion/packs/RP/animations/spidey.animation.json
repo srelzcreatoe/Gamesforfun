@@ -930,6 +930,663 @@
         }
       }
     },
+    "animation.spidey.ock.arms": {
+      "loop": true,
+      "bones": {
+        "arm0_0": {
+          "rotation": [
+            "math.sin(q.life_time * 80 + 0) * 9",
+            "math.cos(q.life_time * 60 + 0) * 11",
+            0
+          ]
+        },
+        "arm0_1": {
+          "rotation": [
+            "math.sin(q.life_time * 110 + 45) * 11",
+            0,
+            0
+          ]
+        },
+        "arm0_2": {
+          "rotation": [
+            "math.sin(q.life_time * 110 + 90) * 11",
+            0,
+            0
+          ]
+        },
+        "arm0_3": {
+          "rotation": [
+            "math.sin(q.life_time * 110 + 135) * 11",
+            0,
+            0
+          ]
+        },
+        "claw0": {
+          "rotation": [
+            0,
+            0,
+            "math.sin(q.life_time * 160 + 0) * 25"
+          ]
+        },
+        "arm1_0": {
+          "rotation": [
+            "math.sin(q.life_time * 89 + 90) * 9",
+            "math.cos(q.life_time * 67 + 70) * 11",
+            0
+          ]
+        },
+        "arm1_1": {
+          "rotation": [
+            "math.sin(q.life_time * 123 + 95) * 11",
+            0,
+            0
+          ]
+        },
+        "arm1_2": {
+          "rotation": [
+            "math.sin(q.life_time * 123 + 140) * 11",
+            0,
+            0
+          ]
+        },
+        "arm1_3": {
+          "rotation": [
+            "math.sin(q.life_time * 123 + 185) * 11",
+            0,
+            0
+          ]
+        },
+        "claw1": {
+          "rotation": [
+            0,
+            0,
+            "math.sin(q.life_time * 160 + 80) * 25"
+          ]
+        },
+        "arm2_0": {
+          "rotation": [
+            "math.sin(q.life_time * 98 + 180) * 9",
+            "math.cos(q.life_time * 74 + 140) * 11",
+            0
+          ]
+        },
+        "arm2_1": {
+          "rotation": [
+            "math.sin(q.life_time * 136 + 145) * 11",
+            0,
+            0
+          ]
+        },
+        "arm2_2": {
+          "rotation": [
+            "math.sin(q.life_time * 136 + 190) * 11",
+            0,
+            0
+          ]
+        },
+        "arm2_3": {
+          "rotation": [
+            "math.sin(q.life_time * 136 + 235) * 11",
+            0,
+            0
+          ]
+        },
+        "claw2": {
+          "rotation": [
+            0,
+            0,
+            "math.sin(q.life_time * 160 + 160) * 25"
+          ]
+        },
+        "arm3_0": {
+          "rotation": [
+            "math.sin(q.life_time * 107 + 270) * 9",
+            "math.cos(q.life_time * 81 + 210) * 11",
+            0
+          ]
+        },
+        "arm3_1": {
+          "rotation": [
+            "math.sin(q.life_time * 149 + 195) * 11",
+            0,
+            0
+          ]
+        },
+        "arm3_2": {
+          "rotation": [
+            "math.sin(q.life_time * 149 + 240) * 11",
+            0,
+            0
+          ]
+        },
+        "arm3_3": {
+          "rotation": [
+            "math.sin(q.life_time * 149 + 285) * 11",
+            0,
+            0
+          ]
+        },
+        "claw3": {
+          "rotation": [
+            0,
+            0,
+            "math.sin(q.life_time * 160 + 240) * 25"
+          ]
+        }
+      }
+    },
+    "animation.spidey.ock.slam": {
+      "loop": true,
+      "bones": {
+        "arm0_0": {
+          "rotation": [
+            60,
+            0,
+            0
+          ]
+        },
+        "arm1_0": {
+          "rotation": [
+            60,
+            0,
+            0
+          ]
+        },
+        "arm2_0": {
+          "rotation": [
+            60,
+            0,
+            0
+          ]
+        },
+        "arm3_0": {
+          "rotation": [
+            60,
+            0,
+            0
+          ]
+        },
+        "arm0_1": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm0_2": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm0_3": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm1_1": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm1_2": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm1_3": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm2_1": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm2_2": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm2_3": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm3_1": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm3_2": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        },
+        "arm3_3": {
+          "rotation": [
+            28,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.ock.reach": {
+      "loop": true,
+      "bones": {
+        "arm0_0": {
+          "rotation": [
+            40,
+            0,
+            0
+          ]
+        },
+        "arm1_0": {
+          "rotation": [
+            40,
+            0,
+            0
+          ]
+        },
+        "arm2_0": {
+          "rotation": [
+            40,
+            0,
+            0
+          ]
+        },
+        "arm3_0": {
+          "rotation": [
+            40,
+            0,
+            0
+          ]
+        },
+        "arm0_1": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm0_2": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm0_3": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm1_1": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm1_2": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm1_3": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm2_1": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm2_2": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm2_3": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm3_1": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm3_2": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        },
+        "arm3_3": {
+          "rotation": [
+            16,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.ock.throw": {
+      "loop": true,
+      "bones": {
+        "arm0_0": {
+          "rotation": [
+            55,
+            "math.sin(q.life_time * 600) * 45",
+            0
+          ]
+        },
+        "arm2_0": {
+          "rotation": [
+            70,
+            "math.sin(q.life_time * 600 + 90) * 45",
+            0
+          ]
+        },
+        "arm0_1": {
+          "rotation": [
+            30,
+            0,
+            0
+          ]
+        },
+        "arm2_1": {
+          "rotation": [
+            30,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.ock.spin": {
+      "loop": true,
+      "bones": {
+        "arm0_0": {
+          "rotation": [
+            -10,
+            "q.life_time * 720",
+            0
+          ]
+        },
+        "arm1_0": {
+          "rotation": [
+            -10,
+            "q.life_time * 720",
+            0
+          ]
+        },
+        "arm2_0": {
+          "rotation": [
+            -10,
+            "q.life_time * 720",
+            0
+          ]
+        },
+        "arm3_0": {
+          "rotation": [
+            -10,
+            "q.life_time * 720",
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.sandman.fists_off": {
+      "loop": true,
+      "bones": {
+        "sandFistR": {
+          "scale": 0
+        },
+        "sandFistL": {
+          "scale": 0
+        }
+      }
+    },
+    "animation.spidey.sandman.swirl_off": {
+      "loop": true,
+      "bones": {
+        "sandSwirl": {
+          "scale": 0
+        }
+      }
+    },
+    "animation.spidey.sandman.swirl": {
+      "loop": true,
+      "bones": {
+        "sandSwirl": {
+          "rotation": [
+            0,
+            "q.life_time * 360",
+            0
+          ],
+          "scale": "1 + math.sin(q.life_time * 400) * 0.05"
+        }
+      }
+    },
+    "animation.spidey.electro.crackle": {
+      "loop": true,
+      "bones": {
+        "bolt0": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 900 + 0)) * 0.45",
+            1
+          ]
+        },
+        "bolt1": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 1031 + 47)) * 0.45",
+            1
+          ]
+        },
+        "bolt2": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 1162 + 94)) * 0.45",
+            1
+          ]
+        },
+        "bolt3": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 1293 + 141)) * 0.45",
+            1
+          ]
+        },
+        "bolt4": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 1424 + 188)) * 0.45",
+            1
+          ]
+        },
+        "bolt5": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 1555 + 235)) * 0.45",
+            1
+          ]
+        },
+        "bolt6": {
+          "scale": [
+            1,
+            "0.75 + math.abs(math.sin(q.life_time * 1686 + 282)) * 0.45",
+            1
+          ]
+        }
+      }
+    },
+    "animation.spidey.lizard.tail": {
+      "loop": true,
+      "bones": {
+        "tail0": {
+          "rotation": [
+            "math.sin(q.life_time * 90 + 0) * 6",
+            "math.sin(q.life_time * 70 + 0) * 10",
+            0
+          ]
+        },
+        "tail1": {
+          "rotation": [
+            "math.sin(q.life_time * 90 + 40) * 6",
+            "math.sin(q.life_time * 70 + 50) * 14",
+            0
+          ]
+        },
+        "tail2": {
+          "rotation": [
+            "math.sin(q.life_time * 90 + 80) * 6",
+            "math.sin(q.life_time * 70 + 100) * 18",
+            0
+          ]
+        },
+        "tail3": {
+          "rotation": [
+            "math.sin(q.life_time * 90 + 120) * 6",
+            "math.sin(q.life_time * 70 + 150) * 22",
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.lizard.whip": {
+      "loop": true,
+      "bones": {
+        "tail0": {
+          "rotation": [
+            10,
+            "math.sin(q.life_time * 900) * 70",
+            0
+          ]
+        },
+        "tail1": {
+          "rotation": [
+            0,
+            "math.sin(q.life_time * 900 - 40) * 30",
+            0
+          ]
+        },
+        "body": {
+          "rotation": [
+            0,
+            "math.sin(q.life_time * 900 + 180) * 15",
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.lizard.jaw": {
+      "loop": true,
+      "bones": {
+        "jaw": {
+          "rotation": [
+            "math.max(variable.attack_time * 70, (q.property('spidey:anim') == 2) * (30 + math.sin(q.life_time * 1400) * 6))",
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "animation.spidey.goblin.glider_off": {
+      "loop": true,
+      "bones": {
+        "glider": {
+          "scale": 0
+        }
+      }
+    },
+    "animation.spidey.goblin.ride": {
+      "loop": true,
+      "bones": {
+        "rightLeg": {
+          "rotation": [
+            -18,
+            0,
+            6
+          ]
+        },
+        "leftLeg": {
+          "rotation": [
+            16,
+            0,
+            -6
+          ]
+        },
+        "body": {
+          "rotation": [
+            8,
+            0,
+            0
+          ]
+        },
+        "rightArm": {
+          "rotation": [
+            "-20 + math.sin(q.life_time * 120) * 6",
+            0,
+            16
+          ]
+        },
+        "leftArm": {
+          "rotation": [
+            "-10 + math.sin(q.life_time * 120 + 60) * 6",
+            0,
+            -16
+          ]
+        },
+        "glider": {
+          "rotation": [
+            "math.sin(q.life_time * 140) * 3",
+            0,
+            "math.sin(q.life_time * 90) * 4"
+          ]
+        }
+      }
+    },
     "animation.spidey.venom.breathe": {
       "loop": true,
       "bones": {
