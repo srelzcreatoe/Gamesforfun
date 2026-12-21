@@ -487,12 +487,173 @@ def suit_multiverse():
     })
 
 
+# ----------------------------------------------------------------------------
+# 2.3 suits: an "amazing" era suit, a white cure suit and a black & gold suit (original designs)
+
+EYES_AMAZING = """
+................
+................
+.GGG........GGG.
+.GSSGG....GGSSG.
+.GSSSSG..GSSSSG.
+.GSSSSSGGSSSSSG.
+..GsSSSGGSSSsG..
+...GssSGGSssG...
+....GGGGGGGG....
+"""
+
+EYES_ANTI = """
+................
+................
+................
+.KK..........KK.
+.KWKK......KKWK.
+.KWWWKK..KKWWWK.
+..KWWWK..KWWWK..
+...KKWK..KWKK...
+.....KK..KK.....
+"""
+
+
+def region_amazing(part, face, p):
+    x, y, z = p
+    if part == 'head':
+        return 'red'
+    if part == 'body':
+        if face in ('right', 'left'):
+            return 'blue' if y < 10.5 else 'red'
+        if face in ('front', 'back'):
+            lim = 2.0 + max(0, 7 - y) * 0.1
+            return 'blue' if abs(x) > lim and y < 10.5 else 'red'
+        return 'red'
+    if part in ('rarm', 'larm'):
+        if y < 4.0 or face == 'top':
+            return 'red'
+        if _is_outer(part, face) or (face == 'front' and y > 6):
+            return 'red'
+        return 'blue'
+    if part in ('rleg', 'lleg'):
+        if y < 4.5:
+            return 'red'
+        if _is_outer(part, face) and abs(z) < 0.9:
+            return 'red'
+        return 'blue'
+    return 'red'
+
+
+def suit_amazing():
+    amber = lambda i, j: mix(hexc('#fff3c9'), hexc('#c88a24'), j / 9)
+
+    def post(cv):
+        x, y, w, h = head_front(cv)
+        stamp(cv, x, y + 1, EYES_AMAZING, {'G': hexc('#d9dde4'), 'S': amber, 's': hexc('#9a6a1c')})
+        x, y, w, h = body_front(cv)
+        aw, ah = art_size(SPIDER_LONG)
+        stamp(cv, x + (w - aw) // 2, y + 1, SPIDER_LONG, {'K': hexc('#09090c')})
+        x, y, w, h = body_back(cv)
+        aw, ah = art_size(SPIDER_BIG)
+        stamp(cv, x + (w - aw) // 2, y + 3, SPIDER_BIG, {'K': hexc('#d42630')})
+
+    def tex(part, face, i, j, p):
+        # the textured "rubber" look: little raised hex studs all over
+        return 0.035 if ((i + (j // 2) % 2) % 2 == 0 and j % 2 == 0) else -0.01
+    return paint_suit({
+        'region': region_amazing, 'seed': 66, 'post': post, 'texture': tex, 'grain': 0.05,
+        'colors': {
+            'red': {'base': hexc('#c41a22'), 'web': True, 'line': hexc('#0d0d10'), 'hi': hexc('#ff7378')},
+            'blue': {'base': hexc('#1d4fae'), 'web': False},
+        },
+        'web_style': {'lw': 0.035, 'limb_thick': 0.2},
+    })
+
+
+def region_antivenom(part, face, p):
+    x, y, z = p
+    if part == 'head':
+        if face == 'front' and abs(x) < 3.7 and 1.0 + abs(x) * 0.45 < y < 6.9 + 0.5 * math.sin(x * 2.4):
+            return 'black'
+        if face in ('front', 'top') and abs(x) < 0.6 + 0.3 * math.sin(z * 3):
+            return 'black'
+        return 'white'
+    if part in ('rarm', 'larm'):
+        edge = 3.4 + 0.8 * math.sin(x * 2.1 + z * 1.7)
+        return 'black' if y < edge else 'white'
+    if part in ('rleg', 'lleg'):
+        edge = 3.0 + 0.9 * math.sin(x * 1.9 - z * 1.3)
+        return 'black' if y < edge else 'white'
+    return 'white'
+
+
+def suit_antivenom():
+    def post(cv):
+        x, y, w, h = head_front(cv)
+        stamp(cv, x, y + 1, EYES_ANTI, {'K': hexc('#050507'), 'W': mix(hexc('#ffffff'), hexc('#d9e6f2'), 0.2)})
+        black = hexc('#0b0b10')
+        x, y, w, h = body_front(cv)
+        aw, ah = art_size(SPIDER_LONG)
+        stamp(cv, x + (w - aw) // 2, y, SPIDER_LONG, {'K': black})
+        x, y, w, h = body_back(cv)
+        stamp(cv, x + (w - aw) // 2, y, SPIDER_LONG, {'K': black})
+        tx, ty, tw, th = face_origin('body', 'top')
+        for k in range(th):
+            cv.px[tx + 1, ty + k] = black
+            cv.px[tx + tw - 2, ty + k] = black
+
+    def tex(part, face, i, j, p):
+        # pearly organic sheen with faint blue veins
+        return 0.10 * max(0.0, math.sin((i * 0.6 + j * 0.4) + p[1] * 0.5)) ** 6 - 0.04 * (math.sin(i * 0.9 + j * 1.3) > 0.93)
+    return paint_suit({
+        'region': region_antivenom, 'seed': 77, 'post': post, 'texture': tex, 'grain': 0.04,
+        'colors': {
+            'white': {'base': hexc('#e9eef4'), 'web': False},
+            'black': {'base': hexc('#101016'), 'web': False},
+        },
+    })
+
+
+def region_integrated(part, face, p):
+    x, y, z = p
+    if part in ('rarm', 'larm') and 4.0 <= y < 4.5:
+        return 'gold'
+    if part in ('rleg', 'lleg') and 4.6 <= y < 5.1:
+        return 'gold'
+    return 'black'
+
+
+def suit_integrated():
+    gold = hexc('#d8a93c')
+
+    def post(cv):
+        x, y, w, h = head_front(cv)
+        stamp(cv, x, y + 1, EYES_BND, {'K': gold, 'W': mix(hexc('#ffffff'), hexc('#efe2b8'), 0.25)})
+        x, y, w, h = body_front(cv)
+        aw, ah = art_size(SPIDER_BIG)
+        stamp(cv, x + (w - aw) // 2 + 1, y + 3, SPIDER_BIG, {'K': hexc('#5a3d0c')})
+        stamp(cv, x + (w - aw) // 2, y + 2, SPIDER_BIG, {'K': gold})
+        x, y, w, h = body_back(cv)
+        stamp(cv, x + (w - aw) // 2, y + 3, SPIDER_BIG, {'K': gold})
+
+    def tex(part, face, i, j, p):
+        return 0.08 * max(0.0, math.sin((i * 0.5 + j * 0.5) + p[1] * 0.3)) ** 8
+    return paint_suit({
+        'region': region_integrated, 'seed': 88, 'post': post, 'texture': tex, 'grain': 0.05,
+        'colors': {
+            'black': {'base': hexc('#121218'), 'web': True, 'line': hexc('#c9982f')},
+            'gold': {'base': gold, 'web': False},
+        },
+        'web_style': {'lw': 0.03, 'limb_thick': 0.16, 'limb_ring': 4.2},
+    })
+
+
 SUITS = {
     'classic': suit_classic,
     'bnd': suit_bnd,
     'homemade': suit_homemade,
     'black': suit_black,
     'multiverse': suit_multiverse,
+    'amazing': suit_amazing,
+    'antivenom': suit_antivenom,
+    'integrated': suit_integrated,
 }
 
 # ----------------------------------------------------------------------------

@@ -477,6 +477,148 @@ def drone():
     return x
 
 
+# ------------------------------------------------------------------ 2.3 sounds
+def echo():
+    """Echo Fragment pickup: a bright glassy chord that rings out, with a shimmer on top."""
+    d = 1.6
+    tt = t(d)
+    x = np.zeros(len(tt))
+    for k, f in enumerate((659.25, 987.77, 1318.5, 1975.5)):
+        s0 = int(k * 0.05 * SR)
+        tone = np.sin(2 * np.pi * f * tt) * np.exp(-tt / (0.55 - k * 0.08)) * (1.0 - k * 0.15)
+        x[s0:] += tone[: len(x) - s0]
+    shimmer = highpass(noise(d), 6000) * np.exp(-tt / 0.25) * 0.25
+    return room(x + shimmer, 0.35, 0.35)
+
+
+def cure():
+    """An Echo Cure taking hold: rising filtered sweep that resolves on a soft major chord."""
+    d = 2.0
+    tt = t(d)
+    rise = sweep(180, 1400, d) * np.minimum(1, tt / 0.2) * np.exp(-np.maximum(0, tt - 1.2) / 0.3) * 0.5
+    air = bandpass(noise(d), 900 + 0 * tt.mean(), 2.0) * np.minimum(1, tt / 1.2) * 0.4
+    x = rise + air
+    chord = np.zeros(len(tt))
+    s0 = int(1.2 * SR)
+    ct = t(d - 1.2)
+    for f in (523.25, 659.25, 783.99):
+        chord[s0:] += np.sin(2 * np.pi * f * ct) * np.exp(-ct / 0.4)
+    return room(x + chord * 0.6, 0.4, 0.3)
+
+
+def servo():
+    """Mechanical tentacle: a whirring servo with clicks."""
+    d = 0.8
+    tt = t(d)
+    whir = np.sign(np.sin(2 * np.pi * (180 + 220 * tt) * tt)) * 0.25 + np.sin(2 * np.pi * (360 + 440 * tt) * tt) * 0.3
+    whir = lowpass(whir, 2500) * np.minimum(1, tt / 0.05) * np.minimum(1, (d - tt) / 0.15)
+    clicks = np.zeros(len(tt))
+    for c in (0.05, 0.4, 0.7):
+        i = int(c * SR)
+        n = int(0.01 * SR)
+        clicks[i:i + n] += highpass(noise(0.01), 3000)[:n] * 0.8
+    return whir + clicks
+
+
+def sand():
+    """Sand rushing: a wide gritty hiss with a heavy low swell."""
+    d = 1.4
+    tt = t(d)
+    grit = bandpass(noise(d), 2400, 1.2) * 0.6 + lowpass(noise(d), 300) * 0.8
+    return grit * np.sin(np.pi * tt / d) ** 0.7
+
+
+def hiss():
+    """A reptile hiss with a throaty growl under it."""
+    d = 1.0
+    tt = t(d)
+    h = highpass(noise(d), 3500) * np.minimum(1, tt / 0.08) * np.exp(-tt / 0.6)
+    growl = np.sin(2 * np.pi * (70 + 8 * np.sin(2 * np.pi * 22 * tt)) * tt) * 0.4 * np.exp(-tt / 0.5)
+    return h + growl
+
+
+def cackle():
+    """A villain's laugh, as pitched bursts (no voice samples): ha-ha-ha with a falling pitch."""
+    d = 1.3
+    x = np.zeros(int(SR * d))
+    for k in range(6):
+        s0 = int((0.05 + k * 0.17) * SR)
+        bt = t(0.13)
+        f = 420 - k * 25
+        burst = (np.sin(2 * np.pi * f * bt) + 0.6 * np.sin(2 * np.pi * f * 2.02 * bt) + 0.3 * np.sin(2 * np.pi * f * 3.1 * bt))
+        burst *= np.sin(np.pi * bt / 0.13) * (1 - k * 0.1)
+        burst += bandpass(noise(0.13), 1800, 3) * 0.3 * np.sin(np.pi * bt / 0.13)
+        x[s0:s0 + len(burst)] += burst
+    return room(x, 0.3, 0.3)
+
+
+def glider_jet():
+    """A jet glider passing: roaring noise with a doppler sweep."""
+    d = 1.6
+    tt = t(d)
+    roar = lowpass(noise(d), 1200) + 0.4 * bandpass(noise(d), 3000, 2)
+    tone = sweep(900, 420, d) * 0.25
+    return (roar + tone) * np.sin(np.pi * tt / d) ** 1.5
+
+
+def thunder():
+    """An electric strike: sharp crack, then a rolling rumble."""
+    d = 2.2
+    tt = t(d)
+    crack = highpass(noise(0.12), 1500) * np.exp(-t(0.12) / 0.03)
+    roll = lowpass(noise(d), 160) * np.exp(-tt / 0.7) * (0.7 + 0.3 * np.sin(2 * np.pi * 3 * tt))
+    x = roll * 1.2
+    x[: len(crack)] += crack * 1.5
+    return x
+
+
+def shatter():
+    """Glass and stone breaking apart."""
+    d = 1.0
+    tt = t(d)
+    x = highpass(noise(d), 2500) * np.exp(-tt / 0.18) * 0.7
+    for k in range(9):
+        s0 = int(rng.uniform(0, 0.45) * SR)
+        f = rng.uniform(2500, 6000)
+        pt = t(0.2)
+        x[s0:s0 + len(pt)] += np.sin(2 * np.pi * f * pt) * np.exp(-pt / 0.05) * 0.4
+    thump = np.sin(2 * np.pi * 60 * tt) * np.exp(-tt / 0.1)
+    return x + thump
+
+
+def electric_hum():
+    """A charged-up power hum, for an electric villain winding up."""
+    d = 1.5
+    tt = t(d)
+    hum = np.sin(2 * np.pi * 60 * tt) * 0.5 + np.sin(2 * np.pi * 120 * tt) * 0.3 + np.sign(np.sin(2 * np.pi * 180 * tt)) * 0.1
+    hum *= np.minimum(1, tt / 0.6)
+    crackle = highpass(noise(d), 4000) * (rng.uniform(0, 1, len(tt)) > 0.985) * 1.5
+    return hum + crackle
+
+
+def stinger():
+    """A cutscene hit: low boom, a bright metallic ring and a reverse swell into it."""
+    d = 2.4
+    tt = t(d)
+    swell = sweep(80, 600, 0.5) * np.linspace(0, 1, int(0.5 * SR)) ** 2 * 0.5
+    x = np.zeros(len(tt))
+    x[: len(swell)] += swell
+    s0 = int(0.5 * SR)
+    bt = t(d - 0.5)
+    boom = np.sin(2 * np.pi * (40 + 40 * np.exp(-bt / 0.05)) * bt) * np.exp(-bt / 0.6)
+    ring = sum(np.sin(2 * np.pi * f * bt) * np.exp(-bt / 0.9) for f in (220, 330.5, 441.3)) * 0.25
+    x[s0:] += boom + ring
+    return room(x, 0.5, 0.35)
+
+
+def cine_whoosh():
+    """A long cinematic whoosh for camera moves."""
+    d = 1.4
+    tt = t(d)
+    env_ = np.sin(np.pi * tt / d) ** 2
+    return bandpass(noise(d), 700, 0.8) * env_ + sweep(200, 900, d) * env_ * 0.1
+
+
 SOUNDS = {
     'thwip': thwip, 'swing': swing, 'zip': zip_, 'sense': sense, 'bite': bite, 'hormone': hormone,
     'symbiote': symbiote, 'bond': bond, 'rift': rift, 'rumble': rumble, 'snikt': snikt, 'slash': slash,
@@ -485,6 +627,9 @@ SOUNDS = {
     'combo': combo, 'heavy_impact': heavy_impact, 'web_bomb': web_bomb, 'blossom': blossom, 'tendril': tendril,
     'surge': surge, 'glide': glide, 'heartbeat': heartbeat, 'levelup': levelup, 'dodge': dodge, 'wrap': wrap,
     'zap': zap, 'drone': drone,
+    'echo': echo, 'cure': cure, 'servo': servo, 'sand': sand, 'hiss': hiss, 'cackle': cackle,
+    'glider_jet': glider_jet, 'thunder': thunder, 'shatter': shatter, 'electric_hum': electric_hum,
+    'stinger': stinger, 'cine_whoosh': cine_whoosh,
 }
 
 if __name__ == '__main__':

@@ -14,9 +14,10 @@ import {
 import { grantPowers, STAGE_NAMES } from './mutation';
 import { MAX_LEVEL, MAX_RANK, rank, respec, spend, statEffect, STATS, totalSpent, xpToNext } from './stats';
 import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, skipObjective, startSaga, unlocked } from './story';
-import { equipFromInventory, ownedSuits, SUIT_BY_ID, SuitId, SUITS, symActive, worn } from './suits';
+import { equipFromInventory, giveSuit, ownedSuits, SUIT_BY_ID, SuitId, SUITS, symActive, worn } from './suits';
 import { G, segBar } from './hud';
-import { psound, safe, tell } from './util';
+import { countItem, psound, safe, takeItem, tell } from './util';
+import { resetSidebarClaim } from './sidebar';
 
 /** Where an ability sits right now, for menu text: "slot 4", "put away" or "not in your hotbar". */
 function at(p: Player, key: string): string {
@@ -205,13 +206,38 @@ function openBranch(p: Player, branch: Branch) {
 
 // ------------------------------------------------------------------ suits, mods, suit powers
 function suitHow(id: string): string {
+  const fab = FAB_COST[id] ? ` Or ${FAB_COST[id]} Suit Tokens.` : '';
   switch (id) {
-    case 'homemade': return 'Craft it, or use Quick Start.';
-    case 'classic': return 'Reward for Saga 1: With Great Power.';
-    case 'black': return 'Reward for Saga 2: Back in Black.';
-    case 'bnd': return 'Reward for Saga 3: Brand New Day.';
-    default: return 'Reward for Saga 4: Incursion.';
+    case 'homemade': return 'Craft it, or use Quick Start.' + fab;
+    case 'classic': return 'Saga 1 reward, or craft it.' + fab;
+    case 'black': return 'Saga 2: bond with the symbiote. It only comes from the meteor.';
+    case 'bnd': return 'Saga 3 reward, or craft it.' + fab;
+    case 'amazing': return 'Saga 5 (Electro), or craft it with an Overcharged Core.' + fab;
+    case 'antivenom': return 'Craft it with an Echo Cure and a Symbiote Sample.' + fab;
+    case 'integrated': return 'Saga 5 finale, or craft it with Goblin Tech.' + fab;
+    default: return 'Saga 4 reward, or craft it.' + fab;
   }
+}
+
+/** Suit Fabricator: every suit but the living symbiote can be built from Suit Tokens. */
+const FAB_COST: Record<string, number> = {
+  homemade: 2, classic: 4, bnd: 6, amazing: 6, antivenom: 8, multiverse: 10, integrated: 10,
+};
+const TOKEN = 'spidey:suit_token';
+
+function fabricate(p: Player, id: SuitId) {
+  const cost = FAB_COST[id];
+  if (!cost) return;
+  const have = countItem(p, TOKEN);
+  if (have < cost) {
+    tell(p, `§7You need §e${cost} Suit Tokens§7 (you have ${have}). Stop crimes, open backpacks and finish sagas to earn them.`);
+    return;
+  }
+  takeItem(p, TOKEN, cost);
+  giveSuit(p, id);
+  psound(p, 'spidey.levelup', 1, 1.1);
+  psound(p, 'spidey.servo', 0.8, 1.2);
+  tell(p, `§aFabricated: ${SUIT_BY_ID[id].color}§l${SUIT_BY_ID[id].name}§r§a. Find it in your inventory, then tap Equip.`);
 }
 
 function openSuits(p: Player) {
@@ -254,6 +280,12 @@ function openSuit(p: Player, id: SuitId) {
     `§6Suit Power: §f${sp.name}§7 (${Math.round(sp.cd / 20)}s) - ${sp.desc}`,
     '', have ? '§7Tap Equip to put on every piece you carry.' : `§8${suitHow(id)}`,
   ].join('\n'));
+  const cost = FAB_COST[id];
+  if (cost) {
+    const tokens = countItem(p, TOKEN);
+    m.button(`§eFabricate§r  §f${tokens}§7/${cost} tokens\n§7Build a new set from Suit Tokens`,
+      'textures/spidey/items/suit_token', () => fabricate(p, id));
+  }
   if (have && !on) {
     m.button('§aEquip', ICON + 'check', () => {
       const n = equipFromInventory(p, id);
@@ -731,7 +763,7 @@ function openStats(p: Player) {
   new Menu('RECORDS').body(text.join('\n')).button('Back', ICON + 'back', () => openWheel(p)).show(p);
 }
 
-type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks' | 'crimes';
+type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks' | 'crimes' | 'sidebar';
 const SETTINGS: [Key, string, string][] = [
   ['music', 'Soundtrack', 'Original score while swinging, in the city and in boss fights'],
   ['cinematics', 'Cutscenes', 'Camera scenes for the bite, meteor, symbiote and rift'],
@@ -740,6 +772,7 @@ const SETTINGS: [Key, string, string][] = [
   ['skyAnchor', 'Sky webs', 'Swing even when no building is in reach'],
   ['cling', 'Auto wall-cling', 'Grab walls when you fall against them'],
   ['hud', 'Combat HUD', 'Focus, ammo, cooldown and swing panels above the hotbar'],
+  ['sidebar', 'SPIDER-OS sidebar', 'Speed, enemies, crime and mission on the right'],
   ['crimes', 'Street crimes', 'Crimes break out near you every few minutes'],
   ['unlockAll', 'Unlock everything', 'Play stories in any order, every gadget and mod open'],
 ];
@@ -751,6 +784,7 @@ function openSettings(p: Player) {
     const on = d.settings[k];
     m.button(`${name}: ${on ? '§aON' : '§cOFF'}\n§7${desc}`, ICON + (on ? 'check' : 'close'), () => {
       d.settings[k] = !d.settings[k];
+      if (k === 'sidebar' && d.settings.sidebar) resetSidebarClaim();
       save(p);
       openSettings(p);
     });

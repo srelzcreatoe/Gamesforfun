@@ -341,6 +341,126 @@
         }
       ]
     },
+    "spidey.echo": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/echo",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.cure": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/cure",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.servo": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/servo",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.sand": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/sand",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.hiss": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/hiss",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.cackle": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/cackle",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.glider_jet": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/glider_jet",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.thunder": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/thunder",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.shatter": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/shatter",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.electric_hum": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/electric_hum",
+          "volume": 0.8
+        }
+      ]
+    },
+    "spidey.stinger": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/stinger",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.cine_whoosh": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/cine_whoosh",
+          "volume": 0.7
+        }
+      ]
+    },
     "spidey.music.theme": {
       "category": "music",
       "sounds": [

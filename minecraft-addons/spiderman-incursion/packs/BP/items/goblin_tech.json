@@ -1,0 +1,19 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:goblin_tech",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_goblin_tech",
+      "minecraft:display_name": {
+        "value": "Goblin Tech"
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:max_stack_size": 16
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:cure_kit",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_cure_kit",
+      "minecraft:display_name": {
+        "value": "Echo Cure"
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:max_stack_size": 16,
+      "minecraft:interact_button": "Cure",
+      "minecraft:cooldown": {
+        "category": "spidey_cure",
+        "duration": 1.0
+      }
+    }
+  }
+}

@@ -242,7 +242,7 @@ export function setAbilitiesOpen(p: Player, open: boolean): boolean {
   if (open) {
     const r = roomCheck(p, d, inv);
     if (r.need > r.free) {
-      title(p, '§c§lINVENTORY FULL', `§7Free §f${r.need - r.free}§7 more slot${r.need - r.free > 1 ? 's' : ''} to bring your abilities back`, 50);
+      title(p, '§c§lINVENTORY FULL', `§7Free §f${r.need - r.free}§7 more slot${r.need - r.free > 1 ? 's' : ''} for your abilities`, 50);
       psound(p, 'note.bass', 0.8, 0.7);
       return false;
     }
@@ -332,9 +332,9 @@ function announce(p: Player, list: Ability[]) {
   psound(p, 'spidey.levelup', 0.8, 1.2);
   if (shown.length === 1) {
     const a = shown[0];
-    title(p, `${a.color}§l${a.name.toUpperCase()}`, '§7New ability · locked in your hotbar', 60);
+    title(p, `${a.color}§l${a.name.toUpperCase()}`, '§7New ability in your hotbar', 60);
   } else {
-    title(p, '§c§lUNLOCKED!', `§f${shown.length} abilities added to your hotbar`, 70);
+    title(p, '§c§lUNLOCKED!', `§f${shown.length} new abilities`, 70);
   }
   const lines = shown.map((a) => `§8• ${a.color}${a.name}§7: ${a.short}`);
   tell(p, `§6New abilities in your hotbar§7 (locked there, kept when you die):\n${lines.join('\n')}`);

@@ -1,7 +1,7 @@
 import { EquipmentSlot, ItemStack, Player } from '@minecraft/server';
 import { safe } from './util';
 
-export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse';
+export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse' | 'amazing' | 'antivenom' | 'integrated';
 
 export interface SuitDef {
   id: SuitId;
@@ -50,6 +50,25 @@ export const SUITS: SuitDef[] = [
     perks: ['Speed II', 'Strength I', 'Resistance II', 'Jump Boost III', 'Regeneration on kills', '+25% swing speed'],
     speed: 1, jump: 2, strength: 0, resist: 1, swing: 1.25, dodge: 0.65,
   },
+  {
+    id: 'amazing', name: 'Amazing Suit', color: '§c',
+    blurb: 'A sleek suit from another universe: textured red, bright blue and big amber lenses. Built for speed.',
+    perks: ['Speed II', 'Jump Boost III', '+20% swing speed', 'Better dodge'],
+    speed: 1, jump: 2, strength: -1, resist: -1, swing: 1.2, dodge: 0.6,
+  },
+  {
+    id: 'antivenom', name: 'Anti-Venom Suit', color: '§f',
+    blurb: 'A white living suit grown from the Echo Cure. It burns away poison and hurts symbiotes on touch.',
+    perks: ['Strength II', 'Resistance II', 'Regeneration', 'Immune to poison and wither',
+      'Double damage to Venom and symbiotes'],
+    speed: 0, jump: 1, strength: 1, resist: 1, swing: 1.15, dodge: 0.55,
+  },
+  {
+    id: 'integrated', name: 'Black & Gold Suit', color: '§6',
+    blurb: 'Black with golden webbing, stitched together with tech from three universes. The best suit made on Earth.',
+    perks: ['Speed II', 'Strength II', 'Resistance II', 'Jump Boost III', 'Fire resistance', '+30% swing speed'],
+    speed: 1, jump: 2, strength: 1, resist: 1, swing: 1.3, dodge: 0.7,
+  },
 ];
 
 export const SUIT_BY_ID: Record<string, SuitDef> = Object.fromEntries(SUITS.map((s) => [s.id, s]));
@@ -64,7 +83,7 @@ export function suitPieceId(suit: SuitId, k: number): string {
 /** Suit of a worn item, e.g. "spidey:bnd_chest" -> "bnd". */
 export function suitOfItem(typeId: string | undefined): SuitId | undefined {
   if (!typeId?.startsWith('spidey:')) return undefined;
-  const m = /^spidey:(homemade|classic|bnd|black|multiverse)_(mask|chest|legs|boots)$/.exec(typeId);
+  const m = /^spidey:(homemade|classic|bnd|black|multiverse|amazing|antivenom|integrated)_(mask|chest|legs|boots)$/.exec(typeId);
   return m ? (m[1] as SuitId) : undefined;
 }
 

@@ -55,11 +55,11 @@ export function drinkHormone(p: Player) {
   particle(p.dimension, 'spidey:rift_spark', V.add(p.location, { x: 0, y: 1, z: 0 }));
   effect(p, 'nausea', 100, 0);
   if (d.hormone === 2 && before < 2) {
-    title(p, '§d§lSTAGE 2', '§fMutation · your body makes its own webbing now', 80);
+    title(p, '§d§lSTAGE 2', '§fYou make your own webs now', 80);
     giveOrganicWebs(p);
     tell(p, '§fNew power: §dOrganic Webs§f — no shooters, no fluid. Overusing them destabilises your DNA.');
   } else if (d.hormone === 3 && before < 3) {
-    title(p, '§5§lFULL MUTATION', '§fNight vision. Faster climbing. Stronger. Less stable.', 80);
+    title(p, '§5§lFULL MUTATION', '§fStronger, faster, less stable', 80);
   } else {
     actionbar(p, `§dDNA instability rises: ${Math.round(d.instability)}%`);
   }
@@ -76,7 +76,7 @@ export function drinkSuppressant(p: Player) {
   sound(p.dimension, 'spidey.hormone', p.location, 1, 0.7);
   if (d.instability < 20 && d.hormone >= 2) {
     d.hormone--;
-    title(p, '§b§lSTABILISED', `§fMutation reversed to stage ${d.hormone}: ${STAGE_NAMES[d.hormone]}`, 60);
+    title(p, '§b§lSTABILISED', `§fBack to stage ${d.hormone}`, 60);
   } else {
     d.instability = clamp(d.instability - 60, 0, 100);
     actionbar(p, `§bDNA stabilised. Instability ${Math.round(d.instability)}%`);
@@ -90,7 +90,7 @@ function startEpisode(p: Player, d: PData) {
   d.episodeUntil = system.currentTick + 300;
   d.stats.episodes++;
   save(p);
-  title(p, '§4§lMUTATING', '§fYour DNA is fighting itself! (Drink a Suppressant Serum)', 70);
+  title(p, '§4§lMUTATING', '§fDrink a Suppressant Serum!', 70);
   effect(p, 'nausea', 300, 0);
   effect(p, 'slowness', 300, 0);
   effect(p, 'hunger', 300, 1);
@@ -149,7 +149,7 @@ export function bondSymbiote(p: Player, sym?: Entity) {
   };
   const done = () => {
     if (!valid(p)) return;
-    title(p, '§f§lBONDED', '§7An alien organism, far beyond any suit built on Earth', 80);
+    title(p, '§f§lBONDED', '§7Stronger than any suit on Earth', 80);
     tell(p, '§fThe symbiote has taken hold. While you wear the full §8Symbiote Suit§f you get its strength, its ' +
       'healing and the §8Symbiote§f ability (in your hotbar, next to the others). It is still settling in: darkness comes and goes until the ' +
       '§5bond§f reaches 100%, then it stops. Take the suit off and its powers go with it.');
@@ -220,7 +220,7 @@ export function tickMutation(p: Player) {
     if (d.corruption >= 100) {
       safe(() => p.removeEffect('darkness'));
       sound(p.dimension, 'spidey.bond', p.location, 1, 1.2);
-      title(p, '§5§lFULLY BONDED', '§7The darkness lifts. You and the symbiote are one.', 70);
+      title(p, '§5§lFULLY BONDED', '§7The darkness lifts', 70);
       save(p);
     } else if (t % 300 < 20) {
       effect(p, 'darkness', 50, 0);
@@ -253,6 +253,8 @@ export function wantedEffects(d: PData, full: string | undefined): Record<string
   want.health_boost = extraHearts(d, sym) / 2 - 1;
   want.regeneration = Math.max(regenLevel(d, sym), sym ? 0 : -1);
   want.night_vision = (d.powers && d.hormone >= 3) || full === 'multiverse' || sym ? 0 : -1;
+  if (full === 'antivenom') want.regeneration = Math.max(want.regeneration ?? -1, 0);
+  if (full === 'integrated') want.fire_resistance = 0;
   for (const k of Object.keys(want)) if (want[k] < 0) delete want[k];
   return want;
 }

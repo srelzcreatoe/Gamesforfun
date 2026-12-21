@@ -27,10 +27,10 @@
       "minecraft:movement.basic": {},
       "minecraft:navigation.walk": {
         "can_path_over_water": true,
+        "avoid_water": true,
         "avoid_damage_blocks": true,
         "can_walk": true,
-        "can_pass_doors": true,
-        "can_open_doors": true
+        "can_sink": false
       },
       "minecraft:jump.static": {},
       "minecraft:can_climb": {},
@@ -55,7 +55,9 @@
         "total_supply": 15,
         "suffocate_time": 0,
         "breathes_air": true,
-        "breathes_water": true
+        "breathes_water": true,
+        "breathes_lava": true,
+        "breathes_solids": true
       },
       "minecraft:behavior.float": {
         "priority": 0
@@ -99,7 +101,17 @@
       "minecraft:damage_sensor": {
         "triggers": [
           {
-            "cause": "fall",
+            "on_damage": {
+              "filters": {
+                "test": "is_family",
+                "subject": "other",
+                "value": "player"
+              }
+            },
+            "deals_damage": "yes"
+          },
+          {
+            "cause": "all",
             "deals_damage": "no"
           }
         ]
@@ -109,7 +121,8 @@
       },
       "minecraft:experience_reward": {
         "on_death": "12"
-      }
+      },
+      "minecraft:fire_immune": {}
     }
   }
 }

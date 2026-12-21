@@ -1,0 +1,29 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "spidey:amazing_boots"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "spidey:classic_boots"
+      },
+      {
+        "item": "spidey:electro_core"
+      },
+      {
+        "item": "minecraft:lapis_lazuli"
+      }
+    ],
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:amazing_boots",
+      "count": 1
+    }
+  }
+}

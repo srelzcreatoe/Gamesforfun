@@ -62,6 +62,42 @@
     "spidey_multiverse_boots": {
       "textures": "textures/spidey/items/multiverse_boots"
     },
+    "spidey_amazing_mask": {
+      "textures": "textures/spidey/items/amazing_mask"
+    },
+    "spidey_amazing_chest": {
+      "textures": "textures/spidey/items/amazing_chest"
+    },
+    "spidey_amazing_legs": {
+      "textures": "textures/spidey/items/amazing_legs"
+    },
+    "spidey_amazing_boots": {
+      "textures": "textures/spidey/items/amazing_boots"
+    },
+    "spidey_antivenom_mask": {
+      "textures": "textures/spidey/items/antivenom_mask"
+    },
+    "spidey_antivenom_chest": {
+      "textures": "textures/spidey/items/antivenom_chest"
+    },
+    "spidey_antivenom_legs": {
+      "textures": "textures/spidey/items/antivenom_legs"
+    },
+    "spidey_antivenom_boots": {
+      "textures": "textures/spidey/items/antivenom_boots"
+    },
+    "spidey_integrated_mask": {
+      "textures": "textures/spidey/items/integrated_mask"
+    },
+    "spidey_integrated_chest": {
+      "textures": "textures/spidey/items/integrated_chest"
+    },
+    "spidey_integrated_legs": {
+      "textures": "textures/spidey/items/integrated_legs"
+    },
+    "spidey_integrated_boots": {
+      "textures": "textures/spidey/items/integrated_boots"
+    },
     "spidey_web_shooter": {
       "textures": "textures/spidey/items/web_shooter"
     },
@@ -133,6 +169,21 @@
     },
     "spidey_altered_spider_jar": {
       "textures": "textures/spidey/items/altered_spider_jar"
+    },
+    "spidey_suit_token": {
+      "textures": "textures/spidey/items/suit_token"
+    },
+    "spidey_cure_kit": {
+      "textures": "textures/spidey/items/cure_kit"
+    },
+    "spidey_electro_core": {
+      "textures": "textures/spidey/items/electro_core"
+    },
+    "spidey_goblin_tech": {
+      "textures": "textures/spidey/items/goblin_tech"
+    },
+    "spidey_backpack": {
+      "textures": "textures/spidey/items/backpack"
     }
   }
 }

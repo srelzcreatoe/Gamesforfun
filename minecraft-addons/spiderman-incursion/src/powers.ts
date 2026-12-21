@@ -85,6 +85,9 @@ interface State {
   counterUntil: number; // a hit before this tick is a counter (after a perfect dodge)
   chain: number;      // webs swung in a row without touching the ground
   windAt: number;     // next tick the wind sound may play
+  /** Enemies the last spider-sense pulse or alert found: the sidebar lists them for a few seconds. */
+  threats: { name: string; dist: number; dir: string }[];
+  threatUntil: number;
 }
 
 const states = new Map<string, State>();
@@ -96,7 +99,7 @@ export function state(p: Player): State {
       crawl: false, wallRun: false, glide: false, slam: false, stance: false, lastUse: -10, pressTick: -10, holdMode: false,
       nextHand: 'r', senseCooldown: 0, lastAlert: -100, dodgeUntil: -1, invulnUntil: -1, fallSpeed: 0, airborne: 0,
       lastVel: V.zero(), focus: 0, bombReady: 0, blossomReady: 0, glideSound: 0, glideVel: V.zero(), holding: false, chainAt: 0, chainOrganic: false, markTick: 0, sneakSince: -1, pulseReady: 0,
-      lastSneakTap: -100, dashReady: 0, counterUntil: 0, chain: 0, windAt: 0,
+      lastSneakTap: -100, dashReady: 0, counterUntil: 0, chain: 0, windAt: 0, threats: [], threatUntil: 0,
     };
     states.set(p.id, s);
   }
@@ -1446,7 +1449,17 @@ const THREAT_PROJECTILES = new Set([
   'minecraft:breeze_wind_charge_projectile', 'spidey:bullet', 'spidey:hench_bullet', 'spidey:rocket', 'minecraft:splash_potion',
 ]);
 
-function direction(p: Player, at: Vector3): string {
+/** A short name for an enemy in the sidebar: its name tag, else its type id turned into words. */
+export function foeName(e: Entity): string {
+  const tag = safe(() => e.nameTag, '') ?? '';
+  const clean = tag.replace(/§./g, '').split('\n')[0].trim();
+  if (clean) return clean.length > 14 ? clean.slice(0, 13) + '.' : clean;
+  const id = e.typeId.split(':')[1] ?? e.typeId;
+  const name = id.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return name.length > 14 ? name.slice(0, 13) + '.' : name;
+}
+
+export function direction(p: Player, at: Vector3): string {
   const to = V.sub(at, p.location);
   const ang = (Math.atan2(-to.x, to.z) * 180 / Math.PI - p.getRotation().y + 540) % 360 - 180;
   return Math.abs(ang) < 35 ? '▲ AHEAD' : Math.abs(ang) > 145 ? '▼ BEHIND' : ang > 0 ? '▶ RIGHT' : '◀ LEFT';
@@ -1498,7 +1511,9 @@ function tickSense(p: Player, s: State, d: PData) {
     safe(() => p.camera.fade({ fadeColor: { red: 0.55, green: 0.02, blue: 0.02 }, fadeTime: { fadeInTime: 0.04, holdTime: 0, fadeOutTime: 0.22 } }));
   }
   const dist = Math.round(V.dist(danger.location, p.location));
-  actionbar(p, `§c§l⚠ SPIDER-SENSE §r§6${direction(p, danger.location)} §7${dist}m §f- JUMP to dodge`);
+  actionbar(p, `§c§l⚠ ${direction(p, danger.location)} §r§f- JUMP!`);
+  s.threats = [{ name: foeName(danger), dist, dir: direction(p, danger.location) }];
+  s.threatUntil = now + 100;
   s.lastAlert = now;
 }
 
@@ -1543,11 +1558,16 @@ export function sensePulse(p: Player) {
   s.lastAlert = now;
   addFocus(p, 5);
   if (!foes.length) {
-    actionbar(p, '§6§lSPIDER-SENSE §r§7All quiet. No enemies within ' + Math.round(radius) + ' blocks.');
+    s.threats = [];
+    s.threatUntil = now + 100;
+    actionbar(p, '§6§lSPIDER-SENSE §r§7All quiet');
     return;
   }
-  const list = foes.slice(0, 4).map((e) => `§6${direction(p, e.location)} §7${Math.round(V.dist(e.location, p.location))}m`);
-  actionbar(p, `§c§l⚠ ${foes.length} ENEM${foes.length === 1 ? 'Y' : 'IES'} §r${list.join(' §8| ')} §7· slowed`);
+  s.threats = foes.slice(0, 4).map((e) => ({
+    name: foeName(e), dist: Math.round(V.dist(e.location, p.location)), dir: direction(p, e.location),
+  }));
+  s.threatUntil = now + 200;
+  actionbar(p, `§c§l⚠ ${foes.length} ENEM${foes.length === 1 ? 'Y' : 'IES'} §r§7slowed`);
   addXp(p, 1);
 }
 

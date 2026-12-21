@@ -38,9 +38,11 @@ const POPUP_TICKS = 44;
 function swingLine(p: Player): string {
   const s = state(p);
   const len = webLength(p);
+  const sb = data(p).settings.sidebar !== false;
   const mi = moveInfo(p);
-  const fast = `§7· §b${mi.speed} m/s${mi.chain >= 2 ? ` §7· §6Chain x${mi.chain}` : ''}`;
-  if (s.swing && len !== undefined) return `§f${G.dot} §aWeb Connected §7· §f${len}m ${fast}\n§8jump at the top of the arc: §bPerfect Release`;
+  // with the sidebar on, speed and chain live there; the panel only says what the web is doing
+  const fast = sb ? '' : `§7· §b${mi.speed} m/s${mi.chain >= 2 ? ` §7· §6x${mi.chain}` : ''}`;
+  if (s.swing && len !== undefined) return `§f${G.dot} §aWeb Connected §7· §f${len}m ${fast}\n§8jump at the top: §bPerfect Release`;
   if (s.zip && len !== undefined) return `§f${G.dot} §aWeb Zip §7· §f${len}m ${fast}`;
   let c = preview.get(p.id);
   if (!c || system.currentTick - c.at >= 8) {
@@ -127,7 +129,7 @@ export function tickHud(p: Player) {
   const key = !held ? undefined : WEB_TOOLS.includes(held) ? 'swing' : held === TOGGLE_HIDE ? 'toggle_hide'
     : held === TOGGLE_SHOW ? 'toggle_show' : abilityOf(held)?.key;
   let text = d.powers ? panel(p, key) : undefined;
-  const crime = activeCrime(p);
+  const crime = d.settings.sidebar === false ? activeCrime(p) : undefined;
   if (crime) {
     const line = `§f${G.crime} §cCRIME §f${crime.kind} ${crime.threatName} §f${crime.dist}m ${crime.rel} §7(${crime.left}/${crime.total})`;
     text = text ? `${line}\n${text}` : line;

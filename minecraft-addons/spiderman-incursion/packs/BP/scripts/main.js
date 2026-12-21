@@ -4,14 +4,14 @@
 import {
   ButtonState as ButtonState2,
   InputButton as InputButton2,
-  ItemStack as ItemStack9,
+  ItemStack as ItemStack10,
   ScriptEventSource,
-  system as system20,
-  world as world6
+  system as system21,
+  world as world7
 } from "@minecraft/server";
 
 // src/abilities.ts
-import { ItemLockMode, ItemStack as ItemStack2 } from "@minecraft/server";
+import { ItemLockMode, ItemStack as ItemStack3 } from "@minecraft/server";
 
 // src/data.ts
 import { system, world } from "@minecraft/server";
@@ -39,7 +39,8 @@ function defaults() {
       hud: true,
       cinematics: true,
       tricks: true,
-      crimes: true
+      crimes: true,
+      sidebar: true
     },
     welcomed: false,
     episodeUntil: 0,
@@ -143,10 +144,10 @@ function wsave() {
 }
 
 // src/suits.ts
-import { EquipmentSlot, ItemStack } from "@minecraft/server";
+import { EquipmentSlot, ItemStack as ItemStack2 } from "@minecraft/server";
 
 // src/util.ts
-import { system as system2, world as world2 } from "@minecraft/server";
+import { ItemStack, system as system2, world as world2 } from "@minecraft/server";
 var V = {
   add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
   sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }),
@@ -267,6 +268,43 @@ function isSolid(dim, loc) {
 function healthOf(e) {
   return safe(() => e.getComponent("minecraft:health"));
 }
+function countItem(p, id) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  if (!inv) return 0;
+  let n = 0;
+  for (let i = 0; i < inv.size; i++) {
+    const it = inv.getItem(i);
+    if (it?.typeId === id) n += it.amount;
+  }
+  return n;
+}
+function takeItem(p, id, n) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  if (!inv) return 0;
+  let left = n;
+  for (let i = 0; i < inv.size && left > 0; i++) {
+    const it = inv.getItem(i);
+    if (it?.typeId !== id) continue;
+    const take = Math.min(left, it.amount);
+    left -= take;
+    if (take >= it.amount) inv.setItem(i, void 0);
+    else {
+      it.amount -= take;
+      inv.setItem(i, it);
+    }
+  }
+  return n - left;
+}
+function giveItems(p, id, n) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  let left = n;
+  while (left > 0) {
+    const stack = new ItemStack(id, Math.min(left, 64));
+    left -= stack.amount;
+    const rest = inv ? safe(() => inv.addItem(stack)) : stack;
+    if (rest) safe(() => p.dimension.spawnItem(rest, p.location));
+  }
+}
 
 // src/suits.ts
 var SUITS = [
@@ -344,6 +382,51 @@ var SUITS = [
     resist: 1,
     swing: 1.25,
     dodge: 0.65
+  },
+  {
+    id: "amazing",
+    name: "Amazing Suit",
+    color: "\xA7c",
+    blurb: "A sleek suit from another universe: textured red, bright blue and big amber lenses. Built for speed.",
+    perks: ["Speed II", "Jump Boost III", "+20% swing speed", "Better dodge"],
+    speed: 1,
+    jump: 2,
+    strength: -1,
+    resist: -1,
+    swing: 1.2,
+    dodge: 0.6
+  },
+  {
+    id: "antivenom",
+    name: "Anti-Venom Suit",
+    color: "\xA7f",
+    blurb: "A white living suit grown from the Echo Cure. It burns away poison and hurts symbiotes on touch.",
+    perks: [
+      "Strength II",
+      "Resistance II",
+      "Regeneration",
+      "Immune to poison and wither",
+      "Double damage to Venom and symbiotes"
+    ],
+    speed: 0,
+    jump: 1,
+    strength: 1,
+    resist: 1,
+    swing: 1.15,
+    dodge: 0.55
+  },
+  {
+    id: "integrated",
+    name: "Black & Gold Suit",
+    color: "\xA76",
+    blurb: "Black with golden webbing, stitched together with tech from three universes. The best suit made on Earth.",
+    perks: ["Speed II", "Strength II", "Resistance II", "Jump Boost III", "Fire resistance", "+30% swing speed"],
+    speed: 1,
+    jump: 2,
+    strength: 1,
+    resist: 1,
+    swing: 1.3,
+    dodge: 0.7
   }
 ];
 var SUIT_BY_ID = Object.fromEntries(SUITS.map((s) => [s.id, s]));
@@ -354,7 +437,7 @@ function suitPieceId(suit, k) {
 }
 function suitOfItem(typeId) {
   if (!typeId?.startsWith("spidey:")) return void 0;
-  const m = /^spidey:(homemade|classic|bnd|black|multiverse)_(mask|chest|legs|boots)$/.exec(typeId);
+  const m = /^spidey:(homemade|classic|bnd|black|multiverse|amazing|antivenom|integrated)_(mask|chest|legs|boots)$/.exec(typeId);
   return m ? m[1] : void 0;
 }
 function symActive(p, d) {
@@ -404,7 +487,7 @@ function equipFromInventory(p, suit) {
 function giveSuit(p, suit) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   for (let k = 0; k < 4; k++) {
-    const left = inv?.addItem(new ItemStack(suitPieceId(suit, k), 1));
+    const left = inv?.addItem(new ItemStack2(suitPieceId(suit, k), 1));
     if (left) p.dimension.spawnItem(left, p.location);
   }
 }
@@ -415,7 +498,7 @@ function forceWear(p, suit) {
   SLOTS.forEach((slot, k) => {
     const old = eq.getEquipment(slot);
     if (old && suitOfItem(old.typeId) === suit) return;
-    eq.setEquipment(slot, new ItemStack(suitPieceId(suit, k), 1));
+    eq.setEquipment(slot, new ItemStack2(suitPieceId(suit, k), 1));
     if (old) {
       const left = inv?.addItem(old);
       if (left) p.dimension.spawnItem(left, p.location);
@@ -604,7 +687,7 @@ function abilityOf(typeId) {
 }
 var ABILITY_ITEMS = [...BY_ITEM.keys()];
 function styled(a, id) {
-  const it = new ItemStack2(id, 1);
+  const it = new ItemStack3(id, 1);
   it.lockMode = a.lock;
   it.keepOnDeath = true;
   safe(() => it.setLore(a.lore));
@@ -622,7 +705,7 @@ var TOGGLE_HIDE = "spidey:abilities_hide";
 var TOGGLE_SHOW = "spidey:abilities_show";
 var TOGGLES = [TOGGLE_HIDE, TOGGLE_SHOW];
 function toggleItem(open) {
-  const it = new ItemStack2(open ? TOGGLE_HIDE : TOGGLE_SHOW, 1);
+  const it = new ItemStack3(open ? TOGGLE_HIDE : TOGGLE_SHOW, 1);
   it.lockMode = ItemLockMode.slot;
   it.keepOnDeath = true;
   safe(() => it.setLore(open ? ["\xA7cPut your abilities away", "\xA77Tap: your own items come back", "\xA77to the hotbar", "\xA78Sneak + tap: Spider Wheel"] : [
@@ -690,7 +773,7 @@ function setAbilitiesOpen(p, open) {
   if (open) {
     const r = roomCheck(p, d, inv);
     if (r.need > r.free) {
-      title(p, "\xA7c\xA7lINVENTORY FULL", `\xA77Free \xA7f${r.need - r.free}\xA77 more slot${r.need - r.free > 1 ? "s" : ""} to bring your abilities back`, 50);
+      title(p, "\xA7c\xA7lINVENTORY FULL", `\xA77Free \xA7f${r.need - r.free}\xA77 more slot${r.need - r.free > 1 ? "s" : ""} for your abilities`, 50);
       psound(p, "note.bass", 0.8, 0.7);
       return false;
     }
@@ -758,25 +841,25 @@ function ensureAbilities(p, announceNew = true) {
   if (fresh.length && announceNew) announce(p, fresh);
 }
 function announce(p, list) {
-  const shown = list.filter((a) => a.key !== "wheel");
-  if (!shown.length) return;
+  const shown2 = list.filter((a) => a.key !== "wheel");
+  if (!shown2.length) return;
   psound(p, "spidey.levelup", 0.8, 1.2);
-  if (shown.length === 1) {
-    const a = shown[0];
-    title(p, `${a.color}\xA7l${a.name.toUpperCase()}`, "\xA77New ability \xB7 locked in your hotbar", 60);
+  if (shown2.length === 1) {
+    const a = shown2[0];
+    title(p, `${a.color}\xA7l${a.name.toUpperCase()}`, "\xA77New ability in your hotbar", 60);
   } else {
-    title(p, "\xA7c\xA7lUNLOCKED!", `\xA7f${shown.length} abilities added to your hotbar`, 70);
+    title(p, "\xA7c\xA7lUNLOCKED!", `\xA7f${shown2.length} new abilities`, 70);
   }
-  const lines = shown.map((a) => `\xA78\u2022 ${a.color}${a.name}\xA77: ${a.short}`);
+  const lines = shown2.map((a) => `\xA78\u2022 ${a.color}${a.name}\xA77: ${a.short}`);
   tell(p, `\xA76New abilities in your hotbar\xA77 (locked there, kept when you die):
 ${lines.join("\n")}`);
 }
-function setAbilityShown(p, key, shown) {
+function setAbilityShown(p, key, shown2) {
   const d = data(p);
   const a = ABILITY_BY_KEY[key];
   if (!a?.optional) return;
   d.hiddenAbilities = d.hiddenAbilities.filter((k) => k !== key);
-  if (!shown) d.hiddenAbilities.push(key);
+  if (!shown2) d.hiddenAbilities.push(key);
   save(p);
   ensureAbilities(p, false);
 }
@@ -1269,7 +1352,7 @@ function addXp(p, amount, why) {
 }
 function levelUp(p, h) {
   psound(p, "spidey.levelup", 1, 1);
-  title(p, `\xA76\xA7lLEVEL ${h.level}`, `\xA7fYou have \xA7e${h.points}\xA7f stat point${h.points === 1 ? "" : "s"} \xB7 Spider Wheel > Stats`, 60);
+  title(p, `\xA76\xA7lLEVEL ${h.level}`, `\xA7e+${h.points}\xA7f stat point${h.points === 1 ? "" : "s"} to spend`, 60);
   particle(p.dimension, "spidey:gold", V.add(p.location, { x: 0, y: 0.2, z: 0 }));
 }
 function spend(p, key, n = 1) {
@@ -1354,7 +1437,9 @@ function state(p) {
       dashReady: 0,
       counterUntil: 0,
       chain: 0,
-      windAt: 0
+      windAt: 0,
+      threats: [],
+      threatUntil: 0
     };
     states.set(p.id, s);
   }
@@ -2551,6 +2636,14 @@ var THREAT_PROJECTILES = /* @__PURE__ */ new Set([
   "spidey:rocket",
   "minecraft:splash_potion"
 ]);
+function foeName(e) {
+  const tag = safe(() => e.nameTag, "") ?? "";
+  const clean = tag.replace(/§./g, "").split("\n")[0].trim();
+  if (clean) return clean.length > 14 ? clean.slice(0, 13) + "." : clean;
+  const id = e.typeId.split(":")[1] ?? e.typeId;
+  const name = id.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return name.length > 14 ? name.slice(0, 13) + "." : name;
+}
 function direction(p, at2) {
   const to = V.sub(at2, p.location);
   const ang = (Math.atan2(-to.x, to.z) * 180 / Math.PI - p.getRotation().y + 540) % 360 - 180;
@@ -2600,7 +2693,9 @@ function tickSense(p, s, d) {
     safe(() => p.camera.fade({ fadeColor: { red: 0.55, green: 0.02, blue: 0.02 }, fadeTime: { fadeInTime: 0.04, holdTime: 0, fadeOutTime: 0.22 } }));
   }
   const dist = Math.round(V.dist(danger.location, p.location));
-  actionbar(p, `\xA7c\xA7l\u26A0 SPIDER-SENSE \xA7r\xA76${direction(p, danger.location)} \xA77${dist}m \xA7f- JUMP to dodge`);
+  actionbar(p, `\xA7c\xA7l\u26A0 ${direction(p, danger.location)} \xA7r\xA7f- JUMP!`);
+  s.threats = [{ name: foeName(danger), dist, dir: direction(p, danger.location) }];
+  s.threatUntil = now2 + 100;
   s.lastAlert = now2;
 }
 function sensePulse(p) {
@@ -2639,11 +2734,18 @@ function sensePulse(p) {
   s.lastAlert = now2;
   addFocus(p, 5);
   if (!foes.length) {
-    actionbar(p, "\xA76\xA7lSPIDER-SENSE \xA7r\xA77All quiet. No enemies within " + Math.round(radius) + " blocks.");
+    s.threats = [];
+    s.threatUntil = now2 + 100;
+    actionbar(p, "\xA76\xA7lSPIDER-SENSE \xA7r\xA77All quiet");
     return;
   }
-  const list = foes.slice(0, 4).map((e) => `\xA76${direction(p, e.location)} \xA77${Math.round(V.dist(e.location, p.location))}m`);
-  actionbar(p, `\xA7c\xA7l\u26A0 ${foes.length} ENEM${foes.length === 1 ? "Y" : "IES"} \xA7r${list.join(" \xA78| ")} \xA77\xB7 slowed`);
+  s.threats = foes.slice(0, 4).map((e) => ({
+    name: foeName(e),
+    dist: Math.round(V.dist(e.location, p.location)),
+    dir: direction(p, e.location)
+  }));
+  s.threatUntil = now2 + 200;
+  actionbar(p, `\xA7c\xA7l\u26A0 ${foes.length} ENEM${foes.length === 1 ? "Y" : "IES"} \xA7r\xA77slowed`);
   addXp(p, 1);
 }
 function onPlayerHurt(p, cause, amount, attacker) {
@@ -3903,7 +4005,34 @@ function tickCore(e) {
   }
 }
 function tickSymbiote(e) {
-  if (system8.currentTick % 20 === 0) particle(e.dimension, "spidey:goo", V.add(e.location, { x: 0, y: 0.4, z: 0 }));
+  const t = system8.currentTick;
+  if (t % 20 === 0) particle(e.dimension, "spidey:goo", V.add(e.location, { x: 0, y: 0.4, z: 0 }));
+  if (t % 10 !== 0) return;
+  const here = safe(() => e.dimension.getBlock(e.location));
+  const wet = safe(() => e.isInWater, false) || !!here?.isLiquid || here?.typeId === "minecraft:bubble_column";
+  if (!wet) return;
+  const dryAt = dryGroundNear(e.dimension, e.location);
+  if (dryAt) {
+    particle(e.dimension, "spidey:goo", e.location);
+    safe(() => e.teleport(dryAt));
+    particle(e.dimension, "spidey:goo", dryAt);
+  } else {
+    safe(() => e.applyImpulse({ x: 0, y: 0.4, z: 0 }));
+  }
+}
+function dryGroundNear(dim, at2) {
+  for (let r = 1; r <= 8; r++) {
+    for (let k = 0; k < 12; k++) {
+      const a = k / 12 * Math.PI * 2;
+      const x = Math.floor(at2.x + Math.cos(a) * r), z = Math.floor(at2.z + Math.sin(a) * r);
+      const top = safe(() => dim.getTopmostBlock({ x, z }, Math.floor(at2.y) + 6));
+      if (!top || top.isLiquid || top.typeId === "minecraft:magma" || Math.abs(top.location.y - at2.y) > 8) continue;
+      const above = safe(() => dim.getBlock({ x, y: top.location.y + 1, z }));
+      if (above && (above.isLiquid || !above.isAir)) continue;
+      return { x: x + 0.5, y: top.location.y + 1, z: z + 0.5 };
+    }
+  }
+  return void 0;
 }
 var TICKERS = {
   "spidey:wolverine": tickWolverine,
@@ -4294,7 +4423,7 @@ function arrivalScene(p, a, done) {
       psound(pl, "spidey.rumble", 1.5, 0.5);
     } },
     { at: 1, run: (pl) => camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4, E.InOutSine) },
-    { at: 10, key: true, run: (pl) => title(pl, "\xA7c\xA7lEARTH-96283", "\xA77A New York that lost its war with the multiverse", 90) },
+    { at: 10, key: true, run: (pl) => title(pl, "\xA7c\xA7lEARTH-96283", "\xA77A New York lost to the multiverse", 90) },
     { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
     { at: 84, run: (pl) => particle(pl.dimension, "spidey:rift_debris", V.add(a.rift, { x: 0, y: 2, z: 0 })) },
     { at: 104, run: (pl) => cap(pl, "\xA77The rift threw you across the multiverse. Find a way home.", 45) },
@@ -4325,19 +4454,26 @@ function victoryScene(p, core, planet, done) {
 import { system as system10 } from "@minecraft/server";
 var rageUntil = /* @__PURE__ */ new Map();
 var instinctUntil = /* @__PURE__ */ new Map();
+var overdriveUntil = /* @__PURE__ */ new Map();
 function raging(p) {
   return (rageUntil.get(p.id) ?? 0) > system10.currentTick;
 }
-function damageMult(p, d) {
+function damageMult(p, d, target) {
   let m = 1;
   if (hasMod(d, "heavy")) m *= 1.2;
   if (hasMod(d, "air") && !p.isOnGround) m *= 1.3;
   if (raging(p)) m *= 1.5;
+  if ((overdriveUntil.get(p.id) ?? 0) > system10.currentTick) m *= 1.5;
+  if (target && (target.typeId === "spidey:venom" || target.typeId === "spidey:symbiote") && antiVenomOn(p)) m *= 2;
   return m;
+}
+function antiVenomOn(p) {
+  return worn(p).full === "antivenom";
 }
 function dropBuffs(id) {
   rageUntil.delete(id);
   instinctUntil.delete(id);
+  overdriveUntil.delete(id);
 }
 
 // src/combat.ts
@@ -4423,7 +4559,7 @@ function onMeleeHit(p, target, o = {}) {
   const sym = symbiote2(p, d);
   const counter = now2 <= s.counterUntil;
   if (counter) s.counterUntil = 0;
-  const bonus = meleeBonus(d, sym) * damageMult(p, d) * (counter ? 1.6 : 1);
+  const bonus = meleeBonus(d, sym) * damageMult(p, d, target) * (counter ? 1.6 : 1);
   const kbScale = knockScale(d, sym);
   const dir = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
   const hp = hpOf(target);
@@ -4610,7 +4746,7 @@ import { system as system16 } from "@minecraft/server";
 // src/incursion.ts
 import {
   BlockVolume,
-  ItemStack as ItemStack4,
+  ItemStack as ItemStack5,
   system as system13,
   world as world4
 } from "@minecraft/server";
@@ -5726,7 +5862,9 @@ function tickCityPlayer(p) {
   if (t % 10 !== 0) return;
   for (const e of INFO.echoes) {
     const at2 = toWorld(e.pos);
-    if (V.dist(at2, p.location) > 3) continue;
+    const dist = V.dist(at2, p.location);
+    if (!d.echoes.includes(e.id) && dist < 120 && t % 20 === 0) particle(p.dimension, "spidey:echo_beam", at2);
+    if (dist > 3) continue;
     if (d.echoes.includes(e.id)) {
       if (t % 100 === 0) actionbar(p, `\xA7b${e.title}\xA77 \u2014 you already carry this echo.`);
       continue;
@@ -5734,10 +5872,9 @@ function tickCityPlayer(p) {
     d.echoes.push(e.id);
     save(p);
     const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-    const left = inv?.addItem(new ItemStack4("spidey:echo_fragment", 1));
+    const left = inv?.addItem(new ItemStack5("spidey:echo_fragment", 1));
     if (left) p.dimension.spawnItem(left, p.location);
-    psound(p, "spidey.chapter", 0.7, 1.3);
-    particle(p.dimension, "spidey:gold", at2);
+    echoPickupFx(p, at2);
     title(p, `\xA7b\xA7lECHO ${d.echoes.length}/3`, `\xA7f${e.title}`, 60);
     tell(p, `\xA7b\u2726 Echo \u2014 ${e.title}: \xA77\xA7o${ECHO_TEXT[e.id]}`);
     progress(p, "echo");
@@ -5746,6 +5883,16 @@ function tickCityPlayer(p) {
   if (Math.hypot(p.location.x - arena2.x, p.location.z - arena2.z) < INFO.arenaRadius + 4 && Math.abs(p.location.y - arena2.y) < 14) {
     triggerArena(p);
   }
+}
+function echoPickupFx(p, at2) {
+  particle(p.dimension, "spidey:echo_burst", at2);
+  particle(p.dimension, "spidey:gold", at2);
+  sound(p.dimension, "spidey.echo", at2, 1.2, 1);
+  psound(p, "spidey.chapter", 0.5, 1.4);
+  safe(() => p.camera.fade({
+    fadeTime: { fadeInTime: 0.05, holdTime: 0.1, fadeOutTime: 0.6 },
+    fadeColor: { red: 0.55, green: 0.9, blue: 1 }
+  }));
 }
 function riftNear(p, r = 48) {
   return (safe(() => p.dimension.getEntities({ location: p.location, maxDistance: r, type: "spidey:incursion_rift" }), []) ?? []).length > 0;
@@ -5976,7 +6123,7 @@ function onCityDeath(type, where) {
     for (const pl of cityPlayers()) {
       victoryStinger(pl);
       victoryScene(pl, where, toWorld(INFO.planet), () => void 0);
-      title(pl, "\xA76\xA7lVICTORY", "\xA7fIncursion averted \xB7 the two Earths drift apart", 100);
+      title(pl, "\xA76\xA7lVICTORY", "\xA7fThe two Earths drift apart", 100);
       progress(pl, "core_dead");
       const d = data(pl);
       d.stats.bosses++;
@@ -5987,10 +6134,10 @@ function onCityDeath(type, where) {
 }
 
 // src/story.ts
-import { ItemStack as ItemStack6, system as system15, world as world5 } from "@minecraft/server";
+import { ItemStack as ItemStack7, system as system15, world as world5 } from "@minecraft/server";
 
 // src/mutation.ts
-import { ItemStack as ItemStack5, system as system14 } from "@minecraft/server";
+import { ItemStack as ItemStack6, system as system14 } from "@minecraft/server";
 
 // src/effects.ts
 var owned = /* @__PURE__ */ new Map();
@@ -6064,11 +6211,11 @@ function drinkHormone(p) {
   particle(p.dimension, "spidey:rift_spark", V.add(p.location, { x: 0, y: 1, z: 0 }));
   effect(p, "nausea", 100, 0);
   if (d.hormone === 2 && before < 2) {
-    title(p, "\xA7d\xA7lSTAGE 2", "\xA7fMutation \xB7 your body makes its own webbing now", 80);
+    title(p, "\xA7d\xA7lSTAGE 2", "\xA7fYou make your own webs now", 80);
     giveOrganicWebs(p);
     tell(p, "\xA7fNew power: \xA7dOrganic Webs\xA7f \u2014 no shooters, no fluid. Overusing them destabilises your DNA.");
   } else if (d.hormone === 3 && before < 3) {
-    title(p, "\xA75\xA7lFULL MUTATION", "\xA7fNight vision. Faster climbing. Stronger. Less stable.", 80);
+    title(p, "\xA75\xA7lFULL MUTATION", "\xA7fStronger, faster, less stable", 80);
   } else {
     actionbar(p, `\xA7dDNA instability rises: ${Math.round(d.instability)}%`);
   }
@@ -6082,7 +6229,7 @@ function drinkSuppressant(p) {
   sound(p.dimension, "spidey.hormone", p.location, 1, 0.7);
   if (d.instability < 20 && d.hormone >= 2) {
     d.hormone--;
-    title(p, "\xA7b\xA7lSTABILISED", `\xA7fMutation reversed to stage ${d.hormone}: ${STAGE_NAMES[d.hormone]}`, 60);
+    title(p, "\xA7b\xA7lSTABILISED", `\xA7fBack to stage ${d.hormone}`, 60);
   } else {
     d.instability = clamp(d.instability - 60, 0, 100);
     actionbar(p, `\xA7bDNA stabilised. Instability ${Math.round(d.instability)}%`);
@@ -6095,7 +6242,7 @@ function startEpisode(p, d) {
   d.episodeUntil = system14.currentTick + 300;
   d.stats.episodes++;
   save(p);
-  title(p, "\xA74\xA7lMUTATING", "\xA7fYour DNA is fighting itself! (Drink a Suppressant Serum)", 70);
+  title(p, "\xA74\xA7lMUTATING", "\xA7fDrink a Suppressant Serum!", 70);
   effect(p, "nausea", 300, 0);
   effect(p, "slowness", 300, 0);
   effect(p, "hunger", 300, 1);
@@ -6152,7 +6299,7 @@ function bondSymbiote(p, sym) {
   };
   const done = () => {
     if (!valid(p)) return;
-    title(p, "\xA7f\xA7lBONDED", "\xA77An alien organism, far beyond any suit built on Earth", 80);
+    title(p, "\xA7f\xA7lBONDED", "\xA77Stronger than any suit on Earth", 80);
     tell(p, "\xA7fThe symbiote has taken hold. While you wear the full \xA78Symbiote Suit\xA7f you get its strength, its healing and the \xA78Symbiote\xA7f ability (in your hotbar, next to the others). It is still settling in: darkness comes and goes until the \xA75bond\xA7f reaches 100%, then it stops. Take the suit off and its powers go with it.");
   };
   bondScene(p, wear, done);
@@ -6162,7 +6309,7 @@ function giveItemOnce(p, id) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   if (!inv) return;
   for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === id) return;
-  const left = inv.addItem(new ItemStack5(id, 1));
+  const left = inv.addItem(new ItemStack6(id, 1));
   if (left) p.dimension.spawnItem(left, p.location);
 }
 function onBellRung(p, block) {
@@ -6209,7 +6356,7 @@ function tickMutation(p) {
     if (d.corruption >= 100) {
       safe(() => p.removeEffect("darkness"));
       sound(p.dimension, "spidey.bond", p.location, 1, 1.2);
-      title(p, "\xA75\xA7lFULLY BONDED", "\xA77The darkness lifts. You and the symbiote are one.", 70);
+      title(p, "\xA75\xA7lFULLY BONDED", "\xA77The darkness lifts", 70);
       save(p);
     } else if (t % 300 < 20) {
       effect(p, "darkness", 50, 0);
@@ -6235,6 +6382,8 @@ function wantedEffects(d, full) {
   want.health_boost = extraHearts(d, sym) / 2 - 1;
   want.regeneration = Math.max(regenLevel(d, sym), sym ? 0 : -1);
   want.night_vision = d.powers && d.hormone >= 3 || full === "multiverse" || sym ? 0 : -1;
+  if (full === "antivenom") want.regeneration = Math.max(want.regeneration ?? -1, 0);
+  if (full === "integrated") want.fire_resistance = 0;
   for (const k of Object.keys(want)) if (want[k] < 0) delete want[k];
   return want;
 }
@@ -6242,13 +6391,13 @@ function wantedEffects(d, full) {
 // src/story.ts
 function give(p, id, n = 1) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  const left = inv?.addItem(new ItemStack6(id, n));
+  const left = inv?.addItem(new ItemStack7(id, n));
   if (left) p.dimension.spawnItem(left, p.location);
 }
 function near(p, type, r) {
   return (safe(() => p.dimension.getEntities({ location: p.location, maxDistance: r, type }), []) ?? []).length;
 }
-function countItem(p, ids) {
+function countItem2(p, ids) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   let n = 0;
   for (let i = 0; inv && i < inv.size; i++) {
@@ -6259,7 +6408,7 @@ function countItem(p, ids) {
 }
 var HORMONE = "spidey:arachnid_hormone";
 function ensureHormone(p, d) {
-  if (d.hormone >= 2 || countItem(p, [HORMONE])) return;
+  if (d.hormone >= 2 || countItem2(p, [HORMONE])) return;
   give(p, HORMONE);
   tell(p, "\xA7dSpider-OS synthesised another Arachnid Hormone. \xA77This step needs mutation stage 2: drink it.");
 }
@@ -6272,6 +6421,16 @@ function ensureSymbiote(p, d, why) {
   if (near(p, "spidey:symbiote", 40) || meteorPending(p)) return;
   spawnNear(p, "spidey:symbiote", 7, 11);
   tell(p, `\xA78${why} \xA77Let it touch you.`);
+}
+function onSymbioteLost(at2, dimId) {
+  system15.runTimeout(() => {
+    for (const p of world5.getAllPlayers()) {
+      if (p.dimension.id !== dimId || V.dist(p.location, at2) > 96) continue;
+      const d = data(p);
+      if (d.saga !== 2 || d.bonded || worn(p).full === "black") continue;
+      ensureSymbiote(p, d, "The symbiote reformed from the goo.");
+    }
+  }, 60);
 }
 var SAGAS = [
   {
@@ -6293,7 +6452,7 @@ var SAGAS = [
           tell(p, `\xA7fYour Spider Wheel picks up a lab alert: \xA7c"Specimen 42 escaped."\xA7f It's close.`);
         },
         ensure: (p, d) => {
-          if (d.powers || near(p, "spidey:altered_spider", 40) || countItem(p, ["spidey:altered_spider_jar", HORMONE])) return;
+          if (d.powers || near(p, "spidey:altered_spider", 40) || countItem2(p, ["spidey:altered_spider_jar", HORMONE])) return;
           spawnNear(p, "spidey:altered_spider", 9, 14);
           actionbar(p, "\xA7cLab alert: \xA7fanother altered spider is crawling near you.");
         }
@@ -6460,7 +6619,7 @@ var SAGAS = [
         hint: "Craft it: Spider DNA + honey bottle + golden carrot. (You were given some DNA.)",
         start: (p) => give(p, "spidey:spider_dna", 2),
         ensure: (p) => {
-          if (countItem(p, ["spidey:hormone_suppressant", "spidey:spider_dna"])) return;
+          if (countItem2(p, ["spidey:hormone_suppressant", "spidey:spider_dna"])) return;
           give(p, "spidey:spider_dna", 2);
           tell(p, "\xA7bSpider-OS: \xA7fhere's more Spider DNA for the serum \xA77(DNA + honey bottle + golden carrot).");
         }
@@ -6568,7 +6727,7 @@ function startSaga(p, id) {
   if (id === 4 && (d.done.includes(4) || arenaStage() === "done")) resetArena();
   save(p);
   psound(p, "spidey.chapter", 1, 1);
-  title(p, `\xA7c\xA7lSAGA ${id}`, `\xA7f${s.title} \xA77\xB7 ${s.tag}`, 70);
+  title(p, `\xA7c\xA7lSAGA ${id}`, `\xA7f${s.title}`, 70);
   pending2.add(p.id);
   system15.runTimeout(() => {
     pending2.delete(p.id);
@@ -6616,7 +6775,7 @@ function isMet(p, d, o) {
   if (o.kind === "bitten") return d.powers;
   if (o.kind === "stage") return d.hormone >= o.goal;
   if (o.kind === "wear") return !!o.suits?.includes(worn(p).full);
-  if (o.kind === "have") return countItem(p, o.item ?? []) > 0;
+  if (o.kind === "have") return countItem2(p, o.item ?? []) > 0;
   return false;
 }
 function completeObjective(p) {
@@ -6653,7 +6812,9 @@ function finishSaga(p, s, d) {
     safe(() => s.give(p));
     safe(() => p.addLevels(s.id * 3));
     addXp(p, replay ? 100 : 300, "Saga complete");
-    tell(p, `\xA7aSaga complete! \xA7fReward: \xA7e${s.reward}\xA7f. Open the Spider Wheel to start the next one (you can replay any saga).`);
+    const tokens = replay ? 2 : 4;
+    giveItems(p, "spidey:suit_token", tokens);
+    tell(p, `\xA7aSaga complete! \xA7fReward: \xA7e${s.reward}\xA7f, \xA76${tokens} Suit Tokens\xA7f. Open the Spider Wheel to start the next one (you can replay any saga).`);
   }, 40);
 }
 onProgress((p, kind, amount) => {
@@ -6800,7 +6961,8 @@ function tickMeteors() {
       sound(m.dim, "random.explode", at2, 2, 0.6);
       const owner = world5.getEntity(m.owner);
       if (valid(owner)) meteorImpact(owner, at2);
-      cmd(m.dim, `fill ${Math.floor(at2.x) - 1} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z) - 1} ${Math.floor(at2.x) + 1} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z) + 1} magma replace`);
+      cmd(m.dim, `fill ${Math.floor(at2.x) - 1} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z) - 1} ${Math.floor(at2.x) + 1} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z) + 1} blackstone replace`);
+      cmd(m.dim, `setblock ${Math.floor(at2.x)} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z)} crying_obsidian`);
       system15.runTimeout(() => {
         safe(() => m.dim.spawnEntity("spidey:symbiote", { x: at2.x, y: at2.y + 0.5, z: at2.z }));
         crashSites.push({ pos: at2, dim: m.dim.id, owner: m.owner });
@@ -6926,7 +7088,7 @@ function completeAll(p) {
   save(p);
   if (xp) addXp(p, xp, "All sagas");
   victoryStinger(p);
-  title(p, "\xA76\xA7lCOMPLETE!", "\xA7fEvery reward unlocked \xB7 replay any saga from the Spider Wheel", 90);
+  title(p, "\xA76\xA7lCOMPLETE!", "\xA7fEvery reward unlocked", 90);
   particle(p.dimension, "spidey:gold", p.location);
   tell(p, "\xA7aEvery saga is marked complete and all rewards are yours \xA77(Classic, Symbiote, Brand New Day and Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)\xA7a. Rift travel is unlocked. Open \xA7eSpider Wheel > Sagas\xA7a any time to replay a story.");
 }
@@ -7045,8 +7207,10 @@ function endCrime(p, c, won) {
     save(p);
     const xp = 30 + c.threat * 30;
     sound(p.dimension, "spidey.chapter", p.location, 0.8, 1.2);
-    title(p, "\xA7a\xA7lSTOPPED!", `\xA7f${c.kind.name} \xA77\xB7 \xA7e+${xp} Hero XP \xA77\xB7 total ${d.stats.crimes}`, 50);
+    const tokens = c.threat >= 3 ? 2 : 1;
+    title(p, "\xA7a\xA7lSTOPPED!", `\xA7e+${xp} XP \xA77\xB7 \xA76+${tokens} Suit Token${tokens > 1 ? "s" : ""}`, 50);
     addXp(p, xp);
+    giveItems(p, "spidey:suit_token", tokens);
     addFocus(p, 20 + c.threat * 10);
     return;
   }
@@ -7811,7 +7975,10 @@ var SUIT_POWERS = {
   classic: { name: "Web Blast", cd: 1200, desc: "Webs fly from you in every direction and wrap up every enemy around." },
   bnd: { name: "Arachnid Instinct", cd: 1500, desc: "15 seconds where the hormone takes over: you dodge every hit and move faster." },
   black: { name: "Dark Surge", cd: 1200, desc: "Tendrils grab every enemy around you, drag them in and slam them down." },
-  multiverse: { name: "Echo Strike", cd: 1400, desc: "Echoes from other universes strike every enemy around you three times." }
+  multiverse: { name: "Echo Strike", cd: 1400, desc: "Echoes from other universes strike every enemy around you three times." },
+  amazing: { name: "Web Lattice", cd: 1100, desc: "A huge web net fires ahead of you: every enemy in front is pulled together and stuck." },
+  antivenom: { name: "Purge", cd: 1300, desc: "A white shockwave: heals you, clears bad effects and burns enemies (triple damage to symbiotes)." },
+  integrated: { name: "Golden Overdrive", cd: 1500, desc: "12 seconds of golden tech: faster, harder hits, and a golden web shock around you." }
 };
 function suitPowerKey(p) {
   const full = worn(p).full;
@@ -7899,6 +8066,73 @@ function useSuitPower(p) {
         }
       }, 11);
       break;
+    case "amazing": {
+      act(p, "thwip_both");
+      sound(p.dimension, "spidey.web_bomb", p.location, 1.2, 0.8);
+      const look = p.getViewDirection();
+      const flat2 = V.norm({ x: look.x, y: 0, z: look.z });
+      const ahead = V.add(p.location, V.mul(flat2, 6));
+      const caught = hostilesNear(p, p.location, 16).filter((e) => {
+        const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+        return V.dot(to, flat2) > 0.45;
+      });
+      particle(p.dimension, "spidey:web_burst", V.add(ahead, { x: 0, y: 1, z: 0 }));
+      for (const e of caught) {
+        flashPlayerLine(p, 10, LINE_WEB, () => valid(e) ? center(e) : void 0, 3, FROM_CHEST);
+        system17.runTimeout(() => {
+          if (!valid(e)) return;
+          const to = V.sub(ahead, e.location);
+          const dd = Math.max(1, V.len(to));
+          safe(() => e.applyKnockback({ x: to.x / dd * Math.min(2.2, dd * 0.35), z: to.z / dd * Math.min(2.2, dd * 0.35) }, 0.25));
+          webEntity(e, 3, p);
+          hurt(p, e, 5 + bonus * 0.5, "\xA7f");
+          particle(e.dimension, "spidey:web_burst", center(e));
+        }, 4);
+      }
+      break;
+    }
+    case "antivenom": {
+      act(p, "surge");
+      sound(p.dimension, "spidey.cure", p.location, 1.2, 1.1);
+      sound(p.dimension, "spidey.heavy_impact", p.location, 1, 1.2);
+      particle(p.dimension, "spidey:cure_swirl", p.location);
+      particle(p.dimension, "spidey:echo_burst", c);
+      const hp = safe(() => p.getComponent("minecraft:health"));
+      if (hp) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + 8)));
+      for (const bad of ["poison", "wither", "weakness", "slowness", "blindness", "darkness", "nausea", "mining_fatigue", "hunger"]) {
+        safe(() => p.removeEffect(bad));
+      }
+      for (const e of hostilesNear(p, p.location, 9)) {
+        const sym = e.typeId === "spidey:venom" || e.typeId === "spidey:symbiote" || e.typeId.includes("symbiote");
+        hurt(p, e, (sym ? 3 : 1) * (8 + bonus * 0.6), "\xA7f");
+        particle(e.dimension, "spidey:cure_swirl", e.location);
+        const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+        safe(() => e.applyKnockback({ x: to.x * 1.6, z: to.z * 1.6 }, 0.45));
+      }
+      break;
+    }
+    case "integrated": {
+      overdriveUntil.set(p.id, now() + 240);
+      effect(p, "speed", 240, 2, false);
+      effect(p, "strength", 240, 2, false);
+      effect(p, "haste", 240, 1, false);
+      sound(p.dimension, "spidey.electric_hum", p.location, 1, 1.3);
+      sound(p.dimension, "spidey.levelup", p.location, 0.8, 0.8);
+      particle(p.dimension, "spidey:gold", c);
+      for (let k2 = 0; k2 < 4; k2++) {
+        system17.runTimeout(() => {
+          if (!valid(p)) return;
+          particle(p.dimension, "spidey:electric_ring", p.location);
+          sound(p.dimension, "spidey.zap", p.location, 0.7, 1.4);
+          for (const e of hostilesNear(p, p.location, 7)) {
+            hurt(p, e, 4 + bonus * 0.4, "\xA76");
+            particle(e.dimension, "spidey:electric", center(e));
+            effect(e, "slowness", 40, 3, false);
+          }
+        }, k2 * 15);
+      }
+      break;
+    }
     case "multiverse":
       for (let w = 0; w < 3; w++) {
         system17.runTimeout(() => {
@@ -8007,10 +8241,11 @@ var POPUP_TICKS = 44;
 function swingLine(p) {
   const s = state(p);
   const len = webLength(p);
+  const sb = data(p).settings.sidebar !== false;
   const mi = moveInfo(p);
-  const fast = `\xA77\xB7 \xA7b${mi.speed} m/s${mi.chain >= 2 ? ` \xA77\xB7 \xA76Chain x${mi.chain}` : ""}`;
+  const fast = sb ? "" : `\xA77\xB7 \xA7b${mi.speed} m/s${mi.chain >= 2 ? ` \xA77\xB7 \xA76x${mi.chain}` : ""}`;
   if (s.swing && len !== void 0) return `\xA7f${G.dot} \xA7aWeb Connected \xA77\xB7 \xA7f${len}m ${fast}
-\xA78jump at the top of the arc: \xA7bPerfect Release`;
+\xA78jump at the top: \xA7bPerfect Release`;
   if (s.zip && len !== void 0) return `\xA7f${G.dot} \xA7aWeb Zip \xA77\xB7 \xA7f${len}m ${fast}`;
   let c = preview.get(p.id);
   if (!c || system18.currentTick - c.at >= 8) {
@@ -8097,7 +8332,7 @@ function tickHud(p) {
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   const key = !held ? void 0 : WEB_TOOLS.includes(held) ? "swing" : held === TOGGLE_HIDE ? "toggle_hide" : held === TOGGLE_SHOW ? "toggle_show" : abilityOf(held)?.key;
   let text = d.powers ? panel(p, key) : void 0;
-  const crime = activeCrime(p);
+  const crime = d.settings.sidebar === false ? activeCrime(p) : void 0;
   if (crime) {
     const line2 = `\xA7f${G.crime} \xA7cCRIME \xA7f${crime.kind} ${crime.threatName} \xA7f${crime.dist}m ${crime.rel} \xA77(${crime.left}/${crime.total})`;
     text = text ? `${line2}
@@ -8111,8 +8346,204 @@ function dropHud(id) {
   lastSlot.delete(id);
 }
 
+// src/sidebar.ts
+import { DisplaySlotId, ObjectiveSortOrder, system as system19, world as world6 } from "@minecraft/server";
+var OBJ = "spidey_os";
+var TITLE = "\xA7c\xA7l\u2726 \xA7fSPIDER\xA7c-\xA7fOS \xA7c\u2726";
+var WIDTH = 24;
+var shown = [];
+var claimed = false;
+function objective() {
+  return safe(() => world6.scoreboard.getObjective(OBJ) ?? world6.scoreboard.addObjective(OBJ, TITLE));
+}
+function fit(t, max = WIDTH) {
+  let out = "";
+  let n = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "\xA7" && i + 1 < t.length) {
+      out += c + t[i + 1];
+      i++;
+      continue;
+    }
+    if (n >= max) return out + ".";
+    out += c;
+    n++;
+  }
+  return out;
+}
+function wrap2(t, max = WIDTH - 2) {
+  const words = t.split(" ");
+  const lines = [""];
+  for (const w of words) {
+    const cur = lines[lines.length - 1];
+    if (!cur.length) lines[lines.length - 1] = w;
+    else if (cur.length + 1 + w.length <= max) lines[lines.length - 1] = cur + " " + w;
+    else if (lines.length < 2) lines.push(w);
+    else {
+      lines[1] = fit(lines[1] + " " + w, max);
+      break;
+    }
+  }
+  return lines.map((l) => fit(l, max));
+}
+function arrow(dir) {
+  return dir.startsWith("\u25B2") ? "\xA7a\u25B2" : dir.startsWith("\u25BC") ? "\xA76\u25BC" : dir.startsWith("\u25B6") ? "\xA7e\u25B6" : "\xA7e\u25C0";
+}
+function bossNear(p) {
+  const list = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 64, families: ["spidey_boss"] }), []) ?? [];
+  const venom = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 64, type: "spidey:venom" }), []) ?? [];
+  let best;
+  let bd = 1e9;
+  for (const e of [...list, ...venom]) {
+    if (e.typeId === "spidey:incursion_core" && safe(() => e.getProperty("spidey:shield")) !== false) continue;
+    const dd = V.dist(e.location, p.location);
+    if (dd < bd) {
+      bd = dd;
+      best = e;
+    }
+  }
+  return best;
+}
+function hpPct(e) {
+  const h = safe(() => e.getComponent("minecraft:health"));
+  if (!h || h.effectiveMax <= 0) return 0;
+  return Math.max(0, Math.round(h.currentValue / h.effectiveMax * 100));
+}
+function enemyLines(p, max) {
+  const s = state(p);
+  const now2 = system19.currentTick;
+  if (s.threatUntil > now2 && s.threats.length) {
+    return {
+      count: s.threats.length,
+      lines: s.threats.slice(0, max).map((t) => fit(` \xA7c\xBB \xA7f${t.name} \xA77${t.dist}m ${arrow(t.dir)}`))
+    };
+  }
+  const foes = (safe(() => hostilesNear(p, p.location, 28), []) ?? []).filter((e) => e.typeId !== "spidey:incursion_core").map((e) => ({ e, d: V.dist(e.location, p.location) })).sort((a, b) => a.d - b.d);
+  return {
+    count: foes.length,
+    lines: foes.slice(0, max).map(({ e, d }) => fit(` \xA7c\xBB \xA7f${foeName(e)} \xA77${Math.round(d)}m ${arrow(direction(p, e.location))}`))
+  };
+}
+function swingLine2(p) {
+  const s = state(p);
+  const mi = moveInfo(p);
+  const len = webLength(p);
+  const chain = mi.chain >= 2 ? ` \xA76x${mi.chain}` : "";
+  if (s.swing && len !== void 0) return `\xA7b\xA7lSWING \xA7r\xA7f${mi.speed} \xA77m/s \xA7a${len}m${chain}`;
+  if (s.zip) return `\xA7b\xA7lZIP \xA7r\xA7f${mi.speed} \xA77m/s${chain}`;
+  if (s.glide) return `\xA7b\xA7lGLIDE \xA7r\xA7f${mi.speed} \xA77m/s${chain}`;
+  return `\xA7b\xA7lSPEED \xA7r\xA7f${mi.speed} \xA77m/s${chain}`;
+}
+function soloLines(p) {
+  const d = data(p);
+  const out = [];
+  const h = d.hero;
+  const pct = Math.floor(h.xp / xpToNext(h.level) * 100);
+  out.push(`\xA76\xA7lHERO \xA7r\xA7eLv.${h.level} \xA77XP \xA7f${pct}%${h.points ? ` \xA7a+${h.points}` : ""}`);
+  if (d.powers) {
+    out.push(swingLine2(p));
+    const a = ammo(p);
+    out.push(`\xA7a\xA7lWEBS \xA7r\xA7f${a.cur}\xA77/${a.max}`);
+  }
+  const boss = bossNear(p);
+  if (boss) {
+    out.push("");
+    out.push(fit(`\xA75\xA7lBOSS \xA7r\xA7f${foeName(boss)} \xA7c${hpPct(boss)}%`));
+  }
+  const en = enemyLines(p, boss ? 2 : 3);
+  out.push("");
+  out.push(en.count ? `\xA7c\xA7lENEMIES \xA7r\xA7f${en.count}` : "\xA7c\xA7lENEMIES \xA7r\xA77none near");
+  out.push(...en.lines);
+  const crime = activeCrime(p);
+  if (crime) {
+    out.push("");
+    out.push(fit(`\xA74\xA7lCRIME \xA7r\xA7f${crime.kind}`));
+    out.push(fit(` \xA7e${crime.dist}m ${crime.dir} \xA77${crime.left}/${crime.total} left`));
+  }
+  const o = currentObjective(d);
+  if (o) {
+    out.push("");
+    out.push("\xA7e\xA7lMISSION");
+    for (const l of wrap2(o.text)) out.push(` \xA7f${l}`);
+    if (o.goal > 1) out.push(` \xA77Progress \xA7f${Math.min(d.prog, o.goal)}\xA77/${o.goal}`);
+  }
+  if (worn(p).full === "black" && d.corruption < 100) out.push(`\xA7d\xA7lBOND \xA7r\xA7f${Math.floor(d.corruption)}%`);
+  return out;
+}
+function multiLines(list) {
+  const out = [];
+  for (const p of list.slice(0, 4)) {
+    const d = data(p);
+    const en = enemyLines(p, 1);
+    out.push(fit(`\xA7b\xA7l${p.name} \xA7r\xA7eLv.${d.hero.level}`));
+    out.push(fit(` \xA7f${moveInfo(p).speed} \xA77m/s \xA7c${en.count} foe${en.count === 1 ? "" : "s"}`));
+    if (en.lines[0]) out.push(en.lines[0]);
+    const crime = activeCrime(p);
+    if (crime) out.push(fit(` \xA74CRIME \xA7e${crime.dist}m ${crime.dir}`));
+  }
+  return out;
+}
+function unique(lines) {
+  const hex = "0123456789abcdef";
+  return lines.map((l, i) => `${l}\xA7r${"\xA7" + hex[i % 16]}${i >= 16 ? "\xA7" + hex[(i >> 4) % 16] : ""}`);
+}
+function wanted(list) {
+  return list.some((p) => data(p).settings.sidebar !== false);
+}
+function clearSidebar() {
+  const obj = safe(() => world6.scoreboard.getObjective(OBJ));
+  if (!obj) return;
+  for (const n of shown) safe(() => obj.removeParticipant(n));
+  shown = [];
+  const cur = safe(() => world6.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
+  if (cur?.objective?.id === OBJ) safe(() => world6.scoreboard.clearObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
+  claimed = false;
+}
+function claimSidebar(force = false) {
+  const obj = objective();
+  if (!obj) return;
+  const cur = safe(() => world6.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
+  if (!force && cur && cur.objective && cur.objective.id !== OBJ) return;
+  if (cur?.objective?.id === OBJ && claimed) return;
+  safe(() => world6.scoreboard.setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar, { objective: obj, sortOrder: ObjectiveSortOrder.Descending }));
+  claimed = true;
+}
+var forced = false;
+var swept = false;
+function tickSidebar() {
+  const list = players().filter(valid);
+  if (!list.length) return;
+  if (!swept) {
+    swept = true;
+    const obj2 = objective();
+    for (const part of safe(() => obj2?.getParticipants(), []) ?? []) safe(() => obj2?.removeParticipant(part));
+  }
+  if (!wanted(list)) {
+    if (shown.length || claimed) clearSidebar();
+    return;
+  }
+  if (list.length === 1 && inCinematic(list[0])) {
+    if (shown.length) clearSidebar();
+    return;
+  }
+  claimSidebar(!forced);
+  forced = true;
+  const obj = objective();
+  if (!obj) return;
+  const rows = unique(list.length === 1 ? soloLines(list[0]) : multiLines(list));
+  const keep = new Set(rows);
+  for (const n of shown) if (!keep.has(n)) safe(() => obj.removeParticipant(n));
+  rows.forEach((r, i) => safe(() => obj.setScore(r, rows.length - i)));
+  shown = rows;
+}
+function resetSidebarClaim() {
+  forced = false;
+  claimed = false;
+}
+
 // src/ui.ts
-import { ItemStack as ItemStack8, system as system19 } from "@minecraft/server";
+import { ItemStack as ItemStack9, system as system20 } from "@minecraft/server";
 import { ActionFormData, FormCancelationReason } from "@minecraft/server-ui";
 function at(p, key) {
   const d = data(p);
@@ -8144,12 +8575,12 @@ var Menu = class {
     this.form.show(p).then((r) => {
       if (r.canceled) {
         if (r.cancelationReason === FormCancelationReason.UserBusy && tries < 20) {
-          system19.runTimeout(() => this.show(p, tries + 1), 10);
+          system20.runTimeout(() => this.show(p, tries + 1), 10);
         }
         return;
       }
       const fn = this.actions[r.selection ?? -1];
-      if (fn) system19.run(() => safe(fn));
+      if (fn) system20.run(() => safe(fn));
     }).catch(() => void 0);
   }
 };
@@ -8299,18 +8730,49 @@ function openBranch(p, branch) {
   m.show(p);
 }
 function suitHow(id) {
+  const fab = FAB_COST[id] ? ` Or ${FAB_COST[id]} Suit Tokens.` : "";
   switch (id) {
     case "homemade":
-      return "Craft it, or use Quick Start.";
+      return "Craft it, or use Quick Start." + fab;
     case "classic":
-      return "Reward for Saga 1: With Great Power.";
+      return "Saga 1 reward, or craft it." + fab;
     case "black":
-      return "Reward for Saga 2: Back in Black.";
+      return "Saga 2: bond with the symbiote. It only comes from the meteor.";
     case "bnd":
-      return "Reward for Saga 3: Brand New Day.";
+      return "Saga 3 reward, or craft it." + fab;
+    case "amazing":
+      return "Saga 5 (Electro), or craft it with an Overcharged Core." + fab;
+    case "antivenom":
+      return "Craft it with an Echo Cure and a Symbiote Sample." + fab;
+    case "integrated":
+      return "Saga 5 finale, or craft it with Goblin Tech." + fab;
     default:
-      return "Reward for Saga 4: Incursion.";
+      return "Saga 4 reward, or craft it." + fab;
   }
+}
+var FAB_COST = {
+  homemade: 2,
+  classic: 4,
+  bnd: 6,
+  amazing: 6,
+  antivenom: 8,
+  multiverse: 10,
+  integrated: 10
+};
+var TOKEN = "spidey:suit_token";
+function fabricate(p, id) {
+  const cost = FAB_COST[id];
+  if (!cost) return;
+  const have = countItem(p, TOKEN);
+  if (have < cost) {
+    tell(p, `\xA77You need \xA7e${cost} Suit Tokens\xA77 (you have ${have}). Stop crimes, open backpacks and finish sagas to earn them.`);
+    return;
+  }
+  takeItem(p, TOKEN, cost);
+  giveSuit(p, id);
+  psound(p, "spidey.levelup", 1, 1.1);
+  psound(p, "spidey.servo", 0.8, 1.2);
+  tell(p, `\xA7aFabricated: ${SUIT_BY_ID[id].color}\xA7l${SUIT_BY_ID[id].name}\xA7r\xA7a. Find it in your inventory, then tap Equip.`);
 }
 function openSuits(p) {
   const d = data(p);
@@ -8363,6 +8825,16 @@ function openSuit(p, id) {
     "",
     have ? "\xA77Tap Equip to put on every piece you carry." : `\xA78${suitHow(id)}`
   ].join("\n"));
+  const cost = FAB_COST[id];
+  if (cost) {
+    const tokens = countItem(p, TOKEN);
+    m.button(
+      `\xA7eFabricate\xA7r  \xA7f${tokens}\xA77/${cost} tokens
+\xA77Build a new set from Suit Tokens`,
+      "textures/spidey/items/suit_token",
+      () => fabricate(p, id)
+    );
+  }
   if (have && !on) {
     m.button("\xA7aEquip", ICON + "check", () => {
       const n = equipFromInventory(p, id);
@@ -8560,7 +9032,7 @@ function openAbilities(p) {
 function quickStart(p) {
   grantPowers(p, "skip");
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  const left = inv?.addItem(new ItemStack8("spidey:web_shooter", 1));
+  const left = inv?.addItem(new ItemStack9("spidey:web_shooter", 1));
   if (left) p.dimension.spawnItem(left, p.location);
   ensureAbilities(p);
   const d = data(p);
@@ -8806,11 +9278,11 @@ function openRift(p) {
   } else {
     m.button("Open a rift here", ICON + "rift", () => {
       const until = riftCooldown.get(p.id) ?? 0;
-      if (system19.currentTick < until) {
-        tell(p, `\xA77The rift is recharging (${Math.ceil((until - system19.currentTick) / 20)}s).`);
+      if (system20.currentTick < until) {
+        tell(p, `\xA77The rift is recharging (${Math.ceil((until - system20.currentTick) / 20)}s).`);
         return;
       }
-      riftCooldown.set(p.id, system19.currentTick + 600);
+      riftCooldown.set(p.id, system20.currentTick + 600);
       buildCity(() => openRiftNear(p));
     });
   }
@@ -8843,6 +9315,7 @@ var SETTINGS = [
   ["skyAnchor", "Sky webs", "Swing even when no building is in reach"],
   ["cling", "Auto wall-cling", "Grab walls when you fall against them"],
   ["hud", "Combat HUD", "Focus, ammo, cooldown and swing panels above the hotbar"],
+  ["sidebar", "SPIDER-OS sidebar", "Speed, enemies, crime and mission on the right"],
   ["crimes", "Street crimes", "Crimes break out near you every few minutes"],
   ["unlockAll", "Unlock everything", "Play stories in any order, every gadget and mod open"]
 ];
@@ -8854,6 +9327,7 @@ function openSettings(p) {
     m.button(`${name}: ${on ? "\xA7aON" : "\xA7cOFF"}
 \xA77${desc}`, ICON + (on ? "check" : "close"), () => {
       d.settings[k] = !d.settings[k];
+      if (k === "sidebar" && d.settings.sidebar) resetSidebarClaim();
       save(p);
       openSettings(p);
     });
@@ -8890,7 +9364,7 @@ function handleUse(p, item, source = "use") {
     webPress(p, item, source);
     return;
   }
-  const t = system20.currentTick;
+  const t = system21.currentTick;
   const key = p.id + item.typeId;
   if ((lastUse.get(key) ?? -9) >= t - 2) return;
   lastUse.set(key, t);
@@ -8924,15 +9398,15 @@ function handleUse(p, item, source = "use") {
       return p.isSneaking ? openHome(p) : openWheel(p);
   }
 }
-world6.afterEvents.itemUse.subscribe((ev) => handleUse(ev.source, ev.itemStack));
-world6.afterEvents.itemStartUse.subscribe((ev) => {
+world7.afterEvents.itemUse.subscribe((ev) => handleUse(ev.source, ev.itemStack));
+world7.afterEvents.itemStartUse.subscribe((ev) => {
   if (!WEB_TOOLS.includes(ev.itemStack.typeId) || inCinematic(ev.source)) return;
   webPress(ev.source, ev.itemStack, "start");
 });
-world6.afterEvents.itemStopUse.subscribe((ev) => {
+world7.afterEvents.itemStopUse.subscribe((ev) => {
   if (ev.itemStack && WEB_TOOLS.includes(ev.itemStack.typeId)) webRelease(ev.source);
 });
-world6.afterEvents.itemReleaseUse.subscribe((ev) => {
+world7.afterEvents.itemReleaseUse.subscribe((ev) => {
   if (ev.itemStack && WEB_TOOLS.includes(ev.itemStack.typeId)) webRelease(ev.source);
 });
 function buttonInput(p, button, st2) {
@@ -8942,15 +9416,15 @@ function buttonInput(p, button, st2) {
   }
   onButton(p, button, st2);
 }
-world6.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev.button, ev.newButtonState));
-world6.afterEvents.entityHitEntity.subscribe((ev) => {
+world7.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev.button, ev.newButtonState));
+world7.afterEvents.entityHitEntity.subscribe((ev) => {
   const a = ev.damagingEntity;
   if (a?.typeId !== "minecraft:player") return;
   const p = a;
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   onMeleeHit(p, ev.hitEntity, { strike: held === "spidey:ab_strike" });
 });
-world6.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+world7.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   const p = ev.player;
   if (ev.block.typeId === "minecraft:bell") {
     const d = data(p);
@@ -8969,7 +9443,7 @@ world6.afterEvents.playerInteractWithBlock.subscribe((ev) => {
     handleUse(p, ev.itemStack, "block");
   }
 });
-world6.afterEvents.playerInteractWithEntity.subscribe((ev) => {
+world7.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
   if (ev.target.typeId === "spidey:altered_spider" && ev.beforeItemStack?.typeId === "minecraft:glass_bottle") {
     const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
@@ -8978,10 +9452,10 @@ world6.afterEvents.playerInteractWithEntity.subscribe((ev) => {
     if (it.amount > 1) {
       it.amount--;
       inv.setItem(p.selectedSlotIndex, it);
-      const left = inv.addItem(new ItemStack9("spidey:altered_spider_jar", 1));
+      const left = inv.addItem(new ItemStack10("spidey:altered_spider_jar", 1));
       if (left) p.dimension.spawnItem(left, p.location);
     } else {
-      inv.setItem(p.selectedSlotIndex, new ItemStack9("spidey:altered_spider_jar", 1));
+      inv.setItem(p.selectedSlotIndex, new ItemStack10("spidey:altered_spider_jar", 1));
     }
     particle(p.dimension, "spidey:glitch", ev.target.location);
     safe(() => ev.target.remove());
@@ -8991,7 +9465,7 @@ world6.afterEvents.playerInteractWithEntity.subscribe((ev) => {
 function useJar(p) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   if (!inv) return;
-  inv.setItem(p.selectedSlotIndex, new ItemStack9("minecraft:glass_bottle", 1));
+  inv.setItem(p.selectedSlotIndex, new ItemStack10("minecraft:glass_bottle", 1));
   sound(p.dimension, "spidey.bite", p.location, 1, 1);
   if (data(p).powers) {
     actionbar(p, "\xA77The spider bites, but you already have its powers. It scuttles off.");
@@ -8999,7 +9473,7 @@ function useJar(p) {
   }
   grantPowers(p, "bite");
 }
-world6.afterEvents.itemCompleteUse.subscribe((ev) => {
+world7.afterEvents.itemCompleteUse.subscribe((ev) => {
   const p = ev.source;
   if (ev.itemStack.typeId === "spidey:arachnid_hormone") drinkHormone(p);
   else if (ev.itemStack.typeId === "spidey:hormone_suppressant") drinkSuppressant(p);
@@ -9008,7 +9482,7 @@ world6.afterEvents.itemCompleteUse.subscribe((ev) => {
     actionbar(p, "\xA76Wheat cakes. Just like she used to make.");
   }
 });
-world6.afterEvents.entityHurt.subscribe((ev) => {
+world7.afterEvents.entityHurt.subscribe((ev) => {
   const e = ev.hurtEntity;
   if (!valid(e)) return;
   const src = ev.damageSource;
@@ -9020,7 +9494,7 @@ world6.afterEvents.entityHurt.subscribe((ev) => {
       if (!data(p).powers) {
         grantPowers(p, "bite");
         const spider = attacker;
-        system20.runTimeout(() => {
+        system21.runTimeout(() => {
           if (!valid(spider)) return;
           particle(spider.dimension, "spidey:glitch", spider.location);
           safe(() => spider.remove());
@@ -9046,7 +9520,7 @@ function killer(src) {
   if (k?.typeId === "minecraft:player") return k;
   return void 0;
 }
-world6.afterEvents.entityDie.subscribe((ev) => {
+world7.afterEvents.entityDie.subscribe((ev) => {
   const dead = ev.deadEntity;
   const type = safe(() => dead.typeId) ?? "";
   const where = safe(() => dead.location) ?? V.zero();
@@ -9063,6 +9537,7 @@ world6.afterEvents.entityDie.subscribe((ev) => {
     }
   }
   if (dim?.id === CITY_DIM) onCityDeath(type, where);
+  if (type === "spidey:symbiote" && dim) onSymbioteLost(where, dim.id);
   const p = killer(ev.damageSource);
   if (!p) return;
   const d = data(p);
@@ -9081,7 +9556,7 @@ world6.afterEvents.entityDie.subscribe((ev) => {
   }
   if (w.full === "multiverse") effect(p, "regeneration", 60, 1);
 });
-world6.afterEvents.entitySpawn.subscribe((ev) => {
+world7.afterEvents.entitySpawn.subscribe((ev) => {
   const e = ev.entity;
   const type = safe(() => e.typeId);
   if (safe(() => e.dimension.id) === CITY_DIM && unwelcomeInCity(e)) {
@@ -9093,7 +9568,7 @@ world6.afterEvents.entitySpawn.subscribe((ev) => {
   } else if (type === "spidey:rocket" || type === "spidey:hench_bullet") onAmmoSpawn(e);
 });
 var HENCH_AMMO = /* @__PURE__ */ new Set(["spidey:hench_bullet", "spidey:rocket"]);
-world6.afterEvents.projectileHitEntity.subscribe((ev) => {
+world7.afterEvents.projectileHitEntity.subscribe((ev) => {
   const type = safe(() => ev.projectile.typeId) ?? "";
   if (HENCH_AMMO.has(type)) {
     onHenchAmmo(type, ev.source, ev.dimension, safe(() => ev.getEntityHit().entity), ev.location);
@@ -9103,7 +9578,7 @@ world6.afterEvents.projectileHitEntity.subscribe((ev) => {
   const hit = safe(() => ev.getEntityHit().entity);
   onWebBallHit(safe(() => ev.projectile.id) ?? "", ev.source, ev.dimension, hit, ev.location);
 });
-world6.afterEvents.projectileHitBlock.subscribe((ev) => {
+world7.afterEvents.projectileHitBlock.subscribe((ev) => {
   const type = safe(() => ev.projectile.typeId) ?? "";
   if (HENCH_AMMO.has(type)) {
     onHenchAmmo(type, ev.source, ev.dimension, void 0, ev.location);
@@ -9112,7 +9587,7 @@ world6.afterEvents.projectileHitBlock.subscribe((ev) => {
   if (type !== "spidey:web_ball") return;
   onWebBallHit(safe(() => ev.projectile.id) ?? "", ev.source, ev.dimension, void 0, ev.location);
 });
-world6.afterEvents.playerSpawn.subscribe((ev) => {
+world7.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
   restoreIfStuck(p);
   if (!inCity(p)) removeFog(p);
@@ -9120,27 +9595,27 @@ world6.afterEvents.playerSpawn.subscribe((ev) => {
   if (ev.initialSpawn && !d.welcomed) {
     d.welcomed = true;
     save(p);
-    system20.runTimeout(() => {
+    system21.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p);
-      title(p, "\xA7c\xA7lSPIDER-MAN", `\xA76\xA7lINCURSION\xA7r \xA77v${ADDON_VERSION} \xB7 unofficial fan add-on`, 90);
+      title(p, "\xA7c\xA7lSPIDER-MAN", `\xA76\xA7lINCURSION\xA7r \xA77v${ADDON_VERSION}`, 90);
       tell(p, "\xA7fWelcome! The \xA7cSpider Wheel\xA7f in your hotbar is your menu: start the sagas, or pick \xA7eQuick Start\xA7f to get your powers and every ability right away.");
     }, 60);
   }
   if (ev.initialSpawn) {
-    system20.runTimeout(() => {
+    system21.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p, false);
       sweepProps(p.dimension, p.location);
       p.sendMessage(`\xA7c\xA7lSpider-Man: Incursion \xA7r\xA7ev${ADDON_VERSION}\xA7a loaded.\xA77 Abilities: hotbar from slot 1 \xB7 slot 9: put away / bring back (sneak: Spider Wheel).`);
     }, 40);
   } else {
-    system20.runTimeout(() => valid(p) && ensureAbilities(p, false), 5);
+    system21.runTimeout(() => valid(p) && ensureAbilities(p, false), 5);
   }
 });
-world6.beforeEvents.playerLeave.subscribe((ev) => {
+world7.beforeEvents.playerLeave.subscribe((ev) => {
   const id = ev.player.id;
-  system20.run(() => {
+  system21.run(() => {
     abort(id);
     dropState(id);
     dropPose(id);
@@ -9158,15 +9633,21 @@ world6.beforeEvents.playerLeave.subscribe((ev) => {
   });
 });
 var lastSuit = /* @__PURE__ */ new Map();
-system20.runInterval(() => {
-  const t = system20.currentTick;
+system21.runInterval(() => {
+  const t = system21.currentTick;
   for (const p of players()) {
     try {
       tickPowers(p);
       tickKit(p);
       if (state(p).swing) noteSwing(p);
       tickCityPlayer(p);
-      if (t % 20 === 0) tickMutation(p);
+      if (t % 20 === 0) {
+        tickMutation(p);
+        if (worn(p).full === "antivenom") {
+          safe(() => p.removeEffect("poison"));
+          safe(() => p.removeEffect("wither"));
+        }
+      }
       if (t % 40 === 0) {
         checkState(p);
         music(p);
@@ -9187,6 +9668,13 @@ system20.runInterval(() => {
     }
   }
   if (t % 2 === 0) tickBosses();
+  if (t % 5 === 0) {
+    try {
+      tickSidebar();
+    } catch (e) {
+      console.warn(`[spidey] sidebar: ${e}`);
+    }
+  }
   tickArena();
   if (t % 100 === 0) sweepCity();
   if (t % 5 === 0) tickRifts();
@@ -9201,7 +9689,7 @@ function music(p) {
   const boss = [...near2, ...venom].some((e) => e.typeId !== "spidey:incursion_core" || safe(() => e.getProperty("spidey:shield")) === false);
   tickMusic(p, { boss, city: inCity(p), symbiote: symActive(p, d), saga: d.saga });
 }
-system20.afterEvents.scriptEventReceive.subscribe((ev) => {
+system21.afterEvents.scriptEventReceive.subscribe((ev) => {
   if (!ev.id.startsWith("spidey:")) return;
   const cmd2 = ev.id.slice(7);
   const args = ev.message.trim().split(/\s+/).filter(Boolean);
@@ -9224,7 +9712,7 @@ function runDebug(cmd2, args, p, log) {
       const f = yawDir(p.getRotation().y);
       const e = p.dimension.spawnEntity("spidey:thug", V.add(p.location, { x: f.x * dist, y: 0.2, z: f.z * dist }));
       setupHench(e, { variant: v, tier: t });
-      system20.runTimeout(() => {
+      system21.runTimeout(() => {
         if (!valid(e)) return log("hench gone");
         const hp = e.getComponent("minecraft:health");
         log(`hench v=${e.getProperty("spidey:variant")} t=${e.getProperty("spidey:tier")} hp=${hp?.currentValue}/${hp?.effectiveMax} name=${e.nameTag} speed=${e.getComponent("minecraft:movement")?.defaultValue} id=${e.id}`);
@@ -9285,7 +9773,7 @@ function runDebug(cmd2, args, p, log) {
       return;
     }
     case "entities": {
-      const dim = p?.dimension ?? world6.getDimension("overworld");
+      const dim = p?.dimension ?? world7.getDimension("overworld");
       const base = p?.location ?? { x: 0, y: 100, z: 0 };
       const types = [
         "spidey:altered_spider",
@@ -9336,11 +9824,12 @@ function runDebug(cmd2, args, p, log) {
         "altered_spider_jar",
         ...ABILITY_ITEMS.map((i) => i.slice(7))
       ];
-      for (const s of ["homemade", "classic", "bnd", "black", "multiverse"]) for (const k of ["mask", "chest", "legs", "boots"]) ids.push(`${s}_${k}`);
+      for (const s of ["homemade", "classic", "bnd", "black", "multiverse", "amazing", "antivenom", "integrated"]) for (const k of ["mask", "chest", "legs", "boots"]) ids.push(`${s}_${k}`);
+      ids.push("suit_token", "cure_kit", "electro_core", "goblin_tech", "backpack");
       let ok = 0;
       for (const id of ids) {
         try {
-          const it = new ItemStack9("spidey:" + id, 1);
+          const it = new ItemStack10("spidey:" + id, 1);
           void it;
           ok++;
         } catch (err) {
@@ -9351,7 +9840,7 @@ function runDebug(cmd2, args, p, log) {
       return;
     }
     case "blocks": {
-      const dim = world6.getDimension("overworld");
+      const dim = world7.getDimension("overworld");
       const at2 = { x: 0, y: 200, z: 0 };
       const ids = (args[0] ?? "").split(",").filter(Boolean);
       for (const id of ids) {
@@ -9370,7 +9859,7 @@ function runDebug(cmd2, args, p, log) {
       const v0 = p.getVelocity();
       setVelocity(p, { x: 0.5, y: 0.4, z: 0 });
       log(`kb mode=${wdata().kbMode || "set"} v0=${JSON.stringify(v0)}`);
-      system20.runTimeout(() => log(`kb v1=${JSON.stringify(p.getVelocity())}`), 1);
+      system21.runTimeout(() => log(`kb v1=${JSON.stringify(p.getVelocity())}`), 1);
       return;
     }
     case "kbraw": {
@@ -9444,7 +9933,7 @@ function runDebug(cmd2, args, p, log) {
       if (!a) return log(`no ability ${args[0]}`);
       const id = a.variant(data(p));
       lastUse.delete(p.id + id);
-      handleUse(p, new ItemStack9(id, 1));
+      handleUse(p, new ItemStack10(id, 1));
       return log(`used ${a.key} (${id})`);
     }
     case "gadget":
@@ -9499,7 +9988,7 @@ function runDebug(cmd2, args, p, log) {
       return log(`cine ${args[0]}`);
     case "press":
       if (p) {
-        const it = new ItemStack9("spidey:ab_swing", 1);
+        const it = new ItemStack10("spidey:ab_swing", 1);
         if (args[0] === "let") webRelease(p);
         else webPress(p, it, args[0] === "hold" ? "start" : "use");
         log(`swinging=${!!state(p).swing} held=${state(p).swing?.held} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
@@ -9598,7 +10087,7 @@ function runDebug(cmd2, args, p, log) {
       return log("exit city");
     case "swing":
       if (p) {
-        const it = new ItemStack9("spidey:ab_swing", 1);
+        const it = new ItemStack10("spidey:ab_swing", 1);
         useWebTool(p, it);
         log(`swinging=${!!state(p).swing} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
       }

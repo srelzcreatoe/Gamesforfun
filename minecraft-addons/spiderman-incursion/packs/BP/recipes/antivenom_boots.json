@@ -1,0 +1,32 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "spidey:antivenom_boots"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "spidey:classic_boots"
+      },
+      {
+        "item": "spidey:symbiote_sample"
+      },
+      {
+        "item": "spidey:cure_kit"
+      },
+      {
+        "item": "minecraft:white_dye"
+      }
+    ],
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:antivenom_boots",
+      "count": 1
+    }
+  }
+}

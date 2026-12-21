@@ -1,0 +1,47 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:amazing_chest",
+      "menu_category": {
+        "category": "equipment",
+        "group": "minecraft:itemGroup.name.chestplate"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_amazing_chest",
+      "minecraft:display_name": {
+        "value": "Amazing Suit Top"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:wearable": {
+        "slot": "slot.armor.chest",
+        "protection": 8
+      },
+      "minecraft:durability": {
+        "max_durability": 760
+      },
+      "minecraft:enchantable": {
+        "slot": "armor_torso",
+        "value": 15
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "spidey:web_fluid"
+            ],
+            "repair_amount": 190
+          }
+        ]
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:suit",
+          "spidey:suit_amazing"
+        ]
+      }
+    }
+  }
+}

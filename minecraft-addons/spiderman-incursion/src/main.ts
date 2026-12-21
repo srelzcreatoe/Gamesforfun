@@ -34,6 +34,8 @@ import {
 import {
   checkState, completeAll, currentObjective, dropSaga, onFightStep, randomThugNight, spawnVenomFor, startSaga, tickMeteors,
 } from './story';
+import { onSymbioteLost } from './story';
+import { tickSidebar } from './sidebar';
 import { forceWear, giveSuit, stripSuit, SuitId, symActive, worn } from './suits';
 import { openHome, openWheel } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid, yawDir } from './util';
@@ -242,6 +244,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
     }
   }
   if (dim?.id === CITY_DIM) onCityDeath(type, where);
+  if (type === 'spidey:symbiote' && dim) onSymbioteLost(where, dim.id);
   const p = killer(ev.damageSource);
   if (!p) return;
   const d = data(p);
@@ -312,7 +315,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
     system.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p);
-      title(p, '§c§lSPIDER-MAN', `§6§lINCURSION§r §7v${ADDON_VERSION} · unofficial fan add-on`, 90);
+      title(p, '§c§lSPIDER-MAN', `§6§lINCURSION§r §7v${ADDON_VERSION}`, 90);
       tell(p, '§fWelcome! The §cSpider Wheel§f in your hotbar is your menu: start the sagas, or pick ' +
         '§eQuick Start§f to get your powers and every ability right away.');
     }, 60);
@@ -359,7 +362,14 @@ system.runInterval(() => {
       tickKit(p);
       if (state(p).swing) noteSwing(p);
       tickCityPlayer(p);
-      if (t % 20 === 0) tickMutation(p);
+      if (t % 20 === 0) {
+        tickMutation(p);
+        // the Anti-Venom suit burns poison away
+        if (worn(p).full === 'antivenom') {
+          safe(() => p.removeEffect('poison'));
+          safe(() => p.removeEffect('wither'));
+        }
+      }
       if (t % 40 === 0) {
         checkState(p);
         music(p);
@@ -381,6 +391,13 @@ system.runInterval(() => {
     }
   }
   if (t % 2 === 0) tickBosses();
+  if (t % 5 === 0) {
+    try {
+      tickSidebar();
+    } catch (e) {
+      console.warn(`[spidey] sidebar: ${e}`);
+    }
+  }
   tickArena();
   if (t % 100 === 0) sweepCity();
   if (t % 5 === 0) tickRifts();
@@ -512,7 +529,8 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       const ids = ['web_shooter', 'web_fluid', 'arachnid_hormone', 'hormone_suppressant',
         'spider_dna', 'wheat_cakes', 'symbiote_sample', 'adamantium_claws', 'katana', 'incursion_shard', 'echo_fragment',
         'altered_spider_jar', ...ABILITY_ITEMS.map((i) => i.slice(7))];
-      for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
+      for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse', 'amazing', 'antivenom', 'integrated']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
+      ids.push('suit_token', 'cure_kit', 'electro_core', 'goblin_tech', 'backpack');
       let ok = 0;
       for (const id of ids) {
         try {

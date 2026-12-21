@@ -1,0 +1,29 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "spidey:amazing_mask"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "spidey:classic_mask"
+      },
+      {
+        "item": "spidey:electro_core"
+      },
+      {
+        "item": "minecraft:lapis_lazuli"
+      }
+    ],
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:amazing_mask",
+      "count": 1
+    }
+  }
+}

@@ -1081,8 +1081,8 @@ SCENES.portrait = async () => {
 };
 
 // Close-up of an Echo Fragment at the Church echo spot, as the game draws it:
-// geometry.spidey.echo_fragment, render scale 1.3, entity_emissive (always full
-// bright, but it casts no light), animation.spidey.bob_spin. Right panel: the item.
+// geometry.spidey.echo_fragment, render scale 1.0, entity_emissive (always full
+// bright, but it casts no light), animation.spidey.echo.idle. Right panel: the item.
 SCENES.echo = async () => {
   const scene = new THREE.Scene();
   skyBackground(scene, '#0b0618', '#3a1412');
@@ -1092,7 +1092,7 @@ SCENES.echo = async () => {
   const key = new THREE.DirectionalLight(0xffd0b0, 1.1); key.position.set(-40, 80, -30); scene.add(key);
   await buildCity(scene, { origin: [-80, 0, -80], light: true });
   const gem = await model('echo_fragment', 'textures/spidey/entity/echo_fragment.png', { emissive: true });
-  gem.root.scale.setScalar(1.3 / 16);
+  gem.root.scale.setScalar(1 / 16);
   const spot = new THREE.Vector3(16.5 - 80, 2, 92.5 - 80); // INFO.echoes[0], the Church
   gem.root.position.copy(spot);
   scene.add(gem.root);
@@ -1112,14 +1112,17 @@ SCENES.echo = async () => {
   label('Echo Fragment at the Church', W * (qs.get('item') === '0' ? 0.5 : 0.36), H * 0.88, 24);
   const yaw = parseFloat(qs.get('yaw') || '0.6');
   return (t) => {
-    // Molang sin() takes degrees: bob 1.5 px with a 3 s period, spin 70 degrees a second
-    gem.root.position.y = spot.y + Math.sin(t * 120 * Math.PI / 180) * 1.5 * 1.3 / 16;
-    gem.root.rotation.y = t * 70 * Math.PI / 180;
+    // animation.spidey.echo.idle (Molang sin() takes degrees)
+    const sd = (deg) => Math.sin(deg * Math.PI / 180), cd = (deg) => Math.cos(deg * Math.PI / 180);
+    poseBone(gem, 'root', [0, 0, 0], [0, sd(t * 120) * 1.2, 0]);
+    poseBone(gem, 'gem', [0, t * 55, 0], null, 1 + sd(t * 300) * 0.035);
+    poseBone(gem, 'orbit', [0, t * -130, 0], [0, sd(t * 200) * 0.6, 0]);
+    poseBone(gem, 'halo', [sd(t * 50) * 9, t * -40, cd(t * 40) * 6]);
     drift(ash, t, -1.0, 0.6, [-80, 0, 0, -45, 30, 30]);
     const a = yaw + t * 0.05;
     const tx = spot.x + (qs.get("item") === "0" ? 0 : 0.9);
-    cam.position.set(spot.x + Math.sin(a) * 4.4, spot.y + 1.5, spot.z + Math.cos(a) * 4.4);
-    cam.lookAt(tx, spot.y + 0.55, spot.z);
+    cam.position.set(spot.x + Math.sin(a) * 4.0, spot.y + 1.6, spot.z + Math.cos(a) * 4.0);
+    cam.lookAt(tx, spot.y + 0.85, spot.z);
     renderer.render(scene, cam);
   };
 };

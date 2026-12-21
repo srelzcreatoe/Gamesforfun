@@ -1,4 +1,4 @@
-import { Dimension, Entity, Player, system, Vector3, world } from '@minecraft/server';
+import { Dimension, Entity, ItemStack, Player, system, Vector3, world } from '@minecraft/server';
 
 export const V = {
   add: (a: Vector3, b: Vector3): Vector3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
@@ -176,4 +176,47 @@ export function bar(frac: number, len = 10, on = '§a', off = '§8'): string {
 
 export function healthOf(e: Entity) {
   return safe(() => e.getComponent('minecraft:health'));
+}
+
+/** How many of an item the player carries. */
+export function countItem(p: Player, id: string): number {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  if (!inv) return 0;
+  let n = 0;
+  for (let i = 0; i < inv.size; i++) {
+    const it = inv.getItem(i);
+    if (it?.typeId === id) n += it.amount;
+  }
+  return n;
+}
+
+/** Removes up to n of an item; returns how many were taken. */
+export function takeItem(p: Player, id: string, n: number): number {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  if (!inv) return 0;
+  let left = n;
+  for (let i = 0; i < inv.size && left > 0; i++) {
+    const it = inv.getItem(i);
+    if (it?.typeId !== id) continue;
+    const take = Math.min(left, it.amount);
+    left -= take;
+    if (take >= it.amount) inv.setItem(i, undefined);
+    else {
+      it.amount -= take;
+      inv.setItem(i, it);
+    }
+  }
+  return n - left;
+}
+
+/** Gives items, dropping what does not fit at the player's feet. */
+export function giveItems(p: Player, id: string, n: number) {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  let left = n;
+  while (left > 0) {
+    const stack = new ItemStack(id, Math.min(left, 64));
+    left -= stack.amount;
+    const rest = inv ? safe(() => inv.addItem(stack)) : stack;
+    if (rest) safe(() => p.dimension.spawnItem(rest, p.location));
+  }
 }

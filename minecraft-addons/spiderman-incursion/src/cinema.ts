@@ -373,7 +373,7 @@ export function arrivalScene(p: Player, a: { arrival: Vector3; planet: Vector3; 
       psound(pl, 'spidey.rumble', 1.5, 0.5);
     } },
     { at: 1, run: (pl) => camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4.0, E.InOutSine) },
-    { at: 10, key: true, run: (pl) => title(pl, '§c§lEARTH-96283', '§7A New York that lost its war with the multiverse', 90) },
+    { at: 10, key: true, run: (pl) => title(pl, '§c§lEARTH-96283', '§7A New York lost to the multiverse', 90) },
     { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
     { at: 84, run: (pl) => particle(pl.dimension, 'spidey:rift_debris', V.add(a.rift, { x: 0, y: 2, z: 0 })) },
     { at: 104, run: (pl) => cap(pl, '§7The rift threw you across the multiverse. Find a way home.', 45) },

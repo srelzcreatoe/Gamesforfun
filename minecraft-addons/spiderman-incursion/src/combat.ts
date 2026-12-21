@@ -133,7 +133,7 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
   // the first hit after a perfect dodge is a counter: heavier, and it always staggers
   const counter = now <= s.counterUntil;
   if (counter) s.counterUntil = 0;
-  const bonus = meleeBonus(d, sym) * damageMult(p, d) * (counter ? 1.6 : 1);
+  const bonus = meleeBonus(d, sym) * damageMult(p, d, target) * (counter ? 1.6 : 1);
   const kbScale = knockScale(d, sym);
   const dir = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
   const hp = hpOf(target);

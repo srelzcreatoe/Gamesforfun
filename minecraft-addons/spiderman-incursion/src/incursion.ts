@@ -417,7 +417,10 @@ export function tickCityPlayer(p: Player) {
   // echoes
   for (const e of INFO.echoes) {
     const at = toWorld(e.pos);
-    if (V.dist(at, p.location) > 3) continue;
+    const dist = V.dist(at, p.location);
+    // an echo you haven't collected marks itself with a rising column of light you can see from afar
+    if (!d.echoes.includes(e.id) && dist < 120 && t % 20 === 0) particle(p.dimension, 'spidey:echo_beam', at);
+    if (dist > 3) continue;
     if (d.echoes.includes(e.id)) {
       if (t % 100 === 0) actionbar(p, `§b${e.title}§7 — you already carry this echo.`);
       continue;
@@ -427,8 +430,7 @@ export function tickCityPlayer(p: Player) {
     const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
     const left = inv?.addItem(new ItemStack('spidey:echo_fragment', 1));
     if (left) p.dimension.spawnItem(left, p.location);
-    psound(p, 'spidey.chapter', 0.7, 1.3);
-    particle(p.dimension, 'spidey:gold', at);
+    echoPickupFx(p, at);
     title(p, `§b§lECHO ${d.echoes.length}/3`, `§f${e.title}`, 60);
     tell(p, `§b✦ Echo — ${e.title}: §7§o${ECHO_TEXT[e.id]}`);
     progress(p, 'echo');
@@ -441,6 +443,16 @@ export function tickCityPlayer(p: Player) {
   }
 }
 
+
+/** Collecting an echo: a burst of light, a chime and a flash of the memory it holds. */
+export function echoPickupFx(p: Player, at: Vector3) {
+  particle(p.dimension, 'spidey:echo_burst', at);
+  particle(p.dimension, 'spidey:gold', at);
+  sound(p.dimension, 'spidey.echo', at, 1.2, 1);
+  psound(p, 'spidey.chapter', 0.5, 1.4);
+  safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.05, holdTime: 0.1, fadeOutTime: 0.6 },
+    fadeColor: { red: 0.55, green: 0.9, blue: 1 } }));
+}
 
 /** True when the core stands with its shield down (both guardians beaten); undefined if it isn't loaded. */
 export function coreShieldDown(): boolean | undefined {
@@ -720,7 +732,7 @@ export function onCityDeath(type: string, where: Vector3) {
     for (const pl of cityPlayers()) {
       victoryStinger(pl);
       victoryScene(pl, where, toWorld(INFO.planet), () => undefined);
-      title(pl, '§6§lVICTORY', '§fIncursion averted · the two Earths drift apart', 100);
+      title(pl, '§6§lVICTORY', '§fThe two Earths drift apart', 100);
       progress(pl, 'core_dead');
       const d = data(pl);
       d.stats.bosses++;

@@ -594,7 +594,37 @@ function tickCore(e: Entity) {
 }
 
 function tickSymbiote(e: Entity) {
-  if (system.currentTick % 20 === 0) particle(e.dimension, 'spidey:goo', V.add(e.location, { x: 0, y: 0.4, z: 0 }));
+  const t = system.currentTick;
+  if (t % 20 === 0) particle(e.dimension, 'spidey:goo', V.add(e.location, { x: 0, y: 0.4, z: 0 }));
+  // it never stays in water or lava (or stuck in a bubble column): it crawls out onto dry ground nearby
+  if (t % 10 !== 0) return;
+  const here = safe(() => e.dimension.getBlock(e.location));
+  const wet = safe(() => e.isInWater, false) || !!here?.isLiquid || here?.typeId === 'minecraft:bubble_column';
+  if (!wet) return;
+  const dryAt = dryGroundNear(e.dimension, e.location);
+  if (dryAt) {
+    particle(e.dimension, 'spidey:goo', e.location);
+    safe(() => e.teleport(dryAt));
+    particle(e.dimension, 'spidey:goo', dryAt);
+  } else {
+    safe(() => e.applyImpulse({ x: 0, y: 0.4, z: 0 }));
+  }
+}
+
+/** The nearest spot within 8 blocks that has solid, non-liquid ground and air above it. */
+export function dryGroundNear(dim: Dimension, at: Vector3): Vector3 | undefined {
+  for (let r = 1; r <= 8; r++) {
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const x = Math.floor(at.x + Math.cos(a) * r), z = Math.floor(at.z + Math.sin(a) * r);
+      const top = safe(() => dim.getTopmostBlock({ x, z }, Math.floor(at.y) + 6));
+      if (!top || top.isLiquid || top.typeId === 'minecraft:magma' || Math.abs(top.location.y - at.y) > 8) continue;
+      const above = safe(() => dim.getBlock({ x, y: top.location.y + 1, z }));
+      if (above && (above.isLiquid || !above.isAir)) continue;
+      return { x: x + 0.5, y: top.location.y + 1, z: z + 0.5 };
+    }
+  }
+  return undefined;
 }
 
 const TICKERS: Record<string, (e: Entity) => void> = {

@@ -10,6 +10,7 @@ export interface Settings {
   cinematics: boolean; // story cutscenes
   tricks: boolean;     // flips when letting go of a web
   crimes: boolean;     // random street crimes near you
+  sidebar: boolean;    // SPIDER-OS scoreboard on the right
 }
 
 export type StatKey = 'strength' | 'durability' | 'health' | 'speed' | 'webs' | 'sense';
@@ -81,7 +82,7 @@ export function defaults(): PData {
     stats: { swing: 0, webs: 0, zips: 0, kills: 0, bosses: 0, dodges: 0, episodes: 0, crimes: 0 },
     settings: {
       sense: true, skyAnchor: true, music: true, cling: true, unlockAll: false, hud: true, cinematics: true, tricks: true,
-      crimes: true,
+      crimes: true, sidebar: true,
     },
     welcomed: false,
     episodeUntil: 0,

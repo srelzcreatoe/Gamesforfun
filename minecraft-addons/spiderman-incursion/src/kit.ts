@@ -1,5 +1,5 @@
 import { Dimension, Entity, ItemStack, Player, system, Vector3 } from '@minecraft/server';
-import { instinctUntil, rageUntil, raging } from './buffs';
+import { instinctUntil, overdriveUntil, rageUntil, raging } from './buffs';
 import { hurt } from './combat';
 import { data, PData, save } from './data';
 import {
@@ -775,6 +775,9 @@ export const SUIT_POWERS: Record<SuitId, { name: string; cd: number; desc: strin
   bnd: { name: 'Arachnid Instinct', cd: 1500, desc: '15 seconds where the hormone takes over: you dodge every hit and move faster.' },
   black: { name: 'Dark Surge', cd: 1200, desc: 'Tendrils grab every enemy around you, drag them in and slam them down.' },
   multiverse: { name: 'Echo Strike', cd: 1400, desc: 'Echoes from other universes strike every enemy around you three times.' },
+  amazing: { name: 'Web Lattice', cd: 1100, desc: 'A huge web net fires ahead of you: every enemy in front is pulled together and stuck.' },
+  antivenom: { name: 'Purge', cd: 1300, desc: 'A white shockwave: heals you, clears bad effects and burns enemies (triple damage to symbiotes).' },
+  integrated: { name: 'Golden Overdrive', cd: 1500, desc: '12 seconds of golden tech: faster, harder hits, and a golden web shock around you.' },
 };
 
 export function suitPowerKey(p: Player): string | undefined {
@@ -864,6 +867,73 @@ export function useSuitPower(p: Player) {
         }
       }, 11);
       break;
+    case 'amazing': {
+      act(p, 'thwip_both');
+      sound(p.dimension, 'spidey.web_bomb', p.location, 1.2, 0.8);
+      const look = p.getViewDirection();
+      const flat = V.norm({ x: look.x, y: 0, z: look.z });
+      const ahead = V.add(p.location, V.mul(flat, 6));
+      const caught = hostilesNear(p, p.location, 16).filter((e) => {
+        const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+        return V.dot(to, flat) > 0.45;
+      });
+      particle(p.dimension, 'spidey:web_burst', V.add(ahead, { x: 0, y: 1, z: 0 }));
+      for (const e of caught) {
+        flashPlayerLine(p, 10, LINE_WEB, () => (valid(e) ? center(e) : undefined), 3, FROM_CHEST);
+        system.runTimeout(() => {
+          if (!valid(e)) return;
+          const to = V.sub(ahead, e.location);
+          const dd = Math.max(1, V.len(to));
+          safe(() => e.applyKnockback({ x: (to.x / dd) * Math.min(2.2, dd * 0.35), z: (to.z / dd) * Math.min(2.2, dd * 0.35) }, 0.25));
+          webEntity(e, 3, p);
+          hurt(p, e, 5 + bonus * 0.5, '§f');
+          particle(e.dimension, 'spidey:web_burst', center(e));
+        }, 4);
+      }
+      break;
+    }
+    case 'antivenom': {
+      act(p, 'surge');
+      sound(p.dimension, 'spidey.cure', p.location, 1.2, 1.1);
+      sound(p.dimension, 'spidey.heavy_impact', p.location, 1, 1.2);
+      particle(p.dimension, 'spidey:cure_swirl', p.location);
+      particle(p.dimension, 'spidey:echo_burst', c);
+      const hp = safe(() => p.getComponent('minecraft:health'));
+      if (hp) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + 8)));
+      for (const bad of ['poison', 'wither', 'weakness', 'slowness', 'blindness', 'darkness', 'nausea', 'mining_fatigue', 'hunger']) {
+        safe(() => p.removeEffect(bad));
+      }
+      for (const e of hostilesNear(p, p.location, 9)) {
+        const sym = e.typeId === 'spidey:venom' || e.typeId === 'spidey:symbiote' || e.typeId.includes('symbiote');
+        hurt(p, e, (sym ? 3 : 1) * (8 + bonus * 0.6), '§f');
+        particle(e.dimension, 'spidey:cure_swirl', e.location);
+        const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+        safe(() => e.applyKnockback({ x: to.x * 1.6, z: to.z * 1.6 }, 0.45));
+      }
+      break;
+    }
+    case 'integrated': {
+      overdriveUntil.set(p.id, now() + 240);
+      effect(p, 'speed', 240, 2, false);
+      effect(p, 'strength', 240, 2, false);
+      effect(p, 'haste', 240, 1, false);
+      sound(p.dimension, 'spidey.electric_hum', p.location, 1, 1.3);
+      sound(p.dimension, 'spidey.levelup', p.location, 0.8, 0.8);
+      particle(p.dimension, 'spidey:gold', c);
+      for (let k = 0; k < 4; k++) {
+        system.runTimeout(() => {
+          if (!valid(p)) return;
+          particle(p.dimension, 'spidey:electric_ring', p.location);
+          sound(p.dimension, 'spidey.zap', p.location, 0.7, 1.4);
+          for (const e of hostilesNear(p, p.location, 7)) {
+            hurt(p, e, 4 + bonus * 0.4, '§6');
+            particle(e.dimension, 'spidey:electric', center(e));
+            effect(e, 'slowness', 40, 3, false);
+          }
+        }, k * 15);
+      }
+      break;
+    }
     case 'multiverse':
       for (let w = 0; w < 3; w++) {
         system.runTimeout(() => {

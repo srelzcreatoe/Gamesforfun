@@ -9,7 +9,7 @@ import { victoryStinger } from './music';
 import { addXp, bonusPoints } from './stats';
 import { giveSuit, ownedSuits, SuitId, worn } from './suits';
 import {
-  actionbar, cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
+  actionbar, cmd, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
 import {
   arenaStage, beginIncursionSaga, inCity, openRiftNear, resetArena, riftNear,
@@ -83,6 +83,18 @@ function ensureSymbiote(p: Player, d: PData, why: string) {
   if (near(p, 'spidey:symbiote', 40) || meteorPending(p)) return;
   spawnNear(p, 'spidey:symbiote', 7, 11);
   tell(p, `§8${why} §7Let it touch you.`);
+}
+
+/** A symbiote was lost before it bonded (killed, or gone): anyone who still needs it gets a new one at once. */
+export function onSymbioteLost(at: Vector3, dimId: string) {
+  system.runTimeout(() => {
+    for (const p of world.getAllPlayers()) {
+      if (p.dimension.id !== dimId || V.dist(p.location, at) > 96) continue;
+      const d = data(p);
+      if (d.saga !== 2 || d.bonded || worn(p).full === 'black') continue;
+      ensureSymbiote(p, d, 'The symbiote reformed from the goo.');
+    }
+  }, 60);
 }
 
 export const SAGAS: Saga[] = [
@@ -339,7 +351,7 @@ export function startSaga(p: Player, id: number) {
   if (id === 4 && (d.done.includes(4) || arenaStage() === 'done')) resetArena();
   save(p);
   psound(p, 'spidey.chapter', 1, 1);
-  title(p, `§c§lSAGA ${id}`, `§f${s.title} §7· ${s.tag}`, 70);
+  title(p, `§c§lSAGA ${id}`, `§f${s.title}`, 70);
   pending.add(p.id);
   system.runTimeout(() => {
     pending.delete(p.id);
@@ -431,7 +443,9 @@ function finishSaga(p: Player, s: Saga, d: PData) {
     safe(() => s.give(p));
     safe(() => p.addLevels(s.id * 3));
     addXp(p, replay ? 100 : 300, 'Saga complete');
-    tell(p, `§aSaga complete! §fReward: §e${s.reward}§f. Open the Spider Wheel to start the next one ` +
+    const tokens = replay ? 2 : 4;
+    giveItems(p, 'spidey:suit_token', tokens);
+    tell(p, `§aSaga complete! §fReward: §e${s.reward}§f, §6${tokens} Suit Tokens§f. Open the Spider Wheel to start the next one ` +
       '(you can replay any saga).');
   }, 40);
 }
@@ -609,7 +623,9 @@ export function tickMeteors() {
       sound(m.dim, 'random.explode', at, 2, 0.6);
       const owner = world.getEntity(m.owner) as Player | undefined;
       if (valid(owner)) meteorImpact(owner, at);
-      cmd(m.dim, `fill ${Math.floor(at.x) - 1} ${Math.floor(at.y) - 2} ${Math.floor(at.z) - 1} ${Math.floor(at.x) + 1} ${Math.floor(at.y) - 2} ${Math.floor(at.z) + 1} magma replace`);
+      // a scorched crater floor (no magma: under water it makes bubble columns that drag the symbiote down)
+      cmd(m.dim, `fill ${Math.floor(at.x) - 1} ${Math.floor(at.y) - 2} ${Math.floor(at.z) - 1} ${Math.floor(at.x) + 1} ${Math.floor(at.y) - 2} ${Math.floor(at.z) + 1} blackstone replace`);
+      cmd(m.dim, `setblock ${Math.floor(at.x)} ${Math.floor(at.y) - 2} ${Math.floor(at.z)} crying_obsidian`);
       system.runTimeout(() => {
         safe(() => m.dim.spawnEntity('spidey:symbiote', { x: at.x, y: at.y + 0.5, z: at.z }));
         crashSites.push({ pos: at, dim: m.dim.id, owner: m.owner });
@@ -751,7 +767,7 @@ export function completeAll(p: Player) {
   save(p);
   if (xp) addXp(p, xp, 'All sagas');
   victoryStinger(p);
-  title(p, '§6§lCOMPLETE!', '§fEvery reward unlocked · replay any saga from the Spider Wheel', 90);
+  title(p, '§6§lCOMPLETE!', '§fEvery reward unlocked', 90);
   particle(p.dimension, 'spidey:gold', p.location);
   tell(p, '§aEvery saga is marked complete and all rewards are yours §7(Classic, Symbiote, Brand New Day and ' +
     'Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)§a. ' +

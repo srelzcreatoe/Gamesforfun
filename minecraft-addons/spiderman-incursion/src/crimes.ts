@@ -5,7 +5,7 @@ import { inCity } from './incursion';
 import { addFocus } from './powers';
 import { addXp } from './stats';
 import { spawnNear } from './story';
-import { clamp, particle, psound, rand, randInt, safe, sound, tell, title, V, valid } from './util';
+import { clamp, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid } from './util';
 
 /**
  * Street crimes: every few minutes, when you have powers and are out in the Overworld, a crime breaks
@@ -162,8 +162,10 @@ function endCrime(p: Player, c: Crime, won: boolean) {
     save(p);
     const xp = 30 + c.threat * 30;
     sound(p.dimension, 'spidey.chapter', p.location, 0.8, 1.2);
-    title(p, '§a§lSTOPPED!', `§f${c.kind.name} §7· §e+${xp} Hero XP §7· total ${d.stats.crimes}`, 50);
+    const tokens = c.threat >= 3 ? 2 : 1;
+    title(p, '§a§lSTOPPED!', `§e+${xp} XP §7· §6+${tokens} Suit Token${tokens > 1 ? 's' : ''}`, 50);
     addXp(p, xp);
+    giveItems(p, 'spidey:suit_token', tokens);
     addFocus(p, 20 + c.threat * 10);
     return;
   }

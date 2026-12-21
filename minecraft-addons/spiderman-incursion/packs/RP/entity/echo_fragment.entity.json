@@ -16,13 +16,13 @@
         "controller.render.spidey.default"
       ],
       "animations": {
-        "bob": "animation.spidey.bob_spin"
+        "idle": "animation.spidey.echo.idle"
       },
       "scripts": {
         "animate": [
-          "bob"
+          "idle"
         ],
-        "scale": "1.3"
+        "scale": "1.0"
       }
     }
   }

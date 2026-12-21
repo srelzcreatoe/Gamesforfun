@@ -99,6 +99,9 @@ SUITS = {
     # the symbiote is alien: far tougher than any man-made suit (see suits.ts for its perks)
     'black': ('Symbiote Suit', (5, 12, 10, 5), 4000, 'epic'),
     'multiverse': ('Multiverse Suit', (4, 9, 7, 4), 1100, 'epic'),
+    'amazing': ('Amazing Suit', (3, 8, 6, 3), 760, 'rare'),
+    'antivenom': ('Anti-Venom Suit', (4, 10, 8, 4), 1500, 'epic'),
+    'integrated': ('Black & Gold Suit', (4, 10, 8, 4), 1400, 'epic'),
 }
 PIECES = [
     # piece, slot, enchant slot, word, geometry
@@ -222,6 +225,13 @@ def items():
     tool('echo_fragment', 'Echo Fragment', {'minecraft:max_stack_size': 64, 'minecraft:glint': True}, 'rare')
     tool('altered_spider_jar', 'Altered Spider (Jar)', {'minecraft:max_stack_size': 1,
                                                         'minecraft:interact_button': 'Let it bite'}, 'rare')
+    # 2.3: suit tokens (Suit Fabricator currency), the Echo Cure and villain tech used in suit recipes
+    tool('suit_token', 'Suit Token', {'minecraft:max_stack_size': 64, 'minecraft:glint': True}, 'rare')
+    tool('cure_kit', 'Echo Cure', {'minecraft:max_stack_size': 16, 'minecraft:interact_button': 'Cure',
+                                   'minecraft:cooldown': {'category': 'spidey_cure', 'duration': 1.0}}, 'epic')
+    tool('electro_core', 'Overcharged Core', {'minecraft:max_stack_size': 16, 'minecraft:glint': True}, 'epic')
+    tool('goblin_tech', 'Goblin Tech', {'minecraft:max_stack_size': 16}, 'epic')
+    tool('backpack', "Peter's Backpack", {'minecraft:max_stack_size': 16, 'minecraft:interact_button': 'Open'}, 'rare')
     for name, data in out.items():
         write(BP, f'items/{name}.json', data)
 
@@ -337,6 +347,14 @@ def recipes():
                   f'spidey:black_{piece}')
         shapeless(f'multiverse_{piece}', [f'spidey:bnd_{piece}', 'spidey:incursion_shard', 'spidey:echo_fragment',
                                           mc + 'gold_ingot'], f'spidey:multiverse_{piece}')
+        shapeless(f'amazing_{piece}', [f'spidey:classic_{piece}', 'spidey:electro_core', mc + 'lapis_lazuli'],
+                  f'spidey:amazing_{piece}')
+        shapeless(f'antivenom_{piece}', [f'spidey:classic_{piece}', 'spidey:symbiote_sample', 'spidey:cure_kit',
+                                         mc + 'white_dye'], f'spidey:antivenom_{piece}')
+        shapeless(f'integrated_{piece}', [f'spidey:bnd_{piece}', 'spidey:echo_fragment', 'spidey:goblin_tech',
+                                          mc + 'gold_ingot', mc + 'gold_ingot'], f'spidey:integrated_{piece}')
+    # the Echo Cure: DNA, light and a bottle
+    shapeless('cure_kit', ['spidey:spider_dna', mc + 'glowstone_dust', mc + 'glass_bottle'], 'spidey:cure_kit')
 
 
 # ---------------------------------------------------------------- loot
@@ -553,10 +571,21 @@ def entities():
 
     E['thug'] = henchman()
 
+    # The symbiote must survive until it bonds with you: nothing but a player can hurt it (no water,
+    # magma, bubble columns, fire, lava, drowning, suffocation or falls), and it floats.
     E['symbiote'] = base_entity('spidey:symbiote', fighter(
         'spidey:symbiote', ['symbiote', 'monster', 'mob'], 30, 0.24, 2, (0.8, 0.6), loot_table='symbiote',
         target_radius=24, kb_res=0.4,
-        extra={'minecraft:experience_reward': {'on_death': '12'}}))
+        extra={'minecraft:experience_reward': {'on_death': '12'},
+               'minecraft:fire_immune': {},
+               'minecraft:damage_sensor': {'triggers': [
+                   {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'player'}},
+                    'deals_damage': 'yes'},
+                   {'cause': 'all', 'deals_damage': 'no'}]},
+               'minecraft:navigation.walk': {'can_path_over_water': True, 'avoid_water': True, 'avoid_damage_blocks': True,
+                                             'can_walk': True, 'can_sink': False},
+               'minecraft:breathable': {'total_supply': 15, 'suffocate_time': 0, 'breathes_air': True,
+                                        'breathes_water': True, 'breathes_lava': True, 'breathes_solids': True}}))
 
     E['venom'] = base_entity('spidey:venom', fighter(
         'spidey:venom', ['venom', 'symbiote', 'spidey_boss', 'monster', 'mob'], 320, 0.31, 9, (1.0, 3.0),
@@ -928,6 +957,15 @@ def animations():
     A['animation.spidey.spin_slow'] = anim({'root': {'rotation': [0, 'q.life_time * 3', 0]}})
     A['animation.spidey.bob_spin'] = anim({'root': {
         'position': [0, 'math.sin(q.life_time * 120) * 1.5', 0], 'rotation': [0, 'q.life_time * 70', 0]}})
+    # the Echo Fragment: the crystal turns and breathes, shards orbit the other way, the halo tilts and spins
+    A['animation.spidey.echo.idle'] = anim({
+        'root': {'position': [0, 'math.sin(q.life_time * 120) * 1.2', 0]},
+        'gem': {'rotation': [0, 'q.life_time * 55', 0],
+                'scale': '1 + math.sin(q.life_time * 300) * 0.035'},
+        'orbit': {'rotation': [0, 'q.life_time * -130', 0],
+                  'position': [0, 'math.sin(q.life_time * 200) * 0.6', 0]},
+        'halo': {'rotation': ['math.sin(q.life_time * 50) * 9', 'q.life_time * -40', 'math.cos(q.life_time * 40) * 6']},
+    })
     A['animation.spidey.tumble'] = anim({'rock': {'rotation': ['q.life_time * 200', 'q.life_time * 130', 0]}})
     A['animation.spidey.ball_spin'] = anim({'ball': {'rotation': ['q.life_time * 720', 0, 0]}})
     A['animation.spidey.rift.pulse'] = anim({
@@ -1101,8 +1139,8 @@ def client_entities():
                                           'geometry.spidey.planet', {'spin': 'animation.spidey.spin_slow'},
                                           material='entity_emissive', scale=10)
     C['echo_fragment'] = client_entity('spidey:echo_fragment', 'textures/spidey/entity/echo_fragment',
-                                       'geometry.spidey.echo_fragment', {'bob': 'animation.spidey.bob_spin'},
-                                       material='entity_emissive', scale=1.3)
+                                       'geometry.spidey.echo_fragment', {'idle': 'animation.spidey.echo.idle'},
+                                       material='entity_emissive', scale=1.0)
     C['meteor'] = client_entity('spidey:meteor', 'textures/spidey/entity/meteor', 'geometry.spidey.meteor',
                                 {'tumble': 'animation.spidey.tumble'}, material='entity_emissive', scale=1.5)
     C['popup'] = client_entity('spidey:popup', 'textures/spidey/entity/empty', 'geometry.spidey.empty')
@@ -1587,6 +1625,197 @@ def particles():
     }, 'particles_add')
 
 
+
+def particles_v23():
+    """Particles added in 2.3: echoes, the cure, and the crossover villains' attacks."""
+    once = {'minecraft:emitter_lifetime_once': {'active_time': 0.05}}
+    fade = '(1 - v.particle_age / v.particle_lifetime)'
+
+    def sz(k):
+        return [f'{k} * {fade}', f'{k} * {fade}']
+    # an uncollected echo: motes rising in a slow column
+    particle('spidey:echo_beam', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 14, 'max_particles': 40},
+        'minecraft:emitter_lifetime_once': {'active_time': 1.0},
+        'minecraft:emitter_shape_disc': {'radius': 0.35, 'plane_normal': 'y', 'offset': [0, 0.6, 0]},
+        'minecraft:particle_initial_speed': 0.0,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, 2.2, 0], 'linear_drag_coefficient': 0.6},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(1.6, 2.4)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.11), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': ['0.45 + math.random(0, 0.3)', 0.85, 1.0, 1.0]},
+    }, 'particles_add')
+    # collecting an echo: a spiral of cyan and gold light
+    particle('spidey:echo_burst', {
+        'minecraft:emitter_rate_instant': {'num_particles': 60}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.4, 'direction': 'outwards', 'offset': [0, 1.0, 0]},
+        'minecraft:particle_initial_speed': 4.0,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, 1.5, 0], 'linear_drag_coefficient': 3.5},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.7, 1.4)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.16), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('gold')},
+        'minecraft:particle_appearance_tinting': {'color': ['math.random(0, 1) > 0.5 ? 1.0 : 0.45', 0.9,
+                                                            'math.random(0, 1) > 0.5 ? 0.45 : 1.0', 1.0]},
+    }, 'particles_add')
+    # the Echo Cure taking hold: a gold spiral rising around the villain
+    particle('spidey:cure_swirl', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 40, 'max_particles': 80},
+        'minecraft:emitter_lifetime_once': {'active_time': 0.5},
+        'minecraft:emitter_shape_point': {'offset': ['math.cos(v.emitter_age * 720) * 1.1', 'v.emitter_age * 4',
+                                                     'math.sin(v.emitter_age * 720) * 1.1']},
+        'minecraft:particle_initial_speed': 0.2,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, 0.8, 0]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 1.2},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.18), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.85, 0.35, 1.0]},
+    }, 'particles_add')
+    # a villain sent home: a column of light shooting up
+    particle('spidey:cure_beam', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 90, 'max_particles': 200},
+        'minecraft:emitter_lifetime_once': {'active_time': 0.8},
+        'minecraft:emitter_shape_disc': {'radius': 0.7, 'plane_normal': 'y'},
+        'minecraft:particle_initial_speed': 0,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, 30, 0]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 1.0},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.3), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.95, 0.7, 1.0]},
+    }, 'particles_add')
+    # sand: a burst of grains
+    particle('spidey:sand_burst', {
+        'minecraft:emitter_rate_instant': {'num_particles': 40}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.6, 'direction': 'outwards', 'offset': [0, 0.8, 0]},
+        'minecraft:particle_initial_speed': 5,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, -9, 0], 'linear_drag_coefficient': 2},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.6, 1.2)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.16), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('ash')},
+        'minecraft:particle_appearance_tinting': {'color': ['0.82 + math.random(-0.08, 0.08)', 0.7, 0.45, 1.0]},
+    }, 'particles_blend')
+    # sand: the storm ring swirling around Sandman
+    particle('spidey:sand_storm', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 120, 'max_particles': 260},
+        'minecraft:emitter_lifetime_once': {'active_time': 0.5},
+        'minecraft:emitter_shape_point': {'offset': ['math.cos(v.emitter_age * 1400 + math.random(0, 360)) * math.random(1.5, 4.5)',
+                                                     'math.random(0, 4)',
+                                                     'math.sin(v.emitter_age * 1400 + math.random(0, 360)) * math.random(1.5, 4.5)']},
+        'minecraft:particle_initial_speed': 0,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, 0.6, 0]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.9},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.22), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('ash')},
+        'minecraft:particle_appearance_tinting': {'color': [0.85, 0.72, 0.46, 0.9]},
+    }, 'particles_blend')
+    # sand: a puff for the travelling sand wave and the burrow trail
+    particle('spidey:sand_puff', {
+        'minecraft:emitter_rate_instant': {'num_particles': 14}, **once,
+        'minecraft:emitter_shape_disc': {'radius': 1.0, 'plane_normal': 'y', 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 1.5,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, 3, 0], 'linear_drag_coefficient': 2},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.5, 0.9)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.3), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('ash')},
+        'minecraft:particle_appearance_tinting': {'color': [0.86, 0.74, 0.5, 0.85]},
+    }, 'particles_blend')
+    # electricity: crackling sparks
+    particle('spidey:electric', {
+        'minecraft:emitter_rate_instant': {'num_particles': 24}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.5, 'direction': 'outwards', 'offset': [0, 1.0, 0]},
+        'minecraft:particle_initial_speed': 6,
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 6},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.15, 0.4)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.14), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': ['0.5 + math.random(0, 0.5)', 0.9, 1.0, 1.0]},
+    }, 'particles_add')
+    # a warning ring on the ground where an attack is about to land (red), or an electric field (blue)
+    for ident, col in (('spidey:telegraph', [1.0, 0.25, 0.15, 0.95]), ('spidey:electric_ring', [0.4, 0.85, 1.0, 1.0]),
+                       ('spidey:goblin_ring', [0.45, 1.0, 0.3, 0.95])):
+        particle(ident, {
+            'minecraft:emitter_rate_instant': {'num_particles': 36}, **once,
+            'minecraft:emitter_shape_disc': {'radius': 'v.r ?? 3', 'plane_normal': 'y', 'surface_only': True,
+                                             'offset': [0, 0.15, 0]},
+            'minecraft:particle_initial_speed': 0,
+            'minecraft:particle_lifetime_expression': {'max_lifetime': 0.45},
+            'minecraft:particle_appearance_billboard': {'size': sz(0.22), 'facing_camera_mode': 'rotate_xyz',
+                                                        'uv': uv_cell('glow')},
+            'minecraft:particle_appearance_tinting': {'color': col},
+        }, 'particles_add')
+    # a pumpkin bomb going off
+    particle('spidey:pumpkin_flash', {
+        'minecraft:emitter_rate_instant': {'num_particles': 50}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.5, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 7,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, -3, 0], 'linear_drag_coefficient': 4},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.4, 0.9)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.3), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('ember')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, '0.45 + math.random(0, 0.35)', 0.1, 1.0]},
+    }, 'particles_add')
+    # the Goblin's glider exhaust and his pumpkin bombs in flight
+    particle('spidey:goblin_jet', {
+        'minecraft:emitter_rate_instant': {'num_particles': 3}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_initial_speed': 0.4,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, -1, 0]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.25, 0.45)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.2), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': ['math.random(0, 1) > 0.5 ? 0.5 : 1.0', 1.0, 0.3, 1.0]},
+    }, 'particles_add')
+    particle('spidey:pumpkin', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.12},
+        'minecraft:particle_appearance_billboard': {'size': [0.28, 0.28], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, 0.55, 0.08, 1.0]},
+    }, 'particles_add')
+    # razor bats: small dark wings with a glint, moved by the script
+    particle('spidey:razor_bat', {
+        'minecraft:emitter_rate_instant': {'num_particles': 1}, **once,
+        'minecraft:emitter_shape_point': {},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.12},
+        'minecraft:particle_appearance_billboard': {'size': [0.26, 0.16], 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('slash')},
+        'minecraft:particle_appearance_tinting': {'color': [0.75, 0.55, 0.2, 1.0]},
+    }, 'particles_blend')
+    # the fusion reactor Doctor Octopus builds in his second phase: a small sun
+    particle('spidey:reactor', {
+        'minecraft:emitter_rate_steady': {'spawn_rate': 40, 'max_particles': 60},
+        'minecraft:emitter_lifetime_once': {'active_time': 0.5},
+        'minecraft:emitter_shape_sphere': {'radius': 0.9, 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 0.3,
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 0.6},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.55), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glow')},
+        'minecraft:particle_appearance_tinting': {'color': [1.0, '0.7 + math.random(0, 0.25)', 0.3, 1.0]},
+    }, 'particles_add')
+    # the Lizard: green slime and a regeneration glow
+    particle('spidey:lizard_goo', {
+        'minecraft:emitter_rate_instant': {'num_particles': 12}, **once,
+        'minecraft:emitter_shape_sphere': {'radius': 0.5, 'direction': 'outwards', 'offset': [0, 1.2, 0]},
+        'minecraft:particle_initial_speed': 2,
+        'minecraft:particle_motion_dynamic': {'linear_acceleration': [0, -6, 0]},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.4, 0.8)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.16), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('goo')},
+        'minecraft:particle_appearance_tinting': {'color': [0.35, 0.8, 0.25, 1.0]},
+    }, 'particles_blend')
+    # the echo Spider-Men arriving from their universes
+    particle('spidey:echo_arrive', {
+        'minecraft:emitter_rate_instant': {'num_particles': 40}, **once,
+        'minecraft:emitter_shape_box': {'half_dimensions': [0.4, 1.0, 0.4], 'offset': [0, 1, 0], 'direction': 'outwards'},
+        'minecraft:particle_initial_speed': 2.5,
+        'minecraft:particle_motion_dynamic': {'linear_drag_coefficient': 3},
+        'minecraft:particle_lifetime_expression': {'max_lifetime': 'math.random(0.5, 1.0)'},
+        'minecraft:particle_appearance_billboard': {'size': sz(0.14), 'facing_camera_mode': 'rotate_xyz',
+                                                    'uv': uv_cell('glitch')},
+        'minecraft:particle_appearance_tinting': {'color': ['math.random(0, 1) > 0.5 ? 1.0 : 0.4', 0.75, 1.0, 1.0]},
+    }, 'particles_add')
+
+
 # ---------------------------------------------------------------- sounds, fog, lang
 SOUNDS = {
     'thwip': ('player', 0.8), 'swing': ('player', 0.7), 'zip': ('player', 0.8), 'sense': ('player', 0.6),
@@ -1599,6 +1828,9 @@ SOUNDS = {
     'tendril': ('player', 0.9), 'surge': ('player', 1.0), 'glide': ('player', 0.4), 'heartbeat': ('player', 1.0),
     'levelup': ('ui', 0.7), 'dodge': ('player', 0.7), 'wrap': ('player', 0.7),
     'zap': ('player', 0.8), 'drone': ('neutral', 0.6),
+    'echo': ('ui', 0.9), 'cure': ('player', 1.0), 'servo': ('hostile', 0.8), 'sand': ('hostile', 1.0),
+    'hiss': ('hostile', 0.9), 'cackle': ('hostile', 1.0), 'glider_jet': ('hostile', 1.0), 'thunder': ('hostile', 1.0),
+    'shatter': ('hostile', 0.9), 'electric_hum': ('hostile', 0.8), 'stinger': ('ui', 0.9), 'cine_whoosh': ('ui', 0.7),
 }
 MUSIC = {'theme': 0.55, 'symbiote': 0.6, 'incursion': 0.65, 'boss': 0.55}
 
@@ -1766,6 +1998,92 @@ def hud_letterbox():
             'modifications': [
                 {'array_name': 'controls', 'operation': 'insert_front',
                  'value': [{'spidey_letterbox@hud.spidey_letterbox': {}}]},
+            ],
+        },
+        # /title text that fits the screen: a little smaller than vanilla and wrapped onto more lines
+        # instead of running off the edges
+        'hud_title_text': {'controls': [title_frame('title', 0.78, '84%'), title_frame('subtitle', 0.82, '90%')]},
+        # the action bar wraps instead of running off a phone screen
+        'hud_actionbar_text': {'controls': [{'actionbar_message': {
+            'type': 'label', 'anchor_from': 'center', 'anchor_to': 'center', 'color': '$tool_tip_text',
+            'enable_profanity_filter': True, 'layer': 31, 'text': '$actionbar_text', 'shadow': True,
+            'localize': False, 'alpha': '@hud.anim_actionbar_text_alpha_out', 'text_alignment': 'center',
+            'size': ['default', 'default'], 'max_size': [300, 'default'],
+        }}]},
+    })
+    sidebar_ui()
+
+
+def title_frame(kind, scale, width):
+    title = kind == 'title'
+    bind = '#hud_title_text_string' if title else '#hud_subtitle_text_string'
+    label = {
+        'type': 'label', 'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
+        'color': '$title_command_text_color', 'enable_profanity_filter': True, 'text': '#text', 'layer': 31,
+        'localize': False, 'font_size': 'extra_large' if title else 'large', 'font_scale_factor': scale,
+        'size': ['default', 'default'], 'max_size': [width, 'default'],
+        'shadow': True, 'text_alignment': 'center', 'offset': [0, 6] if title else [1, 19],
+        'bindings': [{'binding_name': bind, 'binding_name_override': '#text', 'binding_type': 'global'}],
+    }
+    if not title:
+        label['alpha'] = '@hud.anim_subtitle_text_alpha_in'
+    bg = {
+        'type': 'image', 'texture': 'textures/ui/hud_tip_text_background',
+        'size': ['100%sm + 30px', '100%sm + 6px'] if title else ['100%sm + 20px', '100%sm + 5px'],
+        'alpha': '@hud.anim_title_background_alpha_in' if title else '@hud.anim_subtitle_background_alpha_in',
+    }
+    if not title:
+        bg['offset'] = [0, 16]
+    return {f'{kind}_frame': {
+        'type': 'panel', 'size': ['100%', '100%cm'],
+        'controls': [{f'{kind}_background': bg}, {kind: label}],
+    }}
+
+
+def sidebar_ui():
+    """SPIDER-OS sidebar: the vanilla scoreboard without the red score column, wider lines, red header."""
+    players = {
+        'type': 'stack_panel', 'anchor_from': 'top_left', 'anchor_to': 'top_left',
+        'size': ['100%cm', '100%c'], 'orientation': 'vertical', 'collection_name': 'scoreboard_players',
+        'factory': {'name': 'player_list_factory', 'control_name': 'scoreboard.scoreboard_sidebar_player'},
+        'bindings': [{'binding_name': '#scoreboard_sidebar_size', 'binding_type': 'global',
+                      'binding_name_override': '#collection_length'}],
+    }
+    write(RP, 'ui/scoreboards.json', {
+        'namespace': 'scoreboard',
+        'scoreboard_sidebar_player': {'max_size': [190, 10]},
+        'scoreboard_sidebar': {
+            'type': 'panel', 'size': ['100%cm', '100%c'],
+            'anchor_from': 'right_middle', 'anchor_to': 'right_middle', 'offset': [-2, 0],
+            'controls': [
+                {'main': {
+                    'type': 'image', 'texture': 'textures/ui/Black', 'alpha': 0.62,
+                    'size': ['100%cm + 8px', '100%c + 3px'],
+                    'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
+                    'controls': [
+                        {'displayed_objective': {
+                            'type': 'label', 'size': ['default', 10], 'max_size': [190, 10],
+                            'text': '#objective_sidebar_name', 'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
+                            'text_alignment': 'center', 'locked_alpha': 1.0, 'layer': 3, 'shadow': True,
+                            'color': [1, 1, 1], 'localize': False, 'offset': [0, 1],
+                            'bindings': [{'binding_name': '#objective_sidebar_name', 'binding_type': 'global'}],
+                        }},
+                        {'lists': {
+                            'type': 'panel', 'anchor_from': 'top_left', 'anchor_to': 'top_left',
+                            'offset': [4, 13], 'size': ['100%c', '100%cm'],
+                            'controls': [{'players': players}],
+                        }},
+                    ],
+                }},
+                {'header': {
+                    'type': 'image', 'texture': 'textures/ui/White', 'color': [0.62, 0.05, 0.09], 'alpha': 0.9,
+                    'size': ['100%sm', 11], 'anchor_from': 'top_middle', 'anchor_to': 'top_middle', 'layer': 1,
+                }},
+                {'accent': {
+                    'type': 'image', 'texture': 'textures/ui/White', 'color': [1.0, 0.82, 0.25], 'alpha': 0.95,
+                    'size': ['100%sm', 1], 'offset': [0, 11], 'anchor_from': 'top_middle', 'anchor_to': 'top_middle',
+                    'layer': 2,
+                }},
             ],
         },
     })
@@ -2046,6 +2364,7 @@ def main():
     animations()
     client_entities()
     particles()
+    particles_v23()
     sounds()
     fog()
     lang(E)

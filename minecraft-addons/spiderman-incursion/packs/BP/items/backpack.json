@@ -1,0 +1,20 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:backpack",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_backpack",
+      "minecraft:display_name": {
+        "value": "Peter's Backpack"
+      },
+      "minecraft:rarity": "rare",
+      "minecraft:max_stack_size": 16,
+      "minecraft:interact_button": "Open"
+    }
+  }
+}

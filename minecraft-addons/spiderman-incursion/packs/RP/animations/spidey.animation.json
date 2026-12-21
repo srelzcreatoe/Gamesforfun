@@ -1154,6 +1154,45 @@
         }
       }
     },
+    "animation.spidey.echo.idle": {
+      "loop": true,
+      "bones": {
+        "root": {
+          "position": [
+            0,
+            "math.sin(q.life_time * 120) * 1.2",
+            0
+          ]
+        },
+        "gem": {
+          "rotation": [
+            0,
+            "q.life_time * 55",
+            0
+          ],
+          "scale": "1 + math.sin(q.life_time * 300) * 0.035"
+        },
+        "orbit": {
+          "rotation": [
+            0,
+            "q.life_time * -130",
+            0
+          ],
+          "position": [
+            0,
+            "math.sin(q.life_time * 200) * 0.6",
+            0
+          ]
+        },
+        "halo": {
+          "rotation": [
+            "math.sin(q.life_time * 50) * 9",
+            "q.life_time * -40",
+            "math.cos(q.life_time * 40) * 6"
+          ]
+        }
+      }
+    },
     "animation.spidey.tumble": {
       "loop": true,
       "bones": {
