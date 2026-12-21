@@ -1080,6 +1080,50 @@ SCENES.portrait = async () => {
   };
 };
 
+// Close-up of an Echo Fragment at the Church echo spot, as the game draws it:
+// geometry.spidey.echo_fragment, render scale 1.3, entity_emissive (always full
+// bright, but it casts no light), animation.spidey.bob_spin. Right panel: the item.
+SCENES.echo = async () => {
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0b0618', '#3a1412');
+  scene.fog = new THREE.Fog(0x2a0f14, 14, 70);
+  const cam = new THREE.PerspectiveCamera(34, W / H, 0.05, 400);
+  scene.add(new THREE.AmbientLight(0xffe6d8, 0.75));
+  const key = new THREE.DirectionalLight(0xffd0b0, 1.1); key.position.set(-40, 80, -30); scene.add(key);
+  await buildCity(scene, { origin: [-80, 0, -80], light: true });
+  const gem = await model('echo_fragment', 'textures/spidey/entity/echo_fragment.png', { emissive: true });
+  gem.root.scale.setScalar(1.3 / 16);
+  const spot = new THREE.Vector3(16.5 - 80, 2, 92.5 - 80); // INFO.echoes[0], the Church
+  gem.root.position.copy(spot);
+  scene.add(gem.root);
+  const ash = await particles(scene, 400, [-80, 0, 0, -45, 30, 30], 2, 0xcccccc, 0.12);
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('item') !== '0') {
+    const box = document.createElement('div');
+    Object.assign(box.style, { position: 'fixed', right: '4%', top: '18%', width: '26%', padding: '18px', background: 'rgba(16,0,24,.86)', border: '3px solid #2a0a5e', outline: '2px solid #120018', textAlign: 'center', font: 'bold 20px "Trebuchet MS", sans-serif', color: '#fff' });
+    const img = document.createElement('img');
+    img.src = RP + 'textures/spidey/items/echo_fragment.png';
+    Object.assign(img.style, { width: '60%', imageRendering: 'pixelated', display: 'block', margin: '6px auto 12px' });
+    const name = document.createElement('div'); name.textContent = 'Echo Fragment'; name.style.color = '#55ffff';
+    const sub = document.createElement('div'); sub.textContent = 'Inventory icon (gets the enchant shimmer in game)'; Object.assign(sub.style, { font: '14px "Trebuchet MS", sans-serif', color: '#bbb', marginTop: '8px' });
+    box.append(img, name, sub);
+    document.body.appendChild(box);
+  }
+  label('Echo Fragment at the Church', W * (qs.get('item') === '0' ? 0.5 : 0.36), H * 0.88, 24);
+  const yaw = parseFloat(qs.get('yaw') || '0.6');
+  return (t) => {
+    // Molang sin() takes degrees: bob 1.5 px with a 3 s period, spin 70 degrees a second
+    gem.root.position.y = spot.y + Math.sin(t * 120 * Math.PI / 180) * 1.5 * 1.3 / 16;
+    gem.root.rotation.y = t * 70 * Math.PI / 180;
+    drift(ash, t, -1.0, 0.6, [-80, 0, 0, -45, 30, 30]);
+    const a = yaw + t * 0.05;
+    const tx = spot.x + (qs.get("item") === "0" ? 0 : 0.9);
+    cam.position.set(spot.x + Math.sin(a) * 4.4, spot.y + 1.5, spot.z + Math.cos(a) * 4.4);
+    cam.lookAt(tx, spot.y + 0.55, spot.z);
+    renderer.render(scene, cam);
+  };
+};
+
 // Close-up of the two HD creatures (models at 2x, drawn at half scale in game)
 SCENES.creatures = async () => {
   const scene = new THREE.Scene();
