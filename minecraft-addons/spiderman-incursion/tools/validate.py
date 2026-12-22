@@ -245,8 +245,9 @@ m = re.search(r"export type Track = ([^;]+);", src)
 for t in re.findall(r"'([a-z_]+)'", m.group(1) if m else ''):
     if f'spidey.music.{t}' not in sounds:
         errors.append(f'music track spidey.music.{t} has no sound definition')
+bp_events = {n for q in glob.glob(os.path.join(BP, 'entities', '*.json')) for n in load(q)['minecraft:entity'].get('events', {})}
 for used in set(re.findall(r"['\"](spidey:[a-z_]+)['\"]", src)):
-    if used in KEYS or used in bp_items or used in bp_entities or used in particle_ids or used in bp_props:
+    if used in KEYS or used in bp_items or used in bp_entities or used in particle_ids or used in bp_props or used in bp_events:
         continue
     errors.append(f'script uses unknown id {used}')
 for fam in set(re.findall(r"families: \[([^\]]+)\]", src)):

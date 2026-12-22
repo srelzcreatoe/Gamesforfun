@@ -180,6 +180,15 @@ function catchSpider(p: Player, spider: Entity): boolean {
   return true;
 }
 
+// the "Catch it" button fires this event on the spider: the player is the one close by with a bottle in hand
+world.afterEvents.dataDrivenEntityTrigger.subscribe((ev) => {
+  const e = ev.entity;
+  if (!valid(e)) return;
+  const near = safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 8 }), []) ?? [];
+  near.sort((a, b) => V.dist(a.location, e.location) - V.dist(b.location, e.location));
+  for (const p of near) if (catchSpider(p, e)) return;
+}, { entityTypes: ['spidey:altered_spider'], eventTypes: ['spidey:bottled'] });
+
 world.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
   if (ev.target.typeId === 'spidey:loom') return onLoomUse(p);
@@ -624,7 +633,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'cityreset': {
       const w = wdata();
       w.cityBuilt = false;
-      w.cityVersion = 0;
+      w.cityVersion = Number(args[0] ?? 0); // 3 or more: an older city is standing, so it gets wiped first
       wsave();
       log('city flagged for rebuild');
       return;

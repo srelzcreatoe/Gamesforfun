@@ -8192,7 +8192,7 @@ function* job(dim) {
   const sink = new WorldSink(dim);
   const t0 = Date.now();
   if (wdata().cityVersion >= 3) {
-    for (let y = -30; y <= 255 - ORIGIN.y; y++) {
+    for (let y = 255 - ORIGIN.y; y >= -30; y--) {
       sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, "minecraft:air");
       if (y % 3 === 0) yield;
     }
@@ -8823,7 +8823,7 @@ function* job2(dim) {
     for (const type of ["spidey:loom", "spidey:source", "spidey:incursion_rift", "minecraft:item"]) {
       for (const e of safe(() => dim.getEntities({ type }), []) ?? []) safe(() => e.remove());
     }
-    for (let y = -46; y <= 120; y++) {
+    for (let y = 120; y >= -46; y--) {
       sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, BATTLE_BLOCKS.air);
       if (y % 3 === 0) yield;
     }
@@ -16291,6 +16291,13 @@ function catchSpider(p, spider) {
   actionbar(p, "\xA7fYou trapped the \xA7cAltered Spider\xA7f in a jar. Use it to... let it bite you?");
   return true;
 }
+world12.afterEvents.dataDrivenEntityTrigger.subscribe((ev) => {
+  const e = ev.entity;
+  if (!valid(e)) return;
+  const near2 = safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 8 }), []) ?? [];
+  near2.sort((a, b) => V.dist(a.location, e.location) - V.dist(b.location, e.location));
+  for (const p of near2) if (catchSpider(p, e)) return;
+}, { entityTypes: ["spidey:altered_spider"], eventTypes: ["spidey:bottled"] });
 world12.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
   if (ev.target.typeId === "spidey:loom") return onLoomUse(p);
@@ -16693,7 +16700,7 @@ function runDebug(cmd2, args, p, log) {
     case "cityreset": {
       const w = wdata();
       w.cityBuilt = false;
-      w.cityVersion = 0;
+      w.cityVersion = Number(args[0] ?? 0);
       wsave();
       log("city flagged for rebuild");
       return;

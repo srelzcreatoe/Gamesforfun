@@ -143,7 +143,7 @@ function* job(dim: Dimension): Generator<void, void, void> {
   // version 3 moved the city out of The End: there is nothing to wipe in the new dimension
   if (wdata().cityVersion >= 3) {
     // an older city is standing: wipe it first so nothing of it is left floating
-    for (let y = -30; y <= 255 - ORIGIN.y; y++) {
+    for (let y = 255 - ORIGIN.y; y >= -30; y--) {
       sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, 'minecraft:air');
       if (y % 3 === 0) yield;
     }

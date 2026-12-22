@@ -593,10 +593,12 @@ def entities():
             'minecraft:interact': {'interactions': [{
                 'on_interact': {'filters': {'all_of': [
                     {'test': 'is_family', 'subject': 'other', 'value': 'player'},
-                    {'test': 'has_equipment', 'domain': 'hand', 'subject': 'other', 'value': 'glass_bottle'}]}},
+                    {'test': 'has_equipment', 'domain': 'hand', 'subject': 'other', 'value': 'glass_bottle'}]},
+                    'event': 'spidey:bottled', 'target': 'self'},
                 'interact_text': 'action.interact.spidey_jar', 'swing': True}]},
         }), spawn_category='monster')
     del E['altered_spider']['minecraft:entity']['components']['minecraft:navigation.walk']
+    E['altered_spider']['minecraft:entity'].setdefault('events', {})['spidey:bottled'] = {}  # the script does the rest
 
     E['thug'] = henchman()
 

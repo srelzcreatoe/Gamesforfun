@@ -129,13 +129,18 @@
                     "value": "glass_bottle"
                   }
                 ]
-              }
+              },
+              "event": "spidey:bottled",
+              "target": "self"
             },
             "interact_text": "action.interact.spidey_jar",
             "swing": true
           }
         ]
       }
+    },
+    "events": {
+      "spidey:bottled": {}
     }
   }
 }

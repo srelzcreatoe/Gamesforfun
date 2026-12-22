@@ -35,8 +35,7 @@ Emperor Doom**. Both are this add-on's own take on the comics, set in its own Sp
 | ![Wrist shooters and adamantium claws](previews/gear.png) | ![The symbiote meteor](previews/meteor.png) |
 | ![Earth-96283, the ruined city](previews/city.png) | ![Upside-down towers hanging over Earth-96283](previews/city_sky.png) |
 | ![The seven henchmen](previews/henchmen.png) | ![Wolverine, Deadpool and Venom](previews/bosses.png) |
-| ![Altered Spider and the Symbiote](previews/creatures.png) | |
-
+| ![Altered Spider, Symbiote, Symbiote Suit and Venom](previews/creatures.png) | ![The new pack icon](previews/pack_icon.png) |
 | ![The Web of Echoes villains](previews/villains.png) | ![Parker Apartments, Train Yard, Sand Quarry, Power Station, Osborn Tower](previews/sites.png) |
 | ![The new gothic church in the ruined city](previews/church.png) | ![The redesigned Echo Fragment](previews/echo_fragment.png) |
 | ![SPIDER-OS sidebar (mockup)](previews/sidebar.png) | ![Doom's court: Doombot, Doctor Doom, God Emperor Doom, Thunder Guard, Gamma Baron, Time Pharaoh](previews/doom_court.png) |
@@ -92,6 +91,9 @@ you join.
 - **New look:** pack icon, name and menu theme.
 - **Reward locker:** rewards that don't fit in your inventory wait in **Spider Wheel → Suits →
   Locker** and never drop on the ground. *Complete all sagas* puts every suit there.
+- **Fixed:** the Altered Spider can really be caught in a glass bottle now (using one on it did nothing
+  before), a full inventory can't block a mission any more, and swinging no longer carries you backwards
+  or leaves you hanging on a wall.
 
 ### What's new in 2.3.0
 
