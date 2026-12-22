@@ -1,6 +1,6 @@
 import { Dimension, Entity, EntityDamageCause, Player, system, Vector3, world } from '@minecraft/server';
 import { data } from './data';
-import { CITY_DIM } from './dims';
+import { BATTLE_DIM, CITY_DIM } from './dims';
 import { forgetHench, tickHench } from './enemies';
 import { setVelocity, state } from './powers';
 import {
@@ -1225,7 +1225,7 @@ const TICKERS: Record<string, (e: Entity) => void> = {
   'spidey:symbiote': tickSymbiote,
 };
 
-const DIMS = ['overworld', 'nether', 'the_end', CITY_DIM];
+const DIMS = ['overworld', 'nether', 'the_end', CITY_DIM, BATTLE_DIM];
 
 export function tickBosses() {
   for (const id of DIMS) {

@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "header": {
-    "name": "§cSpider-Man§r: §6Incursion§r §ev2.3.0§r §7(Behavior)",
+    "name": "§cSpider-Man§r: §6Incursion§r §ev3.0.0§r §7(Behavior)",
     "description": "Unofficial fan-made Spider-Man adventure: suits, web-swinging, the arachnid hormone, the symbiote, sagas and a multiverse incursion. Not affiliated with Marvel, Sony or Mojang.",
     "uuid": "e2f5877b-ce8f-5730-9bee-5edf22fe52f9",
     "version": [
-      2,
       3,
+      0,
       0
     ],
     "min_engine_version": [
@@ -20,8 +20,8 @@
       "type": "data",
       "uuid": "5224a450-834d-58c4-b58f-ee041a951ac1",
       "version": [
-        2,
         3,
+        0,
         0
       ]
     },
@@ -30,8 +30,8 @@
       "language": "javascript",
       "uuid": "91b48fb8-95d3-5c9d-9e10-0d3e556013e0",
       "version": [
-        2,
         3,
+        0,
         0
       ],
       "entry": "scripts/main.js"
@@ -41,8 +41,8 @@
     {
       "uuid": "2b45a136-5884-5d18-a976-358566751651",
       "version": [
-        2,
         3,
+        0,
         0
       ]
     },

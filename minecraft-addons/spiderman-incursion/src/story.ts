@@ -1,5 +1,5 @@
 import { Dimension, ItemStack, Player, system, Vector3, world } from '@minecraft/server';
-import { onProgress, progress, Progress } from './bus';
+import { onProgress, progress, Progress, quest } from './bus';
 import { data, PData, save, wdata } from './data';
 import { HenchOpts, setupHench } from './enemies';
 import { meteorImpact, meteorScene, villainIntro } from './cinema';
@@ -11,6 +11,8 @@ import { addXp, bonusPoints } from './stats';
 import { giveSuit, ownedSuits, SuitId, worn } from './suits';
 import { ensureSite, hookLandmarks, nearestSite } from './landmarks';
 import { setFinaleCheck, spawnVillainFor } from './villains';
+import { battleBuilt, beginBattle, ensureFood, inBattle, openBattleRift, resetBattle } from './battleworld';
+import { ensureDoomRift, resetDoomsday } from './doomsday';
 import {
   actionbar, cmd, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
@@ -113,8 +115,8 @@ export function onSymbioteLost(at: Vector3, dimId: string) {
 export const SAGAS: Saga[] = [
   {
     id: 1, title: 'With Great Power', tag: 'Origin', icon: 'textures/spidey/items/altered_spider_jar',
-    intro: 'A genetics lab across town lost a jar last night. Something small, red and blue is loose in ' +
-      'your neighbourhood, and it bites.',
+    intro: 'Last night a lab across town lost a jar. This morning they are calling it "nothing to worry about", ' +
+      'very loudly, with torches, in your neighbourhood.',
     requires: [],
     objectives: [
       {
@@ -123,7 +125,7 @@ export const SAGAS: Saga[] = [
         start: (p, d) => {
           if (d.powers) return;
           spawnNear(p, 'spidey:altered_spider', 10, 16);
-          tell(p, '§fYour Spider Wheel picks up a lab alert: §c"Specimen 42 escaped."§f It\'s close.');
+          tell(p, '§fLab channel, intercepted: §c"Forty-two is out. No, don\'t tell anyone. Find a glass or something."');
         },
         ensure: (p, d) => {
           if (d.powers || near(p, 'spidey:altered_spider', 40) || countItem(p, ['spidey:altered_spider_jar', HORMONE])) return;
@@ -144,7 +146,7 @@ export const SAGAS: Saga[] = [
         hint: 'A few just appeared near you. Spider Strike dashes in and hits; keep using it for a full combo.',
         start: (p) => {
           for (let i = 0; i < 3; i++) setupHench(spawnNear(p, 'spidey:thug', 12, 20), FIRST_FIGHT);
-          tell(p, '§fScanner: §cthree street thugs§f causing trouble nearby. Go!');
+          tell(p, '§fPolice scanner: §c"...three of them, shaking down the corner shop. Nearest car is twenty minutes out."§f You are twenty seconds out.');
         },
         // the goal is 5: keep a few around until it's reached
         ensure: (p, d) => {
@@ -173,8 +175,8 @@ export const SAGAS: Saga[] = [
   },
   {
     id: 2, title: 'Back in Black', tag: 'Symbiote', icon: 'textures/spidey/items/symbiote_sample',
-    intro: 'A meteor is falling toward your world. Whatever is riding it is alive, hungry for a host, and it ' +
-      'likes you.',
+    intro: 'Something fell out of the sky tonight, and it aimed. It crossed four galaxies in the dark, all alone, ' +
+      'looking for somebody exactly like you.',
     requires: [1],
     objectives: [
       {
@@ -220,8 +222,8 @@ export const SAGAS: Saga[] = [
   },
   {
     id: 3, title: 'Brand New Day', tag: 'Mutation', icon: 'textures/spidey/items/arachnid_hormone',
-    intro: 'Something is wrong with your DNA. The arachnid hormones are taking over the human ones: new ' +
-      'powers, organic webbing, and episodes nobody can explain. Time to find a cure without losing who you are.',
+    intro: 'You woke up stuck to the ceiling, and you hadn\'t done it on purpose. The spider in your blood is still ' +
+      'writing. Before it finishes the sentence, you need to decide which words are yours.',
     requires: [1],
     objectives: [
       {
@@ -269,7 +271,7 @@ export const SAGAS: Saga[] = [
       },
       {
         text: 'Brand new day: defeat 8 hostile mobs', goal: 8, kind: 'kill',
-        hint: 'Patrol the night. Your city needs you.',
+        hint: 'Go out and be somebody\'s good luck tonight.',
       },
     ],
     reward: 'Brand New Day Suit, +3 stat points, 2 Suppressant Serums',
@@ -281,9 +283,9 @@ export const SAGAS: Saga[] = [
   },
   {
     id: 4, title: 'Incursion', tag: 'Multiverse', icon: 'textures/spidey/ui/icons/rift',
-    intro: 'Two Earths are colliding. A rift has torn open, and on the other side is a ruined New York from ' +
-      'another universe — the home of a different, older Spider-Man. Two unstoppable mercenaries are guarding ' +
-      'the thing causing it.',
+    intro: 'There is a second sun in the sky, and it has streetlights. Another Earth is leaning on yours, and a rift ' +
+      'has torn open between them. On the far side is a New York that already lost its Spider-Man, and two men ' +
+      'who were paid to make sure nobody closes the door.',
     requires: [1],
     objectives: [
       {
@@ -333,9 +335,9 @@ export const SAGAS: Saga[] = [
   },
   {
     id: 5, title: 'Web of Echoes', tag: 'Spider-Verse', icon: 'textures/spidey/items/echo_fragment',
-    intro: 'Closing the incursion had a cost. The echoes of three universes leaked into yours, and five ' +
-      'villains from other Spider-Men\'s worlds came with them. They don\'t belong here, and killing them ' +
-      'would change their worlds forever. Subdue them, cure them, send them home. You won\'t be alone at the end.',
+    intro: 'You shut the door, but three other worlds had their fingers in it. Five men came through who each lost ' +
+      'to a Spider-Man you have never met. Every one of them was somebody\'s friend, once. Beat them, cure them, ' +
+      'send them home alive. You won\'t be alone at the end.',
     requires: [4],
     objectives: [
       {
@@ -384,6 +386,116 @@ export const SAGAS: Saga[] = [
       give(p, 'spidey:cure_kit', 3);
     },
   },
+  {
+    id: 6, title: 'Doomsday', tag: 'Doom', icon: 'textures/spidey/items/doom_alloy',
+    intro: 'It started as rain, and then the rain had faces. Someone has been keeping count of the universes, ' +
+      'and he is down to two: yours, and the ruined one you closed the door on. He intends to be left with one. ' +
+      'His name is §2Victor von Doom§f, and the worst part is that he may be right.',
+    requires: [5],
+    objectives: [
+      {
+        text: 'Destroy 8 Doombots', goal: 8, kind: 'doombot',
+        hint: 'They fall from the sky around you. A broken one overloads: finish it or get clear.',
+        start: (p) => {
+          resetDoomsday(p);
+          tell(p, '§2A voice, from every one of them at once:§f "This world is now an asset. Do not damage the asset."');
+        },
+      },
+      {
+        text: 'Shut down 3 Reality Siphons', goal: 3, kind: 'siphon',
+        hint: 'Follow the ➤ to the green light. Its guards feed the shield: break them first, then the siphon.',
+        start: (p) => tell(p, '§fThe sky is a shade paler than yesterday. §7Something is drinking it.'),
+      },
+      {
+        text: 'Defeat Morwenna, Doom\'s Witch', goal: 1, kind: 'witch',
+        hint: 'Dodge the homing bolts and step off the runes. When she ties a thread to you, hit her or run.',
+        start: (p) => tell(p, '§dSomeone hums nearby, a tune you don\'t know yet. §7Follow the ➤.'),
+      },
+      {
+        text: 'Follow the trail to the ruined city', goal: 1, kind: 'rift_enter',
+        hint: 'The siphons all pumped into one place: Earth-96283. A rift is opening. Step through.',
+        start: (p) => ensureDoomRift(p),
+        met: (p) => inCity(p),
+        ensure: (p) => ensureDoomRift(p),
+      },
+      {
+        text: 'Defend the World Heart: 3 waves', goal: 3, kind: 'heart_wave',
+        hint: 'It beats in the crater arena. Keep the Doombots off it. Two old enemies are already there, on your side.',
+        start: (p) => tell(p, '§fTwo universes left, one heart between them. §7If it stops, so does everybody.'),
+      },
+      {
+        text: 'Stop Doctor Doom', goal: 1, kind: 'doom_down',
+        hint: 'Break his force field with fast hits, dodge the runes and the beam. Bring him to his knees.',
+      },
+    ],
+    reward: 'Doombreaker Suit, +7 stat points, 8 Latverian Alloy... and a world that isn\'t yours any more',
+    give: (p) => {
+      giveSuit(p, 'doombreaker');
+      bonusPoints(p, 7);
+      give(p, 'spidey:doom_alloy', 8);
+    },
+  },
+  {
+    id: 7, title: 'Secret Wars', tag: 'Battleworld', icon: 'textures/spidey/items/cosmic_shard',
+    intro: 'Everything died. Then somebody swept up the pieces, glued them into one planet and called himself God. ' +
+      'On §aBattleworld§f nobody remembers there was ever anything else. Nobody but you, because you were holding on ' +
+      'to somebody\'s hand when the sky went white.',
+    requires: [6],
+    objectives: [
+      {
+        text: 'Cross over to Battleworld', goal: 1, kind: 'battle_enter',
+        hint: 'A rift opens as soon as the patchwork planet has formed. Step through.',
+        start: (p) => {
+          resetBattle();
+          beginBattle(p);
+        },
+        met: (p) => inBattle(p),
+        ensure: (p) => {
+          if (inBattle(p) || riftNear(p)) return;
+          if (battleBuilt()) openBattleRift(p);
+          else beginBattle(p);
+        },
+      },
+      {
+        text: 'Get past the Thunder Guard', goal: 4, kind: 'thunder_guard',
+        hint: 'Doom\'s police hold the street to the citadel. Watch the hammers, dodge the lightning rings.',
+        start: (p) => tell(p, '§b"HALT. Name your baron." §f...§b "He has no baron. HE HAS NO BARON!"'),
+      },
+      {
+        text: 'Gamma Sigil: beat the Gamma Baron', goal: 1, kind: 'sigil_gamma',
+        hint: 'North, in the jungle. When he leaps, leave the ring on the ground. He gets faster at half health.',
+        start: (p) => tell(p, '§fThree barons, three sigils, one gate. §7The jungle is north of the ring road.'),
+      },
+      {
+        text: 'Time Sigil: beat the Time Pharaoh', goal: 1, kind: 'sigil_time',
+        hint: 'East, in the desert. When he starts to rewind, hit him four times fast or he undoes your work.',
+      },
+      {
+        text: 'Night Sigil: beat the Night Baron', goal: 1, kind: 'sigil_night',
+        hint: 'South, where the ground is black. You know this one. He has had a whole country to eat since.',
+      },
+      {
+        text: 'Wake the Loom', goal: 1, kind: 'loom',
+        hint: 'An alien machine stands south of the night arena. Use it: the sigils open the citadel through it.',
+      },
+      {
+        text: 'Feed the Source', goal: 1, kind: 'source',
+        hint: 'Through the open gate and down the stairs in the court. Hold any food and use it on him.',
+        start: (p) => ensureFood(p),
+        ensure: (p) => ensureFood(p),
+      },
+      {
+        text: 'Defeat God Emperor Doom', goal: 1, kind: 'god_doom',
+        hint: 'In the court of the citadel. Jump the ring that rolls along the floor, and move the second time starts again.',
+      },
+    ],
+    reward: 'Cosmic Suit, +10 stat points, 6 Cosmic Shards, Battleworld travel, and every world back where it belongs',
+    give: (p) => {
+      giveSuit(p, 'cosmic');
+      bonusPoints(p, 10);
+      give(p, 'spidey:cosmic_shard', 6);
+    },
+  },
 ];
 
 // saga 5: the landmarks know which objective you're on and spawn the villain when you arrive
@@ -399,6 +511,13 @@ setFinaleCheck((p) => {
 });
 
 export const SAGA_BY_ID: Record<number, Saga> = Object.fromEntries(SAGAS.map((s) => [s.id, s]));
+
+// sagas 6 and 7 run themselves from who is on which step
+quest.kind = (p) => (pending.has(p.id) ? undefined : currentObjective(data(p))?.kind);
+quest.at = (p) => {
+  const d = data(p);
+  return { saga: d.saga, obj: d.obj, prog: d.prog };
+};
 
 export function unlocked(d: PData, s: Saga) {
   return d.settings.unlockAll || s.requires.every((r) => d.done.includes(r));
@@ -851,7 +970,7 @@ export function completeAll(p: Player) {
   victoryStinger(p);
   title(p, '§6§lCOMPLETE!', '§fEvery reward unlocked', 90);
   particle(p.dimension, 'spidey:gold', p.location);
-  tell(p, '§aEvery saga is marked complete and all rewards are yours §7(Classic, Symbiote, Brand New Day and ' +
-    'Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)§a. ' +
-    'Rift travel is unlocked. Open §eSpider Wheel > Sagas§a any time to replay a story.');
+  tell(p, '§aAll seven sagas are marked complete and every reward is yours §7(Classic, Symbiote, Brand New Day, ' +
+    'Multiverse, Amazing, Black & Gold, Doombreaker and Cosmic suits, every ability incl. the Symbiote, organic webs, ' +
+    'stat points, echoes and more)§a. Rift travel is unlocked. Open §eSpider Wheel > Sagas§a any time to replay a story.');
 }

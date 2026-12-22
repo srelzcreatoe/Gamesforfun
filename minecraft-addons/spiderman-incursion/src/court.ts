@@ -508,7 +508,7 @@ export function onCourtHurt(e: Entity, attacker: Entity | undefined, amount: num
       effect(e, 'slowness', 55, 6, false);
       particle(e.dimension, 'spidey:force_ring', V.add(e.location, { x: 0, y: 0.3, z: 0 }));
       particle(e.dimension, 'spidey:cosmic_spark', chest(e));
-      sound(e.dimension, 'random.glass', e.location, 1.6, 0.7);
+      sound(e.dimension, 'spidey.shield_break', e.location, 1.6, 1);
       safe(() => (attacker as Player).onScreenDisplay.setTitle(' ', { subtitle: '§aShield shattered!', fadeInDuration: 0, stayDuration: 24, fadeOutDuration: 8 }));
     }
     return;

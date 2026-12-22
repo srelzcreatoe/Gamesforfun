@@ -183,6 +183,8 @@ export interface WData {
   wvBeaten: boolean;      // Wolverine beaten (the core's shield is down)
   coreDestroyed: boolean; // the core is gone for good (until the saga is replayed)
   arenaV2: boolean;       // the old fight's state has been read (worlds from 2.1 and older)
+  battleVersion: number;  // Battleworld: which version of it stands (0 = not built)
+  gateOpen: boolean;      // the citadel's force gate is down
 }
 
 let wcache: WData | undefined;
@@ -191,7 +193,7 @@ export function wdata(): WData {
   if (wcache) return wcache;
   wcache = {
     cityBuilt: false, cityVersion: 0, arenaClearTick: -99999, kbMode: '', dpBeaten: false, wvBeaten: false,
-    coreDestroyed: false, arenaV2: false,
+    coreDestroyed: false, arenaV2: false, battleVersion: 0, gateOpen: false,
   };
   try {
     const raw = world.getDynamicProperty('spidey:world');

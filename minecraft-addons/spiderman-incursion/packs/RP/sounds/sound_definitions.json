@@ -8,6 +8,18 @@
         {
           "name": "sounds/spidey/thwip",
           "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/thwip_2",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/thwip_3",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/thwip_4",
+          "volume": 0.8
         }
       ]
     },
@@ -18,6 +30,14 @@
         {
           "name": "sounds/spidey/swing",
           "volume": 0.7
+        },
+        {
+          "name": "sounds/spidey/swing_2",
+          "volume": 0.7
+        },
+        {
+          "name": "sounds/spidey/swing_3",
+          "volume": 0.7
         }
       ]
     },
@@ -27,6 +47,10 @@
       "sounds": [
         {
           "name": "sounds/spidey/zip",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/zip_2",
           "volume": 0.8
         }
       ]
@@ -67,6 +91,14 @@
       "sounds": [
         {
           "name": "sounds/spidey/symbiote",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/symbiote_2",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/symbiote_3",
           "volume": 0.9
         }
       ]
@@ -118,6 +150,14 @@
         {
           "name": "sounds/spidey/slash",
           "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/slash_2",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/slash_3",
+          "volume": 0.8
         }
       ]
     },
@@ -147,6 +187,10 @@
       "sounds": [
         {
           "name": "sounds/spidey/roar",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/spidey/roar_2",
           "volume": 1.0
         }
       ]
@@ -188,6 +232,22 @@
         {
           "name": "sounds/spidey/punch",
           "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/punch_2",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/punch_3",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/punch_4",
+          "volume": 0.8
+        },
+        {
+          "name": "sounds/spidey/punch_5",
+          "volume": 0.8
         }
       ]
     },
@@ -198,6 +258,14 @@
         {
           "name": "sounds/spidey/kick_hit",
           "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/kick_hit_2",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/kick_hit_3",
+          "volume": 0.9
         }
       ]
     },
@@ -207,6 +275,18 @@
       "sounds": [
         {
           "name": "sounds/spidey/whoosh",
+          "volume": 0.6
+        },
+        {
+          "name": "sounds/spidey/whoosh_2",
+          "volume": 0.6
+        },
+        {
+          "name": "sounds/spidey/whoosh_3",
+          "volume": 0.6
+        },
+        {
+          "name": "sounds/spidey/whoosh_4",
           "volume": 0.6
         }
       ]
@@ -227,6 +307,14 @@
       "sounds": [
         {
           "name": "sounds/spidey/heavy_impact",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/spidey/heavy_impact_2",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/spidey/heavy_impact_3",
           "volume": 1.0
         }
       ]
@@ -257,6 +345,18 @@
       "sounds": [
         {
           "name": "sounds/spidey/tendril",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/tendril_2",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/tendril_3",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/tendril_4",
           "volume": 0.9
         }
       ]
@@ -307,6 +407,10 @@
       "sounds": [
         {
           "name": "sounds/spidey/dodge",
+          "volume": 0.7
+        },
+        {
+          "name": "sounds/spidey/dodge_2",
           "volume": 0.7
         }
       ]
@@ -461,6 +565,126 @@
         }
       ]
     },
+    "spidey.force": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/force",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/force_2",
+          "volume": 0.9
+        },
+        {
+          "name": "sounds/spidey/force_3",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.beam": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/beam",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.nova": {
+      "category": "player",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/nova",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.doom_step": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/doom_step",
+          "volume": 0.7
+        },
+        {
+          "name": "sounds/spidey/doom_step_2",
+          "volume": 0.7
+        },
+        {
+          "name": "sounds/spidey/doom_step_3",
+          "volume": 0.7
+        }
+      ]
+    },
+    "spidey.doom_hit": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/doom_hit",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.horn": {
+      "category": "ambient",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/horn",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.loom": {
+      "category": "ambient",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/loom",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.shield_break": {
+      "category": "hostile",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/shield_break",
+          "volume": 1.0
+        },
+        {
+          "name": "sounds/spidey/shield_break_2",
+          "volume": 1.0
+        }
+      ]
+    },
+    "spidey.cine_hit": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/cine_hit",
+          "volume": 0.9
+        }
+      ]
+    },
+    "spidey.cine_rise": {
+      "category": "ui",
+      "max_distance": 48.0,
+      "sounds": [
+        {
+          "name": "sounds/spidey/cine_rise",
+          "volume": 0.7
+        }
+      ]
+    },
     "spidey.music.theme": {
       "category": "music",
       "sounds": [
@@ -498,6 +722,56 @@
           "name": "sounds/spidey/music/boss",
           "stream": true,
           "volume": 0.55
+        }
+      ]
+    },
+    "spidey.music.rooftops": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/rooftops",
+          "stream": true,
+          "volume": 0.55
+        }
+      ]
+    },
+    "spidey.music.doomsday": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/doomsday",
+          "stream": true,
+          "volume": 0.6
+        }
+      ]
+    },
+    "spidey.music.doom": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/doom",
+          "stream": true,
+          "volume": 0.55
+        }
+      ]
+    },
+    "spidey.music.battleworld": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/battleworld",
+          "stream": true,
+          "volume": 0.6
+        }
+      ]
+    },
+    "spidey.music.farewell": {
+      "category": "music",
+      "sounds": [
+        {
+          "name": "sounds/spidey/music/farewell",
+          "stream": true,
+          "volume": 0.6
         }
       ]
     },

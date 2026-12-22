@@ -22,7 +22,7 @@ export const ORIGIN: Vector3 = { x: 0, y: 100, z: 0 };
 /** Kept for older code paths: the id of the dimension the city stands in. */
 export const END = CITY_DIM;
 const CITY_VERSION = 6;
-const INFO = cityInfo();
+export const INFO = cityInfo();
 
 export const toWorld = (v: Vector3): Vector3 => ({ x: ORIGIN.x + v.x, y: ORIGIN.y + v.y, z: ORIGIN.z + v.z });
 
@@ -182,6 +182,9 @@ export function ensureCityEntities() {
 // ------------------------------------------------------------------ travel
 const fogged = new Set<string>();
 const travelCooldown = new Map<string, number>();
+export function holdTravel(p: Player, ticks: number) {
+  travelCooldown.set(p.id, system.currentTick + ticks);
+}
 
 const riftComing = new Set<string>();
 

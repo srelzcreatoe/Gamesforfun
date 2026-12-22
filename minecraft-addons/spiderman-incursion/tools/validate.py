@@ -199,7 +199,7 @@ families = set()
 for p in glob.glob(os.path.join(BP, 'entities', '*.json')):
     fam = load(p)['minecraft:entity'].get('components', {}).get('minecraft:type_family', {}).get('family', [])
     families.update(fam)
-KEYS = {'spidey:data', 'spidey:hench', 'spidey:world', 'spidey:bomb', 'spidey:cine', 'spidey:bell', 'spidey:bell_dim', 'spidey:crash', 'spidey:expire', 'spidey:echo',
+KEYS = {'spidey:data', 'spidey:hench', 'spidey:world', 'spidey:bomb', 'spidey:cine', 'spidey:bell', 'spidey:bell_dim', 'spidey:crash', 'spidey:expire', 'spidey:to', 'spidey:battleworld', 'spidey:echo',
         'spidey:stun', 'spidey:anim', 'spidey:shield', 'spidey:incursion_fog', 'spidey:home'}
 
 # --- items & icons

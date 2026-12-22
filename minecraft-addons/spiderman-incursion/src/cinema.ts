@@ -2,6 +2,7 @@ import {
   EasingType, Entity, HudVisibility, InputPermissionCategory, Player, system, Vector3,
 } from '@minecraft/server';
 import { data, save } from './data';
+import { sceneMusic } from './music';
 import { act } from './pose';
 import { boxed, cmd, particle, psound, safe, sound, title, V, valid, yawDir } from './util';
 
@@ -532,6 +533,7 @@ export function doomWinsScene(p: Player, doom: Entity | undefined, heart: Vector
       lens(pl, 50);
       camAt(pl, V.add(at, V.add(V.mul(toH, 3.2), V.add(V.mul(sd, 1.4), { x: 0, y: 0.5, z: 0 }))), V.add(at, { x: 0, y: 1, z: 0 }));
       pose(20);
+      sceneMusic(pl, 'farewell', 420);
       psound(pl, 'spidey.doom_hit', 0.8, 0.8);
     } },
     { at: 2, run: (pl) => camAt(pl, V.add(at, V.add(V.mul(toH, 2.4), V.add(V.mul(sd, 0.8), { x: 0, y: 0.8, z: 0 }))), dHead(), 3.4, E.InOutSine) },
@@ -621,6 +623,7 @@ export function rebirthScene(p: Player, at: Vector3, sun: Vector3, done: () => v
     { at: 0, run: (pl) => {
       lens(pl, 48);
       camAt(pl, V.add(at, { x: 3.6, y: 0.7, z: 2.4 }), V.add(at, { x: 0, y: 1.2, z: 0 }));
+      sceneMusic(pl, 'farewell', 400);
       psound(pl, 'spidey.shield_break', 1, 0.6);
       particle(dim, 'spidey:cosmic_nova', V.add(at, { x: 0, y: 1, z: 0 }));
       shake(pl, 0.5, 1);
@@ -675,6 +678,7 @@ export function echoFarewell(p: Player, done: () => void) {
   play(p, 'echo_farewell', 150, [
     { at: 0, run: (pl) => {
       camAt(pl, orbit(chest, yaw, 0, 7.5, 0.6), chest);
+      sceneMusic(pl, 'farewell', 260);
       psound(pl, 'spidey.chapter', 1, 1);
     } },
     { at: 1, run: (pl) => camAt(pl, orbit(chest, yaw, 18, 4.6, 0.2), chest, 3.0, E.InOutSine) },

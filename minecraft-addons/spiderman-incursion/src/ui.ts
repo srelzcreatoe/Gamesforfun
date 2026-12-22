@@ -1,6 +1,7 @@
 import { ItemStack, Player, system } from '@minecraft/server';
 import { ActionFormData, FormCancelationReason } from '@minecraft/server-ui';
 import { data, reset, save } from './data';
+import { battleStatus, beginBattle, inBattle } from './battleworld';
 import { buildCity, cityStatus, exitCity, inCity, openRiftNear } from './incursion';
 import { ABILITIES, abilityShown, ensureAbilities, setAbilityShown, layout, slotOf, TOGGLE_SLOT } from './abilities';
 import { activeCrime, radarBlips, radarGrid, relDir, startCrime } from './crimes';
@@ -102,7 +103,7 @@ function badge(p: Player): string {
 
 function riftOpen(p: Player): boolean {
   const d = data(p);
-  return inCity(p) || d.done.includes(4) || d.settings.unlockAll || (d.saga === 4 && d.obj >= 1);
+  return inCity(p) || inBattle(p) || d.done.includes(4) || d.settings.unlockAll || (d.saga === 4 && d.obj >= 1);
 }
 
 /** The Spider Wheel: eight big buttons around the centre. Sneak + use the wheel for the full list menu. */
@@ -213,9 +214,9 @@ function suitHow(id: string): string {
     case 'classic': return 'Saga 1 reward, or craft it.' + fab;
     case 'black': return 'Saga 2: bond with the symbiote. It only comes from the meteor.';
     case 'bnd': return 'Saga 3 reward, or craft it.' + fab;
-    case 'amazing': return 'Saga 5 (Electro), or craft it with an Overcharged Core.' + fab;
+    case 'amazing': return 'Saga 5 reward, or craft it with an Overcharged Core.' + fab;
     case 'antivenom': return 'Craft it with an Echo Cure and a Symbiote Sample.' + fab;
-    case 'integrated': return 'Saga 5 finale, or craft it with Goblin Tech.' + fab;
+    case 'integrated': return 'Saga 5 reward, or craft it with Goblin Tech.' + fab;
     case 'doombreaker': return 'Saga 6 reward, or craft it with Latverian Alloy from Doombots.' + fab;
     case 'cosmic': return 'Saga 7 reward, or craft it with Cosmic Shards from Battleworld.' + fab;
     default: return 'Saga 4 reward, or craft it.' + fab;
@@ -497,7 +498,7 @@ function quickStart(p: Player) {
   if (!d.done.includes(1)) d.done.push(1);
   if (d.saga === 1) abandonSaga(p);
   save(p);
-  tell(p, '§fOrigin skipped: powers, every ability, Web Shooters and the Homemade Suit are yours. Sagas 2-4 are unlocked.');
+  tell(p, '§fOrigin skipped: powers, every ability, Web Shooters and the Homemade Suit are yours. §eSagas 2, 3 and 4§f are open; each later one opens when the one before it is done.');
 }
 
 function sagaState(p: Player, s: Saga): { label: string; icon: string } {
@@ -509,7 +510,7 @@ function sagaState(p: Player, s: Saga): { label: string; icon: string } {
 }
 
 export function openSagas(p: Player) {
-  const m = new Menu('SAGAS').body('§7Four stories across the multiverse. Finish §fWith Great Power§7 to unlock the rest.');
+  const m = new Menu('SAGAS').body('§7Seven stories, one Spider-Man. They tell one long tale: play them in order the first time.');
   for (const s of SAGAS) {
     const st = sagaState(p, s);
     m.button(`§l${s.id}. ${s.title}§r\n${st.label} §8· ${s.tag}`, st.icon, () => openSaga(p, s));
@@ -533,7 +534,8 @@ function openSaga(p: Player, s: Saga) {
   lines.push('', `§6Reward: §f${s.reward}`);
   const m = new Menu(s.title.toUpperCase()).body(lines.join('\n'));
   if (!unlocked(d, s)) {
-    m.button('§8Locked\n§7Complete "With Great Power" first', ICON + 'lock', () => openSaga(p, s));
+    const need = SAGAS.find((x) => s.requires.includes(x.id) && !d.done.includes(x.id));
+    m.button(`§8Locked\n§7Finish "${need?.title ?? 'With Great Power'}" first`, ICON + 'lock', () => openSaga(p, s));
   } else if (active) {
     const o = s.objectives[d.obj];
     m.button(`Current objective\n§7${o?.text ?? ''}`, ICON + 'guide', () => tell(p, `§6▶ ${o?.text}\n§7${o?.hint}`));
@@ -729,10 +731,11 @@ function openStat(p: Player, key: (typeof STATS)[number]['key']) {
 function openRift(p: Player) {
   const m = new Menu('MULTIVERSE RIFT');
   const here = inCity(p);
-  m.body(here
+  m.body(inBattle(p) ? '§fYou are on §aBattleworld§f. The rift on the street where you arrived leads home, or jump now.' : here
     ? '§fYou are on §cEarth-96283§f. The rift on the broken bridge leads home, or jump now.'
     : `§fRift travel to §cEarth-96283§f (ruined New York).\n§7City status: §f${cityStatus()}`);
-  if (here) {
+  const bw = data(p).done.includes(7) || data(p).settings.unlockAll || (data(p).saga === 7 && data(p).obj >= 1);
+  if (here || inBattle(p)) {
     m.button('Return home', ICON + 'home', () => exitCity(p));
   } else {
     m.button('Open a rift here', ICON + 'rift', () => {
@@ -744,6 +747,17 @@ function openRift(p: Player) {
       riftCooldown.set(p.id, system.currentTick + 600);
       buildCity(() => openRiftNear(p));
     });
+    if (bw) {
+      m.button(`Rift to Battleworld\n§7${battleStatus()}`, 'textures/spidey/items/cosmic_shard', () => {
+        const until = riftCooldown.get(p.id) ?? 0;
+        if (system.currentTick < until) {
+          tell(p, `§7The rift is recharging (${Math.ceil((until - system.currentTick) / 20)}s).`);
+          return;
+        }
+        riftCooldown.set(p.id, system.currentTick + 600);
+        beginBattle(p);
+      });
+    }
   }
   m.button('Back', ICON + 'back', () => openWheel(p));
   m.show(p);
@@ -808,8 +822,9 @@ function openSettings(p: Player) {
 
 function confirmCompleteAll(p: Player) {
   new Menu('COMPLETE ALL?')
-    .body('§fMarks all four sagas complete and gives you everything they reward: powers, organic webs, the ' +
-      'Classic, Symbiote, Brand New Day and Multiverse suits, the symbiote and its powers, echoes, items, stat points, ' +
+    .body('§fMarks all seven sagas complete and gives you everything they reward: powers, organic webs, the ' +
+      'Classic, Symbiote, Brand New Day, Multiverse, Amazing, Black & Gold, Doombreaker and Cosmic suits, the ' +
+      'symbiote and its powers, echoes, items, stat points, ' +
       'skill points and Hero XP. ' +
       'Rift travel unlocks. §7You can still replay every saga.')
     .button('§6Yes, complete everything', ICON + 'trophy', () => {

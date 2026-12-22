@@ -20,7 +20,7 @@ ROOT = os.path.dirname(HERE)
 BP = os.path.join(ROOT, 'packs', 'BP')
 RP = os.path.join(ROOT, 'packs', 'RP')
 
-VERSION = [2, 3, 0]
+VERSION = [3, 0, 0]
 VERSION_TEXT = '.'.join(map(str, VERSION))
 MIN_ENGINE = [1, 26, 30]
 ITEM_FMT = '1.21.60'
@@ -706,6 +706,9 @@ def entities():
             extra={'minecraft:damage_sensor': story_sensor, 'minecraft:fire_immune': {},
                    'minecraft:experience_reward': {'on_death': str(xp)}}), props=villain_props)
         E[did]['minecraft:entity']['components'].pop('minecraft:can_climb', None)
+    # Doombots go for the World Heart as well as for you (saga 6), whichever is closer
+    E['doombot']['minecraft:entity']['components']['minecraft:behavior.nearest_attackable_target']['entity_types'].append(
+        {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'world_heart'}, 'max_dist': 40})
     E['source'] = base_entity('spidey:source', inanimate(['source'], (0.7, 1.9), {
         'minecraft:physics': {}, 'minecraft:behavior.look_at_player': {'priority': 1, 'look_distance': 12, 'probability': 1.0},
         'minecraft:interact': {'interactions': [{'on_interact': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'player'}},
@@ -1938,6 +1941,21 @@ def fog():
     })
 
 
+def battle_fog():
+    # Battleworld: a pale green dusk, clear enough to see the citadel from every domain
+    write(RP, 'fogs/battle_fog.json', {
+        'format_version': '1.16.100',
+        'minecraft:fog_settings': {
+            'description': {'identifier': 'spidey:battle_fog'},
+            'distance': {
+                'air': {'fog_start': 48, 'fog_end': 190, 'fog_color': '#3f4f45', 'render_distance_type': 'fixed'},
+                'weather': {'fog_start': 30, 'fog_end': 130, 'fog_color': '#2e3b35', 'render_distance_type': 'fixed'},
+                'water': {'fog_start': 0, 'fog_end': 18, 'fog_color': '#12301f', 'render_distance_type': 'fixed'},
+            }
+        }
+    })
+
+
 def lang(E):
     names = {
         'altered_spider': 'Altered Spider', 'thug': 'Henchman', 'hench_bullet': 'Bullet', 'rocket': 'Rocket', 'symbiote': 'Symbiote', 'venom': 'Venom',
@@ -2449,6 +2467,7 @@ def main():
     particles_v3.build(particle, uv_cell)
     sounds()
     fog()
+    battle_fog()
     lang(E)
     ui()
     prune()

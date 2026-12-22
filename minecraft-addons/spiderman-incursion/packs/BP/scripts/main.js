@@ -4,10 +4,10 @@
 import {
   ButtonState as ButtonState2,
   InputButton as InputButton2,
-  ItemStack as ItemStack11,
+  ItemStack as ItemStack12,
   ScriptEventSource,
-  system as system23,
-  world as world9
+  system as system26,
+  world as world12
 } from "@minecraft/server";
 
 // src/abilities.ts
@@ -129,7 +129,9 @@ function wdata() {
     dpBeaten: false,
     wvBeaten: false,
     coreDestroyed: false,
-    arenaV2: false
+    arenaV2: false,
+    battleVersion: 0,
+    gateOpen: false
   };
   try {
     const raw = world.getDynamicProperty("spidey:world");
@@ -919,9 +921,9 @@ function ensureAbilities(p, announceNew = true) {
   }
   save(p);
   if (blocked.length) {
-    const now3 = Date.now();
-    if (now3 - (roomWarned.get(p.id) ?? 0) > 3e4) {
-      roomWarned.set(p.id, now3);
+    const now4 = Date.now();
+    if (now4 - (roomWarned.get(p.id) ?? 0) > 3e4) {
+      roomWarned.set(p.id, now4);
       tell(p, `\xA7cYour inventory is full:\xA77 make room so ${blocked.map((a) => `${a.color}${a.name}\xA77`).join(", ")} can go in your hotbar. Your items are never dropped to make room.`);
     }
   }
@@ -960,11 +962,14 @@ import { EntityDamageCause as EntityDamageCause3, system as system8, world as wo
 // src/dims.ts
 import { system as system3 } from "@minecraft/server";
 var CITY_DIM = "spidey:earth_96283";
+var BATTLE_DIM = "spidey:battleworld";
 system3.beforeEvents.startup.subscribe((ev) => {
-  try {
-    ev.dimensionRegistry.registerCustomDimension(CITY_DIM);
-  } catch (e) {
-    console.warn(`[spidey] could not register ${CITY_DIM}: ${e}`);
+  for (const id of [CITY_DIM, BATTLE_DIM]) {
+    try {
+      ev.dimensionRegistry.registerCustomDimension(id);
+    } catch (e) {
+      console.warn(`[spidey] could not register ${id}: ${e}`);
+    }
   }
 });
 
@@ -982,6 +987,7 @@ import {
 } from "@minecraft/server";
 
 // src/bus.ts
+var quest = { kind: () => void 0, at: () => ({ saga: 0, obj: 0, prog: 0 }) };
 var subs = [];
 function onProgress(fn) {
   subs.push(fn);
@@ -1102,13 +1108,13 @@ function bodyPoint(p, from) {
     z: l.z - Math.sin(yaw) * r + Math.cos(yaw) * f
   };
 }
-function spawnLine(dim, at2, to, kind) {
-  const e = safe(() => dim.spawnEntity("spidey:web_line", at2));
+function spawnLine(dim, at3, to, kind) {
+  const e = safe(() => dim.spawnEntity("spidey:web_line", at3));
   if (!e) return void 0;
   safe(() => e.setProperty("spidey:kind", kind));
-  safe(() => e.teleport(at2, { rotation: { x: 0, y: 0 } }));
-  lastAt.set(e.id, at2);
-  aimLine(e, at2, to);
+  safe(() => e.teleport(at3, { rotation: { x: 0, y: 0 } }));
+  lastAt.set(e.id, at3);
+  aimLine(e, at3, to);
   return e;
 }
 function playerLine(p, to, kind, from = FROM_CHEST) {
@@ -1122,19 +1128,19 @@ function playerLine(p, to, kind, from = FROM_CHEST) {
   }
   return e;
 }
-function aimLine(e, at2, to) {
+function aimLine(e, at3, to) {
   if (!valid(e)) return;
   const own = owners.get(e.id);
   if (own && valid(own.p)) {
-    at2 = bodyPoint(own.p, own.from);
+    at3 = bodyPoint(own.p, own.from);
   } else {
     const prev = lastAt.get(e.id);
-    if (!prev || V.dist(prev, at2) > 0.02) {
-      safe(() => e.teleport(at2, { rotation: { x: 0, y: 0 } }));
-      lastAt.set(e.id, at2);
+    if (!prev || V.dist(prev, at3) > 0.02) {
+      safe(() => e.teleport(at3, { rotation: { x: 0, y: 0 } }));
+      lastAt.set(e.id, at3);
     }
   }
-  const d = V.sub(to, at2);
+  const d = V.sub(to, at3);
   const r = (n) => Math.round(clamp(n, -127.9, 127.9) * 100) / 100;
   safe(() => {
     e.setProperty("spidey:dx", r(d.x));
@@ -1282,9 +1288,9 @@ function dropAttach(id) {
   for (const e of an.riders) sentYaw.delete(safe(() => e.id) ?? "");
   killAura(an.aura);
 }
-function sweepProps(dim, at2) {
+function sweepProps(dim, at3) {
   for (const type of ["spidey:web_line", "spidey:spider_drone", "spidey:web_shield", "spidey:sym_aura", AURA]) {
-    const list = safe(() => dim.getEntities({ type, location: at2, maxDistance: 160 }), []) ?? [];
+    const list = safe(() => dim.getEntities({ type, location: at3, maxDistance: 160 }), []) ?? [];
     for (const e of list) if (!lastAt.has(e.id) && !KEEP.has(e.id)) safe(() => e.remove());
   }
 }
@@ -1404,22 +1410,22 @@ function gadgetCooldown(d) {
   return 1 - Math.min(0.6, rank(d, "webs") * 0.03);
 }
 function statEffect(d, key, sym) {
-  const pct = (v) => `${Math.round(v * 100)}%`;
+  const pct2 = (v) => `${Math.round(v * 100)}%`;
   switch (key) {
     case "strength":
-      return `+${meleeBonus(d, sym)} damage per hit \xB7 ${pct(knockScale(d, sym))} knockback`;
+      return `+${meleeBonus(d, sym)} damage per hit \xB7 ${pct2(knockScale(d, sym))} knockback`;
     case "durability":
-      return `-${pct(damageReduction(d, sym))} damage taken`;
+      return `-${pct2(damageReduction(d, sym))} damage taken`;
     case "health": {
       const r = regenLevel(d, sym);
       return `+${extraHearts(d, sym)} hearts${r >= 0 ? ` \xB7 Regeneration ${r + 1}` : " \xB7 regen at 10"}`;
     }
     case "speed":
-      return `Speed ${speedAmp(d, sym) + 1} \xB7 ${pct(swingBoost(d, sym))} swing speed`;
+      return `Speed ${speedAmp(d, sym) + 1} \xB7 ${pct2(swingBoost(d, sym))} swing speed`;
     case "sense":
-      return `${senseRange(d, sym).toFixed(1)} block range \xB7 ${pct(autoDodge(d, sym))} auto-dodge`;
+      return `${senseRange(d, sym).toFixed(1)} block range \xB7 ${pct2(autoDodge(d, sym))} auto-dodge`;
     case "webs":
-      return `${Math.round(webRange(d, sym))} block webs \xB7 ${webDamage(d, sym).toFixed(1)} dmg \xB7 -${pct(1 - gadgetCooldown(d))} gadget time`;
+      return `${Math.round(webRange(d, sym))} block webs \xB7 ${webDamage(d, sym).toFixed(1)} dmg \xB7 -${pct2(1 - gadgetCooldown(d))} gadget time`;
   }
   return "";
 }
@@ -1570,9 +1576,9 @@ function setRope(p, anchor, h = "r", from) {
   const e = playerLine(p, anchor, ropeKind(p), from ?? (h === "r" ? FROM_RHAND_UP : FROM_LHAND_UP));
   if (e) ropes.set(p.id, e);
 }
-function aimRope(p, anchor, hand, vel) {
+function aimRope(p, anchor, hand2, vel) {
   const e = ropes.get(p.id);
-  if (e) aimLine(e, hand, V.sub(anchor, V.mul(vel, LEAD)));
+  if (e) aimLine(e, hand2, V.sub(anchor, V.mul(vel, LEAD)));
 }
 function clearRope(p) {
   const id = typeof p === "string" ? p : p.id;
@@ -1657,14 +1663,14 @@ var WEB_TOOLS = [...SWING_TOOLS];
 var isOrganic = (item) => item.typeId.endsWith("_organic");
 function webPress(p, item, source) {
   const s = state(p);
-  const now3 = system6.currentTick;
+  const now4 = system6.currentTick;
   if (source === "start") {
     s.holdMode = true;
     s.holding = true;
     if (s.swing && s.swing.ticks <= 3) s.swing.held = true;
   }
-  if (now3 - s.pressTick <= 3) return;
-  s.pressTick = now3;
+  if (now4 - s.pressTick <= 3) return;
+  s.pressTick = now4;
   const d = data(p);
   if (!canUseWebs(p, d)) return;
   const organic2 = isOrganic(item);
@@ -1699,15 +1705,15 @@ function aimTarget(p, range, cone = 0.82) {
   }
   return best;
 }
-function mobsNear(p, at2, r) {
-  const list = safe(() => p.dimension.getEntities({ location: at2, maxDistance: r }), []) ?? [];
+function mobsNear(p, at3, r) {
+  const list = safe(() => p.dimension.getEntities({ location: at3, maxDistance: r }), []) ?? [];
   return list.filter((e) => e.id !== p.id && valid(e) && !NOT_TARGETS.has(e.typeId) && isShootable(e) && !safe(() => e.getComponent("minecraft:is_tamed"), void 0));
 }
 function shotPress(p, item) {
   const s = state(p);
-  const now3 = system6.currentTick;
-  if (now3 - s.pressTick <= 3) return false;
-  s.pressTick = now3;
+  const now4 = system6.currentTick;
+  if (now4 - s.pressTick <= 3) return false;
+  s.pressTick = now4;
   const d = data(p);
   if (!canUseWebs(p, d)) return false;
   const organic2 = isOrganic(item);
@@ -1756,10 +1762,10 @@ function webbedLevel(e) {
   return w && w.until > system6.currentTick ? w.n : 0;
 }
 function webEntity(e, levels, by) {
-  const now3 = system6.currentTick;
+  const now4 = system6.currentTick;
   const cur = webbedLevel(e);
   const n = Math.min(3, cur + levels);
-  webbed.set(e.id, { n, until: now3 + 140 });
+  webbed.set(e.id, { n, until: now4 + 140 });
   const boss = isBoss(e);
   if (boss) {
     effect(e, "slowness", 50, n >= 3 ? 2 : 1, true);
@@ -1795,12 +1801,12 @@ function webShot(p, target, organic2, d) {
   s.nextHand = h === "r" ? "l" : "r";
   const from = handPos(p, h);
   const speed = 2.6 + rank(d, "webs") * 0.04;
-  const at2 = bodyCenter(target);
-  const ticks = V.dist(from, at2) / speed;
-  const aim = V.norm(V.sub(V.add(at2, { x: 0, y: 0.01 * ticks * ticks, z: 0 }), from));
-  const ball = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(from, V.mul(aim, 0.8))));
-  if (!ball) return;
-  const proj = safe(() => ball.getComponent("minecraft:projectile"));
+  const at3 = bodyCenter(target);
+  const ticks = V.dist(from, at3) / speed;
+  const aim = V.norm(V.sub(V.add(at3, { x: 0, y: 0.01 * ticks * ticks, z: 0 }), from));
+  const ball2 = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(from, V.mul(aim, 0.8))));
+  if (!ball2) return;
+  const proj = safe(() => ball2.getComponent("minecraft:projectile"));
   if (proj) {
     proj.owner = p;
     proj.shoot(V.mul(aim, speed), { uncertainty: 0 });
@@ -1809,28 +1815,28 @@ function webShot(p, target, organic2, d) {
   act(p, h === "r" ? "thwip_r" : "thwip_l");
   spendWeb(p, organic2, d);
   save(p);
-  guideWeb(p, ball, target);
+  guideWeb(p, ball2, target);
 }
-function guideWeb(p, ball, target) {
-  const id = ball.id;
-  const dim = ball.dimension;
-  const g = { target, last: { ...ball.location } };
+function guideWeb(p, ball2, target) {
+  const id = ball2.id;
+  const dim = ball2.dimension;
+  const g = { target, last: { ...ball2.location } };
   guided.set(id, g);
   let ticks = 0;
   const h = system6.runInterval(() => {
-    if (++ticks > 30 || !valid(ball) || !valid(target) || handledBalls.has(id)) {
+    if (++ticks > 30 || !valid(ball2) || !valid(target) || handledBalls.has(id)) {
       system6.clearRun(h);
       system6.runTimeout(() => guided.delete(id), 2);
       return;
     }
-    const now3 = { ...ball.location };
-    line(dim, webParticle(p), g.last, now3, 0.3, 12);
-    const near2 = passedNear(g.last, now3, target);
-    g.last = now3;
+    const now4 = { ...ball2.location };
+    line(dim, webParticle(p), g.last, now4, 0.3, 12);
+    const near2 = passedNear(g.last, now4, target);
+    g.last = now4;
     if (!near2) return;
     system6.clearRun(h);
     guided.delete(id);
-    safe(() => ball.remove());
+    safe(() => ball2.remove());
     onWebBallHit(id, p, dim, target, near2);
   }, 1);
 }
@@ -1846,25 +1852,25 @@ function passedNear(a, b, target) {
 var guided = /* @__PURE__ */ new Map();
 var handledBalls = /* @__PURE__ */ new Set();
 var bombs = /* @__PURE__ */ new Set();
-function onWebBallHit(ballId, owner, dim, hit, at2) {
+function onWebBallHit(ballId, owner, dim, hit, at3) {
   if (handledBalls.has(ballId)) return;
   handledBalls.add(ballId);
   system6.runTimeout(() => handledBalls.delete(ballId), 40);
   const g = guided.get(ballId);
   guided.delete(ballId);
   if (!hit && g) {
-    const near2 = passedNear(g.last, at2, g.target);
+    const near2 = passedNear(g.last, at3, g.target);
     if (near2) {
       hit = g.target;
-      at2 = near2;
+      at3 = near2;
     }
   }
   const p = owner && safe(() => owner.typeId) === "minecraft:player" ? owner : void 0;
   if (bombs.delete(ballId)) {
-    bombBurst(dim, at2, p);
+    bombBurst(dim, at3, p);
     return;
   }
-  particle(dim, "spidey:web_splat", at2);
+  particle(dim, "spidey:web_splat", at3);
   if (!hit || !valid(hit)) return;
   webEntity(hit, 1, p);
   if (p && valid(p) && isShootable(hit)) {
@@ -2443,11 +2449,11 @@ function throwWebBomb(p) {
   if (!canUseWebs(p, d)) return false;
   const from = handPos(p, "r");
   const aim = p.getViewDirection();
-  const ball = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(from, V.mul(aim, 0.8))));
-  if (!ball) return false;
-  bombs.add(ball.id);
+  const ball2 = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(from, V.mul(aim, 0.8))));
+  if (!ball2) return false;
+  bombs.add(ball2.id);
   if (bombs.size > 64) bombs.delete(bombs.values().next().value);
-  const proj = safe(() => ball.getComponent("minecraft:projectile"));
+  const proj = safe(() => ball2.getComponent("minecraft:projectile"));
   if (proj) {
     proj.owner = p;
     proj.shoot(V.mul(V.norm(V.add(aim, { x: 0, y: 0.03, z: 0 })), 1.7), { uncertainty: 0 });
@@ -2484,16 +2490,16 @@ var NOT_TARGETS = /* @__PURE__ */ new Set([
   "spidey:loom",
   "spidey:source"
 ]);
-function hostilesNear(p, at2, r) {
-  const list = safe(() => p.dimension.getEntities({ location: at2, maxDistance: r }), []) ?? [];
+function hostilesNear(p, at3, r) {
+  const list = safe(() => p.dimension.getEntities({ location: at3, maxDistance: r }), []) ?? [];
   return list.filter((e) => e.id !== p.id && valid(e) && !NOT_TARGETS.has(e.typeId) && isShootable(e) && (safe(() => e.matches({ families: ["monster"] }), false) || isBoss(e) || e.typeId.startsWith("spidey:")));
 }
-function bombBurst(dim, at2, p) {
-  particle(dim, "spidey:web_burst", at2);
-  particle(dim, "spidey:wrap", at2);
-  sound(dim, "spidey.web_bomb", at2, 1.2, rand(0.9, 1.1));
+function bombBurst(dim, at3, p) {
+  particle(dim, "spidey:web_burst", at3);
+  particle(dim, "spidey:wrap", at3);
+  sound(dim, "spidey.web_bomb", at3, 1.2, rand(0.9, 1.1));
   if (!p) return;
-  for (const e of hostilesNear(p, at2, 4.5)) {
+  for (const e of hostilesNear(p, at3, 4.5)) {
     webEntity(e, 3, p);
     safe(() => e.applyDamage(3, { cause: EntityDamageCause.entityAttack, damagingEntity: p }));
   }
@@ -2673,8 +2679,8 @@ function slamImpact(p, d) {
 }
 function onButton(p, button, st2) {
   const s = state(p);
-  const now3 = system6.currentTick;
-  if (button === InputButton.Sneak) s.sneakSince = st2 === ButtonState.Pressed ? now3 : -1;
+  const now4 = system6.currentTick;
+  if (button === InputButton.Sneak) s.sneakSince = st2 === ButtonState.Pressed ? now4 : -1;
   if (st2 !== ButtonState.Pressed) return;
   const d = data(p);
   if (!d.powers) return;
@@ -2683,11 +2689,11 @@ function onButton(p, button, st2) {
       jumpRelease(p, s);
       return;
     }
-    if (now3 <= s.dodgeUntil && !s.swing) {
+    if (now4 <= s.dodgeUntil && !s.swing) {
       perfectDodge(p, s, d);
       return;
     }
-    if (p.isOnGround && s.sneakSince >= 0 && now3 - s.sneakSince >= 12 && !s.crawl) {
+    if (p.isOnGround && s.sneakSince >= 0 && now4 - s.sneakSince >= 12 && !s.crawl) {
       superLeap(p, s, d);
       return;
     }
@@ -2698,8 +2704,8 @@ function onButton(p, button, st2) {
   }
   if (button === InputButton.Sneak) {
     const tap = s.lastSneakTap;
-    s.lastSneakTap = now3;
-    if (now3 - tap <= 7 && p.isOnGround && !s.swing && !s.crawl && !s.zip && now3 >= s.dashReady) {
+    s.lastSneakTap = now4;
+    if (now4 - tap <= 7 && p.isOnGround && !s.swing && !s.crawl && !s.zip && now4 >= s.dashReady) {
       s.lastSneakTap = -100;
       manualDodge(p, s, d);
       return;
@@ -2756,10 +2762,10 @@ function dodgeDash(p, dir, power = 1, iframes = 12) {
   const right = rightOf(yaw);
   const fwd = V.dot(flat2, f);
   const side2 = V.dot(flat2, right);
-  const anim3 = Math.abs(fwd) >= Math.abs(side2) ? fwd < 0 ? "dodge_back" : "dodge_roll" : side2 > 0 ? "dodge_r" : "dodge_l";
+  const anim4 = Math.abs(fwd) >= Math.abs(side2) ? fwd < 0 ? "dodge_back" : "dodge_roll" : side2 > 0 ? "dodge_r" : "dodge_l";
   s.invulnUntil = Math.max(s.invulnUntil, system6.currentTick + iframes);
   s.dashReady = system6.currentTick + 10;
-  act(p, anim3);
+  act(p, anim4);
   sound(p.dimension, "spidey.dodge", p.location, 1, rand(0.95, 1.1));
   sound(p.dimension, "spidey.whoosh", p.location, 0.7, rand(1.2, 1.4));
   const trail = sym ? "spidey:hit_spark_dark" : "spidey:trail";
@@ -2775,8 +2781,8 @@ function dodgeDash(p, dir, power = 1, iframes = 12) {
     }, i);
   }
 }
-function slowNear(p, at2) {
-  for (const e of hostilesNear(p, at2, 5)) {
+function slowNear(p, at3) {
+  for (const e of hostilesNear(p, at3, 5)) {
     effect(e, "slowness", 30, 3, false);
     particle(e.dimension, "spidey:sense", V.add(e.location, { x: 0, y: 1.8, z: 0 }));
   }
@@ -2836,14 +2842,14 @@ function foeName(e) {
   const name = id.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   return name.length > 14 ? name.slice(0, 13) + "." : name;
 }
-function direction(p, at2) {
-  const to = V.sub(at2, p.location);
-  const ang = (Math.atan2(-to.x, to.z) * 180 / Math.PI - p.getRotation().y + 540) % 360 - 180;
-  return Math.abs(ang) < 35 ? "\u25B2 AHEAD" : Math.abs(ang) > 145 ? "\u25BC BEHIND" : ang > 0 ? "\u25B6 RIGHT" : "\u25C0 LEFT";
+function direction(p, at3) {
+  const to = V.sub(at3, p.location);
+  const ang2 = (Math.atan2(-to.x, to.z) * 180 / Math.PI - p.getRotation().y + 540) % 360 - 180;
+  return Math.abs(ang2) < 35 ? "\u25B2 AHEAD" : Math.abs(ang2) > 145 ? "\u25BC BEHIND" : ang2 > 0 ? "\u25B6 RIGHT" : "\u25C0 LEFT";
 }
 function tickSense(p, s, d) {
   if (!d.settings.sense) return;
-  const now3 = system6.currentTick;
+  const now4 = system6.currentTick;
   const sym = symbiote(p, d);
   const sr = rank(d, "sense", sym) / 2;
   const radius = senseRange(d, sym) + (d.hormone >= 2 ? 4 : 0);
@@ -2871,13 +2877,13 @@ function tickSense(p, s, d) {
       if (V.dot(look, to) > 0.6) danger = e;
     }
   }
-  if ((sr >= 3 || sym) && now3 >= s.markTick) {
-    s.markTick = now3 + 8;
+  if ((sr >= 3 || sym) && now4 >= s.markTick) {
+    s.markTick = now4 + 8;
     for (const e of hostiles) safe(() => p.spawnParticle("spidey:sense_mark", V.add(e.location, { x: 0, y: 2.4, z: 0 })));
   }
-  if (!danger || s.senseCooldown > now3) return;
-  s.senseCooldown = now3 + (projectile ? 16 : 26);
-  s.dodgeUntil = now3 + 10 + (sr >= 5 ? 6 : 0) + (sym ? 2 : 0);
+  if (!danger || s.senseCooldown > now4) return;
+  s.senseCooldown = now4 + (projectile ? 16 : 26);
+  s.dodgeUntil = now4 + 10 + (sr >= 5 ? 6 : 0) + (sym ? 2 : 0);
   s.dodgeFrom = danger.location;
   particle(p.dimension, "spidey:sense_danger", V.add(p.getHeadLocation(), { x: 0, y: 0.25, z: 0 }));
   psound(p, "spidey.sense", 0.8, rand(0.95, 1.1));
@@ -2887,21 +2893,21 @@ function tickSense(p, s, d) {
   const dist = Math.round(V.dist(danger.location, p.location));
   actionbar(p, `\xA7c\xA7l\u26A0 ${direction(p, danger.location)} \xA7r\xA7f- JUMP!`);
   s.threats = [{ name: foeName(danger), dist, dir: direction(p, danger.location) }];
-  s.threatUntil = now3 + 100;
-  s.lastAlert = now3;
+  s.threatUntil = now4 + 100;
+  s.lastAlert = now4;
 }
 function sensePulse(p) {
   const d = data(p);
   if (!d.powers) return;
   const s = state(p);
-  const now3 = system6.currentTick;
-  if (now3 < s.pulseReady) {
-    actionbar(p, `\xA76Spider-sense recharging: \xA7f${Math.ceil((s.pulseReady - now3) / 20)}s`);
+  const now4 = system6.currentTick;
+  if (now4 < s.pulseReady) {
+    actionbar(p, `\xA76Spider-sense recharging: \xA7f${Math.ceil((s.pulseReady - now4) / 20)}s`);
     return;
   }
   const sym = symbiote(p, d);
   const sr = rank(d, "sense", sym);
-  s.pulseReady = now3 + Math.max(80, 200 - sr * 6);
+  s.pulseReady = now4 + Math.max(80, 200 - sr * 6);
   const radius = senseRange(d, sym) * 1.8 + 6;
   const foes = hostilesNear(p, p.location, radius).sort((a, b) => V.dist(a.location, p.location) - V.dist(b.location, p.location));
   safe(() => p.camera.fade({ fadeColor: { red: 0.6, green: 0.05, blue: 0.02 }, fadeTime: { fadeInTime: 0.06, holdTime: 0.04, fadeOutTime: 0.5 } }));
@@ -2922,12 +2928,12 @@ function sensePulse(p) {
       for (const e of foes) if (valid(e)) safe(() => p.spawnParticle("spidey:sense_mark", V.add(e.location, { x: 0, y: 2.4, z: 0 })));
     }, k * 10);
   }
-  s.dodgeUntil = now3 + 30;
-  s.lastAlert = now3;
+  s.dodgeUntil = now4 + 30;
+  s.lastAlert = now4;
   addFocus(p, 5);
   if (!foes.length) {
     s.threats = [];
-    s.threatUntil = now3 + 100;
+    s.threatUntil = now4 + 100;
     actionbar(p, "\xA76\xA7lSPIDER-SENSE \xA7r\xA77All quiet");
     return;
   }
@@ -2936,7 +2942,7 @@ function sensePulse(p) {
     dist: Math.round(V.dist(e.location, p.location)),
     dir: direction(p, e.location)
   }));
-  s.threatUntil = now3 + 200;
+  s.threatUntil = now4 + 200;
   actionbar(p, `\xA7c\xA7l\u26A0 ${foes.length} ENEM${foes.length === 1 ? "Y" : "IES"} \xA7r\xA77slowed`);
   addXp(p, 1);
 }
@@ -2970,10 +2976,10 @@ function filterHurt(p, cause, amount, attacker) {
       return 0;
     }
   }
-  let cut = damageReduction(d, sym);
-  if (hasMod(d, "shock") && (cause === "projectile" || cause.includes("xplosion"))) cut = Math.min(0.85, cut + 0.4);
-  if (cause.includes("xplosion") && worn(p).full === "doombreaker") cut = Math.min(0.9, cut + (1 - cut) * 0.5);
-  return amount * (1 - cut);
+  let cut2 = damageReduction(d, sym);
+  if (hasMod(d, "shock") && (cause === "projectile" || cause.includes("xplosion"))) cut2 = Math.min(0.85, cut2 + 0.4);
+  if (cause.includes("xplosion") && worn(p).full === "doombreaker") cut2 = Math.min(0.9, cut2 + (1 - cut2) * 0.5);
+  return amount * (1 - cut2);
 }
 function tickLanding(p, s, d) {
   const v = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
@@ -3023,15 +3029,15 @@ function tickSpeedFx(p, s) {
   const upv = V.cross(right, dir);
   const n = speed > 1.45 ? 3 : speed > 1.1 ? 2 : 1;
   for (let i = 0; i < n; i++) {
-    const ang = rand(0, Math.PI * 2);
+    const ang2 = rand(0, Math.PI * 2);
     const r = rand(1, 2);
-    const off = V.add(V.mul(right, Math.cos(ang) * r), V.mul(upv, Math.sin(ang) * r * 0.75));
+    const off = V.add(V.mul(right, Math.cos(ang2) * r), V.mul(upv, Math.sin(ang2) * r * 0.75));
     const a = V.add(head2, V.add(off, V.mul(dir, rand(1.5, 3.5))));
     particleVars(p.dimension, "spidey:wind", a, { d: V.mul(dir, -1), speed: 6 + speed * 8 });
   }
-  const now3 = system6.currentTick;
-  if (now3 >= s.windAt) {
-    s.windAt = now3 + 16;
+  const now4 = system6.currentTick;
+  if (now4 >= s.windAt) {
+    s.windAt = now4 + 16;
     sound(p.dimension, "spidey.glide", p.location, clamp((speed - 0.7) * 0.5, 0.15, 0.7), 0.8 + speed * 0.2);
   }
 }
@@ -3305,28 +3311,28 @@ function stunnedHench(e) {
 }
 function tickHench(e) {
   const b = brain(e);
-  const now3 = system7.currentTick;
+  const now4 = system7.currentTick;
   if (tierOf(e) === 0) {
     const code = safe(() => e.getDynamicProperty("spidey:hench"));
     if (!code) setupHench(e);
-    else if (now3 % 10 === 0) commitHench(e, code);
+    else if (now4 % 10 === 0) commitHench(e, code);
     return;
   }
   const v = variantOf(e);
   const t = Math.max(1, tierOf(e));
-  if (b.animUntil && now3 > b.animUntil) {
+  if (b.animUntil && now4 > b.animUntil) {
     b.animUntil = 0;
     safe(() => e.setProperty("spidey:anim", 0));
   }
-  if (t === 4 && now3 % 8 === 0) particle(e.dimension, "spidey:glow", V.add(e.location, { x: rand(-0.4, 0.4), y: rand(0.4, 2), z: rand(-0.4, 0.4) }));
-  if ((v === V_RAIDER || v === V_BRUTE) && now3 % 30 === 0) particle(e.dimension, "spidey:glitch", head(e, 1.2));
-  if (now3 % 10 === 0) {
+  if (t === 4 && now4 % 8 === 0) particle(e.dimension, "spidey:glow", V.add(e.location, { x: rand(-0.4, 0.4), y: rand(0.4, 2), z: rand(-0.4, 0.4) }));
+  if ((v === V_RAIDER || v === V_BRUTE) && now4 % 30 === 0) particle(e.dimension, "spidey:glitch", head(e, 1.2));
+  if (now4 % 10 === 0) {
     b.hist.push(e.location);
     if (b.hist.length > 6) b.hist.shift();
   }
   const p = nearestPlayer(e, 26);
   if (!p) {
-    if (now3 % 100 === 0 && !safe(() => e.hasTag("spidey_crime"), false)) {
+    if (now4 % 100 === 0 && !safe(() => e.hasTag("spidey_crime"), false)) {
       if (!nearestPlayer(e, 72) && ++b.far >= (safe(() => e.hasTag("spidey_story"), false) ? 18 : 6)) safe(() => e.remove());
     }
     return;
@@ -3336,14 +3342,14 @@ function tickHench(e) {
   const dist = V.dist(p.location, e.location);
   const cd = [1, 0.85, 0.7, 0.55][t - 1];
   const dmg = TIER_DMG[t - 1];
-  if (t === 4 && now3 % 40 === 0) {
+  if (t === 4 && now4 % 40 === 0) {
     const hp = healthOf(e);
     if (hp && hp.currentValue < hp.effectiveMax * 0.5) effect(e, "speed", 60, 0);
   }
   switch (v) {
     case V_STREET:
-      if (t >= 2 && now3 > b.next.special && dist < 4.5) {
-        b.next.special = now3 + Math.floor(rand(140, 200) * cd);
+      if (t >= 2 && now4 > b.next.special && dist < 4.5) {
+        b.next.special = now4 + Math.floor(rand(140, 200) * cd);
         telegraph(e, p);
         setAnim(e, b, A_SLASH, 16);
         system7.runTimeout(() => {
@@ -3359,8 +3365,8 @@ function tickHench(e) {
       }
       break;
     case V_VOLT:
-      if (t >= 2 && now3 > b.next.special && dist > 3 && dist < 10) {
-        b.next.special = now3 + Math.floor(rand(160, 220) * cd);
+      if (t >= 2 && now4 > b.next.special && dist > 3 && dist < 10) {
+        b.next.special = now4 + Math.floor(rand(160, 220) * cd);
         telegraph(e, p);
         for (let i = 0; i < 4; i++) system7.runTimeout(() => valid(e) && particle(e.dimension, "spidey:rift_spark", head(e, 1.3)), i * 2);
         system7.runTimeout(() => {
@@ -3387,8 +3393,8 @@ function tickHench(e) {
       break;
     case V_JACK:
       if (dist < 22) setAnim(e, b, A_AIM, 12);
-      if (dist < 3.2 && now3 > b.next.bash) {
-        b.next.bash = now3 + 60;
+      if (dist < 3.2 && now4 > b.next.bash) {
+        b.next.bash = now4 + 60;
         setAnim(e, b, A_THROW, 10);
         system7.runTimeout(() => {
           if (!valid(e) || !valid(p) || V.dist(p.location, e.location) > 3.4) return;
@@ -3399,8 +3405,8 @@ function tickHench(e) {
       }
       break;
     case V_RIOT:
-      if (dist < 2.8 && now3 > b.next.bash && now3 > b.guardDownUntil) {
-        b.next.bash = now3 + Math.floor(100 * cd);
+      if (dist < 2.8 && now4 > b.next.bash && now4 > b.guardDownUntil) {
+        b.next.bash = now4 + Math.floor(100 * cd);
         setAnim(e, b, A_GUARD, 10);
         system7.runTimeout(() => {
           if (!valid(e) || !valid(p) || V.dist(p.location, e.location) > 3.2) return;
@@ -3409,8 +3415,8 @@ function tickHench(e) {
           setVelocity(p, { x: d.x * 1.9, y: 0.3, z: d.z * 1.9 });
           sound(e.dimension, "spidey.heavy_impact", e.location, 0.8, 1.4);
         }, 4);
-      } else if (t >= 3 && now3 > b.next.special && dist > 5 && dist < 12) {
-        b.next.special = now3 + Math.floor(rand(180, 240) * cd);
+      } else if (t >= 3 && now4 > b.next.special && dist > 5 && dist < 12) {
+        b.next.special = now4 + Math.floor(rand(180, 240) * cd);
         telegraph(e, p);
         system7.runTimeout(() => {
           if (!valid(e) || !valid(p)) return;
@@ -3428,8 +3434,8 @@ function tickHench(e) {
       break;
     case V_RIFLE:
       if (dist < 18) setAnim(e, b, A_AIM, 12);
-      if (t >= 3 && now3 > b.next.laser && dist < 18) {
-        b.next.laser = now3 + Math.floor(rand(200, 260) * cd);
+      if (t >= 3 && now4 > b.next.laser && dist < 18) {
+        b.next.laser = now4 + Math.floor(rand(200, 260) * cd);
         telegraph(e, p);
         for (let k = 0; k < 6; k++) {
           system7.runTimeout(() => {
@@ -3455,13 +3461,13 @@ function fireAmmo(e, target, type, spread) {
   const rocket = type === "spidey:rocket";
   const speed = rocket ? 1.05 : 2.6;
   const from = head(e, rocket ? 1.75 : 1.45);
-  const chest3 = V.add(target.location, { x: 0, y: 1.1, z: 0 });
-  const ticks = Math.min(V.dist(from, chest3) / speed, 30);
+  const chest4 = V.add(target.location, { x: 0, y: 1.1, z: 0 });
+  const ticks = Math.min(V.dist(from, chest4) / speed, 30);
   const v = safe(() => target.getVelocity()) ?? { x: 0, y: 0, z: 0 };
   const lead = V.clampLen({ x: v.x * ticks * 0.5, y: 0, z: v.z * ticks * 0.5 }, 1.5);
   if (rocket) lead.y = 6e-3 * ticks * ticks;
-  const aim = V.norm(V.sub(V.add(chest3, lead), from));
-  const inWay = safe(() => e.dimension.getEntitiesFromRay(from, aim, { maxDistance: V.dist(from, chest3), type: "spidey:thug" }), []) ?? [];
+  const aim = V.norm(V.sub(V.add(chest4, lead), from));
+  const inWay = safe(() => e.dimension.getEntitiesFromRay(from, aim, { maxDistance: V.dist(from, chest4), type: "spidey:thug" }), []) ?? [];
   if (inWay.some((h) => h.entity.id !== e.id)) return;
   const shot = safe(() => e.dimension.spawnEntity(type, V.add(from, V.mul(aim, 0.9))));
   if (!shot) return;
@@ -3479,7 +3485,7 @@ function fireAmmo(e, target, type, spread) {
   if (!rocket) sound(e.dimension, "spidey.gunshot", from, 1.2, rand(1, 1.3));
 }
 function raider(e, b, p, dist, t, cd, dmg) {
-  const now3 = system7.currentTick;
+  const now4 = system7.currentTick;
   const hp = healthOf(e);
   if (t >= 3 && !b.rewound && hp && hp.currentValue > 0 && hp.currentValue < hp.effectiveMax * 0.35 && b.hist.length) {
     b.rewound = true;
@@ -3492,8 +3498,8 @@ function raider(e, b, p, dist, t, cd, dmg) {
     actionbar(p, "\xA7bThe Chrono Raider rewinds time!");
     return;
   }
-  if (now3 > b.next.blink && dist > 3 && dist < 14) {
-    b.next.blink = now3 + Math.floor(rand(150, 210) * cd);
+  if (now4 > b.next.blink && dist > 3 && dist < 14) {
+    b.next.blink = now4 + Math.floor(rand(150, 210) * cd);
     telegraph(e, p);
     system7.runTimeout(() => {
       if (!valid(e) || !valid(p) || stunnedHench(e)) return;
@@ -3514,8 +3520,8 @@ function raider(e, b, p, dist, t, cd, dmg) {
     }, 8);
     return;
   }
-  if (t >= 2 && now3 > b.next.pulse && dist < 5) {
-    b.next.pulse = now3 + Math.floor(rand(220, 280) * cd);
+  if (t >= 2 && now4 > b.next.pulse && dist < 5) {
+    b.next.pulse = now4 + Math.floor(rand(220, 280) * cd);
     telegraph(e, p);
     setAnim(e, b, A_THROW, 12);
     system7.runTimeout(() => {
@@ -3534,9 +3540,9 @@ function raider(e, b, p, dist, t, cd, dmg) {
   }
 }
 function brute(e, b, p, dist, t, cd, dmg) {
-  const now3 = system7.currentTick;
-  if (now3 > b.next.special && dist < 4.5) {
-    b.next.special = now3 + Math.floor(rand(130, 180) * cd);
+  const now4 = system7.currentTick;
+  if (now4 > b.next.special && dist < 4.5) {
+    b.next.special = now4 + Math.floor(rand(130, 180) * cd);
     telegraph(e, p, true);
     setAnim(e, b, A_SMASH, 22);
     system7.runTimeout(() => {
@@ -3557,8 +3563,8 @@ function brute(e, b, p, dist, t, cd, dmg) {
     }, 12);
     return;
   }
-  if (t >= 2 && now3 > b.next.blink && dist > 6 && dist < 16) {
-    b.next.blink = now3 + Math.floor(rand(200, 260) * cd);
+  if (t >= 2 && now4 > b.next.blink && dist > 6 && dist < 16) {
+    b.next.blink = now4 + Math.floor(rand(200, 260) * cd);
     telegraph(e, p, true);
     system7.runTimeout(() => {
       if (!valid(e) || !valid(p)) return;
@@ -3581,8 +3587,8 @@ function brute(e, b, p, dist, t, cd, dmg) {
 function onHenchHurt(e, attacker, amount) {
   if (variantOf(e) !== V_RIOT || amount <= 0 || !attacker || attacker.typeId !== "minecraft:player") return;
   const b = brain(e);
-  const now3 = system7.currentTick;
-  if (now3 < b.guardDownUntil || stunnedHench(e) || webbedLevel(e) >= 1) return;
+  const now4 = system7.currentTick;
+  if (now4 < b.guardDownUntil || stunnedHench(e) || webbedLevel(e) >= 1) return;
   if (attacker.location.y > e.location.y + 1) return;
   const yaw = (safe(() => e.getRotation().y, 0) ?? 0) * Math.PI / 180;
   const facing = { x: -Math.sin(yaw), y: 0, z: Math.cos(yaw) };
@@ -3593,14 +3599,14 @@ function onHenchHurt(e, attacker, amount) {
   safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + amount * 0.85)));
   sound(e.dimension, "spidey.heavy_impact", e.location, 0.7, 1.8);
   particle(e.dimension, "spidey:hit_spark", V.add(e.location, { x: to.x * 0.7, y: 1.2, z: to.z * 0.7 }));
-  b.blocks = now3 - b.blockAt < 80 ? b.blocks + 1 : 1;
-  b.blockAt = now3;
+  b.blocks = now4 - b.blockAt < 80 ? b.blocks + 1 : 1;
+  b.blockAt = now4;
   const p = attacker;
   if (b.blocks >= 4) {
     b.blocks = 0;
-    b.guardDownUntil = now3 + 80;
+    b.guardDownUntil = now4 + 80;
     setAnim(e, b, A_STUN, 50);
-    safe(() => e.setDynamicProperty("spidey:stun", now3 + 50));
+    safe(() => e.setDynamicProperty("spidey:stun", now4 + 50));
     actionbar(p, "\xA7a\xA7lGUARD BROKEN! \xA7r\xA77Hit him now.");
     sound(e.dimension, "spidey.kick_hit", e.location, 1, 0.6);
   } else {
@@ -3631,26 +3637,26 @@ function onAmmoSpawn(e) {
   });
 }
 function tickRockets() {
-  const now3 = system7.currentTick;
+  const now4 = system7.currentTick;
   for (const [r, born] of rockets) {
     if (!valid(r)) {
       rockets.delete(r);
       continue;
     }
-    const at2 = r.location;
-    particle(r.dimension, "spidey:smoke", at2);
-    particle(r.dimension, "spidey:ember", at2);
-    const near2 = now3 - born > 3 && (safe(() => r.dimension.getPlayers({ location: at2, maxDistance: 1.4 }), []) ?? []).length > 0;
-    if (near2 || now3 - born > 60) {
+    const at3 = r.location;
+    particle(r.dimension, "spidey:smoke", at3);
+    particle(r.dimension, "spidey:ember", at3);
+    const near2 = now4 - born > 3 && (safe(() => r.dimension.getPlayers({ location: at3, maxDistance: 1.4 }), []) ?? []).length > 0;
+    if (near2 || now4 - born > 60) {
       rockets.delete(r);
       const owner = safe(() => r.getComponent("minecraft:projectile")?.owner);
       const dim = r.dimension;
       safe(() => r.remove());
-      onHenchAmmo("spidey:rocket", owner, dim, void 0, at2);
+      onHenchAmmo("spidey:rocket", owner, dim, void 0, at3);
     }
   }
 }
-function onHenchAmmo(type, source, dim, hit, at2) {
+function onHenchAmmo(type, source, dim, hit, at3) {
   const t = source && valid(source) ? Math.max(1, tierOf(source)) : 1;
   const dmg = TIER_DMG[t - 1];
   if (type === "spidey:hench_bullet") {
@@ -3660,14 +3666,14 @@ function onHenchAmmo(type, source, dim, hit, at2) {
   }
   if (type === "spidey:rocket") {
     const r = 2.6 + t * 0.3;
-    sound(dim, "spidey.web_bomb", at2, 1.4, 0.6);
-    safe(() => dim.playSound("random.explode", at2, { volume: 2.5, pitch: rand(0.85, 1.05) }));
-    particle(dim, "minecraft:large_explosion", at2);
-    particle(dim, "spidey:shockwave", at2);
-    particle(dim, "spidey:smoke", at2);
-    particle(dim, "spidey:ember", at2);
+    sound(dim, "spidey.web_bomb", at3, 1.4, 0.6);
+    safe(() => dim.playSound("random.explode", at3, { volume: 2.5, pitch: rand(0.85, 1.05) }));
+    particle(dim, "minecraft:large_explosion", at3);
+    particle(dim, "spidey:shockwave", at3);
+    particle(dim, "spidey:smoke", at3);
+    particle(dim, "spidey:ember", at3);
     const near2 = safe(() => dim.getEntities({
-      location: at2,
+      location: at3,
       maxDistance: r + 1,
       excludeTypes: ["spidey:thug"],
       excludeFamilies: ["inanimate", "projectile", "spidey_fx"]
@@ -3675,10 +3681,10 @@ function onHenchAmmo(type, source, dim, hit, at2) {
     for (const q of near2) {
       if (!valid(q)) continue;
       const c = V.add(q.location, { x: 0, y: 0.9, z: 0 });
-      const f = 1 - clamp(V.dist(at2, c) / r, 0, 1);
+      const f = 1 - clamp(V.dist(at3, c) / r, 0, 1);
       if (f <= 0) continue;
       safe(() => q.applyDamage((4 + 3 * t) * (0.35 + 0.65 * f), source && valid(source) ? { cause: EntityDamageCause2.entityExplosion, damagingEntity: source } : { cause: EntityDamageCause2.entityExplosion }));
-      const out = V.norm({ x: c.x - at2.x, y: 0, z: c.z - at2.z });
+      const out = V.norm({ x: c.x - at3.x, y: 0, z: c.z - at3.z });
       safe(() => q.applyKnockback({ x: out.x * 1.4 * f, z: out.z * 1.4 * f }, 0.25 + 0.35 * f));
     }
   }
@@ -3866,9 +3872,9 @@ function strike(e, target, dmg, reach, push2, lift, fx) {
   safe(() => target.applyDamage(dmg, { cause: EntityDamageCause3.entityAttack, damagingEntity: e }));
   const h = Math.hypot(to.x, to.z) || 1;
   if (push2 || lift) setVelocity(target, { x: to.x / h * push2, y: lift, z: to.z / h * push2 });
-  const at2 = V.add(target.location, { x: 0, y: 1.1, z: 0 });
-  particle(e.dimension, fx, at2);
-  particle(e.dimension, "spidey:hit_spark", at2);
+  const at3 = V.add(target.location, { x: 0, y: 1.1, z: 0 });
+  particle(e.dimension, fx, at3);
+  particle(e.dimension, "spidey:hit_spark", at3);
   return true;
 }
 var bdebug = { on: false };
@@ -3886,22 +3892,22 @@ function hurt(e, p, dmg) {
 function flatTo(from, to) {
   return V.norm({ x: to.x - from.x, y: 0, z: to.z - from.z });
 }
-function playersNear(dim, at2, r) {
-  return safe(() => dim.getPlayers({ location: at2, maxDistance: r }), []) ?? [];
+function playersNear(dim, at3, r) {
+  return safe(() => dim.getPlayers({ location: at3, maxDistance: r }), []) ?? [];
 }
-function telegraph2(dim, at2, pitch = 1) {
-  particle(dim, "spidey:telegraph", V.add(at2, { x: 0, y: 0.1, z: 0 }));
-  sound(dim, "spidey.sense", at2, 0.8, pitch);
+function telegraph2(dim, at3, pitch = 1) {
+  particle(dim, "spidey:telegraph", V.add(at3, { x: 0, y: 0.1, z: 0 }));
+  sound(dim, "spidey.sense", at3, 0.8, pitch);
 }
 function dangerLine(dim, from, dir, len) {
   for (let k = 1; k <= len; k++) particle(dim, "spidey:sense_danger", V.add(from, { x: dir.x * k, y: 0.25, z: dir.z * k }));
 }
-function groundAt(dim, at2) {
+function groundAt(dim, at3) {
   for (let dy = 0; dy < 12; dy++) {
-    const b = safe(() => dim.getBlock({ x: at2.x, y: at2.y - dy - 0.5, z: at2.z }));
-    if (b && !b.isAir && !b.isLiquid) return { x: at2.x, y: Math.floor(at2.y - dy - 0.5) + 1, z: at2.z };
+    const b = safe(() => dim.getBlock({ x: at3.x, y: at3.y - dy - 0.5, z: at3.z }));
+    if (b && !b.isAir && !b.isLiquid) return { x: at3.x, y: Math.floor(at3.y - dy - 0.5) + 1, z: at3.z };
   }
-  return at2;
+  return at3;
 }
 function dodging(p) {
   return safe(() => state(p).invulnUntil > system8.currentTick, false) ?? false;
@@ -3923,11 +3929,11 @@ function rush(e, dir, steps, stride, reach, hit, wall, fx = "spidey:trail") {
         }
         next = V.add(next, { x: 0, y: -1, z: 0 });
       }
-      const face2 = V.add(next, { x: dir.x * 3, y: 1.4, z: dir.z * 3 });
-      let ok = safe(() => e.tryTeleport(next, { checkForBlocks: true, keepVelocity: false, facingLocation: face2 }));
+      const face3 = V.add(next, { x: dir.x * 3, y: 1.4, z: dir.z * 3 });
+      let ok = safe(() => e.tryTeleport(next, { checkForBlocks: true, keepVelocity: false, facingLocation: face3 }));
       if (!ok) {
         next = V.add(next, { x: 0, y: 1, z: 0 });
-        ok = safe(() => e.tryTeleport(next, { checkForBlocks: true, keepVelocity: false, facingLocation: face2 }));
+        ok = safe(() => e.tryTeleport(next, { checkForBlocks: true, keepVelocity: false, facingLocation: face3 }));
       }
       if (!ok) {
         stopped = true;
@@ -4498,10 +4504,10 @@ function deadpoolSpecials(e, b, target, dist, t, cd) {
       }, k);
     }
     system8.runTimeout(() => {
-      const at2 = V.add(pos, { x: 0, y: 0.5, z: 0 });
+      const at3 = V.add(pos, { x: 0, y: 0.5, z: 0 });
       particle(dim, "spidey:shockwave", pos);
-      particle(dim, "spidey:impact_flash", at2);
-      particle(dim, "spidey:smoke", at2);
+      particle(dim, "spidey:impact_flash", at3);
+      particle(dim, "spidey:smoke", at3);
       sound(dim, "spidey.heavy_impact", pos, 2, 0.6);
       for (const p of playersNear(dim, pos, 3.2)) {
         if (dodging(p)) continue;
@@ -4637,14 +4643,14 @@ function venomSpecials(e, b, target, dist, t, rage) {
     const done = /* @__PURE__ */ new Set();
     for (let k = 1; k <= 11; k++) {
       system8.runTimeout(() => {
-        const at2 = V.add(start, { x: dir.x * k * 1.3, y: 0, z: dir.z * k * 1.3 });
-        particle(dim, "spidey:tendril", V.add(at2, { x: 0, y: 0.2, z: 0 }));
-        particle(dim, "spidey:goo", V.add(at2, { x: 0, y: 0.9, z: 0 }));
-        if (k % 3 === 0) particle(dim, "spidey:shockwave_dark", at2);
-        if (k % 2 === 0) sound(dim, "spidey.tendril", at2, 0.9, rand(0.8, 1.1));
-        for (const p of playersNear(dim, at2, 2.6)) {
+        const at3 = V.add(start, { x: dir.x * k * 1.3, y: 0, z: dir.z * k * 1.3 });
+        particle(dim, "spidey:tendril", V.add(at3, { x: 0, y: 0.2, z: 0 }));
+        particle(dim, "spidey:goo", V.add(at3, { x: 0, y: 0.9, z: 0 }));
+        if (k % 3 === 0) particle(dim, "spidey:shockwave_dark", at3);
+        if (k % 2 === 0) sound(dim, "spidey.tendril", at3, 0.9, rand(0.8, 1.1));
+        for (const p of playersNear(dim, at3, 2.6)) {
           if (done.has(p.id)) continue;
-          if (Math.hypot(p.location.x - at2.x, p.location.z - at2.z) > 1.6 || Math.abs(p.location.y - at2.y) > 2.5) continue;
+          if (Math.hypot(p.location.x - at3.x, p.location.z - at3.z) > 1.6 || Math.abs(p.location.y - at3.y) > 2.5) continue;
           done.add(p.id);
           hurt(e, p, 5 * dmg);
           setVelocity(p, { x: dir.x * 0.3, y: 0.85, z: dir.z * 0.3 });
@@ -4716,9 +4722,9 @@ function devourTick(e, b, t, rage) {
     return;
   }
   if (t % 2 === 0) {
-    const at2 = V.add(e.location, { x: f.x * 1.7, y: 1.2, z: f.z * 1.7 });
+    const at3 = V.add(e.location, { x: f.x * 1.7, y: 1.2, z: f.z * 1.7 });
     const look = V.add(e.location, { x: 0, y: 2.4, z: 0 });
-    if (!safe(() => p.tryTeleport(at2, { facingLocation: look, checkForBlocks: true }), false)) {
+    if (!safe(() => p.tryTeleport(at3, { facingLocation: look, checkForBlocks: true }), false)) {
       safe(() => p.tryTeleport(V.add(e.location, { x: 0, y: 0.2, z: 0 }), { facingLocation: look, checkForBlocks: true }));
     }
   }
@@ -4768,13 +4774,13 @@ function tickSymbiote(e) {
     safe(() => e.applyImpulse({ x: 0, y: 0.4, z: 0 }));
   }
 }
-function dryGroundNear(dim, at2) {
+function dryGroundNear(dim, at3) {
   for (let r = 1; r <= 8; r++) {
     for (let k = 0; k < 12; k++) {
       const a = k / 12 * Math.PI * 2;
-      const x = Math.floor(at2.x + Math.cos(a) * r), z = Math.floor(at2.z + Math.sin(a) * r);
-      const top = safe(() => dim.getTopmostBlock({ x, z }, Math.floor(at2.y) + 6));
-      if (!top || top.isLiquid || top.typeId === "minecraft:magma" || Math.abs(top.location.y - at2.y) > 8) continue;
+      const x = Math.floor(at3.x + Math.cos(a) * r), z = Math.floor(at3.z + Math.sin(a) * r);
+      const top = safe(() => dim.getTopmostBlock({ x, z }, Math.floor(at3.y) + 6));
+      if (!top || top.isLiquid || top.typeId === "minecraft:magma" || Math.abs(top.location.y - at3.y) > 8) continue;
       const above = safe(() => dim.getBlock({ x, y: top.location.y + 1, z }));
       if (above && (above.isLiquid || !above.isAir)) continue;
       return { x: x + 0.5, y: top.location.y + 1, z: z + 0.5 };
@@ -4790,7 +4796,7 @@ var TICKERS = {
   "spidey:thug": tickHench,
   "spidey:symbiote": tickSymbiote
 };
-var DIMS = ["overworld", "nether", "the_end", CITY_DIM];
+var DIMS = ["overworld", "nether", "the_end", CITY_DIM, BATTLE_DIM];
 function tickBosses() {
   for (const id of DIMS) {
     const dim = world3.getDimension(id);
@@ -4858,3180 +4864,24 @@ function onBossHurt(e, attacker, amount = 0) {
     if (hp && hp.currentValue > 3) safe(() => hp.setCurrentValue(hp.currentValue - 3));
   }
 }
-function onBossDeath(type, at2, dim) {
+function onBossDeath(type, at3, dim) {
   if (type === "spidey:venom") {
-    particle(dim, "spidey:goo", at2);
-    sound(dim, "spidey.symbiote", at2, 2, 0.6);
-    for (const p of safe(() => dim.getPlayers({ location: at2, maxDistance: 64 }), []) ?? []) {
+    particle(dim, "spidey:goo", at3);
+    sound(dim, "spidey.symbiote", at3, 2, 0.6);
+    for (const p of safe(() => dim.getPlayers({ location: at3, maxDistance: 64 }), []) ?? []) {
       tell(p, "\xA7fThe symbiote shrieks and dissolves into the ground. \xA77(For now.)");
       const d = data(p);
       d.stats.bosses++;
     }
   }
   if (type === "spidey:wolverine" || type === "spidey:deadpool") {
-    particle(dim, "spidey:glitch", at2);
-    for (const p of safe(() => dim.getPlayers({ location: at2, maxDistance: 80 }), []) ?? []) data(p).stats.bosses++;
+    particle(dim, "spidey:glitch", at3);
+    for (const p of safe(() => dim.getPlayers({ location: at3, maxDistance: 80 }), []) ?? []) data(p).stats.bosses++;
   }
 }
 
-// src/villains.ts
-import { EntityDamageCause as EntityDamageCause4, system as system10, world as world4 } from "@minecraft/server";
-
-// src/cinema.ts
-import {
-  EasingType,
-  HudVisibility,
-  InputPermissionCategory,
-  system as system9
-} from "@minecraft/server";
-var running = /* @__PURE__ */ new Map();
-var LOCKS = [InputPermissionCategory.Camera, InputPermissionCategory.LateralMovement, InputPermissionCategory.Jump];
-var FLAG = "spidey:cine";
-function inCinematic(p) {
-  return running.has(p.id);
-}
-function lock(p, on) {
-  for (const c of LOCKS) safe(() => p.inputPermissions.setPermissionCategory(c, !on));
-  if (on) boxed.add(p.id);
-  else if (boxed.delete(p.id) || safe(() => p.getDynamicProperty(FLAG)) === true) {
-    safe(() => p.onScreenDisplay.setTitle(" ", { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }));
-  }
-  safe(() => p.onScreenDisplay.setHudVisibility(on ? HudVisibility.Hide : HudVisibility.Reset));
-  safe(() => p.setDynamicProperty(FLAG, on ? true : void 0));
-}
-function restore(p) {
-  lock(p, false);
-  safe(() => p.camera.clear());
-}
-function restoreIfStuck(p) {
-  if (safe(() => p.getDynamicProperty(FLAG)) === true && !running.has(p.id)) restore(p);
-}
-function play(p, id, length, steps, onEnd) {
-  const d = data(p);
-  if (!d.settings.cinematics) {
-    for (const s of steps) if (s.key) safe(() => s.run(p));
-    onEnd?.(p, true);
-    return;
-  }
-  if (running.has(p.id)) finish(p, true);
-  const r = {
-    id,
-    pid: p.id,
-    start: system9.currentTick,
-    steps: [...steps].sort((a, b) => a.at - b.at),
-    next: 0,
-    length,
-    onEnd,
-    job: 0,
-    sneak: safe(() => p.isSneaking) === true
-  };
-  running.set(p.id, r);
-  lock(p, true);
-  title(p, " ", "\xA78(sneak to skip)", length + 20);
-  r.job = system9.runInterval(() => tick(p, r), 1);
-}
-function tick(p, r) {
-  if (!valid(p)) {
-    system9.clearRun(r.job);
-    running.delete(r.pid);
-    return;
-  }
-  const t = system9.currentTick - r.start;
-  const sneaking = safe(() => p.isSneaking) === true;
-  const pressed = sneaking && !r.sneak;
-  r.sneak = sneaking;
-  if (pressed && t >= 10) {
-    finish(p, true);
-    return;
-  }
-  try {
-    while (r.next < r.steps.length && r.steps[r.next].at <= t) {
-      const s = r.steps[r.next++];
-      try {
-        s.run(p);
-      } catch (e) {
-        console.warn(`[spidey] cutscene ${r.id} step failed: ${e}`);
-      }
-    }
-  } finally {
-    if (t >= r.length && running.get(p.id) === r) finish(p, false);
-  }
-}
-function finish(p, skipped) {
-  const r = running.get(p.id);
-  if (!r) return;
-  running.delete(p.id);
-  system9.clearRun(r.job);
-  if (skipped) {
-    for (let i = r.next; i < r.steps.length; i++) if (r.steps[i].key) safe(() => r.steps[i].run(p));
-    safe(() => p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0.1, fadeOutTime: 0.5 } }));
-  }
-  restore(p);
-  const d = data(p);
-  if (!d.seenCine.includes(r.id)) {
-    d.seenCine.push(r.id);
-    save(p);
-  }
-  safe(() => r.onEnd?.(p, skipped));
-}
-function skip(p) {
-  const r = running.get(p.id);
-  if (!r || system9.currentTick - r.start < 10) return;
-  finish(p, true);
-}
-function abort(id) {
-  const r = running.get(id);
-  if (!r) return;
-  system9.clearRun(r.job);
-  running.delete(id);
-}
-var E = EasingType;
-function camAt(p, location, facing, ease = 0, type = E.InOutSine) {
-  safe(() => p.camera.setCamera("minecraft:free", {
-    location,
-    facingLocation: facing,
-    ...ease > 0 ? { easeOptions: { easeTime: ease, easeType: type } } : {}
-  }));
-}
-function camFollow(p, location, target, ease = 0, type = E.Linear) {
-  safe(() => p.camera.setCamera("minecraft:free", {
-    location,
-    facingEntity: target,
-    ...ease > 0 ? { easeOptions: { easeTime: ease, easeType: type } } : {}
-  }));
-}
-function fade(p, r, g, b, inT, hold, out) {
-  safe(() => p.camera.fade({ fadeColor: { red: r, green: g, blue: b }, fadeTime: { fadeInTime: inT, holdTime: hold, fadeOutTime: out } }));
-}
-function shake(p, intensity, seconds) {
-  cmd(p, `camerashake add @s ${intensity} ${seconds} positional`);
-}
-function side(yaw) {
-  const r = yaw * Math.PI / 180;
-  return { x: -Math.cos(r), y: 0, z: -Math.sin(r) };
-}
-function orbit(c, yaw, deg, radius, h) {
-  const f = yawDir(yaw + deg);
-  return { x: c.x + f.x * radius, y: c.y + h, z: c.z + f.z * radius };
-}
-function biteScene(p, finish2, bite = true) {
-  const yaw = p.getRotation().y;
-  const base = { ...p.location };
-  const chest3 = V.add(base, { x: 0, y: 1.25, z: 0 });
-  const f = yawDir(yaw);
-  const r = side(yaw);
-  const hand = V.add(chest3, V.add(V.mul(f, 0.5), V.mul(r, 0.25)));
-  play(p, "bite", 150, [
-    { at: 0, run: (pl) => {
-      camAt(pl, V.add(hand, V.add(V.mul(r, 1.3), { x: 0, y: 0.45, z: 0 })), hand);
-      act(pl, "bitten");
-      if (bite) {
-        psound(pl, "spidey.bite", 1, 1);
-        holdSpider(pl, hand, 26);
-      }
-      psound(pl, "spidey.heartbeat", 1, 1);
-    } },
-    { at: 4, run: (pl) => cap(pl, bite ? "\xA77A sharp sting on the back of your hand..." : "\xA77Something burns through your veins...", 60) },
-    { at: 36, run: (pl) => cap(pl, "\xA77Your heart is racing. The venom is rewriting you.", 60) },
-    { at: 72, run: (pl) => cap(pl, "\xA77Every sound sharpens. Every wall feels like a handhold.", 50) },
-    { at: 2, run: (pl) => camAt(pl, V.add(hand, V.add(V.mul(r, 0.9), { x: 0, y: 0.25, z: 0 })), hand, 1.2, E.OutCubic) },
-    { at: 18, run: (pl) => {
-      fade(pl, 0.6, 0, 0, 0.15, 0.05, 0.5);
-      psound(pl, "spidey.heartbeat", 1, 1.1);
-      particle(pl.dimension, "spidey:dna", hand);
-    } },
-    { at: 28, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, 25, 2.4, 0.4), chest3, 0.01);
-      psound(pl, "spidey.cine_whoosh", 0.8, 1.1);
-    } },
-    { at: 30, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, 110, 2.6, 0.2), chest3, 1.8, E.InOutSine);
-      psound(pl, "spidey.heartbeat", 1, 1.2);
-    } },
-    ...[34, 44, 54, 64, 74].map((at2, i) => ({ at: at2, run: (pl) => {
-      safe(() => pl.spawnParticle("spidey:dna", V.add(base, { x: 0, y: 0.2 + i * 0.35, z: 0 })));
-      particle(pl.dimension, "spidey:dna", V.add(base, { x: 0, y: 0.6 + i * 0.25, z: 0 }));
-    } })),
-    { at: 48, run: (pl) => {
-      fade(pl, 0.7, 0, 0, 0.1, 0.05, 0.6);
-      psound(pl, "spidey.heartbeat", 1, 1.35);
-      shake(pl, 0.2, 0.5);
-    } },
-    { at: 66, run: (pl) => camAt(pl, orbit(chest3, yaw, 200, 3.2, -0.6), V.add(chest3, { x: 0, y: 0.3, z: 0 }), 1.6, E.InOutCubic) },
-    { at: 70, run: (pl) => psound(pl, "spidey.heartbeat", 1, 1.5) },
-    { at: 92, run: (pl) => {
-      act(pl, "surge");
-      fade(pl, 1, 1, 1, 0.08, 0.1, 0.7);
-      psound(pl, "spidey.sense", 1, 0.8);
-      particle(pl.dimension, "spidey:sense_danger", V.add(base, { x: 0, y: 2.2, z: 0 }));
-      particle(pl.dimension, "spidey:shockwave", base);
-      shake(pl, 0.3, 0.4);
-    } },
-    { at: 94, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, 0, 4.2, -0.9), V.add(chest3, { x: 0, y: 0.4, z: 0 }), 0.01);
-      psound(pl, "spidey.stinger", 0.9, 1.1);
-    } },
-    { at: 96, run: (pl) => camAt(pl, orbit(chest3, yaw, 15, 5.5, -0.4), V.add(chest3, { x: 0, y: 0.4, z: 0 }), 2.2, E.OutSine) },
-    finishStep(104, finish2)
-  ], () => void 0);
-}
-function cap(p, text, stay = 70) {
-  title(p, " ", text, stay);
-}
-function holdSpider(p, hand, ticks) {
-  const spider = safe(() => p.dimension.getEntities({ type: "spidey:altered_spider", location: p.location, maxDistance: 6, closest: 1 })[0]);
-  if (!spider) return;
-  let left = ticks;
-  const h = system9.runInterval(() => {
-    if (!valid(spider) || left-- <= 0) {
-      system9.clearRun(h);
-      return;
-    }
-    safe(() => spider.teleport(V.add(hand, { x: 0, y: 0.08, z: 0 }), { facingLocation: V.add(hand, { x: 0, y: 0.08, z: 0.01 }), keepVelocity: false }));
-  }, 1);
-}
-function finishStep(at2, fn) {
-  let done = false;
-  return { at: at2, key: true, run: () => {
-    if (done) return;
-    done = true;
-    fn();
-  } };
-}
-function meteorScene(p, meteor, target) {
-  const yaw = p.getRotation().y;
-  const eye = p.getHeadLocation();
-  const r = side(yaw);
-  const shoulder = V.add(eye, V.add(V.mul(yawDir(yaw), -2.2), V.add(V.mul(r, -0.9), { x: 0, y: 0.6, z: 0 })));
-  const steps = [
-    { at: 0, run: (pl) => {
-      camFollow(pl, shoulder, meteor);
-      psound(pl, "spidey.rumble", 1, 0.6);
-    } },
-    { at: 6, run: (pl) => cap(pl, "\xA77Something is burning across the sky...", 60) },
-    { at: 1, run: (pl) => camFollow(pl, V.add(shoulder, { x: 0, y: 1.5, z: 0 }), meteor, 2.2, E.InOutSine) }
-  ];
-  for (let t = 4; t < 60; t += 4) {
-    steps.push({ at: t, run: (pl) => {
-      if (valid(meteor)) {
-        const m = meteor.location;
-        const towards = V.norm(V.sub(target, m));
-        const chase = V.add(m, V.add(V.mul(towards, -9), { x: 0, y: 3, z: 0 }));
-        if (t >= 20 && t < 40) camFollow(pl, chase, meteor, 0.2, E.Linear);
-        else if (t >= 40) camFollow(pl, V.add(target, V.add(V.mul(r, 12), { x: 0, y: 6, z: 0 })), meteor, 0.4, E.OutSine);
-        else camFollow(pl, V.add(shoulder, { x: 0, y: 1.5, z: 0 }), meteor, 0.2, E.Linear);
-      }
-    } });
-  }
-  play(p, "meteor", 120, steps);
-}
-function meteorImpact(p, at2) {
-  if (!inCinematic(p)) {
-    shake(p, 0.5, 0.8);
-    return;
-  }
-  const yaw = p.getRotation().y;
-  const r = side(yaw);
-  shake(p, 0.8, 1.2);
-  fade(p, 1, 0.7, 0.4, 0.05, 0.15, 0.9);
-  const wide = V.add(at2, V.add(V.mul(r, 11), { x: 0, y: 5, z: 0 }));
-  camAt(p, wide, at2);
-  system9.runTimeout(() => {
-    if (!inCinematic(p)) return;
-    camAt(p, V.add(at2, V.add(V.mul(r, 6), { x: 0, y: 2.4, z: 0 })), V.add(at2, { x: 0, y: 0.4, z: 0 }), 2.2, E.InOutSine);
-  }, 6);
-  system9.runTimeout(() => {
-    if (!inCinematic(p)) return;
-    particle(p.dimension, "spidey:goo_spiral", at2);
-    psound(p, "spidey.symbiote", 1, 0.8);
-    title(p, " ", "\xA78Something moves inside the rock...", 50);
-  }, 36);
-  system9.runTimeout(() => skipQuiet(p), 80);
-}
-function skipQuiet(p) {
-  const r = running.get(p.id);
-  if (r?.id === "meteor") finish(p, false);
-}
-function bondScene(p, applySuit, done) {
-  const yaw = p.getRotation().y;
-  const base = { ...p.location };
-  const chest3 = V.add(base, { x: 0, y: 1.2, z: 0 });
-  const steps = [
-    { at: 0, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, -40, 1.8, -0.9), V.add(base, { x: 0, y: 0.3, z: 0 }));
-      psound(pl, "spidey.bond", 1, 0.9);
-      act(pl, "bond");
-    } },
-    { at: 1, run: (pl) => camAt(pl, orbit(chest3, yaw, 60, 2.2, 0.1), chest3, 2.6, E.InOutSine) },
-    { at: 6, run: (pl) => cap(pl, "\xA78It slides up your arm. Cold. Alive.", 55) }
-  ];
-  for (let i = 0; i < 8; i++) {
-    steps.push({ at: 4 + i * 6, run: (pl) => {
-      particle(pl.dimension, "spidey:goo_spiral", V.add(base, { x: 0, y: i * 0.22, z: 0 }));
-      particle(pl.dimension, "spidey:goo", V.add(base, { x: 0, y: 0.2 + i * 0.25, z: 0 }));
-    } });
-  }
-  steps.push(
-    { at: 30, run: (pl) => {
-      fade(pl, 0, 0, 0, 0.2, 0.25, 0.5);
-      psound(pl, "spidey.heartbeat", 1, 0.7);
-      psound(pl, "spidey.stinger", 0.8, 0.8);
-    } },
-    { at: 36, key: true, run: () => applySuit() },
-    { at: 40, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, 180, 2.6, 0.6), V.add(chest3, { x: 0, y: 0.3, z: 0 }), 0.01);
-      psound(pl, "spidey.cine_whoosh", 0.8, 0.8);
-    } },
-    { at: 42, run: (pl) => camAt(pl, orbit(chest3, yaw, 250, 3, 0.1), chest3, 2, E.InOutSine) },
-    { at: 46, run: (pl) => cap(pl, "\xA78It doesn't want to let go. It wants to fight.", 55) },
-    { at: 78, run: (pl) => cap(pl, "\xA77Stronger than any suit ever made.", 40) },
-    { at: 72, run: (pl) => {
-      shake(pl, 0.35, 0.5);
-      particle(pl.dimension, "spidey:shockwave_dark", base);
-      sound(pl.dimension, "spidey.surge", base, 1, 0.8);
-    } },
-    { at: 74, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, 0, 3.4, -1), V.add(chest3, { x: 0, y: 0.5, z: 0 }), 0.01);
-      psound(pl, "spidey.cine_whoosh", 0.9, 0.9);
-    } },
-    { at: 76, run: (pl) => camAt(pl, orbit(chest3, yaw, 10, 4.6, -0.6), V.add(chest3, { x: 0, y: 0.5, z: 0 }), 1.6, E.OutSine) },
-    finishStep(92, done)
-  );
-  play(p, "bond", 112, steps);
-}
-function arrivalScene(p, a, done) {
-  play(p, "arrival", 170, [
-    { at: 0, run: (pl) => {
-      camAt(pl, a.high, a.planet);
-      psound(pl, "spidey.rumble", 1.5, 0.5);
-    } },
-    { at: 1, run: (pl) => camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4, E.InOutSine) },
-    { at: 10, key: true, run: (pl) => title(pl, "\xA7c\xA7lEARTH-96283", "\xA77A New York lost to the multiverse", 90) },
-    { at: 10, run: (pl) => psound(pl, "spidey.stinger", 1, 0.9) },
-    { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
-    { at: 84, run: (pl) => particle(pl.dimension, "spidey:rift_debris", V.add(a.rift, { x: 0, y: 2, z: 0 })) },
-    { at: 104, run: (pl) => cap(pl, "\xA77The rift threw you across the multiverse. Find a way home.", 45) },
-    { at: 132, run: (pl) => camAt(pl, V.add(a.arrival, { x: -4, y: 2.4, z: 0 }), V.add(a.arrival, { x: 8, y: 1.5, z: 0 }), 1.4, E.OutCubic) },
-    finishStep(150, done)
-  ]);
-}
-function victoryScene(p, core, planet, done) {
-  const yaw = p.getRotation().y;
-  play(p, "victory", 150, [
-    { at: 0, run: (pl) => {
-      camAt(pl, orbit(core, yaw, 160, 14, 6), core);
-      shake(pl, 0.6, 1.5);
-    } },
-    { at: 6, run: (pl) => cap(pl, "\xA77The core breaks apart...", 45) },
-    { at: 72, run: (pl) => cap(pl, "\xA77Two Earths drift apart. The rift is closing.", 60) },
-    { at: 1, run: (pl) => camAt(pl, orbit(core, yaw, 200, 18, 9), core, 2.5, E.OutSine) },
-    { at: 55, run: (pl) => {
-      fade(pl, 1, 1, 1, 0.3, 0.3, 1.2);
-    } },
-    { at: 66, run: (pl) => {
-      camAt(pl, V.add(core, { x: 0, y: 30, z: -30 }), planet);
-      psound(pl, "spidey.cine_whoosh", 1, 0.7);
-    } },
-    { at: 68, run: (pl) => camAt(pl, V.add(core, { x: 0, y: 40, z: -50 }), V.add(planet, { x: 0, y: 30, z: 0 }), 3.5, E.InOutSine) },
-    finishStep(140, done)
-  ]);
-}
-function villainIntro(p, villain, name, place, line2, done) {
-  const head2 = () => valid(villain) ? V.add(villain.location, { x: 0, y: 1.7, z: 0 }) : V.add(p.location, { x: 0, y: 1.6, z: 0 });
-  const toP = V.norm({ x: p.location.x - villain.location.x, y: 0, z: p.location.z - villain.location.z });
-  const sideV = { x: -toP.z, y: 0, z: toP.x };
-  const h0 = head2();
-  play(p, "villain_" + villain.typeId, 118, [
-    { at: 0, run: (pl) => {
-      fade(pl, 0, 0, 0, 0.1, 0.15, 0.6);
-      camAt(pl, V.add(h0, V.add(V.mul(toP, -7), V.add(V.mul(sideV, 5), { x: 0, y: 3.5, z: 0 }))), h0);
-      psound(pl, "spidey.stinger", 1, 1);
-    } },
-    { at: 3, run: (pl) => camAt(pl, V.add(h0, V.add(V.mul(toP, -4), V.add(V.mul(sideV, 3), { x: 0, y: 1.2, z: 0 }))), h0, 2.2, E.InOutSine) },
-    { at: 48, run: (pl) => {
-      camAt(pl, V.add(h0, V.add(V.mul(toP, 3.6), V.add(V.mul(sideV, 0.8), { x: 0, y: -0.2, z: 0 }))), head2(), 0.01);
-      psound(pl, "spidey.cine_whoosh", 1, 1);
-    } },
-    { at: 50, run: (pl) => camAt(pl, V.add(h0, V.add(V.mul(toP, 2.6), V.add(V.mul(sideV, 0.5), { x: 0, y: -0.1, z: 0 }))), head2(), 2.4, E.OutSine) },
-    { at: 52, key: true, run: (pl) => title(pl, `\xA7c\xA7l${name.toUpperCase()}`, `\xA77${place}`, 60) },
-    { at: 70, run: (pl) => {
-      cap(pl, `\xA7f"${line2}"`, 40);
-      shake(pl, 0.35, 0.5);
-    } },
-    { at: 94, run: (pl) => {
-      const back = V.add(pl.location, V.add(V.mul(toP, 3.2), { x: 0, y: 2.3, z: 0 }));
-      camAt(pl, back, head2(), 1.1, E.InOutCubic);
-    } },
-    finishStep(116, done)
-  ]);
-}
-function echoFarewell(p, done) {
-  const yaw = p.getRotation().y;
-  const base = { ...p.location };
-  const chest3 = V.add(base, { x: 0, y: 1.3, z: 0 });
-  const r = side(yaw);
-  const ahead = V.add(base, V.mul(yawDir(yaw), 6));
-  const allies = () => safe(() => p.dimension.getEntities({ type: "spidey:echo_spider", location: base, maxDistance: 48 }), []) ?? [];
-  allies().forEach((a, i) => {
-    const spot = V.add(base, V.mul(r, i % 2 ? 1.8 : -1.8));
-    safe(() => a.teleport(spot, { facingLocation: V.add(ahead, V.mul(r, i % 2 ? 1.8 : -1.8)), keepVelocity: false }));
-  });
-  play(p, "echo_farewell", 150, [
-    { at: 0, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, 0, 7.5, 0.6), chest3);
-      psound(pl, "spidey.chapter", 1, 1);
-    } },
-    { at: 1, run: (pl) => camAt(pl, orbit(chest3, yaw, 18, 4.6, 0.2), chest3, 3, E.InOutSine) },
-    { at: 6, run: (pl) => cap(pl, "\xA77Three Spider-Men. Three worlds. One city saved.", 55) },
-    { at: 50, run: (pl) => {
-      camAt(pl, orbit(chest3, yaw, -35, 3.2, -0.9), V.add(chest3, { x: 0, y: 0.6, z: 0 }), 0.01);
-      psound(pl, "spidey.cine_whoosh", 0.8, 1);
-    } },
-    { at: 52, run: (pl) => camAt(pl, orbit(chest3, yaw, -65, 3.8, -0.5), V.add(chest3, { x: 0, y: 0.5, z: 0 }), 2.4, E.InOutSine) },
-    { at: 56, run: (pl) => cap(pl, '\xA7b"Same mask. Different worlds. Same job."', 45) },
-    { at: 92, run: (pl) => {
-      for (const a of allies()) {
-        particle(pl.dimension, "spidey:portal_swirl", V.add(a.location, { x: 0, y: 1, z: 0 }));
-        particle(pl.dimension, "spidey:echo_arrive", V.add(a.location, { x: 0, y: 1, z: 0 }));
-      }
-      psound(pl, "spidey.echo", 1, 0.9);
-      cap(pl, "\xA77The echoes fade back home. The rift is quiet.", 45);
-    } },
-    finishStep(100, done),
-    { at: 104, run: (pl) => camAt(pl, orbit(chest3, yaw, 180, 6, 3), chest3, 2, E.InOutSine) },
-    { at: 130, run: (pl) => fade(pl, 0, 0, 0, 0.6, 0.2, 0.6) }
-  ]);
-}
-
-// src/villains.ts
-var VILLAIN_IDS = ["spidey:doc_ock", "spidey:sandman", "spidey:electro", "spidey:lizard", "spidey:goblin"];
-var VILLAIN_NAMES = {
-  "spidey:doc_ock": "Doctor Octopus",
-  "spidey:sandman": "Sandman",
-  "spidey:electro": "Electro",
-  "spidey:lizard": "Lizard",
-  "spidey:goblin": "Green Goblin"
-};
-var SUBDUED = "spidey_subdued";
-var VBUFF2 = 1.5;
-var SUBDUE_AT = 0.12;
-var SUBDUE_TICKS = 600;
-var A_LEAP = 1;
-var A_ROAR2 = 2;
-var A_AIM2 = 3;
-var A_STUN2 = 4;
-var A_SLAM = 5;
-var A_SLASH3 = 9;
-var A_UPPER2 = 10;
-var A_LUNGE3 = 11;
-var A_SPIN2 = 12;
-var A_THROW3 = 13;
-var brains3 = /* @__PURE__ */ new Map();
-function brain3(e) {
-  let b = brains3.get(e.id);
-  if (!b) {
-    const t = system10.currentTick;
-    b = {
-      next: {},
-      busyUntil: t + 40,
-      animUntil: 0,
-      lastHurt: 0,
-      phase: 0,
-      subduedUntil: 0,
-      curing: false,
-      leaping: 0,
-      quipAt: t + 200,
-      orbit: rand(0, Math.PI * 2),
-      storm: 0,
-      hover: 0
-    };
-    if (safe(() => e.hasTag(SUBDUED), false)) {
-      b.subduedUntil = t + SUBDUE_TICKS;
-      b.animUntil = b.subduedUntil;
-      if (e.typeId === "spidey:goblin") b.phase = 2;
-      safe(() => e.setProperty("spidey:anim", A_STUN2));
-      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveItems(p, "spidey:cure_kit", 1);
-    }
-    b.home = safe(() => e.getDynamicProperty("spidey:home"));
-    brains3.set(e.id, b);
-  }
-  return b;
-}
-function forgetVillain(id) {
-  brains3.delete(id);
-}
-function isVillain(e) {
-  return !!e && VILLAIN_IDS.includes(e.typeId);
-}
-function now() {
-  return system10.currentTick;
-}
-function nearestPlayer3(e, r) {
-  const ps = safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: r, excludeGameModes: ["Spectator", "Creative"] }), []) ?? [];
-  let best;
-  let bd = 1e9;
-  for (const p of ps) {
-    const d = V.dist(p.location, e.location);
-    if (d < bd) {
-      bd = d;
-      best = p;
-    }
-  }
-  return best;
-}
-function playersNear2(dim, at2, r) {
-  return safe(() => dim.getPlayers({ location: at2, maxDistance: r, excludeGameModes: ["Spectator", "Creative"] }), []) ?? [];
-}
-function allNear(dim, at2, r) {
-  return safe(() => dim.getPlayers({ location: at2, maxDistance: r, excludeGameModes: ["Spectator"] }), []) ?? [];
-}
-function blink(e, to, facing) {
-  for (const dy of [0, 1, 2]) {
-    const ok = safe(() => e.tryTeleport(V.add(to, { x: 0, y: dy, z: 0 }), { facingLocation: facing, checkForBlocks: true }), false);
-    if (ok) return true;
-  }
-  return false;
-}
-function anim2(e, b, n, ticks) {
-  safe(() => e.setProperty("spidey:anim", n));
-  b.animUntil = now() + ticks;
-}
-function setPhase(e, n) {
-  safe(() => e.setProperty("spidey:phase", n));
-}
-function ready2(b, key) {
-  const t = now();
-  return t >= b.busyUntil && t >= (b.next[key] ?? 0);
-}
-var vdebug = { on: false };
-function use(b, key, cd, busy) {
-  const t = now();
-  if (vdebug.on) console.warn(`[spidey] villain move ${key} (phase ${b.phase})`);
-  b.next[key] = t + Math.round(cd * (b.phase >= 1 ? 0.75 : 1));
-  b.busyUntil = t + busy;
-}
-function hpFrac2(e) {
-  const hp = healthOf(e);
-  return hp ? hp.currentValue / hp.effectiveMax : 1;
-}
-function heal2(e, amount) {
-  const hp = healthOf(e);
-  if (hp && hp.currentValue > 0) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + amount)));
-}
-function hurtP(p, e, dmg) {
-  safe(() => p.applyDamage(dmg * VBUFF2, { cause: EntityDamageCause4.entityAttack, damagingEntity: e }));
-}
-function knock(p, from, h, v) {
-  const to = V.sub(p.location, from);
-  const d = Math.hypot(to.x, to.z) || 1;
-  setVelocity(p, { x: to.x / d * h, y: v, z: to.z / d * h });
-}
-function face(e, at2) {
-  safe(() => e.teleport(e.location, { facingLocation: V.add(at2, { x: 0, y: 1.2, z: 0 }) }));
-}
-function center(e) {
-  return V.add(e.location, { x: 0, y: 1.1, z: 0 });
-}
-function telegraph3(dim, at2, pitch = 1) {
-  particle(dim, "spidey:telegraph", V.add(at2, { x: 0, y: 0.1, z: 0 }));
-  sound(dim, "spidey.sense", at2, 0.8, pitch);
-}
-function say2(e, msg) {
-  const who = VILLAIN_NAMES[e.typeId] ?? "Villain";
-  for (const p of allNear(e.dimension, e.location, 48)) safe(() => p.sendMessage(`\xA7c${who}:\xA7f "${msg}"`));
-}
-var QUIPS = {
-  "spidey:doc_ock": [
-    "Intelligence is not a privilege, it is a gift. And you are in my way.",
-    "Four arms, one brain. You never stood a chance.",
-    "Stop jumping around! I am trying to do science!"
-  ],
-  "spidey:sandman": [
-    "You can't punch the beach, kid.",
-    "I just want to go home. You're making it hard.",
-    "Every grain of me remembers how to hit back."
-  ],
-  "spidey:electro": [
-    "I can feel every power line in this city.",
-    "You want a spark? I'm the whole storm.",
-    "Nobody ignores me now."
-  ],
-  "spidey:lizard": [
-    "No more weakness. No more pain!",
-    "Evolution doesn't wait for you to catch up.",
-    "Hssss... come closer."
-  ],
-  "spidey:goblin": [
-    "Little spider, you look so tired!",
-    "Is it past your bedtime? Let me tuck you in!",
-    "Oh, we're going to have SO much fun!"
-  ]
-};
-function quip2(e, b) {
-  if (now() < b.quipAt) return;
-  b.quipAt = now() + 400 + Math.floor(rand(0, 300));
-  say2(e, pick(QUIPS[e.typeId] ?? ["..."]));
-}
-function lob(e, to, fx, dmg, r, flight = 14, boom = "spidey.heavy_impact") {
-  const dim = e.dimension;
-  const from = V.add(e.location, { x: 0, y: 2.2, z: 0 });
-  for (let i = 1; i <= flight; i++) {
-    system10.runTimeout(() => {
-      const k = i / flight;
-      particle(dim, fx, V.add(V.lerp(from, to, k), { x: 0, y: Math.sin(k * Math.PI) * 3.5, z: 0 }));
-    }, i);
-  }
-  telegraph3(dim, to, 1.3);
-  system10.runTimeout(() => {
-    particle(dim, "spidey:shockwave", to);
-    particle(dim, "spidey:smoke", V.add(to, { x: 0, y: 0.5, z: 0 }));
-    sound(dim, boom, to, 2, 0.7);
-    for (const p of playersNear2(dim, to, r)) {
-      if (valid(e)) hurtP(p, e, dmg);
-      knock(p, to, 0.8, 0.45);
-    }
-  }, flight + 2);
-}
-function onVillainHurt(e, attacker) {
-  const b = brain3(e);
-  b.lastHurt = now();
-  if (b.subduedUntil || b.curing) return;
-  const f = hpFrac2(e);
-  if (f < 0.3) effect(e, "resistance", 60, 2, false);
-  if (f > SUBDUE_AT) {
-    if (attacker?.typeId === "minecraft:player" && Math.random() < 0.06) b.quipAt = 0;
-    return;
-  }
-  subdue(e, b);
-}
-function subdue(e, b) {
-  safe(() => e.addTag(SUBDUED));
-  b.subduedUntil = now() + SUBDUE_TICKS;
-  b.storm = 0;
-  setPhase(e, e.typeId === "spidey:goblin" ? 2 : 0);
-  anim2(e, b, A_STUN2, SUBDUE_TICKS);
-  effect(e, "slowness", SUBDUE_TICKS, 6, false);
-  effect(e, "weakness", SUBDUE_TICKS, 6, false);
-  safe(() => e.clearVelocity());
-  sound(e.dimension, "spidey.chapter", e.location, 1.2, 0.8);
-  particle(e.dimension, "spidey:echo_burst", center(e));
-  const name = VILLAIN_NAMES[e.typeId] ?? "Villain";
-  for (const p of allNear(e.dimension, e.location, 48)) {
-    title(p, "\xA7e\xA7lSUBDUED!", `\xA7fUse an \xA7bEcho Cure\xA7f on ${name}`, 70);
-    tell(p, `\xA7e${name} is down! \xA7fHold an \xA7bEcho Cure\xA7f and press use within 8 blocks to send them home. \xA77(You have 30 seconds.)`);
-    if (!hasCure(p)) {
-      giveItems(p, "spidey:cure_kit", 1);
-      tell(p, "\xA77An Echo Cure was added to your inventory.");
-    }
-  }
-}
-function hasCure(p) {
-  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  if (!inv) return false;
-  for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === "spidey:cure_kit") return true;
-  return false;
-}
-function recover(e, b) {
-  safe(() => e.removeTag(SUBDUED));
-  b.subduedUntil = 0;
-  safe(() => e.removeEffect("slowness"));
-  safe(() => e.removeEffect("weakness"));
-  const hp = healthOf(e);
-  if (hp) safe(() => hp.setCurrentValue(hp.effectiveMax * 0.35));
-  anim2(e, b, A_ROAR2, 30);
-  sound(e.dimension, "spidey.roar", e.location, 1.5, 1);
-  say2(e, "Not... yet!");
-  for (const p of allNear(e.dimension, e.location, 48)) actionbar2(p, "\xA7cThey got back up! \xA7fSubdue them again.");
-}
-function actionbar2(p, t) {
-  safe(() => p.onScreenDisplay.setActionBar(t));
-}
-function useCure(p) {
-  const near2 = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 8, tags: [SUBDUED] }), []) ?? [];
-  const e = near2.find((x) => isVillain(x));
-  if (!e) {
-    actionbar2(p, "\xA77Bring a villain down to \xA7e12% health\xA77 first, then use the \xA7bEcho Cure\xA77 next to them.");
-    return false;
-  }
-  const b = brain3(e);
-  if (b.curing) return false;
-  b.curing = true;
-  cureSequence(p, e, b);
-  return true;
-}
-function cureSequence(p, e, b) {
-  const dim = e.dimension;
-  const at2 = e.location;
-  const name = VILLAIN_NAMES[e.typeId] ?? "Villain";
-  const type = e.typeId;
-  sound(dim, "spidey.cure", at2, 1.5, 1);
-  flashLine(dim, 30, LINE_WEB, () => valid(p) && valid(e) ? { at: V.add(p.location, { x: 0, y: 1.3, z: 0 }), to: center(e) } : void 0, 4);
-  for (let k = 0; k < 6; k++) system10.runTimeout(() => valid(e) && particle(dim, "spidey:cure_swirl", e.location), k * 8);
-  system10.runTimeout(() => {
-    particle(dim, "spidey:cure_beam", at2);
-    particle(dim, "spidey:echo_arrive", V.add(at2, { x: 0, y: 1, z: 0 }));
-    sound(dim, "spidey.rift", at2, 1.2, 1.4);
-    sound(dim, "spidey.echo", at2, 1.2, 0.9);
-    if (valid(p)) takeItem(p, "spidey:cure_kit", 1);
-    const id = safe(() => e.id);
-    if (valid(e)) safe(() => e.remove());
-    if (id) brains3.delete(id);
-    cured(type, at2, dim, name);
-  }, 52);
-}
-var lastCured = /* @__PURE__ */ new Map();
-function cured(type, at2, dim, name) {
-  if (now() - (lastCured.get(type) ?? -9999) < 100) return;
-  lastCured.set(type, now());
-  const key = "cure_" + type.slice(7);
-  for (const p of allNear(dim, at2, 64)) {
-    title(p, "\xA7b\xA7lCURED", `\xA7f${name} \xA77goes home`, 70);
-    tell(p, `\xA7b${name} is cured\xA7f and back in their own universe. \xA76+3 Suit Tokens\xA7f, \xA7e+200 XP`);
-    giveItems(p, "spidey:suit_token", 3);
-    if (type === "spidey:electro") giveItems(p, "spidey:electro_core", 4);
-    if (type === "spidey:goblin") giveItems(p, "spidey:goblin_tech", 4);
-    addXp(p, 200, "Villain cured");
-    const d = data(p);
-    d.stats.bosses++;
-    save(p);
-    progress(p, key);
-  }
-  if (type === "spidey:goblin") {
-    system10.runTimeout(() => {
-      const near2 = allNear(dim, at2, 64);
-      if (!near2.length) removeAllies(dim, at2);
-      for (const p of near2) echoFarewell(p, () => removeAllies(dim, at2));
-    }, 70);
-    system10.runTimeout(() => removeAllies(dim, at2), 260);
-  }
-}
-function onVillainDeath(type, at2, dim) {
-  if (!VILLAIN_IDS.includes(type)) return;
-  particle(dim, "spidey:echo_arrive", V.add(at2, { x: 0, y: 1, z: 0 }));
-  cured(type, at2, dim, VILLAIN_NAMES[type]);
-}
-function common(e, b) {
-  const t = now();
-  if (b.animUntil && t > b.animUntil && !b.subduedUntil) {
-    safe(() => e.setProperty("spidey:anim", 0));
-    b.animUntil = 0;
-  }
-  if (b.curing) return void 0;
-  if (b.subduedUntil) {
-    if (t % 10 === 0) {
-      particle(e.dimension, "spidey:echo_beam", e.location);
-      const left = Math.ceil((b.subduedUntil - t) / 20);
-      for (const p of allNear(e.dimension, e.location, 24)) actionbar2(p, `\xA7e${VILLAIN_NAMES[e.typeId]} subdued \xA77\xB7 \xA7bEcho Cure\xA7f: \xA7e${left}s`);
-    }
-    if (t >= b.subduedUntil) recover(e, b);
-    return void 0;
-  }
-  const target = nearestPlayer3(e, 40);
-  if (target) quip2(e, b);
-  return target;
-}
-function tickOck(e) {
-  const dim = e.dimension;
-  const b = brain3(e);
-  const target = common(e, b);
-  if (!target) return;
-  const t = now();
-  const dist = V.dist(e.location, target.location);
-  if (b.phase === 0 && hpFrac2(e) < 0.5) {
-    b.phase = 1;
-    anim2(e, b, A_ROAR2, 30);
-    say2(e, "The power of the sun... in the palm of my hand!");
-    sound(dim, "spidey.electric_hum", e.location, 1.5, 0.6);
-    b.busyUntil = t + 30;
-    return;
-  }
-  if (b.leaping && t - b.leaping > 8 && safe(() => e.isOnGround)) {
-    b.leaping = 0;
-    anim2(e, b, A_SLAM, 14);
-    particle(dim, "spidey:shockwave", e.location);
-    sound(dim, "spidey.heavy_impact", e.location, 2, 0.6);
-    cmd(e, "camerashake add @a[r=12] 0.5 0.4 positional");
-    for (const p of playersNear2(dim, e.location, 5)) {
-      hurtP(p, e, 9);
-      knock(p, e.location, 1, 0.6);
-    }
-    return;
-  }
-  if (b.phase >= 1 && ready2(b, "reactor") && dist < 14) {
-    use(b, "reactor", 360, 70);
-    anim2(e, b, A_ROAR2, 60);
-    say2(e, "Feel the heat of a star!");
-    for (let k = 0; k < 12; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e)) return;
-        const c = V.add(e.location, { x: 0, y: 3.2, z: 0 });
-        particle(dim, "spidey:reactor", c);
-        if (k % 3 === 0) sound(dim, "spidey.electric_hum", c, 1.2, 0.5 + k * 0.05);
-        for (const p of playersNear2(dim, c, 12)) {
-          const to = V.sub(c, p.location);
-          const d = Math.max(1, V.len(to));
-          setVelocity(p, { x: to.x / d * 0.45, y: 0.12, z: to.z / d * 0.45 });
-          if (d < 3 && k % 3 === 0) hurtP(p, e, 3);
-        }
-      }, k * 5);
-    }
-    return;
-  }
-  if (dist < 7 && ready2(b, "smash")) {
-    use(b, "smash", 60, 22);
-    face(e, target.location);
-    anim2(e, b, A_SLAM, 18);
-    const spot = target.location;
-    telegraph3(dim, spot);
-    sound(dim, "spidey.servo", e.location, 1.2, 1);
-    system10.runTimeout(() => {
-      if (!valid(e)) return;
-      particle(dim, "spidey:shockwave", spot);
-      sound(dim, "spidey.heavy_impact", spot, 1.6, 0.8);
-      for (const p of playersNear2(dim, spot, 2.6)) {
-        hurtP(p, e, 9);
-        knock(p, spot, 0.6, 0.7);
-      }
-    }, 11);
-    return;
-  }
-  if (dist < 10 && ready2(b, "grab")) {
-    use(b, "grab", 150, 34);
-    face(e, target.location);
-    anim2(e, b, A_AIM2, 14);
-    sound(dim, "spidey.servo", e.location, 1.2, 1.3);
-    flashLine(dim, 12, LINE_ZAP, () => valid(e) && valid(target) ? { at: V.add(e.location, { x: 0, y: 2.2, z: 0 }), to: center(target) } : void 0, 2);
-    for (let k = 0; k < 8; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e) || !valid(target)) return;
-        const to = V.sub(V.add(e.location, { x: 0, y: 2, z: 0 }), target.location);
-        const d = Math.max(1, V.len(to));
-        setVelocity(target, { x: to.x / d * 0.6, y: to.y / d * 0.4 + 0.1, z: to.z / d * 0.6 });
-      }, k);
-    }
-    system10.runTimeout(() => {
-      if (!valid(e) || !valid(target)) return;
-      anim2(e, b, A_THROW3, 14);
-      sound(dim, "spidey.whoosh", e.location, 1.2, 0.8);
-      hurtP(target, e, 7);
-      const look = e.getViewDirection();
-      setVelocity(target, { x: look.x * 1.6, y: 0.75, z: look.z * 1.6 });
-    }, 12);
-    return;
-  }
-  if (dist >= 6 && dist < 22 && ready2(b, "debris")) {
-    use(b, "debris", 150, 26);
-    face(e, target.location);
-    anim2(e, b, A_THROW3, 16);
-    sound(dim, "spidey.servo", e.location, 1, 0.9);
-    const lead = V.add(target.location, V.mul(safe(() => target.getVelocity(), V.zero()) ?? V.zero(), 10));
-    system10.runTimeout(() => valid(e) && lob(e, lead, "spidey:smoke", 8, 2.8, 14), 6);
-    return;
-  }
-  if (dist < 5 && ready2(b, "spin")) {
-    use(b, "spin", 220, 40);
-    anim2(e, b, A_SPIN2, 34);
-    telegraph3(dim, e.location, 0.8);
-    for (let k = 1; k <= 6; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e)) return;
-        sound(dim, "spidey.whoosh", e.location, 1, 0.7 + k * 0.05);
-        for (const p of playersNear2(dim, e.location, 4.6)) {
-          hurtP(p, e, 3);
-          knock(p, e.location, 0.7, 0.3);
-        }
-      }, 4 + k * 5);
-    }
-    return;
-  }
-  if (dist > 8 && ready2(b, "climb")) {
-    use(b, "climb", 320, 30);
-    anim2(e, b, A_LEAP, 30);
-    sound(dim, "spidey.servo", e.location, 1.4, 0.8);
-    const to = V.sub(target.location, e.location);
-    const h = Math.hypot(to.x, to.z) || 1;
-    safe(() => e.applyImpulse({ x: to.x / h * Math.min(1.8, h / 8), y: 1.25, z: to.z / h * Math.min(1.8, h / 8) }));
-    b.leaping = t;
-    telegraph3(dim, target.location, 0.9);
-  }
-}
-function tickSandman(e) {
-  const dim = e.dimension;
-  const b = brain3(e);
-  const target = common(e, b);
-  if (!target) {
-    if (b.storm && now() > b.storm) endStorm(e, b);
-    return;
-  }
-  const t = now();
-  const dist = V.dist(e.location, target.location);
-  if (b.phase === 0 && hpFrac2(e) < 0.5) {
-    b.phase = 1;
-    setPhase(e, 2);
-    anim2(e, b, A_ROAR2, 40);
-    sound(dim, "spidey.sand", e.location, 2, 0.5);
-    sound(dim, "spidey.roar", e.location, 1.5, 0.6);
-    particle(dim, "spidey:sand_storm", e.location);
-    say2(e, "You want big? I'll give you big.");
-    effect(e, "resistance", 99999, 0, false);
-    b.busyUntil = t + 40;
-    return;
-  }
-  const giant = b.phase >= 1;
-  if (b.storm) {
-    if (t > b.storm) endStorm(e, b);
-    else if (t % 10 === 0) {
-      particle(dim, "spidey:sand_storm", e.location);
-      heal2(e, 4);
-      for (const p of playersNear2(dim, e.location, 10)) {
-        effect(p, "blindness", 30, 0, false);
-        if (t % 20 === 0) hurtP(p, e, 1.5);
-      }
-    }
-  }
-  if (dist < (giant ? 6 : 4.5) && ready2(b, "hammer")) {
-    use(b, "hammer", 70, 24);
-    face(e, target.location);
-    anim2(e, b, A_SLAM, 20);
-    const spot = V.add(e.location, V.mul(V.norm({ x: target.location.x - e.location.x, y: 0, z: target.location.z - e.location.z }), 2.2));
-    telegraph3(dim, spot, 0.8);
-    sound(dim, "spidey.sand", e.location, 1.4, 1.2);
-    system10.runTimeout(() => {
-      if (!valid(e)) return;
-      particle(dim, "spidey:sand_burst", spot);
-      particle(dim, "spidey:shockwave", spot);
-      sound(dim, "spidey.heavy_impact", spot, 2, 0.5);
-      cmd(e, "camerashake add @a[r=10] 0.4 0.3 positional");
-      for (const p of playersNear2(dim, spot, giant ? 4.5 : 3.2)) {
-        hurtP(p, e, giant ? 13 : 10);
-        knock(p, spot, 0.9, 0.5);
-      }
-    }, 12);
-    return;
-  }
-  if (dist < 3.6 && ready2(b, "upper")) {
-    use(b, "upper", 100, 16);
-    face(e, target.location);
-    anim2(e, b, A_UPPER2, 14);
-    sound(dim, "spidey.sand", e.location, 1.2, 1.4);
-    system10.runTimeout(() => {
-      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 4.2) return;
-      hurtP(target, e, 8);
-      setVelocity(target, { x: 0, y: 1.15, z: 0 });
-      particle(dim, "spidey:sand_burst", center(target));
-    }, 7);
-    return;
-  }
-  if (dist >= 5 && dist < 20 && ready2(b, "wave")) {
-    use(b, "wave", 160, 26);
-    face(e, target.location);
-    anim2(e, b, A_LUNGE3, 16);
-    const from = e.location;
-    const dir = V.norm({ x: target.location.x - from.x, y: 0, z: target.location.z - from.z });
-    sound(dim, "spidey.sand", from, 2, 0.8);
-    const hit = /* @__PURE__ */ new Set();
-    for (let k = 1; k <= 14; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e)) return;
-        const at2 = V.add(from, V.mul(dir, k * 1.5));
-        particle(dim, "spidey:sand_burst", at2);
-        for (const p of playersNear2(dim, at2, 2.2)) {
-          if (hit.has(p.id) || Math.abs(p.location.y - at2.y) > 2.5) continue;
-          hit.add(p.id);
-          hurtP(p, e, 8);
-          knock(p, from, 1.1, 0.55);
-        }
-      }, k);
-    }
-    return;
-  }
-  if (!b.storm && dist < 12 && ready2(b, "storm")) {
-    use(b, "storm", 420, 30);
-    b.storm = t + 120;
-    setPhase(e, giant ? 2 : 1);
-    anim2(e, b, A_ROAR2, 26);
-    sound(dim, "spidey.sand", e.location, 2, 0.6);
-    say2(e, "Can't hit what you can't see.");
-    for (const p of playersNear2(dim, e.location, 24)) actionbar2(p, "\xA76SANDSTORM! \xA7fGet out of the storm (10 blocks)");
-    return;
-  }
-  if (!giant && dist > 6 && ready2(b, "burrow")) {
-    use(b, "burrow", 280, 50);
-    setPhase(e, 1);
-    effect(e, "invisibility", 34, 0, false);
-    particle(dim, "spidey:sand_burst", e.location);
-    sound(dim, "spidey.sand", e.location, 1.5, 0.7);
-    system10.runTimeout(() => {
-      if (!valid(e) || !valid(target)) return;
-      const under = target.location;
-      telegraph3(dim, under, 1.2);
-      particle(dim, "spidey:sand_puff", under);
-      system10.runTimeout(() => {
-        if (!valid(e)) return;
-        safe(() => e.teleport(under));
-        setPhase(e, 0);
-        safe(() => e.removeEffect("invisibility"));
-        anim2(e, b, A_UPPER2, 14);
-        particle(dim, "spidey:sand_burst", under);
-        sound(dim, "spidey.heavy_impact", under, 1.5, 1.1);
-        for (const p of playersNear2(dim, under, 2.4)) {
-          hurtP(p, e, 10);
-          setVelocity(p, { x: 0, y: 1.2, z: 0 });
-        }
-      }, 16);
-    }, 18);
-  }
-}
-function endStorm(e, b) {
-  b.storm = 0;
-  setPhase(e, b.phase >= 1 ? 2 : 0);
-}
-function tickElectro(e) {
-  const dim = e.dimension;
-  const b = brain3(e);
-  const target = common(e, b);
-  if (!target) return;
-  const t = now();
-  const dist = V.dist(e.location, target.location);
-  if (t % 20 === 0 && safe(() => e.isInWater)) {
-    safe(() => e.applyDamage(6));
-    particle(dim, "spidey:electric_ring", e.location);
-    sound(dim, "spidey.zap", e.location, 1.2, 0.6);
-  }
-  if (b.phase === 0 && hpFrac2(e) < 0.5) {
-    b.phase = 1;
-    anim2(e, b, A_ROAR2, 30);
-    say2(e, "Let's see how you do against the WHOLE grid!");
-    sound(dim, "spidey.thunder", e.location, 2, 1);
-    particle(dim, "spidey:electric_ring", e.location);
-    b.busyUntil = t + 30;
-    return;
-  }
-  if (b.phase >= 1 && t % 2 === 0) {
-    const ground = safe(() => dim.getTopmostBlock({ x: Math.floor(e.location.x), z: Math.floor(e.location.z) }, Math.floor(e.location.y) + 1));
-    const want = (ground ? ground.location.y + 1 : e.location.y) + 3.2 + Math.sin(t * 0.08) * 0.4;
-    if (e.location.y < want) safe(() => e.applyImpulse({ x: 0, y: Math.min(0.12, (want - e.location.y) * 0.08), z: 0 }));
-    effect(e, "slow_falling", 30, 0, false);
-    if (t % 6 === 0) particle(dim, "spidey:electric", V.add(e.location, { x: 0, y: -0.2, z: 0 }));
-  }
-  const hand = () => V.add(e.location, { x: 0, y: 1.6, z: 0 });
-  if (dist < 26 && ready2(b, "bolt")) {
-    use(b, "bolt", 40, 14);
-    face(e, target.location);
-    anim2(e, b, A_AIM2, 12);
-    particle(dim, "spidey:electric", hand());
-    sound(dim, "spidey.electric_hum", e.location, 0.8, 1.6);
-    system10.runTimeout(() => {
-      if (!valid(e) || !valid(target)) return;
-      flashLine(dim, 5, LINE_ZAP, () => valid(e) && valid(target) ? { at: hand(), to: center(target) } : void 0, 1);
-      sound(dim, "spidey.zap", target.location, 1.2, 1);
-      particle(dim, "spidey:electric", center(target));
-      hurtP(target, e, 6);
-      effect(target, "slowness", 20, 1, false);
-    }, 7);
-    return;
-  }
-  if (dist < 18 && ready2(b, "chain")) {
-    use(b, "chain", 150, 24);
-    face(e, target.location);
-    anim2(e, b, A_AIM2, 16);
-    sound(dim, "spidey.electric_hum", e.location, 1, 1.2);
-    const hits = playersNear2(dim, target.location, 10).slice(0, 3);
-    if (hits.length === 1) hits.push(hits[0]);
-    hits.forEach((p, k) => {
-      system10.runTimeout(() => {
-        if (!valid(e) || !valid(p)) return;
-        const from = k === 0 ? hand() : center(hits[k - 1]);
-        flashLine(dim, 5, LINE_ZAP, () => ({ at: from, to: center(p) }), 1);
-        sound(dim, "spidey.zap", p.location, 1, 1.2 + k * 0.1);
-        hurtP(p, e, 5);
-      }, 8 + k * 5);
-    });
-    return;
-  }
-  if (dist > 5 && dist < 20 && ready2(b, "dash")) {
-    use(b, "dash", 170, 20);
-    const from = e.location;
-    const behind = V.add(target.location, V.mul(V.norm({ x: target.location.x - from.x, y: 0, z: target.location.z - from.z }), 2.2));
-    line(dim, "spidey:electric", V.add(from, { x: 0, y: 1, z: 0 }), V.add(behind, { x: 0, y: 1, z: 0 }), 0.8, 30);
-    sound(dim, "spidey.thunder", from, 1, 1.6);
-    if (!blink(e, behind, target.location)) blink(e, V.lerp(from, target.location, 0.8), target.location);
-    system10.runTimeout(() => {
-      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 3.5) return;
-      anim2(e, b, A_SLASH3, 8);
-      hurtP(target, e, 7);
-      knock(target, e.location, 0.8, 0.4);
-      particle(dim, "spidey:electric", center(target));
-    }, 5);
-    return;
-  }
-  if (dist < 7 && ready2(b, "ring")) {
-    use(b, "ring", 220, 34);
-    anim2(e, b, A_ROAR2, 24);
-    telegraph3(dim, e.location, 1.5);
-    sound(dim, "spidey.electric_hum", e.location, 1.6, 0.8);
-    system10.runTimeout(() => {
-      if (!valid(e)) return;
-      particle(dim, "spidey:electric_ring", e.location);
-      sound(dim, "spidey.thunder", e.location, 1.6, 1.2);
-      for (const p of playersNear2(dim, e.location, 6.5)) {
-        hurtP(p, e, 10);
-        knock(p, e.location, 1.2, 0.5);
-      }
-    }, 20);
-    return;
-  }
-  if (dist < 24 && ready2(b, "storm")) {
-    use(b, "storm", 300, 40);
-    anim2(e, b, A_ROAR2, 30);
-    say2(e, "Look up!");
-    const spots = [
-      target.location,
-      V.add(target.location, { x: rand(-3, 3), y: 0, z: rand(-3, 3) }),
-      V.add(target.location, { x: rand(-4, 4), y: 0, z: rand(-4, 4) })
-    ];
-    spots.forEach((s, k) => {
-      system10.runTimeout(() => valid(e) && telegraph3(dim, s, 1.6), k * 4);
-      system10.runTimeout(() => {
-        if (!valid(e)) return;
-        line(dim, "spidey:electric", V.add(s, { x: 0, y: 14, z: 0 }), s, 0.7, 24);
-        particle(dim, "spidey:electric_ring", s);
-        sound(dim, "spidey.thunder", s, 2, 1);
-        for (const p of playersNear2(dim, s, 2.3)) hurtP(p, e, 9);
-      }, 26 + k * 4);
-    });
-  }
-}
-function tickLizard(e) {
-  const dim = e.dimension;
-  const b = brain3(e);
-  const target = common(e, b);
-  if (!target) return;
-  const t = now();
-  const dist = V.dist(e.location, target.location);
-  if (t - b.lastHurt > 80 && t % 20 === 0 && hpFrac2(e) < 1) {
-    heal2(e, 6);
-    particle(dim, "spidey:lizard_goo", center(e));
-  }
-  if (b.phase === 0 && hpFrac2(e) < 0.5) {
-    b.phase = 1;
-    anim2(e, b, A_ROAR2, 30);
-    sound(dim, "spidey.hiss", e.location, 2, 0.7);
-    effect(e, "speed", 99999, 1, false);
-    say2(e, "Hssss... I am the next step!");
-    b.busyUntil = t + 30;
-    return;
-  }
-  if (b.leaping && t - b.leaping > 6 && safe(() => e.isOnGround)) {
-    b.leaping = 0;
-    anim2(e, b, A_SLAM, 10);
-    particle(dim, "spidey:shockwave", e.location);
-    for (const p of playersNear2(dim, e.location, 3)) {
-      hurtP(p, e, 9);
-      knock(p, e.location, 0.5, 0.3);
-      effect(p, "slowness", 30, 2, false);
-    }
-    return;
-  }
-  if (dist < 3.8 && ready2(b, "claws")) {
-    use(b, "claws", 50, 26);
-    for (let k = 0; k < 3; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e) || !valid(target)) return;
-        face(e, target.location);
-        anim2(e, b, k === 2 ? A_UPPER2 : A_SLASH3, 6);
-        sound(dim, "spidey.slash", e.location, 1, 0.8 + k * 0.1);
-        if (V.dist(e.location, target.location) < 4) {
-          hurtP(target, e, 5);
-          particle(dim, "spidey:claw_slash", center(target));
-          if (k === 2) knock(target, e.location, 0.7, 0.5);
-        }
-      }, k * 7);
-    }
-    return;
-  }
-  if (dist < 5.5 && ready2(b, "tail")) {
-    use(b, "tail", 120, 22);
-    anim2(e, b, A_SPIN2, 18);
-    telegraph3(dim, e.location, 0.7);
-    sound(dim, "spidey.whoosh", e.location, 1.4, 0.6);
-    system10.runTimeout(() => {
-      if (!valid(e)) return;
-      for (const p of playersNear2(dim, e.location, 5.2)) {
-        hurtP(p, e, 8);
-        knock(p, e.location, 1.4, 0.45);
-      }
-    }, 9);
-    return;
-  }
-  if (dist >= 5 && dist < 16 && ready2(b, "pounce")) {
-    use(b, "pounce", 140, 24);
-    face(e, target.location);
-    anim2(e, b, A_LEAP, 20);
-    sound(dim, "spidey.hiss", e.location, 1.4, 1.2);
-    const to = V.sub(target.location, e.location);
-    const h = Math.hypot(to.x, to.z) || 1;
-    safe(() => e.applyImpulse({ x: to.x / h * Math.min(1.7, h / 7), y: 0.7, z: to.z / h * Math.min(1.7, h / 7) }));
-    b.leaping = t;
-    return;
-  }
-  if (dist < 12 && ready2(b, "roar")) {
-    use(b, "roar", 280, 30);
-    anim2(e, b, A_ROAR2, 28);
-    sound(dim, "spidey.hiss", e.location, 2, 0.5);
-    sound(dim, "spidey.roar", e.location, 1.5, 0.8);
-    for (const p of playersNear2(dim, e.location, 11)) {
-      effect(p, "slowness", 80, 1, false);
-      effect(p, "weakness", 80, 0, false);
-      safe(() => p.camera.fade({ fadeColor: { red: 0.1, green: 0.3, blue: 0.05 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.4 } }));
-    }
-  }
-}
-function tickGoblin(e) {
-  const dim = e.dimension;
-  const b = brain3(e);
-  const target = common(e, b);
-  if (!target) return;
-  const t = now();
-  const dist = V.dist(e.location, target.location);
-  if (b.phase === 0 && hpFrac2(e) < 0.45) {
-    b.phase = 2;
-    setPhase(e, 2);
-    anim2(e, b, A_ROAR2, 30);
-    particle(dim, "spidey:shockwave", e.location);
-    particle(dim, "spidey:smoke", e.location);
-    sound(dim, "spidey.shatter", e.location, 2, 0.8);
-    sound(dim, "spidey.cackle", e.location, 2, 0.9);
-    say2(e, "My glider! Oh, you'll pay for that. In pieces!");
-    effect(e, "speed", 99999, 1, false);
-    b.busyUntil = t + 30;
-    return;
-  }
-  const flying = b.phase === 0;
-  if (dist < 22 && ready2(b, "pumpkin")) {
-    use(b, "pumpkin", flying ? 50 : 70, 14);
-    face(e, target.location);
-    anim2(e, b, A_THROW3, 12);
-    if (Math.random() < 0.3) sound(dim, "spidey.cackle", e.location, 1.6, 1.1);
-    const lead = V.add(target.location, V.mul(safe(() => target.getVelocity(), V.zero()) ?? V.zero(), 8));
-    system10.runTimeout(() => {
-      if (!valid(e)) return;
-      lob(e, lead, "spidey:pumpkin", 7, 3.2, 12);
-      system10.runTimeout(() => particle(dim, "spidey:pumpkin_flash", V.add(lead, { x: 0, y: 0.5, z: 0 })), 14);
-    }, 5);
-    return;
-  }
-  if (dist < 20 && ready2(b, "bats")) {
-    use(b, "bats", 170, 20);
-    anim2(e, b, A_THROW3, 14);
-    sound(dim, "spidey.cackle", e.location, 1.4, 1.3);
-    for (let n = 0; n < 5; n++) {
-      const off = { x: rand(-1.5, 1.5), y: rand(-0.5, 1), z: rand(-1.5, 1.5) };
-      const from = V.add(e.location, { x: 0, y: 1.6, z: 0 });
-      const hit = { done: false };
-      for (let k = 1; k <= 16; k++) {
-        system10.runTimeout(() => {
-          if (!valid(target) || hit.done) return;
-          const to = V.add(center(target), off);
-          const at2 = V.lerp(from, to, k / 16);
-          particle(dim, "spidey:razor_bat", at2);
-          if (V.dist(at2, center(target)) < 1.6) {
-            hit.done = true;
-            if (valid(e)) hurtP(target, e, 2.5);
-            effect(target, "wither", 30, 0, false);
-            sound(dim, "spidey.slash", at2, 0.8, 1.6);
-          }
-        }, n * 3 + k);
-      }
-    }
-    return;
-  }
-  if (flying && dist > 4 && dist < 22 && ready2(b, "ram")) {
-    use(b, "ram", 200, 30);
-    const from = e.location;
-    const end = V.add(target.location, { x: 0, y: 0.5, z: 0 });
-    telegraph3(dim, target.location, 1.2);
-    line(dim, "spidey:goblin_jet", from, end, 1.2, 20);
-    sound(dim, "spidey.glider_jet", from, 2, 1.1);
-    b.hover = t + 26;
-    for (let k = 1; k <= 12; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e)) return;
-        const at2 = V.lerp(from, end, k / 12);
-        safe(() => e.teleport(at2, { facingLocation: end }));
-        particle(dim, "spidey:goblin_jet", at2);
-        if (k === 12) {
-          for (const p of playersNear2(dim, at2, 2.4)) {
-            hurtP(p, e, 10);
-            knock(p, from, 1.3, 0.6);
-          }
-        }
-      }, 8 + k);
-    }
-    return;
-  }
-  if (dist < 4 && ready2(b, "shock")) {
-    use(b, "shock", flying ? 120 : 80, 16);
-    face(e, target.location);
-    anim2(e, b, A_SLASH3, 10);
-    sound(dim, "spidey.zap", e.location, 1.2, 0.8);
-    system10.runTimeout(() => {
-      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 4.5) return;
-      flashLine(dim, 4, LINE_ZAP, () => valid(e) && valid(target) ? { at: V.add(e.location, { x: 0, y: 1.2, z: 0 }), to: center(target) } : void 0, 1);
-      hurtP(target, e, 6);
-      effect(target, "slowness", 25, 4, false);
-      particle(dim, "spidey:electric", center(target));
-    }, 5);
-    return;
-  }
-  if (!flying && dist < 3.5 && ready2(b, "combo")) {
-    use(b, "combo", 60, 22);
-    for (let k = 0; k < 3; k++) {
-      system10.runTimeout(() => {
-        if (!valid(e) || !valid(target)) return;
-        face(e, target.location);
-        anim2(e, b, k === 2 ? A_UPPER2 : A_SLASH3, 6);
-        sound(dim, "spidey.punch", e.location, 1, 0.8 + k * 0.1);
-        if (V.dist(e.location, target.location) < 3.8) {
-          hurtP(target, e, k === 2 ? 7 : 4);
-          if (k === 2) knock(target, e.location, 0.8, 0.6);
-        }
-      }, k * 7);
-    }
-    return;
-  }
-  if (!flying && dist > 6 && dist < 16 && ready2(b, "leap")) {
-    use(b, "leap", 160, 22);
-    anim2(e, b, A_LEAP, 20);
-    sound(dim, "spidey.cackle", e.location, 1.2, 1.4);
-    const to = V.sub(target.location, e.location);
-    const h = Math.hypot(to.x, to.z) || 1;
-    safe(() => e.applyImpulse({ x: to.x / h * Math.min(1.6, h / 7), y: 0.8, z: to.z / h * Math.min(1.6, h / 7) }));
-  }
-}
-function flyGoblin(e) {
-  const b = brain3(e);
-  if (b.phase !== 0 || b.subduedUntil || b.curing || now() < b.hover) return;
-  const target = nearestPlayer3(e, 48);
-  const t = now();
-  b.home ?? (b.home = e.location);
-  const base = target ? target.location : b.home;
-  b.orbit += 0.025;
-  const ground = safe(() => e.dimension.getTopmostBlock({ x: Math.floor(base.x), z: Math.floor(base.z) }, Math.floor(base.y) + 10));
-  const floorY = ground ? ground.location.y + 1 : base.y;
-  const want = {
-    x: base.x + Math.cos(b.orbit) * 9,
-    y: Math.min(Math.max(floorY, base.y), base.y + 14) + (target ? 6 : 4) + Math.sin(t * 0.07) * 0.8,
-    z: base.z + Math.sin(b.orbit) * 9
-  };
-  const to = V.sub(want, e.location);
-  const d = V.len(to);
-  const step = d > 0.05 ? V.mul(to, Math.min(1, 0.55 / d)) : V.zero();
-  const next = V.add(e.location, step);
-  const look = target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step);
-  const solid = isSolid(e.dimension, V.add(next, { x: 0, y: 0.5, z: 0 }));
-  const to2 = solid ? V.add(e.location, { x: 0, y: 0.55, z: 0 }) : next;
-  safe(() => e.teleport(to2, { facingLocation: look }));
-  if (t % 3 === 0) particle(e.dimension, "spidey:goblin_jet", V.add(next, { x: 0, y: -0.2, z: 0 }));
-  if (t % 40 === 0) sound(e.dimension, "spidey.glider_jet", next, 0.7, 1);
-}
-var TICK = {
-  "spidey:doc_ock": tickOck,
-  "spidey:sandman": tickSandman,
-  "spidey:electro": tickElectro,
-  "spidey:lizard": tickLizard,
-  "spidey:goblin": tickGoblin
-};
-function tickVillains() {
-  const dim = world4.getDimension("overworld");
-  const t = now();
-  for (const type of VILLAIN_IDS) {
-    for (const e of safe(() => dim.getEntities({ type }), []) ?? []) {
-      try {
-        if (type === "spidey:goblin") flyGoblin(e);
-        if (t % 2 === 0) TICK[type](e);
-      } catch (err) {
-        console.warn(`[spidey] ${type} brain error: ${err}`);
-      }
-    }
-  }
-  if (t % 4 === 0) tickAllies(dim);
-}
-var ALLY_NAMES = ["\xA7cSpider-Man \xA77(Earth-96283)", "\xA7cSpider-Man \xA77(Earth-120703)"];
-var ALLY_LINES = [
-  ["Hey. Nice suit. I make my own webs, by the way.", "Okay, Goblin. Let's finish this, the right way."],
-  ["You're doing great. Seriously, you're doing amazing.", "Remember: we cure them. We don't kill them."]
-];
-var allyNext = /* @__PURE__ */ new Map();
-var allyWanted = /* @__PURE__ */ new Map();
-var onFinale = () => false;
-function setFinaleCheck(fn) {
-  onFinale = fn;
-}
-function spawnAllies(p, at2) {
-  for (let v = 0; v < 2; v++) {
-    const pos = V.add(at2, { x: v ? 2 : -2, y: 0, z: 1.5 });
-    const e = safe(() => p.dimension.spawnEntity("spidey:echo_spider", pos));
-    if (!e) continue;
-    safe(() => e.setProperty("spidey:variant", v));
-    safe(() => e.nameTag = ALLY_NAMES[v]);
-    particle(p.dimension, "spidey:echo_arrive", V.add(pos, { x: 0, y: 1, z: 0 }));
-    sound(p.dimension, "spidey.rift", pos, 1, 1.5);
-    system10.runTimeout(() => valid(e) && safe(() => p.sendMessage(`${ALLY_NAMES[v]}\xA7f: "${ALLY_LINES[v][0]}"`)), 30 + v * 40);
-  }
-}
-function removeAllies(dim, at2) {
-  for (const e of safe(() => dim.getEntities({ type: "spidey:echo_spider", location: at2, maxDistance: 96 }), []) ?? []) {
-    particle(dim, "spidey:echo_arrive", V.add(e.location, { x: 0, y: 1, z: 0 }));
-    safe(() => e.remove());
-  }
-}
-function tickAllies(dim) {
-  const t = now();
-  if (t % 100 === 0) {
-    for (const g of safe(() => dim.getEntities({ type: "spidey:goblin" }), []) ?? []) {
-      const b = brain3(g);
-      if (t < b.hover + 60 || b.curing) continue;
-      const p = allNear(dim, g.location, 60).find((x) => onFinale(x));
-      if (!p) continue;
-      const have = safe(() => dim.getEntities({ type: "spidey:echo_spider", location: p.location, maxDistance: 96 }).length, 1) ?? 1;
-      if (!have) spawnAllies(p, p.location);
-    }
-  }
-  for (const e of safe(() => dim.getEntities({ type: "spidey:echo_spider" }), []) ?? []) {
-    const v = safe(() => e.getProperty("spidey:variant")) ?? 0;
-    if (v < 2 && t % 20 === 0) {
-      if (allNear(dim, e.location, 96).some((x) => onFinale(x)) || !allyWanted.has(e.id)) allyWanted.set(e.id, t);
-      else if (t - (allyWanted.get(e.id) ?? t) > 400) {
-        particle(dim, "spidey:echo_arrive", V.add(e.location, { x: 0, y: 1, z: 0 }));
-        allyWanted.delete(e.id);
-        safe(() => e.remove());
-        continue;
-      }
-    }
-    const p = (safe(() => dim.getPlayers({ location: e.location, maxDistance: 96, closest: 1, excludeGameModes: ["Spectator"] }), []) ?? [])[0];
-    if (!p) {
-      safe(() => e.remove());
-      continue;
-    }
-    if (V.dist(e.location, p.location) > 18) {
-      const to = V.add(p.location, { x: rand(-2, 2), y: 0.5, z: rand(-2, 2) });
-      line(dim, "spidey:web_burst", e.location, to, 3, 6);
-      safe(() => e.teleport(to));
-    }
-    if ((allyNext.get(e.id) ?? 0) > t) continue;
-    const foes = (safe(() => dim.getEntities({ location: e.location, maxDistance: 20, families: ["spidey_villain"] }), []) ?? []).filter((x) => !x.hasTag(SUBDUED));
-    const f = foes[0];
-    if (!f) continue;
-    allyNext.set(e.id, t + 30 + Math.floor(rand(0, 20)));
-    safe(() => e.teleport(e.location, { facingLocation: center(f) }));
-    safe(() => e.setProperty("spidey:anim", A_AIM2));
-    system10.runTimeout(() => valid(e) && safe(() => e.setProperty("spidey:anim", 0)), 10);
-    flashLine(dim, 6, LINE_WEB, () => valid(e) && valid(f) ? { at: V.add(e.location, { x: 0, y: 1.3, z: 0 }), to: center(f) } : void 0, 2);
-    sound(dim, "spidey.thwip", e.location, 0.8, 1.1);
-    safe(() => f.applyDamage(5, { cause: EntityDamageCause4.entityAttack, damagingEntity: e }));
-    effect(f, "slowness", 30, 1, false);
-  }
-}
-var ENTRANCE = {
-  "spidey:doc_ock": "You're not from around here. Neither am I. Shall we?",
-  "spidey:sandman": "I don't want to fight you, kid. But I will.",
-  "spidey:electro": "Hey, Spider-Man. Remember me? No? You will.",
-  "spidey:lizard": "You can't cure what isn't broken, Peter!",
-  "spidey:goblin": "There you are! Two more spiders came to watch you lose!"
-};
-function spawnVillainFor(p, type, at2, place) {
-  const dim = p.dimension;
-  let e;
-  try {
-    e = dim.spawnEntity(type, at2);
-  } catch (err) {
-    console.warn(`[spidey] could not spawn ${type} at ${Math.floor(at2.x)} ${Math.floor(at2.y)} ${Math.floor(at2.z)}: ${err}`);
-    return;
-  }
-  safe(() => e.addTag("spidey_story"));
-  particle(dim, "spidey:echo_arrive", V.add(at2, { x: 0, y: 1, z: 0 }));
-  particle(dim, "spidey:shockwave", at2);
-  sound(dim, "spidey.rift", at2, 1.6, 0.8);
-  const b = brain3(e);
-  b.busyUntil = now() + 130;
-  b.quipAt = now() + 600;
-  b.hover = now() + 125;
-  b.home = at2;
-  safe(() => e.setDynamicProperty("spidey:home", at2));
-  effect(e, "slowness", 120, 255, false);
-  effect(e, "weakness", 120, 9, false);
-  safe(() => e.teleport(at2, { facingLocation: V.add(p.location, { x: 0, y: 1.6, z: 0 }) }));
-  system10.runTimeout(() => valid(e) && anim2(e, b, A_ROAR2, 40), 66);
-  const name = VILLAIN_NAMES[type] ?? "Villain";
-  const line2 = ENTRANCE[type] ?? "...";
-  const start = () => {
-    if (type === "spidey:goblin" && valid(p)) spawnAllies(p, p.location);
-    for (const q of allNear(dim, at2, 64)) {
-      safe(() => q.sendMessage(`\xA7c${name}:\xA7f "${line2}"`));
-      if (q.id !== p.id) title(q, `\xA7c\xA7l${name.toUpperCase()}`, `\xA77${place}`, 60);
-    }
-    for (const q of allNear(dim, at2, 64)) {
-      tell(q, "\xA77Bring them down to \xA7e12% health\xA77, then use an \xA7bEcho Cure\xA77 next to them to send them home.");
-    }
-  };
-  villainIntro(p, e, name, place, line2, start);
-}
-
-// src/landmarks.ts
-import {
-  BlockPermutation,
-  BlockVolume,
-  ItemStack as ItemStack5,
-  system as system11,
-  world as world5
-} from "@minecraft/server";
-
-// src/structgen.ts
-var SITE_NAMES = {
-  apartment: "Parker Apartments",
-  trainyard: "Train Yard",
-  quarry: "Sand Quarry",
-  powerstation: "Power Station",
-  sewerlab: "Sewer Lab",
-  tower: "Osborn Tower"
-};
-var VILLAIN_OF = {
-  apartment: "",
-  trainyard: "spidey:doc_ock",
-  quarry: "spidey:sandman",
-  powerstation: "spidey:electro",
-  sewerlab: "spidey:lizard",
-  tower: "spidey:goblin"
-};
-var A = "minecraft:air";
-var S = {
-  brick: "minecraft:brick_block",
-  sbrick: "minecraft:stone_bricks",
-  mossy: "minecraft:mossy_stone_bricks",
-  cracked: "minecraft:cracked_stone_bricks",
-  chisel: "minecraft:chiseled_stone_bricks",
-  smooth: "minecraft:smooth_stone",
-  andesite: "minecraft:polished_andesite",
-  stone: "minecraft:stone",
-  dirt: "minecraft:dirt",
-  grass: "minecraft:grass_block",
-  gravel: "minecraft:gravel",
-  pane: "minecraft:glass_pane",
-  glass: "minecraft:glass",
-  bars: "minecraft:iron_bars",
-  iron: "minecraft:iron_block",
-  oak: "minecraft:oak_planks",
-  spruce: "minecraft:spruce_planks",
-  dark: "minecraft:dark_oak_planks",
-  fence: "minecraft:spruce_fence",
-  log: "minecraft:stripped_spruce_log",
-  oakLog: "minecraft:oak_log",
-  leaves: "minecraft:oak_leaves[persistent_bit=true]",
-  lantern: "minecraft:lantern",
-  hang: "minecraft:lantern[hanging=true]",
-  wallPost: "minecraft:polished_blackstone_wall",
-  black: "minecraft:black_concrete",
-  gray: "minecraft:gray_concrete",
-  lgray: "minecraft:light_gray_concrete",
-  white: "minecraft:white_concrete",
-  red: "minecraft:red_concrete",
-  blue: "minecraft:blue_concrete",
-  yellow: "minecraft:yellow_concrete",
-  orange: "minecraft:orange_concrete",
-  green: "minecraft:green_concrete",
-  lime: "minecraft:lime_concrete",
-  redWool: "minecraft:red_wool",
-  blueWool: "minecraft:blue_wool",
-  whiteWool: "minecraft:white_wool",
-  grayWool: "minecraft:gray_wool",
-  shelf: "minecraft:bookshelf",
-  table: "minecraft:crafting_table",
-  furnace: "minecraft:furnace",
-  cauldron: "minecraft:cauldron",
-  brewing: "minecraft:brewing_stand",
-  barrelUp: "minecraft:barrel[facing_direction=1]",
-  seaLantern: "minecraft:sea_lantern",
-  shroom: "minecraft:shroomlight",
-  froglight: "minecraft:verdant_froglight",
-  lamp: "minecraft:redstone_lamp",
-  quartz: "minecraft:quartz_block",
-  qpillar: "minecraft:quartz_pillar",
-  smoothQuartz: "minecraft:smooth_quartz",
-  cyanGlass: "minecraft:cyan_stained_glass",
-  lgrayGlass: "minecraft:light_gray_stained_glass",
-  limeGlass: "minecraft:lime_stained_glass",
-  greenGlass: "minecraft:green_stained_glass",
-  grayGlass: "minecraft:gray_stained_glass",
-  water: "minecraft:water",
-  sand: "minecraft:sand",
-  sandstone: "minecraft:sandstone",
-  smoothSand: "minecraft:smooth_sandstone",
-  cutSand: "minecraft:cut_sandstone",
-  chiselSand: "minecraft:chiseled_sandstone",
-  copper: "minecraft:waxed_copper",
-  oxCopper: "minecraft:waxed_oxidized_copper",
-  rod: "minecraft:lightning_rod[facing_direction=1]",
-  endRod: "minecraft:end_rod[facing_direction=1]",
-  slime: "minecraft:slime",
-  moss: "minecraft:moss_block",
-  mossyCobble: "minecraft:mossy_cobblestone",
-  cobble: "minecraft:cobblestone",
-  hay: "minecraft:hay_block",
-  terracotta: "minecraft:orange_terracotta",
-  railX: "minecraft:rail[rail_direction=1]",
-  coal: "minecraft:coal_block",
-  deepTiles: "minecraft:deepslate_tiles",
-  polDeep: "minecraft:polished_deepslate",
-  blackstoneBricks: "minecraft:polished_blackstone_bricks",
-  pot: "minecraft:flower_pot"
-};
-function ladder(facing) {
-  return `minecraft:ladder[facing_direction=${facing}]`;
-}
-function chest(dir) {
-  return `minecraft:chest["minecraft:cardinal_direction"=${dir}]`;
-}
-function stairs(id, dir, upside = false) {
-  return `minecraft:${id}[weirdo_direction=${dir},upside_down_bit=${upside}]`;
-}
-function trapdoorFloor(id = "iron_trapdoor") {
-  return `minecraft:${id}[direction=0,open_bit=false,upside_down_bit=true]`;
-}
-function slab(id, top = false) {
-  return `minecraft:${id}["minecraft:vertical_half"=${top ? "top" : "bottom"}]`;
-}
-var Rng = class {
-  constructor(s) {
-    this.s = s;
-    this.s = Math.abs(s) % 2147483646 + 1;
-  }
-  next() {
-    this.s = this.s * 16807 % 2147483647;
-    return (this.s - 1) / 2147483646;
-  }
-  int(a, b) {
-    return a + Math.floor(this.next() * (b - a + 1));
-  }
-  pick(arr) {
-    return arr[Math.floor(this.next() * arr.length)];
-  }
-  chance(p) {
-    return this.next() < p;
-  }
-};
-function box(s, x0, y0, z0, x1, y1, z1, wall, inside = A) {
-  s.fill(x0, y0, z0, x1, y1, z1, wall);
-  if (x1 - x0 >= 2 && z1 - z0 >= 2 && y1 - y0 >= 2) s.fill(x0 + 1, y0 + 1, z0 + 1, x1 - 1, y1 - 1, z1 - 1, inside);
-}
-function streetLamp(s, x, y, z, h = 4) {
-  s.fill(x, y, z, x, y + h - 1, z, S.wallPost);
-  s.set(x, y + h, z, S.blackstoneBricks);
-  s.set(x, y + h - 1, z + 1, S.hang);
-  s.set(x, y + h, z + 1, S.blackstoneBricks);
-}
-function tree(s, x, y, z, h = 4, r = 2) {
-  s.fill(x - r, y + h - 1, z - r, x + r, y + h, z + r, S.leaves);
-  s.fill(x - 1, y + h + 1, z - 1, x + 1, y + h + 1, z + 1, S.leaves);
-  s.set(x, y + h + 2, z, S.leaves);
-  if (r >= 2) for (const [dx, dz] of [[-r, -r], [r, -r], [-r, r], [r, r]]) s.set(x + dx, y + h, z + dz, A);
-  s.fill(x, y, z, x, y + h, z, S.oakLog);
-}
-function parkedCar(s, x, y, z, color, alongX = true) {
-  const [lx, lz] = alongX ? [4, 1] : [1, 4];
-  s.fill(x, y, z, x + lx, y, z + lz, color);
-  s.fill(x + (alongX ? 1 : 0), y + 1, z + (alongX ? 0 : 1), x + lx - (alongX ? 1 : 0), y + 1, z + lz - (alongX ? 0 : 1), S.grayGlass);
-  s.set(x, y, z, S.black);
-  s.set(x + lx, y, z + lz, S.black);
-  s.set(x + (alongX ? lx : 0), y, z + (alongX ? 0 : lz), S.black);
-  s.set(x + (alongX ? 0 : lx), y, z + (alongX ? lz : 0), S.black);
-}
-var AP_W = 25;
-var AP_D = 22;
-function* apartment(s) {
-  s.fill(0, 0, 0, AP_W - 1, 0, AP_D - 1, S.smooth);
-  s.fill(0, 0, 0, AP_W - 1, 0, 1, S.gray);
-  s.fill(0, 0, 2, AP_W - 1, 0, 2, S.sbrick);
-  for (let x = 2; x < AP_W - 2; x += 6) s.set(x, 0, 0, S.yellow);
-  const x0 = 2, x1 = 22, z0 = 5, z1 = 18;
-  const FLOORS = 5, FH = 4;
-  const top = FLOORS * FH;
-  s.fill(x0, 1, z0, x1, top, z1, S.brick);
-  s.fill(x0 + 1, 1, z0 + 1, x1 - 1, top, z1 - 1, A);
-  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) s.fill(cx, 1, cz, cx, top, cz, S.sbrick);
-  for (let f = 1; f <= FLOORS; f++) {
-    const y = f * FH;
-    s.fill(x0, y, z0, x1, y, z0, S.sbrick);
-    s.fill(x0, y, z1, x1, y, z1, S.sbrick);
-    s.fill(x0, y, z0, x0, y, z1, S.sbrick);
-    s.fill(x1, y, z0, x1, y, z1, S.sbrick);
-    if (f < FLOORS) s.fill(x0 + 1, y, z0 + 1, x1 - 1, y, z1 - 1, S.oak);
-  }
-  s.fill(x0, top + 1, z0, x1, top + 1, z1, S.sbrick);
-  s.fill(x0 + 1, top + 1, z0 + 1, x1 - 1, top + 1, z1 - 1, S.polDeep);
-  s.fill(x0, top + 2, z0, x1, top + 2, z1, S.brick);
-  s.fill(x0 + 1, top + 2, z0 + 1, x1 - 1, top + 2, z1 - 1, A);
-  s.fill(x0 - 1, top, z0 - 1, x1 + 1, top, z0 - 1, slab("stone_brick_slab", true));
-  s.fill(x0 + 1, 0, z0 + 1, x1 - 1, 0, z1 - 1, S.andesite);
-  s.fill(11, 1, z0, 13, 3, z0, A);
-  s.fill(11, 1, z0, 11, 3, z0, S.pane);
-  s.fill(13, 1, z0, 13, 3, z0, S.pane);
-  s.fill(10, 4, z0 - 1, 14, 4, z0 - 1, slab("dark_oak_slab", false));
-  s.set(12, 3, z0 - 1, S.hang);
-  s.set(12, 0, z0 - 1, S.sbrick);
-  for (const wx of [4, 7, 17, 20]) s.fill(wx - 1, 1, z0, wx + 1, 3, z0, S.pane);
-  yield 0.15;
-  for (let f = 1; f < FLOORS; f++) {
-    const y = f * FH + 1;
-    for (let wx = x0 + 2; wx <= x1 - 2; wx += 3) {
-      for (const wz of [z0, z1]) {
-        s.fill(wx, y, wz, wx, y + 1, wz, S.pane);
-        s.set(wx, y + 2, wz, S.sbrick);
-      }
-      s.set(wx, y - 1, z0 - 1, slab("stone_brick_slab", true));
-    }
-    for (let wz = z0 + 3; wz <= z1 - 3; wz += 4) {
-      for (const wx of [x0, x1]) s.fill(wx, y, wz, wx, y + 1, wz, S.pane);
-    }
-  }
-  yield 0.3;
-  for (let f = 1; f <= FLOORS; f++) s.set(x0 + 1, f * FH, z1 - 1, A);
-  s.set(x0 + 1, top + 1, z1 - 1, trapdoorFloor("spruce_trapdoor"));
-  s.fill(x0 + 1, 1, z1 - 1, x0 + 1, top, z1 - 1, ladder(2));
-  for (let f = 1; f < FLOORS; f++) {
-    const y = f * FH + 1;
-    s.fill(12, y, z0 + 1, 12, y + 2, z1 - 4, S.white);
-    s.fill(x0 + 1, y, z1 - 4, x1 - 1, y + 2, z1 - 4, S.white);
-    s.fill(6, y, z1 - 4, 7, y + 1, z1 - 4, A);
-    s.fill(17, y, z1 - 4, 18, y + 1, z1 - 4, A);
-    s.set(12, y + 2, z1 - 2, S.hang);
-    s.set(7, y + 2, z0 + 4, S.hang);
-    s.set(17, y + 2, z0 + 4, S.hang);
-  }
-  yield 0.45;
-  const flat2 = (f, left, k) => {
-    const y = f * FH + 1;
-    const ax = left ? x0 + 1 : 13, bx = left ? 11 : x1 - 1;
-    s.fill(ax, y, z1 - 5, ax + 3, y, z1 - 5, S.dark);
-    s.set(ax, y, z1 - 5, S.furnace);
-    s.set(ax + 1, y, z1 - 5, S.cauldron);
-    s.fill(bx - 3, y, z0 + 1, bx - 1, y, z0 + 1, k % 2 ? S.grayWool : S.blueWool);
-    s.fill(ax + 3, y, z0 + 3, bx - 3, y, z0 + 5, k % 2 ? "minecraft:red_carpet" : "minecraft:light_gray_carpet");
-    s.set(bx - 1, y, z1 - 6, S.redWool.replace("red", k % 2 ? "cyan" : "brown"));
-    s.set(bx - 2, y, z1 - 6, S.whiteWool);
-    s.set(ax + 1, y, z0 + 1, S.pot);
-  };
-  for (const f of [1, 2, 4]) {
-    flat2(f, true, f);
-    flat2(f, false, f + 1);
-  }
-  {
-    const y = 3 * FH + 1;
-    flat2(3, true, 3);
-    s.fill(14, y, z0 + 1, 15, y, z0 + 1, S.redWool);
-    s.set(16, y, z0 + 1, S.whiteWool);
-    s.fill(13, y, z0 + 3, 17, y, z0 + 4, "minecraft:blue_carpet");
-    s.fill(19, y, z0 + 1, 21, y, z0 + 1, S.dark);
-    s.set(20, y + 1, z0 + 1, S.black);
-    s.set(21, y + 1, z0 + 1, S.lantern);
-    s.set(19, y + 1, z0 + 1, S.pot);
-    s.fill(x1 - 1, y, z0 + 3, x1 - 1, y + 2, z0 + 6, S.shelf);
-    s.set(14, y + 2, z0 + 1, S.red);
-    s.set(15, y + 2, z0 + 1, S.blue);
-    s.fill(17, y, z0, 17, y + 1, z0, A);
-    s.fill(13, y, z1 - 6, 14, y + 2, z1 - 6, S.spruce);
-    s.set(13, y, z1 - 5, chest("south"));
-    s.set(x1 - 1, y, z1 - 5, S.table);
-  }
-  yield 0.6;
-  const fx0 = 15, fx1 = 20, fz = z0 - 2;
-  for (let f = 1; f < FLOORS; f++) {
-    const y = f * FH;
-    s.fill(fx0, y, fz, fx1, y, fz + 1, trapdoorFloor());
-    s.fill(fx0, y + 1, fz, fx1, y + 1, fz, S.bars);
-    s.set(fx0, y + 1, fz + 1, S.bars);
-    s.set(fx1, y + 1, fz + 1, S.bars);
-  }
-  for (let f = 1; f < FLOORS - 1; f++) s.fill(fx1 - 1, f * FH + 1, fz + 1, fx1 - 1, (f + 1) * FH, fz + 1, ladder(2));
-  s.fill(fx0 + 1, 1, fz + 1, fx0 + 1, FH, fz + 1, ladder(2));
-  yield 0.7;
-  const tx = 7, tz = 12, ty = top + 2;
-  for (const [lx, lz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) s.fill(tx + lx, ty, tz + lz, tx + lx, ty + 3, tz + lz, S.fence);
-  s.fill(tx - 2, ty + 4, tz - 2, tx + 2, ty + 4, tz + 2, S.spruce);
-  for (let y = ty + 5; y <= ty + 9; y++) {
-    for (let dx = -3; dx <= 3; dx++) {
-      for (let dz = -3; dz <= 3; dz++) {
-        const r = Math.hypot(dx, dz);
-        if (r <= 3.2 && r > 2.2) s.set(tx + dx, y, tz + dz, y === ty + 7 ? S.log : S.spruce);
-      }
-    }
-  }
-  for (let k = 0; k < 3; k++) {
-    for (let dx = -3; dx <= 3; dx++) {
-      for (let dz = -3; dz <= 3; dz++) {
-        const r = Math.hypot(dx, dz);
-        if (r <= 3.2 - k * 1.2) s.set(tx + dx, ty + 10 + k, tz + dz, k === 2 ? S.spruce : S.dark);
-      }
-    }
-  }
-  s.fill(17, ty, 9, 18, ty + 1, 10, S.iron);
-  s.fill(20, ty, 15, 20, ty + 6, 15, S.bars);
-  s.set(20, ty + 7, 15, S.endRod);
-  s.set(15, ty, 15, S.barrelUp);
-  s.set(16, ty, 16, stairs("dark_oak_stairs", 1));
-  yield 0.85;
-  streetLamp(s, 1, 1, 3);
-  streetLamp(s, AP_W - 1, 1, 3);
-  for (const x of [6, 22]) {
-    s.fill(x - 1, 0, 3, x + 1, 0, 3, S.grass);
-    tree(s, x, 1, 3, 4, 1);
-  }
-  s.set(9, 1, 3, S.red);
-  s.set(9, 2, 3, slab("red_sandstone_slab"));
-  s.set(14, 1, 4, S.cauldron);
-  s.set(10, 1, 4, S.cauldron);
-  parkedCar(s, 13, 1, 0, S.yellow);
-  s.fill(4, 1, z1 + 1, 6, 2, z1 + 2, S.green);
-  s.fill(4, 3, z1 + 1, 6, 3, z1 + 2, slab("dark_oak_slab"));
-  s.fill(15, 1, z1, 16, 2, z1, A);
-  yield 1;
-}
-function apartmentInfo() {
-  return {
-    kind: "apartment",
-    name: SITE_NAMES.apartment,
-    w: AP_W,
-    d: AP_D,
-    h: 36,
-    below: 0,
-    arena: { x: 12, y: 1, z: 3 },
-    chests: [
-      { pos: { x: 13, y: 13, z: 13 }, table: "stash" }
-    ],
-    packs: [{ x: 15, y: 22, z: 15 }],
-    villain: ""
-  };
-}
-var TY_W = 44;
-var TY_D = 30;
-function subwayCar(s, x, y, z, len, wrecked = false) {
-  box(s, x, y, z, x + len - 1, y + 3, z + 3, S.lgray);
-  s.fill(x, y + 3, z, x + len - 1, y + 3, z + 3, S.iron);
-  s.fill(x, y + 1, z, x + len - 1, y + 1, z, S.red);
-  s.fill(x, y + 1, z + 3, x + len - 1, y + 1, z + 3, S.red);
-  for (let k = 2; k < len - 2; k += 3) {
-    s.fill(x + k, y + 2, z, x + k + 1, y + 2, z, S.grayGlass);
-    s.fill(x + k, y + 2, z + 3, x + k + 1, y + 2, z + 3, S.grayGlass);
-  }
-  s.fill(x + Math.floor(len / 2), y + 1, z, x + Math.floor(len / 2), y + 2, z, A);
-  s.set(x, y + 1, z + 1, S.seaLantern);
-  s.set(x, y + 1, z + 2, S.seaLantern);
-  s.fill(x + 1, y - 1, z, x + 2, y - 1, z, S.black);
-  s.fill(x + len - 3, y - 1, z, x + len - 2, y - 1, z, S.black);
-  s.fill(x + 1, y - 1, z + 3, x + 2, y - 1, z + 3, S.black);
-  s.fill(x + len - 3, y - 1, z + 3, x + len - 2, y - 1, z + 3, S.black);
-  if (wrecked) {
-    s.fill(x + len - 4, y + 2, z, x + len - 1, y + 3, z + 1, A);
-    s.set(x + len - 2, y + 1, z, S.coal);
-  }
-}
-function* trainyard(s) {
-  const r = new Rng(7);
-  s.fill(0, 0, 0, TY_W - 1, 0, TY_D - 1, S.gravel);
-  for (let x = 0; x < TY_W; x++) for (let z = 0; z < TY_D; z++) if (r.chance(0.12)) s.set(x, 0, z, S.andesite);
-  for (const tz of [5, 12, 22]) {
-    for (let x = 0; x < TY_W; x += 2) s.fill(x, 0, tz - 1, x, 0, tz + 1, S.spruce);
-    s.fill(0, 1, tz, TY_W - 1, 1, tz, S.railX);
-  }
-  yield 0.2;
-  subwayCar(s, 6, 2, 3, 13);
-  subwayCar(s, 20, 2, 3, 13);
-  s.fill(19, 2, 4, 19, 2, 5, S.black);
-  box(s, 24, 1, 19, 37, 4, 24, S.lgray);
-  s.fill(24, 2, 19, 37, 2, 19, S.red);
-  for (let k = 26; k < 36; k += 3) s.fill(k, 3, 24, k + 1, 3, 24, S.grayGlass);
-  s.fill(24, 3, 19, 27, 4, 22, A);
-  for (const [cx, cz] of [[38, 18], [39, 20], [38, 22], [40, 19]]) {
-    s.fill(cx, 1, cz, cx + 1, 2, cz + 1, S.log);
-  }
-  s.fill(39, 3, 19, 39, 3, 20, S.log);
-  yield 0.45;
-  s.fill(2, 0, 8, TY_W - 3, 1, 9, S.smooth);
-  s.fill(2, 1, 8, TY_W - 3, 1, 8, S.yellow);
-  for (let x = 4; x < TY_W - 3; x += 6) {
-    s.fill(x, 2, 9, x, 5, 9, S.blackstoneBricks);
-  }
-  s.fill(2, 6, 8, TY_W - 3, 6, 10, slab("blackstone_slab"));
-  for (let x = 4; x < TY_W - 3; x += 6) s.set(x, 5, 8, S.hang);
-  for (let x = 7; x < TY_W - 3; x += 12) s.set(x, 1, 10, stairs("stone_brick_stairs", 3));
-  yield 0.6;
-  box(s, 2, 1, 15, 7, 5, 19, S.brick);
-  s.fill(3, 5, 16, 6, 5, 18, S.dark);
-  s.fill(2, 1, 17, 2, 2, 17, A);
-  s.fill(4, 3, 15, 5, 3, 15, S.pane);
-  s.fill(7, 3, 16, 7, 3, 18, S.pane);
-  s.set(6, 1, 18, chest("west"));
-  s.set(3, 1, 18, S.table);
-  s.set(5, 4, 17, S.hang);
-  for (const sx of [12, 32]) {
-    s.fill(sx, 1, 15, sx, 5, 15, S.wallPost);
-    s.set(sx, 6, 15, S.red);
-    s.set(sx, 7, 15, S.lamp);
-  }
-  for (const [lx, lz] of [[1, 1], [TY_W - 2, 1], [1, TY_D - 2], [TY_W - 2, TY_D - 2]]) {
-    s.fill(lx, 1, lz, lx, 7, lz, S.bars);
-    s.fill(lx, 8, lz, lx, 8, lz, S.seaLantern);
-  }
-  for (const [bx, bz] of [[30, 15], [31, 15], [30, 16], [14, 26], [15, 27]]) s.set(bx, 1, bz, S.barrelUp);
-  s.set(10, 1, 27, S.coal);
-  s.fill(40, 1, 6, 40, 1, 12, S.wallPost.replace("polished_blackstone_wall", "cobblestone_wall"));
-  yield 1;
-}
-function trainyardInfo() {
-  return {
-    kind: "trainyard",
-    name: SITE_NAMES.trainyard,
-    w: TY_W,
-    d: TY_D,
-    h: 14,
-    below: 0,
-    arena: { x: 22, y: 1, z: 16 },
-    chests: [{ pos: { x: 6, y: 1, z: 18 }, table: "site" }],
-    packs: [{ x: 31, y: 1, z: 16 }],
-    villain: VILLAIN_OF.trainyard
-  };
-}
-var QY_W = 40;
-var QY_D = 40;
-function* quarry(s) {
-  const r = new Rng(11);
-  const cx = 20, cz = 20;
-  s.fill(0, 0, 0, QY_W - 1, 0, QY_D - 1, S.sand);
-  const dist = (x, z) => {
-    const m = Math.max(Math.abs(x - cx), Math.abs(z - cz));
-    return m * 0.6 + Math.hypot(x - cx, z - cz) * 0.4;
-  };
-  for (let k = 1; k <= 6; k++) {
-    const rad = 18 - k * 2;
-    for (let x = 0; x < QY_W; x++) {
-      for (let z = 0; z < QY_D; z++) {
-        const d = dist(x, z);
-        if (d > rad) continue;
-        s.fill(x, -k + 1, z, x, 0, z, A);
-        s.set(x, -k, z, d > rad - 1 ? S.cutSand : k % 2 ? S.smoothSand : S.sandstone);
-      }
-    }
-    yield k * 0.07;
-  }
-  for (let x = cx - 6; x <= cx + 6; x++) {
-    for (let z = cz - 6; z <= cz + 6; z++) s.set(x, -6, z, r.chance(0.2) ? S.terracotta : S.sand);
-  }
-  for (let n = 0; n < 9; n++) {
-    const a = n / 9 * Math.PI * 2;
-    const dx = Math.round(cx + Math.cos(a) * 17), dz = Math.round(cz + Math.sin(a) * 17);
-    const h = r.int(1, 2);
-    for (let y = 1; y <= h; y++) {
-      const rr = h - y + 1;
-      s.fill(dx - rr, y, dz - rr, dx + rr, y, dz + rr, S.sand);
-    }
-  }
-  yield 0.5;
-  const kx = 4, kz = 4;
-  for (let y = 1; y <= 22; y++) {
-    for (const [dx, dz] of [[0, 0], [2, 0], [0, 2], [2, 2]]) s.set(kx + dx, y, kz + dz, S.yellow);
-    if (y % 3 === 0) {
-      s.fill(kx, y, kz, kx + 2, y, kz, S.bars);
-      s.fill(kx, y, kz + 2, kx + 2, y, kz + 2, S.bars);
-    }
-  }
-  s.fill(kx - 1, 23, kz - 1, kx + 3, 24, kz + 3, S.yellow);
-  s.fill(kx, 25, kz + 1, kx + 1, 25, kz + 1, S.orange);
-  for (let k = 0; k < 18; k++) s.set(kx + 3 + k, 24, kz + 3 + k, S.yellow);
-  for (let k = 0; k < 3; k++) s.set(kx - 1 - k, 24, kz - 1 - k, S.yellow);
-  s.fill(0, 22, 0, 1, 23, 1, S.iron);
-  s.fill(21, 14, 21, 21, 23, 21, S.bars);
-  s.fill(20, 11, 20, 22, 13, 22, S.iron);
-  s.fill(21, 13, 21, 21, 13, 21, S.sand);
-  yield 0.7;
-  box(s, 30, 1, 2, 37, 4, 6, S.white);
-  s.fill(30, 4, 2, 37, 4, 6, S.gray);
-  s.fill(33, 1, 2, 33, 2, 2, A);
-  s.fill(35, 2, 2, 36, 2, 2, S.pane);
-  s.set(36, 1, 5, chest("west"));
-  s.set(31, 1, 5, S.table);
-  s.set(34, 3, 4, S.hang);
-  for (const [bx, bz] of [[3, 34], [4, 34], [3, 35], [36, 35]]) s.set(bx, 1, bz, S.hay);
-  s.set(5, 1, 35, S.barrelUp);
-  for (const [lx, lz] of [[1, 18], [38, 18], [18, 38]]) {
-    s.fill(lx, 1, lz, lx, 6, lz, S.wallPost);
-    s.set(lx, 7, lz, S.seaLantern);
-  }
-  yield 1;
-}
-function quarryInfo() {
-  return {
-    kind: "quarry",
-    name: SITE_NAMES.quarry,
-    w: QY_W,
-    d: QY_D,
-    h: 28,
-    below: 8,
-    arena: { x: 20, y: -5, z: 20 },
-    chests: [{ pos: { x: 36, y: 1, z: 5 }, table: "site" }],
-    packs: [{ x: 5, y: 1, z: 35 }],
-    villain: VILLAIN_OF.quarry
-  };
-}
-var PS_W = 38;
-var PS_D = 32;
-function transformer(s, x, z) {
-  s.fill(x, 1, z, x + 3, 3, z + 2, S.lgray);
-  s.fill(x, 2, z - 1, x + 3, 2, z - 1, S.iron);
-  for (let k = 0; k < 4; k++) s.set(x + k, 4, z + 1, k % 2 ? S.copper : S.oxCopper);
-  s.set(x, 5, z + 1, S.rod);
-  s.set(x + 3, 5, z + 1, S.rod);
-  s.fill(x + 1, 1, z + 3, x + 2, 1, z + 3, S.yellow);
-}
-function pylon(s, x, z, h) {
-  for (let y = 1; y <= h; y++) {
-    const w = y < h * 0.5 ? 1 : 0;
-    for (const [dx, dz] of [[-w, -w], [w, -w], [-w, w], [w, w]]) s.set(x + dx, y, z + dz, S.bars);
-  }
-  s.fill(x - 3, h, z, x + 3, h, z, S.iron);
-  s.set(x - 3, h - 1, z, S.endRod.replace("facing_direction=1", "facing_direction=0"));
-  s.set(x + 3, h - 1, z, S.endRod.replace("facing_direction=1", "facing_direction=0"));
-}
-function* powerstation(s) {
-  s.fill(0, 0, 0, PS_W - 1, 0, PS_D - 1, S.gravel);
-  s.fill(3, 0, 3, PS_W - 4, 0, PS_D - 4, S.lgray);
-  for (let x = 3; x <= PS_W - 4; x++) {
-    s.set(x, 0, 3, x % 2 ? S.yellow : S.black);
-    s.set(x, 0, PS_D - 4, x % 2 ? S.yellow : S.black);
-  }
-  for (let x = 1; x < PS_W - 1; x++) {
-    s.fill(x, 1, 1, x, 3, 1, S.bars);
-    s.fill(x, 1, PS_D - 2, x, 3, PS_D - 2, S.bars);
-  }
-  for (let z = 1; z < PS_D - 1; z++) {
-    s.fill(1, 1, z, 1, 3, z, S.bars);
-    s.fill(PS_W - 2, 1, z, PS_W - 2, 3, z, S.bars);
-  }
-  for (let x = 1; x < PS_W - 1; x += 6) s.fill(x, 1, 1, x, 4, 1, S.wallPost);
-  s.fill(17, 1, 1, 20, 3, 1, A);
-  yield 0.25;
-  for (const tx of [6, 12, 24, 30]) {
-    transformer(s, tx, 6);
-    transformer(s, tx, 22);
-  }
-  yield 0.5;
-  const cx = 19, cz = 15;
-  s.fill(cx - 2, 1, cz - 2, cx + 2, 1, cz + 2, S.copper);
-  s.fill(cx - 1, 2, cz - 1, cx + 1, 3, cz + 1, S.oxCopper);
-  s.fill(cx, 4, cz, cx, 9, cz, S.iron);
-  for (let y = 5; y <= 9; y += 2) {
-    s.set(cx - 1, y, cz, S.copper);
-    s.set(cx + 1, y, cz, S.copper);
-    s.set(cx, y, cz - 1, S.copper);
-    s.set(cx, y, cz + 1, S.copper);
-  }
-  s.fill(cx - 1, 10, cz - 1, cx + 1, 10, cz + 1, S.seaLantern);
-  s.set(cx, 11, cz, S.rod);
-  yield 0.65;
-  box(s, 26, 1, 12, 34, 6, 18, S.white);
-  s.fill(26, 6, 12, 34, 6, 18, S.gray);
-  s.fill(26, 1, 15, 26, 3, 15, A);
-  for (let z = 13; z <= 17; z += 2) s.set(34, 3, z, S.pane);
-  s.fill(28, 3, 12, 32, 3, 12, S.pane);
-  s.fill(29, 1, 17, 32, 1, 17, S.lamp);
-  s.fill(29, 2, 17, 32, 2, 17, S.grayGlass);
-  s.set(33, 1, 13, chest("west"));
-  s.set(30, 5, 15, S.hang);
-  pylon(s, 4, 15, 14);
-  pylon(s, 9, 28, 12);
-  for (const [lx, lz] of [[3, 3], [PS_W - 4, 3], [3, PS_D - 4], [PS_W - 4, PS_D - 4]]) {
-    s.fill(lx, 1, lz, lx, 5, lz, S.wallPost);
-    s.set(lx, 6, lz, S.seaLantern);
-  }
-  s.set(16, 2, 1, S.yellow);
-  s.set(21, 2, 1, S.yellow);
-  s.set(10, 1, 14, S.barrelUp);
-  yield 1;
-}
-function powerInfo() {
-  return {
-    kind: "powerstation",
-    name: SITE_NAMES.powerstation,
-    w: PS_W,
-    d: PS_D,
-    h: 18,
-    below: 0,
-    arena: { x: 18, y: 1, z: 11 },
-    chests: [{ pos: { x: 33, y: 1, z: 13 }, table: "site" }],
-    packs: [{ x: 10, y: 1, z: 14 }],
-    villain: VILLAIN_OF.powerstation
-  };
-}
-var SL_W = 30;
-var SL_D = 24;
-var SL_DEPTH = 14;
-function* sewerlab(s) {
-  const r = new Rng(23);
-  s.fill(1, 0, 1, 11, 0, 11, S.gray);
-  s.fill(2, 0, 2, 10, 0, 10, S.smooth);
-  streetLamp(s, 2, 1, 2, 4);
-  s.fill(9, 1, 9, 10, 2, 10, S.green);
-  s.set(10, 1, 2, S.cauldron);
-  box(s, 4, 0, 4, 8, 5, 8, S.brick);
-  s.fill(5, 5, 5, 7, 5, 7, S.sbrick);
-  s.fill(6, 1, 4, 6, 3, 4, A);
-  s.set(6, 4, 4, S.seaLantern);
-  s.set(6, 4, 6, S.hang);
-  const by = -SL_DEPTH;
-  yield 0.2;
-  const y0 = by - 1, y1 = by + 7;
-  s.fill(1, y0, 2, SL_W - 2, y1, SL_D - 3, S.sbrick);
-  s.fill(2, y0 + 1, 3, SL_W - 3, y1 - 1, SL_D - 4, A);
-  for (let x = 1; x < SL_W - 1; x++) for (let z = 2; z < SL_D - 2; z++) {
-    if (r.chance(0.18)) s.set(x, y0, z, S.mossy);
-    if (r.chance(0.08)) s.set(x, y1, z, S.cracked);
-  }
-  s.fill(5, y1, 5, 7, -1, 7, S.sbrick);
-  s.fill(6, y0 + 1, 5, 6, y1 - 1, 5, S.sbrick);
-  s.fill(6, y1, 6, 6, 0, 6, A);
-  s.fill(6, y0 + 1, 6, 6, 0, 6, ladder(3));
-  yield 0.45;
-  s.fill(2, y0, 11, SL_W - 3, y0, 13, S.sbrick);
-  s.fill(2, y0 - 1, 11, SL_W - 3, y0 - 1, 13, S.sbrick);
-  s.fill(2, y0, 11, SL_W - 3, y0, 13, S.water);
-  for (const bx of [9, 20]) s.fill(bx, y0 + 1, 11, bx + 1, y0 + 1, 13, slab("stone_brick_slab"));
-  for (let x = 4; x < SL_W - 3; x += 5) {
-    s.fill(x, y0 + 1, 3, x, y1 - 1, 3, S.chisel);
-    s.fill(x, y0 + 1, SL_D - 4, x, y1 - 1, SL_D - 4, S.chisel);
-    s.set(x, y1 - 1, 4, S.seaLantern);
-    s.set(x, y1 - 1, SL_D - 5, S.seaLantern);
-  }
-  yield 0.6;
-  for (const tx of [14, 18, 22]) {
-    s.fill(tx, y0 + 1, 16, tx + 1, y0 + 3, 17, S.greenGlass);
-    s.fill(tx, y0 + 1, 16, tx, y0 + 2, 16, S.slime);
-    s.fill(tx, y0 + 4, 16, tx + 1, y0 + 4, 17, S.iron);
-    s.set(tx, y0, 16, S.froglight);
-  }
-  s.fill(12, y0 + 1, 5, 24, y0 + 1, 5, S.dark);
-  for (let x = 13; x <= 23; x += 3) s.set(x, y0 + 2, 5, S.brewing);
-  s.set(16, y0 + 2, 5, S.cauldron);
-  s.fill(24, y0 + 1, 8, 26, y0 + 4, 9, S.bars);
-  s.set(25, y0 + 1, 8, A);
-  s.set(25, y0 + 1, 9, S.moss);
-  s.set(3, y0 + 1, 18, chest("east"));
-  s.set(3, y0 + 1, 16, S.table);
-  s.set(26, y0 + 1, 18, S.barrelUp);
-  for (let n = 0; n < 30; n++) {
-    const x = r.int(2, SL_W - 3), z = r.int(3, SL_D - 4);
-    if (z >= 11 && z <= 13) continue;
-    s.set(x, y0, z, r.chance(0.5) ? S.moss : S.mossyCobble);
-  }
-  yield 1;
-}
-function sewerInfo() {
-  const y = -SL_DEPTH;
-  return {
-    kind: "sewerlab",
-    name: SITE_NAMES.sewerlab,
-    w: SL_W,
-    d: SL_D,
-    h: 8,
-    below: SL_DEPTH + 3,
-    surface: [1, 1, 11, 11],
-    arena: { x: 16, y, z: 8 },
-    chests: [{ pos: { x: 3, y, z: 18 }, table: "site" }],
-    packs: [{ x: 26, y, z: 18 }],
-    villain: VILLAIN_OF.sewerlab
-  };
-}
-var OT_W = 36;
-var OT_D = 38;
-function* tower(s) {
-  s.fill(0, 0, 0, OT_W - 1, 0, OT_D - 1, S.andesite);
-  for (let x = 0; x < OT_W; x += 4) for (let z = 0; z < OT_D; z += 4) s.set(x, 0, z, S.smoothQuartz);
-  const fx = 18, fz = 10;
-  for (let x = fx - 4; x <= fx + 4; x++) {
-    for (let z = fz - 4; z <= fz + 4; z++) {
-      const d = Math.hypot(x - fx, z - fz);
-      if (d <= 4.4 && d > 3.4) s.set(x, 1, z, S.quartz);
-      else if (d <= 3.4) s.set(x, 0, z, S.water);
-    }
-  }
-  s.fill(fx, 1, fz, fx, 3, fz, S.qpillar);
-  s.set(fx, 4, fz, S.seaLantern);
-  for (const [tx, tz] of [[4, 4], [OT_W - 5, 4], [4, 15], [OT_W - 5, 15]]) {
-    s.fill(tx - 1, 1, tz - 1, tx + 1, 1, tz + 1, S.smoothQuartz);
-    s.set(tx, 1, tz, S.grass);
-    tree(s, tx, 2, tz, 4);
-  }
-  for (const lx of [9, 27]) streetLamp(s, lx, 1, 2, 5);
-  yield 0.15;
-  const x0 = 11, x1 = 25, z0 = 21, z1 = 35, H = 44;
-  s.fill(x0, 1, z0, x1, H, z1, S.cyanGlass);
-  s.fill(x0 + 1, 1, z0 + 1, x1 - 1, H, z1 - 1, A);
-  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) s.fill(cx, 1, cz, cx, H + 2, cz, S.qpillar);
-  for (let k = x0 + 4; k <= x1 - 4; k += 4) {
-    s.fill(k, 1, z0, k, H, z0, S.lgrayGlass);
-    s.fill(k, 1, z1, k, H, z1, S.lgrayGlass);
-  }
-  for (let y = 4; y <= H; y += 4) {
-    s.fill(x0, y, z0, x1, y, z1, S.smoothQuartz);
-    if (y < H) s.fill(x0 + 1, y, z0 + 1, x1 - 1, y, z1 - 1, S.quartz);
-    yield 0.15 + y / H * 0.5;
-  }
-  s.fill(16, 1, z0, 20, 3, z0, A);
-  s.fill(15, 1, z0 + 4, 21, 1, z0 + 4, S.smoothQuartz);
-  s.set(18, 2, z0 + 4, S.lime);
-  s.set(22, 1, z0 + 10, chest("west"));
-  s.fill(13, 1, z0 + 11, 13, 3, z0 + 11, S.qpillar);
-  s.set(13, 4, z0 + 11, S.green);
-  for (let y = 3; y < H; y += 4) s.set(18, y, 28, S.hang);
-  s.fill(x1 - 1, 1, z1, x1 - 1, H, z1, S.qpillar);
-  for (let y = 4; y <= H; y += 4) s.set(x1 - 1, y, z1 - 1, A);
-  s.fill(x1 - 1, 1, z1 - 1, x1 - 1, H, z1 - 1, ladder(2));
-  yield 0.75;
-  s.fill(x0 - 1, H + 1, z0 - 1, x1 + 1, H + 1, z1 + 1, S.smoothQuartz);
-  s.fill(x0, H + 2, z0, x1, H + 2, z1, S.limeGlass);
-  s.fill(x0 + 1, H + 2, z0 + 1, x1 - 1, H + 2, z1 - 1, A);
-  s.fill(x0 + 1, H + 1, z0 + 1, x1 - 1, H + 1, z1 - 1, S.gray);
-  s.set(x1 - 1, H + 1, z1 - 1, trapdoorFloor("spruce_trapdoor"));
-  const hx = 18, hz = 28;
-  s.fill(hx - 2, H + 1, hz - 3, hx - 2, H + 1, hz + 3, S.yellow);
-  s.fill(hx + 2, H + 1, hz - 3, hx + 2, H + 1, hz + 3, S.yellow);
-  s.fill(hx - 2, H + 1, hz, hx + 2, H + 1, hz, S.yellow);
-  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) s.set(cx, H + 3, cz, S.seaLantern);
-  for (let y = 6; y < H; y += 8) {
-    for (const [cx, cz] of [[x0 - 1, z0], [x1 + 1, z0], [x0 - 1, z1], [x1 + 1, z1]]) s.set(cx, y, cz, S.froglight);
-  }
-  s.set(30, 1, 30, S.barrelUp);
-  yield 1;
-}
-function towerInfo() {
-  return {
-    kind: "tower",
-    name: SITE_NAMES.tower,
-    w: OT_W,
-    d: OT_D,
-    h: 50,
-    below: 0,
-    arena: { x: 18, y: 1, z: 15 },
-    chests: [{ pos: { x: 22, y: 1, z: 31 }, table: "tower" }],
-    packs: [{ x: 30, y: 1, z: 30 }],
-    villain: VILLAIN_OF.tower
-  };
-}
-var GEN = {
-  apartment,
-  trainyard,
-  quarry,
-  powerstation,
-  sewerlab,
-  tower
-};
-var INFO = {
-  apartment: apartmentInfo,
-  trainyard: trainyardInfo,
-  quarry: quarryInfo,
-  powerstation: powerInfo,
-  sewerlab: sewerInfo,
-  tower: towerInfo
-};
-var SITE_KINDS = ["apartment", "trainyard", "quarry", "powerstation", "sewerlab", "tower"];
-function siteInfo(kind) {
-  return INFO[kind]();
-}
-function generateSite(kind, s) {
-  return GEN[kind](s);
-}
-
-// src/landmarks.ts
-var KEY2 = "spidey_sites";
-var store;
-function db() {
-  if (store) return store;
-  store = { sites: [], skip: [] };
-  try {
-    const raw = world5.getDynamicProperty(KEY2);
-    if (typeof raw === "string") {
-      const s = JSON.parse(raw);
-      store = { sites: Array.isArray(s.sites) ? s.sites : [], skip: Array.isArray(s.skip) ? s.skip : [] };
-    }
-  } catch {
-  }
-  return store;
-}
-function persist() {
-  const s = db();
-  if (s.skip.length > 1500) s.skip.splice(0, s.skip.length - 1500);
-  safe(() => world5.setDynamicProperty(KEY2, JSON.stringify(s)));
-}
-function allSites() {
-  return db().sites;
-}
-var ow = () => world5.getDimension("overworld");
-function siteCenter(s) {
-  const i = siteInfo(s.k);
-  return { x: s.x + i.w / 2, y: s.y + 1, z: s.z + i.d / 2 };
-}
-function siteArena(s) {
-  const a = siteInfo(s.k).arena;
-  return { x: s.x + a.x + 0.5, y: s.y + a.y, z: s.z + a.z + 0.5 };
-}
-function nearestSite(at2, kind, maxDist = 1e9) {
-  let best;
-  let bd = maxDist;
-  for (const s of db().sites) {
-    if (kind && s.k !== kind) continue;
-    const d = V.dist(siteCenter(s), at2);
-    if (d < bd) {
-      bd = d;
-      best = s;
-    }
-  }
-  return best;
-}
-var WorldStructSink = class {
-  constructor(dim, o) {
-    this.dim = dim;
-    this.o = o;
-    this.failures = 0;
-  }
-  perm(b) {
-    const k = b.indexOf("[");
-    if (k < 0) return b;
-    const id = b.slice(0, k);
-    const states3 = {};
-    for (const part of b.slice(k + 1, -1).split(",")) {
-      const [rk, rv] = part.split("=");
-      const key = rk.replace(/"/g, "").trim();
-      const v = rv.replace(/"/g, "").trim();
-      states3[key] = v === "true" ? true : v === "false" ? false : /^-?\d+$/.test(v) ? Number(v) : v;
-    }
-    try {
-      return BlockPermutation.resolve(id, states3);
-    } catch {
-      return id;
-    }
-  }
-  fill(x0, y0, z0, x1, y1, z1, block) {
-    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), az = Math.min(z0, z1), bz = Math.max(z0, z1);
-    const ay = Math.max(-63 - this.o.y, Math.min(y0, y1)), by = Math.min(318 - this.o.y, Math.max(y0, y1));
-    if (ay > by) return;
-    const b = this.perm(block);
-    const dx = bx - ax + 1, dz = bz - az + 1;
-    const layers = Math.max(1, Math.floor(32768 / (dx * dz)));
-    for (let y = ay; y <= by; y += layers) {
-      const yy = Math.min(by, y + layers - 1);
-      try {
-        this.dim.fillBlocks(
-          new BlockVolume(
-            { x: this.o.x + ax, y: this.o.y + y, z: this.o.z + az },
-            { x: this.o.x + bx, y: this.o.y + yy, z: this.o.z + bz }
-          ),
-          b,
-          { ignoreChunkBoundErrors: true }
-        );
-      } catch (e) {
-        if (++this.failures < 6) console.warn(`[spidey] site fill ${block} failed: ${e}`);
-      }
-    }
-  }
-  set(x, y, z, block) {
-    const b = this.perm(block);
-    const at2 = { x: this.o.x + x, y: this.o.y + y, z: this.o.z + z };
-    try {
-      if (typeof b === "string") this.dim.setBlockType(at2, b);
-      else this.dim.setBlockPermutation(at2, b);
-    } catch (e) {
-      if (++this.failures < 6) console.warn(`[spidey] site set ${block} failed: ${e}`);
-    }
-  }
-};
-var MADE = /cobblestone|stonebrick|stone_bricks|_wall$|trapdoor|button|lever|pressure_plate|redstone|repeater|hopper|farmland|grass_path|dirt_path|hay_block|polished|smooth_stone|scaffolding|enchanting|beacon|shulker|banner|stripped|glazed|flower_pot|frame|jukebox|noteblock|piston|observer|loom|stonecutter|grindstone|cauldron|brewing|end_rod|planks|glass|_bed$|^minecraft:bed|chest|barrel|door|torch|lantern|wool|concrete|_bricks|brick_block|crafting_table|furnace|fence|_slab|stairs|carpet|bookshelf|ladder|rail|sign|terracotta|quartz|bell|anvil|smoker|lectern|composter|campfire/;
-function surfaceOf(info) {
-  return info.surface ?? [0, 0, info.w - 1, info.d - 1];
-}
-function loaded(dim, x0, z0, x1, z1) {
-  for (let x = x0; x <= x1 + 15; x += 16) {
-    for (let z = z0; z <= z1 + 15; z += 16) {
-      if (!safe(() => dim.isChunkLoaded({ x: Math.min(x, x1), y: 64, z: Math.min(z, z1) }), false)) return false;
-    }
-  }
-  return true;
-}
-function nearHome(x, z) {
-  const ds = safe(() => world5.getDefaultSpawnLocation());
-  if (ds && Math.hypot(ds.x - x, ds.z - z) < 48) return true;
-  return world5.getAllPlayers().some((p) => {
-    const sp = safe(() => p.getSpawnPoint());
-    return !!sp && sp.dimension.id === "minecraft:overworld" && Math.hypot(sp.x - x, sp.z - z) < 48;
-  });
-}
-function survey(dim, x, z, info, relaxed = false) {
-  const [sx0, sz0, sx1, sz1] = surfaceOf(info);
-  const pts = [[(sx0 + sx1) / 2, (sz0 + sz1) / 2], [sx0, sz0], [sx1, sz0], [sx0, sz1], [sx1, sz1]];
-  const hs = [];
-  for (const [px, pz] of pts) {
-    const top = safe(() => dim.getTopmostBlock({ x: x + Math.floor(px), z: z + Math.floor(pz) }));
-    if (!top || top.location.y > 300) return { ok: false, y: 0, why: "unloaded" };
-    if (!relaxed && (top.isLiquid || top.typeId.includes("ice"))) return { ok: false, y: 0, why: "water" };
-    let y = top.location.y;
-    for (let k = 0; k < 24; k++) {
-      const b = safe(() => dim.getBlock({ x: top.location.x, y, z: top.location.z }));
-      const id = b?.typeId ?? "";
-      if (/leaves|log|vine|air|grass$|short_grass|tall_grass|fern|flower|bush|snow_layer|azalea|mangrove_roots/.test(id) || id === "") y--;
-      else break;
-    }
-    hs.push(y);
-  }
-  const cy = relaxed ? [...hs].sort((a, b) => a - b)[2] : hs[0];
-  if (Math.max(...hs) - Math.min(...hs) > (relaxed ? 40 : 10)) return { ok: false, y: cy, why: "steep" };
-  for (let px = sx0; px <= sx1; px += 2) {
-    for (let pz = sz0; pz <= sz1; pz += 2) {
-      for (let dy = -1; dy <= 13; dy += 2) {
-        const id = safe(() => dim.getBlock({ x: x + px, y: cy + dy, z: z + pz }))?.typeId ?? "";
-        if (MADE.test(id)) return { ok: false, y: cy, why: "built" };
-      }
-    }
-  }
-  return { ok: true, y: cy };
-}
-var building = /* @__PURE__ */ new Set();
-function liftFor(info, ground) {
-  return Math.max(0, -62 + info.below - ground);
-}
-function build(dim, kind, x, ground, z, then, redo) {
-  const key = `${kind}@${x},${z}`;
-  if (building.has(key)) return;
-  building.add(key);
-  const info = siteInfo(kind);
-  const lift = redo ? redo.lift ?? 0 : liftFor(info, ground);
-  const y = redo ? redo.y : ground + lift;
-  const site = redo ?? { k: kind, x, y, z, done: false, ...lift ? { lift } : {} };
-  if (!redo) db().sites.push(site);
-  persist();
-  system11.runJob((function* () {
-    const sink = new WorldStructSink(dim, { x, y, z });
-    const [sx0, sz0, sx1, sz1] = surfaceOf(info);
-    for (let yy = 1; yy <= info.h; yy += 4) {
-      sink.fill(sx0, yy, sz0, sx1, Math.min(info.h, yy + 3), sz1, "minecraft:air");
-      yield;
-    }
-    for (let k = 1; k <= lift; k++) {
-      sink.fill(sx0 - k, -k, sz0 - k, sx1 + k, -k, sz1 + k, "minecraft:grass_block");
-      if (k % 4 === 0) yield;
-    }
-    sink.fill(sx0, -3, sz0, sx1, -1, sz1, "minecraft:stone");
-    sink.fill(sx0, 0, sz0, sx1, 0, sz1, "minecraft:grass_block");
-    for (const [px, pz] of [[sx0, sz0], [sx1 - 1, sz0], [sx0, sz1 - 1], [sx1 - 1, sz1 - 1]]) {
-      const under = safe(() => dim.getBlock({ x: x + px, y: y - 4, z: z + pz }));
-      if (under?.isLiquid || under?.isAir) sink.fill(px, -18, pz, px + 1, -4, pz + 1, "minecraft:stone");
-    }
-    yield;
-    for (const _ of generateSite(kind, sink)) yield;
-    const loot = stock(dim, site, info);
-    site.done = true;
-    persist();
-    building.delete(key);
-    console.warn(`[spidey] built ${kind} at ${x} ${y} ${z} (${sink.failures} failures, ${loot})`);
-    then?.(site);
-  })());
-}
-function finishSites() {
-  if (building.size) return;
-  const dim = ow();
-  for (const s of db().sites) {
-    if (s.done !== false) continue;
-    const info = siteInfo(s.k);
-    if (!world5.getAllPlayers().some((p) => p.dimension.id === dim.id && Math.hypot(p.location.x - s.x, p.location.z - s.z) < 120)) continue;
-    if (!loaded(dim, s.x, s.z, s.x + info.w - 1, s.z + info.d - 1)) continue;
-    build(dim, s.k, s.x, s.y, s.z, void 0, s);
-    return;
-  }
-}
-var LOOT = {
-  stash: [
-    ["spidey:suit_token", 4, 5],
-    ["spidey:cure_kit", 2, 2],
-    ["spidey:spider_dna", 3, 5],
-    ["spidey:web_fluid", 8, 12],
-    ["spidey:hormone_suppressant", 1, 1],
-    ["spidey:wheat_cakes", 3, 5],
-    ["minecraft:golden_apple", 1, 2],
-    ["minecraft:iron_ingot", 4, 8]
-  ],
-  site: [
-    ["spidey:suit_token", 2, 3],
-    ["spidey:cure_kit", 1, 1],
-    ["spidey:spider_dna", 1, 3],
-    ["spidey:web_fluid", 4, 8],
-    ["minecraft:iron_ingot", 3, 7],
-    ["minecraft:gold_ingot", 1, 4],
-    ["minecraft:cooked_beef", 4, 8],
-    ["minecraft:ender_pearl", 1, 2],
-    ["minecraft:redstone", 4, 10]
-  ],
-  tower: [
-    ["spidey:goblin_tech", 2, 2],
-    ["spidey:suit_token", 3, 4],
-    ["spidey:cure_kit", 1, 2],
-    ["minecraft:diamond", 1, 3],
-    ["minecraft:golden_carrot", 4, 8],
-    ["minecraft:emerald", 2, 5]
-  ]
-};
-function rint(a, b) {
-  return a + Math.floor(Math.random() * (b - a + 1));
-}
-function fillChest(dim, at2, table) {
-  const inv = safe(() => dim.getBlock(at2)?.getComponent("minecraft:inventory"))?.container;
-  if (!inv) return false;
-  let slot = 0;
-  for (const [id, a, b] of LOOT[table] ?? LOOT.site) {
-    const n = rint(a, b);
-    if (n <= 0) continue;
-    safe(() => inv.setItem(slot, new ItemStack5(id, n)));
-    slot += rint(1, 3);
-    if (slot >= inv.size) break;
-  }
-  return true;
-}
-function stock(dim, s, info) {
-  let chests = 0, packs = 0;
-  for (const c of info.chests) if (fillChest(dim, { x: s.x + c.pos.x, y: s.y + c.pos.y, z: s.z + c.pos.z }, c.table)) chests++;
-  for (const p of info.packs) {
-    const at2 = { x: s.x + p.x, y: s.y + p.y, z: s.z + p.z };
-    safe(() => dim.setBlockPermutation(at2, BlockPermutation.resolve("minecraft:barrel", { facing_direction: 1 })));
-    const inv = safe(() => dim.getBlock(at2)?.getComponent("minecraft:inventory"))?.container;
-    try {
-      if (inv) {
-        inv.setItem(4, new ItemStack5("spidey:backpack", 1));
-        packs++;
-      }
-    } catch {
-    }
-  }
-  return `chests ${chests}/${info.chests.length}, backpacks ${packs}/${info.packs.length}`;
-}
-var CELL = 288;
-var WEIGHTS = [
-  ["apartment", 0.4],
-  ["trainyard", 0.12],
-  ["quarry", 0.12],
-  ["powerstation", 0.12],
-  ["sewerlab", 0.12],
-  ["tower", 0.12]
-];
-function hash(x, z, s) {
-  let n = x * 374761393 + z * 668265263 + s * 1442695041 | 0;
-  n = Math.imul(n ^ n >>> 13, 1274126177);
-  n = n ^ n >>> 16;
-  return (n >>> 0) / 4294967295;
-}
-function cellPlan(cx, cz) {
-  if (hash(cx, cz, 1) > 0.5) return void 0;
-  let r = hash(cx, cz, 2);
-  let kind = "apartment";
-  for (const [k, w] of WEIGHTS) {
-    if (r < w) {
-      kind = k;
-      break;
-    }
-    r -= w;
-  }
-  const info = siteInfo(kind);
-  const x = cx * CELL + 40 + Math.floor(hash(cx, cz, 3) * (CELL - 80 - info.w));
-  const z = cz * CELL + 40 + Math.floor(hash(cx, cz, 4) * (CELL - 80 - info.d));
-  return { kind, x, z };
-}
-function tooClose(x, z, minD) {
-  return db().sites.some((s) => Math.hypot(s.x - x, s.z - z) < minD);
-}
-function tryNatural(p) {
-  const dim = p.dimension;
-  const cx0 = Math.floor(p.location.x / CELL), cz0 = Math.floor(p.location.z / CELL);
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dz = -1; dz <= 1; dz++) {
-      const cx = cx0 + dx, cz = cz0 + dz;
-      const key = `${cx},${cz}`;
-      if (db().skip.includes(key)) continue;
-      const plan = cellPlan(cx, cz);
-      if (!plan) {
-        db().skip.push(key);
-        continue;
-      }
-      const info = siteInfo(plan.kind);
-      const c = { x: plan.x + info.w / 2, z: plan.z + info.d / 2 };
-      const dist = Math.hypot(c.x - p.location.x, c.z - p.location.z);
-      if (dist > 100 || dist < Math.max(info.w, info.d) / 2 + 14) continue;
-      if (Math.hypot(plan.x, plan.z) < 96) {
-        db().skip.push(key);
-        continue;
-      }
-      if (db().sites.some((s) => s.x === plan.x && s.z === plan.z) || tooClose(plan.x, plan.z, 100)) {
-        db().skip.push(key);
-        continue;
-      }
-      if (!loaded(dim, plan.x, plan.z, plan.x + info.w - 1, plan.z + info.d - 1)) continue;
-      const sv = survey(dim, plan.x, plan.z, info);
-      db().skip.push(key);
-      if (!sv.ok || nearHome(plan.x, plan.z)) {
-        persist();
-        continue;
-      }
-      build(dim, plan.kind, plan.x, sv.y, plan.z);
-      return;
-    }
-  }
-}
-var pendingSites = /* @__PURE__ */ new Map();
-var scanAgain = /* @__PURE__ */ new Map();
-var areaN = 0;
-function ensureSite(p, kind) {
-  const have = nearestSite(p.location, kind, 900);
-  if (have) return have;
-  if (!pendingSites.has(kind) && system11.currentTick >= (scanAgain.get(kind) ?? 0)) {
-    pendingSites.set(kind, { kind, pid: p.id, tries: 0, seen: system11.currentTick });
-    tell(p, `\xA7bSpider-OS:\xA7f scanning for the ${SITE_NAMES[kind]}...`);
-  }
-  return void 0;
-}
-function tickPending() {
-  const dim = ow();
-  for (const pd of pendingSites.values()) {
-    const p = world5.getAllPlayers().find((x) => x.id === pd.pid && x.dimension.id === "minecraft:overworld");
-    if (!p) {
-      if (system11.currentTick - pd.seen > 600) {
-        if (pd.cand) cmd(dim, `tickingarea remove ${pd.cand.area}`);
-        pendingSites.delete(pd.kind);
-      }
-      continue;
-    }
-    pd.seen = system11.currentTick;
-    const info = siteInfo(pd.kind);
-    if (!pd.cand) {
-      if (pd.tries++ > 26) {
-        pendingSites.delete(pd.kind);
-        scanAgain.set(pd.kind, system11.currentTick + 1200);
-        tell(p, `\xA77Spider-OS found no free ground for the ${SITE_NAMES[pd.kind]}. \xA7fHead away from your builds: it scans again in a minute.`);
-        continue;
-      }
-      const look = p.getViewDirection();
-      const yaw = Math.atan2(look.z, look.x) + (Math.random() - 0.5) * 2.2;
-      const r = 70 + Math.random() * (40 + pd.tries * 3);
-      const x = Math.floor(p.location.x + Math.cos(yaw) * r - info.w / 2);
-      const z = Math.floor(p.location.z + Math.sin(yaw) * r - info.d / 2);
-      if (tooClose(x, z, 80) || nearHome(x, z)) continue;
-      const area = `spidey_site_${areaN++ % 4}`;
-      cmd(dim, `tickingarea remove ${area}`);
-      cmd(dim, `tickingarea add ${x - 16} 64 ${z - 16} ${x + info.w + 15} 64 ${z + info.d + 15} ${area} true`);
-      pd.cand = { x, z, area, since: system11.currentTick };
-      continue;
-    }
-    const c = pd.cand;
-    const ready4 = loaded(dim, c.x, c.z, c.x + info.w - 1, c.z + info.d - 1);
-    if (!ready4 && system11.currentTick - c.since < 400) continue;
-    const sv = ready4 ? survey(dim, c.x, c.z, info, pd.tries > 9) : { ok: false, y: 0, why: "unloaded" };
-    if (!sv.ok) {
-      cmd(dim, `tickingarea remove ${c.area}`);
-      pd.cand = void 0;
-      continue;
-    }
-    pendingSites.delete(pd.kind);
-    build(dim, pd.kind, c.x, sv.y, c.z, (s) => {
-      system11.runTimeout(() => cmd(dim, `tickingarea remove ${c.area}`), 40);
-      const c2 = siteCenter(s);
-      for (const pl of world5.getAllPlayers()) {
-        if (pl.dimension.id !== "minecraft:overworld") continue;
-        tell(pl, `\xA7bSpider-OS:\xA7f found the \xA7e${SITE_NAMES[s.k]}\xA7f, ${Math.round(V.dist(pl.location, c2))} blocks ${dirWord(pl, c2)}. \xA77Follow the \u27A4 on the sidebar.`);
-      }
-    });
-  }
-}
-var OBJ_SITE = {
-  site_apartment: "apartment",
-  cure_doc_ock: "trainyard",
-  cure_sandman: "quarry",
-  cure_electro: "powerstation",
-  cure_lizard: "sewerlab",
-  cure_goblin: "tower"
-};
-function navTarget(p, objKind) {
-  if (!objKind) return void 0;
-  const k = OBJ_SITE[objKind];
-  if (!k || p.dimension.id !== "minecraft:overworld") return void 0;
-  const s = nearestSite(p.location, k, 2e3);
-  if (!s) return void 0;
-  return { name: SITE_NAMES[k], at: k === "apartment" ? siteCenter(s) : siteArena(s) };
-}
-function dirWord(p, at2) {
-  const a = Math.atan2(at2.z - p.location.z, at2.x - p.location.x) * 180 / Math.PI;
-  const names = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
-  return names[(Math.round(a / 45) % 8 + 8) % 8];
-}
-var spawnVillain;
-var currentObjKind = () => void 0;
-function hookLandmarks(objKind, spawner) {
-  currentObjKind = objKind;
-  spawnVillain = spawner;
-}
-var lastSpawn = /* @__PURE__ */ new Map();
-function storyTick(p) {
-  const ok = currentObjKind(p);
-  if (!ok) return;
-  const k = OBJ_SITE[ok];
-  if (!k || p.dimension.id !== "minecraft:overworld") return;
-  const s = nearestSite(p.location, k, 900) ?? ensureSite(p, k);
-  if (!s) return;
-  if (k === "apartment") {
-    if (V.dist(p.location, siteCenter(s)) < 18) progress(p, "site_apartment");
-    return;
-  }
-  const arena2 = siteArena(s);
-  if (V.dist(p.location, arena2) > 34) return;
-  const info = siteInfo(k);
-  const there = safe(() => ow().getEntities({ type: info.villain, location: arena2, maxDistance: 96 }), []) ?? [];
-  if (there.length) return;
-  const key = `${k}@${s.x},${s.z}`;
-  if (system11.currentTick - (lastSpawn.get(key) ?? -9999) < 200) return;
-  lastSpawn.set(key, system11.currentTick);
-  spawnVillain?.(p, info.villain, arena2, SITE_NAMES[k]);
-}
-var PACK_LORE = [
-  "A crumpled photo booth strip: two teenagers pulling faces, one wearing a lab badge.",
-  "A notebook full of web-fluid formulas. Half are crossed out. One is circled three times.",
-  "A camera with a cracked lens. The last photo is a blurry red-and-blue shape on a rooftop.",
-  'A science fair ribbon, second place, and a note: "next year, first."',
-  "A pizza delivery cap with a hole burned through the top.",
-  "Mechanical web-shooter blueprints, drawn on the back of a library card.",
-  "A tiny jar of homemade adhesive. It is still sticky after all these years.",
-  'A ticket stub from a school dance, with "sorry I left early" written on the back.',
-  "A spare mask, hand-stitched, with uneven eyes.",
-  "A watch that is stuck at the moment two universes touched."
-];
-function openBackpack(p) {
-  if (!takeItem(p, "spidey:backpack", 1)) return;
-  const d = data(p);
-  const n = (d.packs ?? 0) + 1;
-  d.packs = n;
-  save(p);
-  psound(p, "random.chestopen", 1, 1.2);
-  particle(p.dimension, "spidey:gold", p.location);
-  giveItems(p, "spidey:suit_token", 1 + (n % 3 === 0 ? 1 : 0));
-  giveItems(p, pick(["spidey:spider_dna", "spidey:web_fluid", "spidey:wheat_cakes"]), 2);
-  addXp(p, 60, "Backpack");
-  title(p, `\xA76\xA7lBACKPACK ${n}`, "\xA77Something from another life", 60);
-  tell(p, `\xA76Backpack ${n}:\xA7f ${PACK_LORE[(n - 1) % PACK_LORE.length]} \xA77(+Suit Token, +60 XP)`);
-  progress(p, "backpack");
-}
-var lastNatural = /* @__PURE__ */ new Map();
-function tickLandmarks() {
-  const t = system11.currentTick;
-  if (t % 20 === 0) safe(tickPending);
-  if (t % 100 === 0) safe(finishSites);
-  for (const p of world5.getAllPlayers()) {
-    if (p.dimension.id !== "minecraft:overworld") continue;
-    try {
-      if (t % 20 === 0) storyTick(p);
-      if (t - (lastNatural.get(p.id) ?? 0) >= 60 && data(p).settings.landmarks !== false) {
-        lastNatural.set(p.id, t);
-        if (!building.size) tryNatural(p);
-      }
-    } catch (e) {
-      console.warn(`[spidey] landmarks: ${e}`);
-    }
-  }
-}
-function buildHere(p, kind) {
-  const info = siteInfo(kind);
-  const look = p.getViewDirection();
-  const x = Math.floor(p.location.x + look.x * (info.w / 2 + 8) - info.w / 2);
-  const z = Math.floor(p.location.z + look.z * (info.d / 2 + 8) - info.d / 2);
-  const dim = p.dimension;
-  const area = `spidey_site_${areaN++ % 4}`;
-  cmd(dim, `tickingarea remove ${area}`);
-  cmd(dim, `tickingarea add ${x} 64 ${z} ${x + info.w - 1} 64 ${z + info.d - 1} ${area} true`);
-  let tries = 0;
-  const job2 = system11.runInterval(() => {
-    tries++;
-    if (!loaded(dim, x, z, x + info.w - 1, z + info.d - 1) && tries < 30) return;
-    system11.clearRun(job2);
-    const sv = survey(dim, x, z, { ...info, surface: [Math.floor(info.w / 2), Math.floor(info.d / 2), Math.floor(info.w / 2), Math.floor(info.d / 2)] });
-    if (sv.why === "unloaded") {
-      cmd(dim, `tickingarea remove ${area}`);
-      tell(p, "\xA7cThat ground never loaded. Try again.");
-      return;
-    }
-    build(dim, kind, x, sv.y, z, () => {
-      system11.runTimeout(() => cmd(dim, `tickingarea remove ${area}`), 40);
-      if (p.isValid) tell(p, `\xA7aBuilt the ${SITE_NAMES[kind]}.`);
-    });
-    sound(dim, "spidey.chapter", p.location, 1, 1);
-  }, 10);
-}
-function clearSites() {
-  store = { sites: [], skip: [] };
-  persist();
-}
-
-// src/buffs.ts
-import { system as system12 } from "@minecraft/server";
-var rageUntil = /* @__PURE__ */ new Map();
-var instinctUntil = /* @__PURE__ */ new Map();
-var overdriveUntil = /* @__PURE__ */ new Map();
-function raging(p) {
-  return (rageUntil.get(p.id) ?? 0) > system12.currentTick;
-}
-function damageMult(p, d, target) {
-  let m = 1;
-  if (hasMod(d, "heavy")) m *= 1.2;
-  if (hasMod(d, "air") && !p.isOnGround) m *= 1.3;
-  if (raging(p)) m *= 1.5;
-  if ((overdriveUntil.get(p.id) ?? 0) > system12.currentTick) m *= 1.5;
-  if (target && (target.typeId === "spidey:venom" || target.typeId === "spidey:symbiote") && antiVenomOn(p)) m *= 2;
-  return m;
-}
-function antiVenomOn(p) {
-  return worn(p).full === "antivenom";
-}
-function dropBuffs(id) {
-  rageUntil.delete(id);
-  instinctUntil.delete(id);
-  overdriveUntil.delete(id);
-}
-
-// src/combat.ts
-import { EntityDamageCause as EntityDamageCause5, system as system13 } from "@minecraft/server";
-var combos = /* @__PURE__ */ new Map();
-var comboWindow = (d) => hasSkill(d, "combo_master") ? 54 : 36;
-function comboCount(p) {
-  const c = combos.get(p.id);
-  if (!c) return 0;
-  return system13.currentTick - c.last > comboWindow(data(p)) ? 0 : c.n;
-}
-var GROUND = ["jab", "hook", "kick", "jab", "spin_kick", "uppercut"];
-var AIR = ["kick", "spin_kick", "hook", "kick"];
-function symbiote2(p, d) {
-  return symActive(p, d);
-}
-function hpOf(e) {
-  const h = safe(() => e.getComponent("minecraft:health"));
-  return h ? { cur: h.currentValue, max: h.effectiveMax } : void 0;
-}
-function isBoss2(e) {
-  return safe(() => e.matches({ families: ["spidey_boss"] }), false) === true || e.typeId === "spidey:venom";
-}
-function popup(e, amount, color = "\xA7f") {
-  const dim = safe(() => e.dimension);
-  const at2 = safe(() => e.location);
-  if (!dim || !at2) return;
-  const h = safe(() => e.getComponent("minecraft:collision_box"));
-  void h;
-  const start = V.add(at2, { x: rand(-0.4, 0.4), y: 2.1, z: rand(-0.4, 0.4) });
-  const tag = safe(() => dim.spawnEntity("spidey:popup", start));
-  if (!tag) return;
-  safe(() => tag.nameTag = `${color}\xA7l${amount >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10}`);
-  let t = 0;
-  const id = system13.runInterval(() => {
-    t++;
-    if (!valid(tag) || t > 14) {
-      system13.clearRun(id);
-      if (valid(tag)) safe(() => tag.remove());
-      return;
-    }
-    safe(() => tag.teleport(V.add(start, { x: 0, y: t * 0.06, z: 0 })));
-  }, 1);
-}
-function hurt2(p, e, amount, color = "\xA7e") {
-  if (amount <= 0) return;
-  const ok = safe(() => e.applyDamage(amount, { cause: EntityDamageCause5.entityAttack, damagingEntity: p }), false);
-  if (ok) popup(e, amount, color);
-}
-function hurtLater(p, e, amount, ticks = 10, color = "\xA7e") {
-  system13.runTimeout(() => {
-    if (valid(e) && valid(p)) hurt2(p, e, amount, color);
-  }, ticks);
-}
-function knock2(e, dir, h, v) {
-  system13.run(() => {
-    if (valid(e)) safe(() => e.applyKnockback({ x: dir.x * h, z: dir.z * h }, v));
-  });
-}
-function heavyImpact(p, target, at2, sym, launch, shake2 = 0.22) {
-  particle(p.dimension, "spidey:impact_flash", at2);
-  particle(p.dimension, sym ? "spidey:hit_spark_dark" : "spidey:hit_spark", at2);
-  particle(p.dimension, sym ? "spidey:shockwave_dark" : "spidey:shockwave", target.location);
-  sound(p.dimension, "spidey.heavy_impact", at2, 1, rand(1, 1.25));
-  safe(() => cmd(p, `camerashake add @s ${shake2} 0.14 positional`));
-  if (valid(target)) {
-    safe(() => target.clearVelocity());
-    effect(target, "slowness", 3, 9);
-  }
-  system13.runTimeout(launch, 2);
-}
-function onMeleeHit(p, target, o = {}) {
-  const d = data(p);
-  if (!d.powers || !valid(target) || !isShootable(target)) return;
-  const s = state(p);
-  const now3 = system13.currentTick;
-  let c = combos.get(p.id);
-  if (!c || now3 - c.last > comboWindow(d)) c = { n: 0, last: now3 };
-  c.n++;
-  c.last = now3;
-  c.target = target.id;
-  combos.set(p.id, c);
-  const sym = symbiote2(p, d);
-  const counter = now3 <= s.counterUntil;
-  if (counter) s.counterUntil = 0;
-  const bonus = meleeBonus(d, sym) * damageMult(p, d, target) * (counter ? 1.6 : 1);
-  const kbScale = knockScale(d, sym);
-  const dir = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
-  const hp = hpOf(target);
-  const boss = isBoss2(target);
-  const spark = sym ? "spidey:hit_spark_dark" : "spidey:hit_spark";
-  const hitAt = V.add(target.location, { x: 0, y: 1.1, z: 0 });
-  const color = sym ? "\xA75" : "\xA7e";
-  const deal = (mult, delay = 10) => {
-    const amount = bonus * mult * (o.strike ? 2 : 1) + (o.ability ? 1 : 0) + (o.strike ? 2 : 0);
-    if (o.ability) hurt2(p, target, amount, color);
-    else hurtLater(p, target, amount, delay, color);
-  };
-  const sneak = o.launcher ?? p.isSneaking;
-  const need = hasSkill(d, "takedown_plus") ? 75 : 100;
-  if (sneak && s.focus >= need && hp && hp.cur <= hp.max * 0.5) {
-    s.focus -= need;
-    takedown(p, target, d, boss, dir);
-    return;
-  }
-  if (sneak && webbedLevel(target) >= 3 && !boss) {
-    act(p, "throw");
-    const f = yawDir(p.getRotation().y);
-    knock2(target, f, 2.4 * kbScale, 0.6);
-    deal(1.6, 14);
-    sound(p.dimension, "spidey.whoosh", p.location, 1, 0.8);
-    particle(p.dimension, "spidey:wrap", hitAt);
-    addFocus(p, 10);
-    comboText(p, c.n, "WEB THROW");
-    return;
-  }
-  if (sneak && p.isOnGround) {
-    act(p, "uppercut");
-    const big = hasSkill(d, "launcher_plus");
-    knock2(target, dir, 0.15, boss ? 0.45 : big ? 1.25 : 1.05);
-    deal(0.8, 4);
-    if (big) hurtLater(p, target, 4, 12, color);
-    system13.runTimeout(() => {
-      if (valid(p)) setVelocity(p, { x: dir.x * 0.25, y: 1, z: dir.z * 0.25 });
-    }, 2);
-    particle(p.dimension, spark, hitAt);
-    sound(p.dimension, "spidey.punch", hitAt, 1, 0.8);
-    addFocus(p, 8);
-    comboText(p, c.n, "LAUNCHER");
-    return;
-  }
-  if (!p.isOnGround) {
-    const move2 = AIR[(c.n - 1) % AIR.length];
-    act(p, move2);
-    const finisher = c.n % 4 === 0;
-    if (finisher || counter) {
-      deal(1.5);
-      heavyImpact(p, target, hitAt, sym, () => knock2(target, dir, 1.4 * kbScale, -0.9));
-    } else {
-      knock2(target, dir, 0.12, boss ? 0.1 : 0.32);
-      deal(0.8);
-      system13.run(() => {
-        if (valid(p)) setVelocity(p, { x: dir.x * 0.05, y: 0.3, z: dir.z * 0.05 });
-      });
-      sound(p.dimension, "spidey.kick_hit", hitAt, 0.9, rand(1, 1.2));
-    }
-    particle(p.dimension, spark, hitAt);
-    addFocus(p, 6);
-    comboText(p, c.n, counter ? "COUNTER" : finisher ? "SPIKE" : "AIR");
-    return;
-  }
-  const move = GROUND[(c.n - 1) % GROUND.length];
-  act(p, move);
-  if (move === "uppercut" || counter) {
-    deal(1.6);
-    heavyImpact(p, target, hitAt, sym, () => knock2(target, dir, 0.9 * kbScale, boss ? 0.35 : 0.75));
-    addFocus(p, counter ? 15 : 8);
-    addXp(p, counter ? 3 : 1);
-  } else if (move === "spin_kick") {
-    knock2(target, dir, 1 * kbScale, 0.3);
-    deal(1.3);
-    particle(p.dimension, "spidey:fx_slash_white", hitAt);
-    particle(p.dimension, "spidey:impact_flash", hitAt);
-    particle(p.dimension, spark, hitAt);
-    sound(p.dimension, "spidey.kick_hit", hitAt, 1, 0.85);
-    sound(p.dimension, "spidey.whoosh", p.location, 0.6, 1.3);
-    addFocus(p, 6);
-  } else {
-    knock2(target, dir, (move === "kick" ? 0.75 : 0.4) * kbScale, 0.2);
-    deal(move === "kick" ? 1.2 : 1);
-    particle(p.dimension, spark, hitAt);
-    sound(p.dimension, move === "kick" ? "spidey.kick_hit" : "spidey.punch", hitAt, 0.9, rand(0.95, 1.15));
-    addFocus(p, 5);
-  }
-  comboText(p, c.n, counter ? "COUNTER" : void 0);
-}
-var strikeBusy = /* @__PURE__ */ new Map();
-function strikePress(p) {
-  const d = data(p);
-  if (!d.powers) return;
-  const now3 = system13.currentTick;
-  if ((strikeBusy.get(p.id) ?? 0) > now3) return;
-  strikeBusy.set(p.id, now3 + 6);
-  const target = aimTarget(p, 11, 0.55) ?? hostilesNear(p, p.location, 4).sort((a, b) => V.dist(a.location, p.location) - V.dist(b.location, p.location))[0];
-  const sneak = p.isSneaking;
-  if (!target) {
-    if (!p.isOnGround && diveSlam(p)) return;
-    const f = yawDir(p.getRotation().y);
-    if (p.isOnGround) setVelocity(p, { x: f.x * 0.6, y: 0.12, z: f.z * 0.6 });
-    act(p, sneak ? "uppercut" : "jab");
-    actionbar(p, "\xA77No target in reach");
-    return;
-  }
-  const dist = V.dist(target.location, p.location);
-  const hitNow = () => {
-    if (!valid(target) || !valid(p)) return;
-    if (V.dist(target.location, p.location) > 4.2) return;
-    onMeleeHit(p, target, { ability: true, launcher: sneak });
-  };
-  if (dist <= 3.2) {
-    hitNow();
-    return;
-  }
-  const to = V.norm(V.sub(target.location, p.location));
-  const speed = Math.min(1.6, 0.7 + dist * 0.09);
-  setVelocity(p, { x: to.x * speed, y: Math.max(0.15, to.y * speed + 0.12), z: to.z * speed });
-  act(p, dist > 6 ? "web_strike" : "kick");
-  sound(p.dimension, "spidey.whoosh", p.location, 0.9, 1.1);
-  particle(p.dimension, "spidey:trail", V.add(p.location, { x: 0, y: 1, z: 0 }));
-  const ticks = Math.max(3, Math.min(10, Math.round((dist - 2.2) / speed)));
-  strikeBusy.set(p.id, now3 + ticks + 2);
-  system13.runTimeout(hitNow, ticks);
-}
-function comboText(p, n, move) {
-  if (n < 2 && !move) return;
-  const s = state(p);
-  const color = n >= 15 ? "\xA76" : n >= 8 ? "\xA7e" : "\xA7f";
-  const focus = Math.floor(s.focus / 10);
-  const bar2 = "\uE602".repeat(focus) + "\uE606".repeat(10 - focus);
-  actionbar(p, `${color}\xA7l${n}x COMBO${move ? ` \xA7r\xA7c${move}` : ""} \xA7r\xA77FOCUS ${bar2}`);
-  s.lastAlert = system13.currentTick;
-  if (n > 0 && n % 10 === 0) {
-    psound(p, "spidey.combo", 0.8, 1 + Math.min(0.5, n / 60));
-    addXp(p, 3);
-  }
-}
-function takedown(p, target, d, boss, dir) {
-  const sym = symbiote2(p, d);
-  const bonus = meleeBonus(d, sym);
-  act(p, "takedown");
-  sound(p.dimension, "spidey.combo", p.location, 1, 0.8);
-  safe(() => p.camera.fade({ fadeColor: { red: 1, green: 1, blue: 1 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.3 } }));
-  setVelocity(p, { x: 0, y: 0.55, z: 0 });
-  knock2(target, dir, 0.1, 0.8);
-  system13.runTimeout(() => {
-    if (!valid(target) || !valid(p)) return;
-    const at2 = target.location;
-    const hp = hpOf(target);
-    const dmg = boss ? 14 + bonus * 3 : (hp?.cur ?? 40) + 20;
-    hurt2(p, target, dmg, "\xA76");
-    safe(() => target.applyKnockback({ x: dir.x * 1.2, z: dir.z * 1.2 }, -1.2));
-    particle(p.dimension, sym ? "spidey:shockwave_dark" : "spidey:shockwave", at2);
-    particle(p.dimension, sym ? "spidey:hit_spark_dark" : "spidey:hit_spark", V.add(at2, { x: 0, y: 1, z: 0 }));
-    particle(p.dimension, "spidey:web_burst", at2);
-    sound(p.dimension, "spidey.heavy_impact", at2, 1.3, 0.8);
-    cmd(p, "camerashake add @s 0.4 0.3 positional");
-    actionbar(p, "\xA76\xA7lTAKEDOWN!");
-    state(p).lastAlert = system13.currentTick;
-    addXp(p, 10, "Takedown");
-    if (hasSkill(d, "finisher_heal")) {
-      const php = safe(() => p.getComponent("minecraft:health"));
-      if (php) safe(() => php.setCurrentValue(Math.min(php.effectiveMax, php.currentValue + 6)));
-      particle(p.dimension, "spidey:focus", p.location);
-    }
-  }, 9);
-}
-function dropCombat(id) {
-  combos.delete(id);
-  strikeBusy.delete(id);
-}
-function killXp(p, dead, maxHp, boss) {
-  void dead;
-  const xp = boss ? 150 : 5 + maxHp / 4;
-  addXp(p, xp, boss ? "Boss defeated" : void 0);
-  addFocus(p, boss ? 30 : 6);
-}
-
-// src/crimes.ts
-import { system as system18 } from "@minecraft/server";
-
-// src/incursion.ts
-import {
-  BlockVolume as BlockVolume2,
-  ItemStack as ItemStack6,
-  system as system15,
-  world as world6
-} from "@minecraft/server";
-
-// src/music.ts
-import { system as system14 } from "@minecraft/server";
-var states2 = /* @__PURE__ */ new Map();
-function st(p) {
-  let s = states2.get(p.id);
-  if (!s) {
-    s = { lastSwing: -99999, stingerUntil: 0 };
-    states2.set(p.id, s);
-  }
-  return s;
-}
-var VOLUME = { theme: 0.7, symbiote: 0.75, incursion: 0.8, boss: 0.85 };
-function noteSwing(p) {
-  st(p).lastSwing = system14.currentTick;
-}
-function stopMusic(p) {
-  const s = st(p);
-  if (s.playing) safe(() => p.stopMusic());
-  s.playing = void 0;
-}
-function victoryStinger(p) {
-  if (!data(p).settings.music) return;
-  const s = st(p);
-  s.stingerUntil = system14.currentTick + 220;
-  s.playing = void 0;
-  safe(() => p.playMusic("spidey.music.victory", { fade: 0.5, loop: false, volume: 0.9 }));
-}
-function tickMusic(p, ctx) {
-  const s = st(p);
-  const d = data(p);
-  if (!d.settings.music) {
-    stopMusic(p);
-    return;
-  }
-  if (system14.currentTick < s.stingerUntil) return;
-  let want;
-  if (ctx.boss) want = "boss";
-  else if (ctx.city) want = "incursion";
-  else if (ctx.symbiote && (ctx.saga === 2 || system14.currentTick - s.lastSwing < 1200)) want = "symbiote";
-  else if (system14.currentTick - s.lastSwing < 1200) want = "theme";
-  if (want === s.playing) return;
-  if (!want) {
-    stopMusic(p);
-    return;
-  }
-  s.playing = want;
-  safe(() => p.playMusic(`spidey.music.${want}`, { fade: 2.5, loop: true, volume: VOLUME[want] }));
-}
-function dropMusic(id) {
-  states2.delete(id);
-}
+// src/battleworld.ts
+import { EntityComponentTypes, EquipmentSlot as EquipmentSlot2, system as system13, world as world6 } from "@minecraft/server";
 
 // src/citygen.ts
 var SIZE = 160;
@@ -8058,7 +4908,7 @@ function cityInfo() {
     avenueX: 76
   };
 }
-function hash2(x, y, s) {
+function hash(x, y, s) {
   let n = x * 374761393 + y * 668265263 + s * 1442695041 | 0;
   n = Math.imul(n ^ n >>> 13, 1274126177);
   n = n ^ n >>> 16;
@@ -8069,10 +4919,10 @@ function vnoise(x, z, scale, s) {
   const x0 = Math.floor(fx), z0 = Math.floor(fz);
   const tx = fx - x0, tz = fz - z0;
   const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
-  const a = hash2(x0, z0, s), b = hash2(x0 + 1, z0, s), c = hash2(x0, z0 + 1, s), d = hash2(x0 + 1, z0 + 1, s);
+  const a = hash(x0, z0, s), b = hash(x0 + 1, z0, s), c = hash(x0, z0 + 1, s), d = hash(x0 + 1, z0 + 1, s);
   return (a * (1 - sx) + b * sx) * (1 - sz) + (c * (1 - sx) + d * sx) * sz;
 }
-var Rng2 = class {
+var Rng = class {
   constructor(s) {
     this.s = s;
   }
@@ -8171,14 +5021,14 @@ function platformDepth(x, z) {
   return Math.min(d, 26);
 }
 function* generateCity(sink) {
-  const rng = new Rng2(96283);
+  const rng = new Rng(96283);
   const info = cityInfo();
   const solid = (x, z) => platformDepth(x, z) > 0;
   for (let x = 0; x < SIZE; x++) {
     for (let z = 0; z < SIZE; z++) {
       const d = platformDepth(x, z);
       if (!d) continue;
-      const mat = hash2(x, z, 3) > 0.7 ? B.deep : hash2(x, z, 4) > 0.75 ? B.tuff : B.stone;
+      const mat = hash(x, z, 3) > 0.7 ? B.deep : hash(x, z, 4) > 0.75 ? B.tuff : B.stone;
       sink.fill(x, -d, z, x, -2, z, mat);
       if (d > 10) sink.set(x, -d, z, B.black);
       sink.set(x, -1, z, B.dirt);
@@ -8192,7 +5042,7 @@ function* generateCity(sink) {
         if (rz && !rx && lz !== void 0 && z - lz === 3 && x % 6 < 3) top = B.lane;
         if (rx && !rz && ROADS.some((r) => z === r - 2 || z === r + ROAD_W + 1) && x % 2 === 0) top = B.cross;
         if (rz && !rx && ROADS.some((r) => x === r - 2 || x === r + ROAD_W + 1) && z % 2 === 0) top = B.cross;
-        if (hash2(x, z, 11) > 0.93) top = B.asphaltCrack;
+        if (hash(x, z, 11) > 0.93) top = B.asphaltCrack;
       } else if (ROADS.some((r) => x === r - 1 || x === r + ROAD_W || z === r - 1 || z === r + ROAD_W)) {
         top = B.curb;
       }
@@ -8244,7 +5094,7 @@ function* generateCity(sink) {
   for (let x = 0; x < SIZE; x++) {
     for (let z = 0; z < SIZE; z++) {
       if (!(isRoad(x) || isRoad(z)) || !solid(x, z)) continue;
-      if (vnoise(x, z, 7, 41) > 0.68 && hash2(x, z, 42) > 0.35) sink.set(x, 0, z, B.ash);
+      if (vnoise(x, z, 7, 41) > 0.68 && hash(x, z, 42) > 0.35) sink.set(x, 0, z, B.ash);
     }
   }
   yield 0.8;
@@ -8252,30 +5102,30 @@ function* generateCity(sink) {
   for (const pts of cracks) voidCrack(sink, rng, pts);
   yield 0.86;
   for (let k = 0; k < 20; k++) {
-    const ang = rng.next() * Math.PI * 2;
+    const ang2 = rng.next() * Math.PI * 2;
     const r = 30 + rng.next() * 42;
-    const cx = Math.round(80 + Math.cos(ang) * r), cz = Math.round(80 + Math.sin(ang) * r);
+    const cx = Math.round(80 + Math.cos(ang2) * r), cz = Math.round(80 + Math.sin(ang2) * r);
     const cy = k < 8 ? rng.int(55, 80) : rng.int(86, 106);
     floatingRock(sink, rng, cx, cy, cz, rng.int(2, 6));
   }
   for (let k = 0; k < 7; k++) {
-    const ang = k / 7 * Math.PI * 2 + rng.next() * 0.5;
+    const ang2 = k / 7 * Math.PI * 2 + rng.next() * 0.5;
     const r = 44 + rng.next() * 30;
-    const cx = Math.round(80 + Math.cos(ang) * r), cz = Math.round(80 + Math.sin(ang) * r);
+    const cx = Math.round(80 + Math.cos(ang2) * r), cz = Math.round(80 + Math.sin(ang2) * r);
     invertedTower(sink, rng, cx, rng.int(122, 140), cz);
   }
   for (let k = 0; k < 16; k++) {
     const near2 = k < 9;
-    const ang = rng.next() * Math.PI * 2;
+    const ang2 = rng.next() * Math.PI * 2;
     const r = near2 ? 6 + rng.next() * 18 : 20 + rng.next() * 50;
     const bx = near2 ? info.arena.x : 80, bz = near2 ? info.arena.z : 80;
-    const x = Math.round(bx + Math.cos(ang) * r), z = Math.round(bz + Math.sin(ang) * r);
+    const x = Math.round(bx + Math.cos(ang2) * r), z = Math.round(bz + Math.sin(ang2) * r);
     if (x < 2 || z < 2 || x > SIZE - 6 || z > SIZE - 6) continue;
     floatingCar(sink, rng, x, rng.int(near2 ? 16 : 24, near2 ? 34 : 60), z);
   }
   for (let k = 0; k < 24; k++) {
-    const ang = rng.next() * Math.PI * 2, r = 4 + rng.next() * 16;
-    const x = Math.round(info.arena.x + Math.cos(ang) * r), z = Math.round(info.arena.z + Math.sin(ang) * r);
+    const ang2 = rng.next() * Math.PI * 2, r = 4 + rng.next() * 16;
+    const x = Math.round(info.arena.x + Math.cos(ang2) * r), z = Math.round(info.arena.z + Math.sin(ang2) * r);
     const y = rng.int(12, 40);
     sink.fill(x, y, z, x + rng.int(0, 1), y + rng.int(0, 1), z + rng.int(0, 1), rng.pick([B.rubble, B.concrete, B.brick, B.asphalt, B.crying]));
   }
@@ -8346,7 +5196,7 @@ function fallenSection(sink, x, z, from, len, w, dx, dz, wall, seed) {
     sink.fill(ax, yb, az, bx, yb + w - 1, bz, wall);
     if (k > 0 && k < len) sink.fill(dx !== 0 ? ax : ax + 1, yb + 1, dx !== 0 ? az + 1 : az, dx !== 0 ? bx : bx - 1, yb + w - 2, dx !== 0 ? bz - 1 : bz, B.air);
     if (k % 2 === 0 && k > 0 && k < len) {
-      const g = hash2(k, seed, 3) > 0.5 ? B.darkGlass : B.air;
+      const g = hash(k, seed, 3) > 0.5 ? B.darkGlass : B.air;
       if (dx !== 0) {
         sink.fill(cx, yb + 1, z, cx, yb + w - 2, z, g);
         sink.fill(cx, yb + 1, z + w - 1, cx, yb + w - 2, z + w - 1, g);
@@ -8355,7 +5205,7 @@ function fallenSection(sink, x, z, from, len, w, dx, dz, wall, seed) {
         sink.fill(x + w - 1, yb + 1, cz, x + w - 1, yb + w - 2, cz, g);
       }
     }
-    if (yb <= 2 && hash2(k, seed, 8) > 0.6) {
+    if (yb <= 2 && hash(k, seed, 8) > 0.6) {
       sink.fill(ax - dz, 1, az - dx, bx + dz, 1, bz + dx, B.rubble);
     }
   }
@@ -8371,38 +5221,39 @@ function crater(sink, cx, cz, r) {
         const depth = Math.min(pd - 2, Math.floor(Math.sqrt(r * r - d * d) * 0.7));
         if (depth < 1) continue;
         sink.fill(x, -depth + 1, z, x, 3, z, B.air);
-        const h = hash2(x, z, 31);
+        const h = hash(x, z, 31);
         sink.set(x, -depth, z, h > 0.75 ? B.magma : h > 0.4 ? B.coal : B.basalt);
-      } else if (d <= r + 1.2 && hash2(x, z, 32) > 0.3) {
-        sink.fill(x, 1, z, x, hash2(x, z, 33) > 0.6 ? 2 : 1, z, hash2(x, z, 34) > 0.5 ? B.rubble : B.coal);
+      } else if (d <= r + 1.2 && hash(x, z, 32) > 0.3) {
+        sink.fill(x, 1, z, x, hash(x, z, 33) > 0.6 ? 2 : 1, z, hash(x, z, 34) > 0.5 ? B.rubble : B.coal);
       }
     }
   }
   sink.set(cx, 1, cz, B.air);
 }
 function windowColumn(x, z, y, seed) {
-  const h = hash2(x * 3 + z, y, seed);
+  const h = hash(x * 3 + z, y, seed);
   if (h > 0.93) return B.litWindow;
   if (h > 0.82) return B.blackGlass;
   if (h > 0.7) return B.air;
   return seed % 2 ? B.glass : B.darkGlass;
 }
-function tower2(sink0, rng, x0, z0, x1, z1, height0, style, fate = {}) {
+function tower(sink0, rng, x0, z0, x1, z1, height0, style, fate = {}) {
   const sink = fate.lean ? new LeanSink(sink0, Math.floor(height0 * 0.35), 6, fate.lean[0], fate.lean[1]) : sink0;
   const height = fate.topple ? Math.max(8, Math.floor(height0 * 0.45)) : height0;
   const wall = [B.concrete, B.white, B.andesite, B.sandstone, B.gray, B.brick][style % 6];
   const trim = [B.gray, B.andesite, B.stoneBrick, B.sandstone, B.concrete, B.stoneBrick][style % 6];
   const seed = 100 + style * 7 + x0;
-  const cut = (x, z) => {
+  const cut2 = (x, z) => {
     const slope = (x - x0) / Math.max(1, x1 - x0) * 0.35 + (z - z0) / Math.max(1, z1 - z0) * 0.2;
-    return Math.floor(height * (1 - slope * (hash2(x0, z0, 5) > 0.4 ? 1 : 0)) - vnoise(x, z, 3, seed) * 6);
+    return Math.floor(height * (1 - slope * (hash(x0, z0, 5) > 0.4 ? 1 : 0)) - vnoise(x, z, 3, seed) * 6);
   };
   for (let y = 1; y <= height; y += 4) sink.fill(x0, y, z0, x1, y, z1, trim);
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
       const edge = x === x0 || x === x1 || z === z0 || z === z1;
       if (!edge) continue;
-      const top = cut(x, z);
+      const top = cut2(x, z);
+      if (top < height) sink.fill(x, Math.max(1, top + 1), z, x, height + 1, z, B.air);
       if (top < 2) continue;
       const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
       const pillar = corner || (x - x0) % 4 === 0 && (z === z0 || z === z1) || (z - z0) % 4 === 0 && (x === x0 || x === x1);
@@ -8419,7 +5270,7 @@ function tower2(sink0, rng, x0, z0, x1, z1, height0, style, fate = {}) {
   }
   for (let x = x0 + 1; x < x1; x++) {
     for (let z = z0 + 1; z < z1; z++) {
-      const top = cut(x, z);
+      const top = cut2(x, z);
       if (top < height) sink.fill(x, Math.max(1, top), z, x, height, z, B.air);
     }
   }
@@ -8453,13 +5304,13 @@ function brownstones(sink, rng, x0, z0, x1, z1) {
     const h = rng.int(10, 17);
     const mat = rng.pick([B.brick, B.brick, B.terracotta, "minecraft:granite", B.stoneBrick]);
     const depth = Math.min(z1 - z0, 14);
-    tower2(sink, rng, x, z0, x + 6, z0 + depth, h, mat === B.brick ? 5 : 2);
+    tower(sink, rng, x, z0, x + 6, z0 + depth, h, mat === B.brick ? 5 : 2);
     sink.fill(x + 2, 1, z0 - 1, x + 4, 1, z0 - 1, B.stoneBrick);
   }
 }
 function downtownLot(sink, rng, x0, z0, x1, z1, i, j) {
   const centrality = 1 - (Math.abs(i - 1.5) + Math.abs(j - 1.5)) / 3;
-  const kind = hash2(i, j, 21);
+  const kind = hash(i, j, 21);
   if (kind < 0.25) {
     brownstones(sink, rng, x0, z0, x1, z1);
     return;
@@ -8472,7 +5323,7 @@ function downtownLot(sink, rng, x0, z0, x1, z1, i, j) {
     const roll = rng.next();
     const dir = rng.pick([[1, 0], [-1, 0], [0, 1], [0, -1]]);
     const fate = h > 34 && roll < 0.22 ? { topple: dir } : h > 30 && roll < 0.42 ? { lean: dir } : {};
-    tower2(sink, rng, a + inset, b + inset, c - inset, d - inset, h, rng.int(0, 5), fate);
+    tower(sink, rng, a + inset, b + inset, c - inset, d - inset, h, rng.int(0, 5), fate);
   }
 }
 function church(sink, x0, z0, x1, z1, info) {
@@ -8601,8 +5452,8 @@ function church(sink, x0, z0, x1, z1, info) {
   for (let x = nx0 + 1; x <= nx1 - 1; x += 3) {
     for (const gz of [nz1 + 5, nz1 + 7]) {
       if (gz >= z1 - 3) continue;
-      sink.set(x, 1, gz, hash2(x, gz, 41) > 0.5 ? B.cracked : B.mossy);
-      if (hash2(x, gz, 42) > 0.4) sink.set(x, 2, gz, B.stoneBrick);
+      sink.set(x, 1, gz, hash(x, gz, 41) > 0.5 ? B.cracked : B.mossy);
+      if (hash(x, gz, 42) > 0.4) sink.set(x, 2, gz, B.stoneBrick);
     }
   }
   sink.fill(x0 + 4, 1, z1 - 6, x0 + 4, 5, z1 - 6, B.deadLog);
@@ -8624,7 +5475,7 @@ function arena(sink, rng, x0, z0, x1, z1) {
     for (let z = z0 + 1; z <= z1 - 1; z += 6) {
       const rim = x <= x0 + 1 || x >= x1 - 6 || z <= z0 + 1 || z >= z1 - 6;
       if (!rim) continue;
-      const h = 18 + (hash2(x, z, 4) * 22 | 0);
+      const h = 18 + (hash(x, z, 4) * 22 | 0);
       sink.fill(x, 1, z, x, h, z, B.girder);
       for (let y = 6; y <= h; y += 6) {
         if (x + 6 <= x1 - 1) sink.fill(x, y, z, x + 6, y, z, B.girder);
@@ -8733,9 +5584,9 @@ function floatingCar(sink, rng, x, y, z) {
 function rubblePile(sink, rng, x, z, r) {
   for (let dx = -r; dx <= r; dx++) {
     for (let dz = -r; dz <= r; dz++) {
-      const h = Math.floor(r - Math.hypot(dx, dz) + hash2(x + dx, z + dz, 2) * 1.5);
+      const h = Math.floor(r - Math.hypot(dx, dz) + hash(x + dx, z + dz, 2) * 1.5);
       if (h <= 0) continue;
-      const m = hash2(x + dx, z + dz, 6) > 0.5 ? B.rubble : hash2(x + dx, z + dz, 7) > 0.5 ? B.gravel : B.cracked;
+      const m = hash(x + dx, z + dz, 6) > 0.5 ? B.rubble : hash(x + dx, z + dz, 7) > 0.5 ? B.gravel : B.cracked;
       sink.fill(x + dx, 1, z + dz, x + dx, h, z + dz, m);
     }
   }
@@ -8752,7 +5603,7 @@ function blast(sink, cx, cy, cz, r) {
       if (rr < 0) continue;
       const h = Math.floor(Math.sqrt(rr));
       sink.fill(cx + dx, Math.max(1, cy - h), cz + dz, cx + dx, cy + h, cz + dz, B.air);
-      if (cy - h - 1 >= 1 && hash2(cx + dx, cz + dz, 9) > 0.6) sink.set(cx + dx, cy - h - 1, cz + dz, B.coal);
+      if (cy - h - 1 >= 1 && hash(cx + dx, cz + dz, 9) > 0.6) sink.set(cx + dx, cy - h - 1, cz + dz, B.coal);
     }
   }
 }
@@ -8777,9 +5628,9 @@ function voidCrack(sink, rng, pts) {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az));
     for (let k = 0; k <= n; k++) {
       const t = k / n;
-      const x = Math.round(ax + (bx - ax) * t + (hash2(k, s, 3) - 0.5) * 2);
-      const z = Math.round(az + (bz - az) * t + (hash2(k, s, 4) - 0.5) * 2);
-      const w = 1 + (hash2(k, s, 5) > 0.6 ? 1 : 0);
+      const x = Math.round(ax + (bx - ax) * t + (hash(k, s, 3) - 0.5) * 2);
+      const z = Math.round(az + (bz - az) * t + (hash(k, s, 4) - 0.5) * 2);
+      const w = 1 + (hash(k, s, 5) > 0.6 ? 1 : 0);
       for (let dx = -w - 1; dx <= w + 1; dx++) {
         for (let dz = -w - 1; dz <= w + 1; dz++) {
           const d = platformDepth(x + dx, z + dz);
@@ -8788,9 +5639,9 @@ function voidCrack(sink, rng, pts) {
             sink.fill(x + dx, -d - 1, z + dz, x + dx, 2, z + dz, B.air);
             if ((k + dx + dz) % 5 === 0) sink.set(x + dx, -2, z + dz, B.light);
           } else {
-            const h = hash2(x + dx, z + dz, 10);
+            const h = hash(x + dx, z + dz, 10);
             sink.fill(x + dx, -Math.min(d - 1, 5), z + dz, x + dx, -1, z + dz, h > 0.55 ? B.crying : h > 0.25 ? B.purpleGlass : B.obsidian);
-            if (hash2(x + dx, z + dz, 8) > 0.35) sink.set(x + dx, 0, z + dz, h > 0.5 ? B.crying : B.obsidian);
+            if (hash(x + dx, z + dz, 8) > 0.35) sink.set(x + dx, 0, z + dz, h > 0.5 ? B.crying : B.obsidian);
           }
         }
       }
@@ -8802,8 +5653,8 @@ function floatingRock(sink, rng, cx, cy, cz, r) {
     for (let dz = -r; dz <= r; dz++) {
       const rr = r - Math.hypot(dx, dz);
       if (rr <= 0) continue;
-      const depth = Math.floor(rr * 1.6 + hash2(cx + dx, cz + dz, 1) * 2);
-      sink.fill(cx + dx, cy - depth, cz + dz, cx + dx, cy, cz + dz, hash2(dx, dz, 2) > 0.8 ? B.crying : B.stone);
+      const depth = Math.floor(rr * 1.6 + hash(cx + dx, cz + dz, 1) * 2);
+      sink.fill(cx + dx, cy - depth, cz + dz, cx + dx, cy, cz + dz, hash(dx, dz, 2) > 0.8 ? B.crying : B.stone);
       sink.set(cx + dx, cy, cz + dz, B.sidewalk);
     }
   }
@@ -8817,10 +5668,10 @@ function invertedTower(sink, rng, cx, cy, cz) {
   const r = rng.int(5, 8);
   for (let dx = -r; dx <= r; dx++) {
     for (let dz = -r; dz <= r; dz++) {
-      const edge = r - Math.hypot(dx, dz) + hash2(cx + dx, cz + dz, 3) * 1.5;
+      const edge = r - Math.hypot(dx, dz) + hash(cx + dx, cz + dz, 3) * 1.5;
       if (edge <= 0) continue;
       const top = Math.min(4, Math.floor(edge * 0.8) + 1);
-      sink.fill(cx + dx, cy + 1, cz + dz, cx + dx, cy + top, cz + dz, hash2(dx, dz, 11) > 0.82 ? B.crying : B.deepslate);
+      sink.fill(cx + dx, cy + 1, cz + dz, cx + dx, cy + top, cz + dz, hash(dx, dz, 11) > 0.82 ? B.crying : B.deepslate);
       sink.set(cx + dx, cy, cz + dz, Math.abs(dx) < 2 || Math.abs(dz) < 2 ? B.asphalt : B.sidewalk);
     }
   }
@@ -8831,15 +5682,15 @@ function invertedTower(sink, rng, cx, cy, cz) {
   sink.fill(cx - w, cy - h, cz - w, cx + w, cy - 1, cz + w, wall);
   for (let y = cy - h + 1; y <= cy - 2; y++) {
     if ((cy - y) % 3 === 0) continue;
-    const lit = hash2(cx, y, 12) > 0.75 ? B.litWindow : glass;
+    const lit = hash(cx, y, 12) > 0.75 ? B.litWindow : glass;
     sink.fill(cx - w, y, cz - w + 1, cx - w, y, cz + w - 1, lit);
     sink.fill(cx + w, y, cz - w + 1, cx + w, y, cz + w - 1, glass);
     sink.fill(cx - w + 1, y, cz - w, cx + w - 1, y, cz - w, glass);
-    sink.fill(cx - w + 1, y, cz + w, cx + w - 1, y, cz + w, hash2(cz, y, 13) > 0.7 ? B.litWindow : glass);
+    sink.fill(cx - w + 1, y, cz + w, cx + w - 1, y, cz + w, hash(cz, y, 13) > 0.7 ? B.litWindow : glass);
   }
   for (let dx = -w; dx <= w; dx++) {
     for (let dz = -w; dz <= w; dz++) {
-      const bite = Math.floor(hash2(cx + dx, cz + dz, 14) * 4);
+      const bite = Math.floor(hash(cx + dx, cz + dz, 14) * 4);
       if (bite > 0) sink.fill(cx + dx, cy - h, cz + dz, cx + dx, cy - h + bite - 1, cz + dz, B.air);
     }
   }
@@ -8851,21 +5702,2126 @@ function invertedTower(sink, rng, cx, cy, cz) {
   }
 }
 
+// src/battlegen.ts
+var CX = 80;
+var CZ = 80;
+var WALL = 22;
+var ARENA = 13;
+function battleInfo() {
+  return {
+    arrival: { x: 14.5, y: 1, z: 80.5 },
+    arrivalYaw: -90,
+    exitRift: { x: 10.5, y: 1, z: 85.5 },
+    patrol: { x: 36.5, y: 1, z: 80.5 },
+    gamma: { x: 80.5, y: 1, z: 28.5 },
+    time: { x: 132.5, y: 1, z: 80.5 },
+    night: { x: 80.5, y: 1, z: 132.5 },
+    loom: { x: 80.5, y: 1, z: 148.5 },
+    gate: { x: CX - WALL + 0.5, y: 1, z: 80.5 },
+    source: { x: 92.5, y: -10, z: 80.5 },
+    throne: { x: 97.5, y: 3, z: 80.5 },
+    court: { x: 82.5, y: 1, z: 80.5 },
+    sun: { x: 80, y: 96, z: 80 },
+    statue: { x: 110, y: 1, z: 80 },
+    arenaRadius: ARENA,
+    courtRadius: 16
+  };
+}
+var P = {
+  air: "minecraft:air",
+  light: "minecraft:light_block_15",
+  stone: "minecraft:stone",
+  deep: "minecraft:deepslate",
+  cobble: "minecraft:cobbled_deepslate",
+  black: "minecraft:blackstone",
+  basalt: "minecraft:smooth_basalt",
+  tuff: "minecraft:tuff",
+  // seams between the pieces
+  crying: "minecraft:crying_obsidian",
+  obsidian: "minecraft:obsidian",
+  seam: "minecraft:magenta_stained_glass",
+  amethyst: "minecraft:amethyst_block",
+  // Manhattan
+  asphalt: "minecraft:gray_concrete",
+  walk: "minecraft:smooth_stone",
+  lane: "minecraft:yellow_concrete",
+  // jungle
+  grass: "minecraft:grass_block",
+  moss: "minecraft:moss_block",
+  podzol: "minecraft:podzol",
+  dirt: "minecraft:dirt",
+  mud: "minecraft:mud",
+  log: "minecraft:jungle_log",
+  leaf: "minecraft:jungle_leaves",
+  leaf2: "minecraft:azalea_leaves",
+  bone: "minecraft:bone_block",
+  lime: "minecraft:lime_stained_glass",
+  frog: "minecraft:verdant_froglight",
+  mossy: "minecraft:mossy_stone_bricks",
+  slime: "minecraft:lime_concrete",
+  // desert
+  sand: "minecraft:sand",
+  sandstone: "minecraft:sandstone",
+  smooth: "minecraft:smooth_sandstone",
+  cut: "minecraft:cut_sandstone",
+  chis: "minecraft:chiseled_sandstone",
+  gold: "minecraft:gold_block",
+  lapis: "minecraft:lapis_block",
+  ochre: "minecraft:ochre_froglight",
+  terra: "minecraft:orange_terracotta",
+  red: "minecraft:red_sandstone",
+  // the night domain
+  ink: "minecraft:black_concrete",
+  inkp: "minecraft:black_concrete_powder",
+  sculk: "minecraft:sculk",
+  violet: "minecraft:purple_stained_glass",
+  pearl: "minecraft:pearlescent_froglight",
+  blackGlass: "minecraft:black_stained_glass",
+  coal: "minecraft:coal_block",
+  // the citadel
+  brick: "minecraft:polished_blackstone_bricks",
+  pol: "minecraft:polished_blackstone",
+  tile: "minecraft:deepslate_tiles",
+  dbrick: "minecraft:deepslate_bricks",
+  green: "minecraft:green_concrete",
+  dgreen: "minecraft:dark_prismarine",
+  emerald: "minecraft:emerald_block",
+  iron: "minecraft:iron_block",
+  gglass: "minecraft:green_stained_glass",
+  sea: "minecraft:sea_lantern",
+  gildedb: "minecraft:gilded_blackstone",
+  quartz: "minecraft:quartz_block",
+  lantern: "minecraft:soul_lantern",
+  gray: "minecraft:light_gray_concrete",
+  // the dead lands
+  soul: "minecraft:soul_sand",
+  soils: "minecraft:soul_soil",
+  crimson: "minecraft:crimson_nylium",
+  soulfire: "minecraft:soul_campfire",
+  dead: "minecraft:stripped_dark_oak_log",
+  grave: "minecraft:cobblestone_wall",
+  shroom: "minecraft:shroomlight",
+  white: "minecraft:white_concrete"
+};
+var BATTLE_BLOCKS = P;
+var rad = (x, z) => Math.hypot(x - CX, z - CZ);
+var ang = (x, z) => Math.atan2(z - CZ, x - CX) * 180 / Math.PI;
+function domainAt(x, z) {
+  const r = rad(x, z);
+  if (r < 34) return "doom";
+  const a = ang(x, z) + (vnoise(x, z, 11, 51) - 0.5) * 16;
+  if (r > 57 && a > 22 && a < 68) return "dead";
+  if (a > -45 && a <= 45) return "time";
+  if (a > 45 && a <= 135) return "night";
+  if (a > -135 && a <= -45) return "gamma";
+  return "city";
+}
+function battleDepth(x, z) {
+  const r = rad(x, z);
+  const edge = 73 + (vnoise(x, z, 13, 21) - 0.5) * 9 + (vnoise(x, z, 4, 22) - 0.5) * 4 - r;
+  if (edge <= 0) return 0;
+  return Math.min(34, 4 + Math.floor(edge * 0.62 + vnoise(x, z, 6, 23) * 7));
+}
+var flatSpots = [[80, 28, 15], [132, 80, 15], [80, 132, 15], [80, 148, 5], [14, 80, 10], [36, 80, 9]];
+function battleHeight(x, z) {
+  const r = rad(x, z);
+  if (r < 39) return 0;
+  let near2 = 99;
+  for (const [fx, fz, fr] of flatSpots) near2 = Math.min(near2, Math.hypot(x - fx, z - fz) - fr);
+  if (Math.abs(x - CX) < 40 && r < 74) near2 = Math.min(near2, Math.abs(x - CX) - 3);
+  if (Math.abs(z - CZ) < 40) near2 = Math.min(near2, Math.abs(z - CZ) - 3);
+  if (near2 <= 0) return 0;
+  const k = Math.min(1, near2 / 9) * Math.min(1, (r - 39) / 8);
+  const dom = domainAt(x, z);
+  const n = vnoise(x, z, 14, 31) * 0.7 + vnoise(x, z, 5, 32) * 0.3;
+  const amp = dom === "gamma" ? 9 : dom === "time" ? 6 : dom === "night" ? 7 : dom === "dead" ? 4 : 0;
+  return Math.floor(n * amp * k);
+}
+function isRoad2(x, z) {
+  const r = rad(x, z);
+  if (r >= 35 && r < 39) return true;
+  return r >= 35 && (Math.abs(z - CZ) <= 2 && domainAt(x, z) !== "city" || Math.abs(x - CX) <= 2);
+}
+function topBlock(x, z, dom) {
+  const n = hash(x, z, 41);
+  if (dom === "city") {
+    const street = Math.abs(z - CZ) <= 4 || Math.abs(x - 36) <= 3;
+    if (!street) return P.walk;
+    if (Math.abs(z - CZ) === 0 && x % 6 < 3 && Math.abs(x - 36) > 3) return P.lane;
+    return P.asphalt;
+  }
+  if (isRoad2(x, z)) return n > 0.86 ? P.gildedb : n > 0.45 ? P.brick : P.pol;
+  if (dom === "gamma") return n > 0.7 ? P.moss : n > 0.62 ? P.podzol : P.grass;
+  if (dom === "time") return n > 0.93 ? P.smooth : P.sand;
+  if (dom === "night") return n > 0.72 ? P.sculk : n > 0.3 ? P.ink : P.basalt;
+  if (dom === "dead") return n > 0.6 ? P.soul : n > 0.2 ? P.soils : P.crimson;
+  return n > 0.9 ? P.cobble : P.tile;
+}
+function rock(dom, n) {
+  if (dom === "gamma") return n > 0.6 ? P.dirt : P.stone;
+  if (dom === "time") return n > 0.5 ? P.sandstone : P.red;
+  if (dom === "night") return n > 0.5 ? P.black : P.basalt;
+  if (dom === "dead") return n > 0.5 ? P.soils : P.black;
+  if (dom === "city") return n > 0.5 ? P.stone : P.tuff;
+  return n > 0.5 ? P.deep : P.cobble;
+}
+function* generateBattleworld(sink) {
+  const rng = new Rng(2015);
+  for (let x = 0; x < SIZE; x++) {
+    for (let z = 0; z < SIZE; z++) {
+      const d = battleDepth(x, z);
+      if (!d) continue;
+      const dom = domainAt(x, z);
+      const h = battleHeight(x, z);
+      sink.fill(x, -d, z, x, -4, z, hash(x, z, 42) > 0.5 ? P.deep : P.stone);
+      sink.fill(x, -3, z, x, h - 1, z, rock(dom, hash(x, z, 43)));
+      const seam = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dz]) => battleDepth(x + dx, z + dz) > 0 && domainAt(x + dx, z + dz) !== dom);
+      if (seam && !isRoad2(x, z)) {
+        const n = hash(x, z, 44);
+        sink.fill(x, h - 3, z, x, h - 1, z, P.sea);
+        sink.set(x, h, z, n > 0.6 ? P.crying : n > 0.3 ? P.seam : P.obsidian);
+        if (n > 0.93) sink.fill(x, h + 1, z, x, h + 1 + Math.floor(n * 40) % 4, z, P.amethyst);
+      } else sink.set(x, h, z, topBlock(x, z, dom));
+    }
+    if (x % 8 === 7) yield 0.3 * (x / SIZE);
+  }
+  manhattan(sink, rng);
+  yield 0.38;
+  jungle(sink, rng);
+  yield 0.5;
+  desert(sink, rng);
+  yield 0.6;
+  nightDomain(sink, rng);
+  yield 0.7;
+  deadLands(sink, rng);
+  yield 0.76;
+  yield* citadel(sink);
+  yield 0.9;
+  statue(sink);
+  yield 0.94;
+  ball(sink, 80, 96, 80, 7, (d) => d > 6.2 ? P.shroom : P.ochre);
+  for (const [x, y, z, r] of [[20, 54, 26, 5], [136, 40, 34, 6], [30, 46, 132, 5], [140, 52, 118, 4], [60, 60, 14, 4], [104, 66, 150, 5], [12, 56, 100, 4]]) {
+    floatingRock(sink, rng, x, y, z, r);
+  }
+  yield 1;
+}
+function ball(sink, cx, cy, cz, r, mat) {
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dz = -r; dz <= r; dz++) {
+        const d = Math.hypot(dx, dy, dz);
+        if (d > r + 0.2 || d < r - 1.4) continue;
+        sink.set(cx + dx, cy + dy, cz + dz, mat(d));
+      }
+    }
+  }
+}
+function manhattan(sink, rng) {
+  const lots = [
+    [18, 60, 29, 72, 34, 0],
+    [20, 90, 30, 101, 42, 5],
+    [43, 52, 51, 63, 26, 2],
+    [42, 97, 52, 108, 38, 1],
+    [22, 108, 31, 118, 22, 5],
+    [25, 44, 33, 54, 20, 3]
+  ];
+  for (const [x0, z0, x1, z1, h, style] of lots) {
+    if (!battleDepth(x0, z0) || !battleDepth(x1, z1)) continue;
+    tower(sink, rng, x0, z0, x1, z1, h, style);
+  }
+  for (const [x, z, a] of [[24, 77, 0], [44, 83, 0], [34, 66, 1], [38, 92, 1], [52, 77, 0]]) car(sink, rng, x, z, !!a);
+  for (const x of [20, 32, 46]) for (const z of [74, 87]) {
+    sink.fill(x, 1, z, x, 5, z, P.iron);
+    sink.set(x, 6, z, P.sea);
+  }
+}
+function tree(sink, x, z, h, r) {
+  const y0 = battleHeight(x, z);
+  sink.fill(x, y0 + 1, z, x + 1, y0 + h, z + 1, P.log);
+  for (const [dx, dz] of [[-1, 0], [2, 1], [0, 2], [1, -1]]) sink.fill(x + dx, y0 + 1, z + dz, x + dx, y0 + 2 + h % 2, z + dz, P.log);
+  for (let layer = 0; layer < 3; layer++) {
+    const y = y0 + h - 3 + layer * 2;
+    const rr = r - layer * 1.4;
+    for (let dx = -r; dx <= r + 1; dx++) for (let dz = -r; dz <= r + 1; dz++) {
+      const d = Math.hypot(dx - 0.5, dz - 0.5) + hash(x + dx, z + dz, 60 + layer) * 1.3;
+      if (d <= rr) sink.fill(x + dx, y, z + dz, x + dx, y + 1, z + dz, hash(x + dx, z + dz, 63) > 0.8 ? P.leaf2 : P.leaf);
+    }
+  }
+}
+function jungle(sink, rng) {
+  for (let k = 0; k < 46; k++) {
+    const x = rng.int(28, 130), z = rng.int(8, 52);
+    if (!battleDepth(x, z) || !battleDepth(x + 3, z + 3) || domainAt(x, z) !== "gamma" || isRoad2(x, z) || Math.abs(x - 80) < 6) continue;
+    if (Math.hypot(x - 80, z - 28) < 19 || rad(x, z) < 42) continue;
+    tree(sink, x, z, rng.int(11, 20), rng.int(4, 6));
+  }
+  for (const [px, pz, r] of [[54, 34, 4], [104, 22, 4], [64, 14, 3], [100, 42, 3]]) {
+    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+      if (Math.hypot(dx, dz) > r || !battleDepth(px + dx, pz + dz)) continue;
+      const h = battleHeight(px + dx, pz + dz);
+      sink.set(px + dx, h, pz + dz, Math.hypot(dx, dz) > r - 1 ? P.mossy : P.lime);
+      sink.set(px + dx, h - 1, pz + dz, P.frog);
+    }
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * Math.PI * 2 + 0.31;
+    const bx = 80 + Math.cos(a) * 15, bz = 28 + Math.sin(a) * 15;
+    for (let y = 1; y <= 11; y++) {
+      const lean = (y / 11) ** 2 * 5;
+      const x = Math.round(bx - Math.cos(a) * lean), z = Math.round(bz - Math.sin(a) * lean);
+      sink.set(x, y, z, P.bone);
+      if (y < 5) sink.set(Math.round(bx - Math.cos(a) * lean + Math.sin(a)), y, Math.round(bz - Math.sin(a) * lean - Math.cos(a)), P.bone);
+    }
+    sink.set(Math.round(bx + Math.cos(a) * 2), 1, Math.round(bz + Math.sin(a) * 2), P.frog);
+  }
+}
+function desert(sink, rng) {
+  const px = 146, pz = 80;
+  for (let y = 1; y <= 11; y++) {
+    const w = 12 - y;
+    for (const [x0, z0, x1, z1] of [[px - w, pz - w, px + w, pz + w]]) {
+      sink.fill(x0, y, z0, x1, y, z1, y === 11 ? P.gold : y % 4 === 0 ? P.cut : P.smooth);
+    }
+  }
+  sink.fill(px - 11, 1, pz - 1, px - 6, 4, pz + 1, P.air);
+  sink.fill(px - 6, 1, pz - 1, px - 6, 3, pz + 1, P.lapis);
+  sink.set(px - 7, 3, pz, P.ochre);
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + Math.PI / 8;
+    const x = Math.round(132 + Math.cos(a) * 16), z = Math.round(80 + Math.sin(a) * 16);
+    if (!battleDepth(x, z) || x > 140) continue;
+    const h = 8 + i % 3 * 2;
+    sink.fill(x, 1, z, x + 1, h, z + 1, P.cut);
+    sink.fill(x, h - 3, z, x + 1, h - 3, z + 1, P.lapis);
+    sink.fill(x, h + 1, z, x + 1, h + 1, z + 1, P.gold);
+    sink.set(x, 1, z, P.ochre);
+  }
+  for (let k = 0; k < 16; k++) {
+    const x = rng.int(112, 148), z = rng.int(44, 112);
+    if (!battleDepth(x, z) || domainAt(x, z) !== "time" || Math.hypot(x - 132, z - 80) < 19 || rad(x, z) < 42) continue;
+    const h = battleHeight(x, z);
+    sink.fill(x, h + 1, z, x, h + rng.int(2, 7), z, rng.chance(0.5) ? P.chis : P.smooth);
+  }
+  for (let i = 0; i < 48; i++) {
+    const a = i / 48 * Math.PI * 2;
+    const y = Math.round(8 + Math.sin(a) * 8), z = Math.round(58 + Math.cos(a) * 8);
+    const h = battleHeight(128, 58);
+    if (h + y < h) continue;
+    sink.set(128, h + y, z, i % 4 === 0 ? P.gold : P.terra);
+    sink.set(129, h + y, z, P.terra);
+  }
+}
+function spike(sink, x, z, h, lean) {
+  const y0 = battleHeight(x, z);
+  for (let y = 0; y <= h; y++) {
+    const w = Math.max(0, Math.round((1 - y / h) * 2.4));
+    const cx = Math.round(x + lean[0] * y), cz = Math.round(z + lean[1] * y);
+    for (let dx = -w; dx <= w; dx++) for (let dz = -w; dz <= w; dz++) {
+      if (Math.abs(dx) + Math.abs(dz) > w + 0.5) continue;
+      const n = hash(cx + dx, cz + dz, y);
+      sink.set(cx + dx, y0 + y, cz + dz, n > 0.9 ? P.violet : n > 0.6 ? P.blackGlass : n > 0.3 ? P.ink : P.coal);
+    }
+  }
+}
+function nightDomain(sink, rng) {
+  for (let k = 0; k < 34; k++) {
+    const x = rng.int(34, 126), z = rng.int(110, 152);
+    if (!battleDepth(x, z) || domainAt(x, z) !== "night" || Math.abs(x - 80) < 6 || rad(x, z) < 43) continue;
+    if (Math.hypot(x - 80, z - 132) < 18 || Math.hypot(x - 80, z - 148) < 8) continue;
+    spike(sink, x, z, rng.int(5, 17), [rng.int(-3, 3) / 12, rng.int(-3, 3) / 12]);
+    if (rng.chance(0.4)) sink.set(x + 3, battleHeight(x + 3, z) + 1, z, P.pearl);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2 + 0.52;
+    for (let s = 0; s <= 26; s++) {
+      const t = s / 26;
+      const r = 16 - t * 13;
+      const x = Math.round(80 + Math.cos(a + t * 0.9) * r), z = Math.round(132 + Math.sin(a + t * 0.9) * r);
+      const y = Math.round(Math.sin(t * Math.PI * 0.62) * 13) + 1;
+      sink.fill(x, y, z, x + 1, y + (t < 0.4 ? 1 : 0), z + 1, s % 7 === 3 ? P.violet : P.ink);
+    }
+  }
+  sink.set(80, 13, 132, P.pearl);
+  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
+    const d = Math.hypot(dx, dz);
+    if (d <= 4.3) sink.set(80 + dx, 0, 148 + dz, d > 3.4 ? P.crying : d > 2.4 ? P.violet : P.obsidian);
+  }
+  for (const [dx, dz] of [[-4, -2], [4, -2], [-4, 3], [4, 3]]) {
+    sink.fill(80 + dx, 1, 148 + dz, 80 + dx, 4, 148 + dz, P.obsidian);
+    sink.set(80 + dx, 5, 148 + dz, P.pearl);
+  }
+}
+function deadLands(sink, rng) {
+  for (let a = 20; a <= 70; a += 0.35) {
+    for (const r of [56, 57]) {
+      const x = Math.round(CX + Math.cos(a * Math.PI / 180) * r), z = Math.round(CZ + Math.sin(a * Math.PI / 180) * r);
+      if (!battleDepth(x, z)) continue;
+      const h = battleHeight(x, z);
+      sink.fill(x, h - 1, z, x, 15, z, hash(x, z, 71) > 0.8 ? P.cobble : P.dbrick);
+      if (r === 57 && Math.floor(a / 1.4) % 2) sink.set(x, 16, z, P.dbrick);
+      if (Math.floor(a) % 9 === 0 && r === 56) sink.set(x, 11, z, P.sea);
+    }
+  }
+  for (let k = 0; k < 26; k++) {
+    const x = rng.int(110, 148), z = rng.int(108, 146);
+    if (!battleDepth(x, z) || domainAt(x, z) !== "dead" || rad(x, z) < 60) continue;
+    const h = battleHeight(x, z);
+    if (k % 3 === 0) {
+      const t = rng.int(4, 7);
+      sink.fill(x, h + 1, z, x, h + t, z, P.dead);
+      sink.set(x + 1, h + t - 1, z, P.dead);
+      sink.set(x - 1, h + t, z, P.dead);
+    } else if (k % 5 === 0) sink.set(x, h + 1, z, P.soulfire);
+    else sink.fill(x, h + 1, z, x, h + rng.int(1, 2), z, P.grave);
+  }
+}
+function* citadel(sink) {
+  const x0 = CX - WALL, x1 = CX + WALL, z0 = CZ - WALL, z1 = CZ + WALL;
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) {
+      const r = Math.hypot(x - 82, z - 80);
+      const spoke = r > 7 && r < 14 && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => Math.abs(Math.atan2(z - 80, x - 82) - (i * Math.PI / 4 - Math.PI + 0.39)) < 0.5 / r);
+      sink.set(x, 0, z, Math.abs(r - 14) < 0.6 || Math.abs(r - 6.5) < 0.6 ? P.emerald : spoke ? P.dgreen : (x + z) % 2 ? P.pol : P.tile);
+    }
+  }
+  yield 0.8;
+  for (let k = -WALL; k <= WALL; k++) {
+    const but = Math.abs(k) % 6 === 0;
+    for (const [x, z, ox, oz] of [[CX + k, z0, 0, -1], [CX + k, z1, 0, 1], [x0, CZ + k, -1, 0], [x1, CZ + k, 1, 0]]) {
+      for (let w = 0; w < 3; w++) sink.fill(x - ox * w, 1, z - oz * w, x - ox * w, w === 1 ? 14 : 15, z - oz * w, w ? P.dbrick : P.brick);
+      if (but) sink.fill(x + ox, 1, z + oz, x + ox, 17, z + oz, P.pol);
+      if (but) sink.set(x + ox, 18, z + oz, P.lantern);
+      if (!but && Math.abs(k) % 3 === 0) sink.fill(x, 6, z, x, 9, z, P.gglass);
+      if (k % 2 === 0) sink.set(x, 16, z, P.pol);
+    }
+  }
+  yield 0.83;
+  for (const [tx, tz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
+    for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
+      const d = Math.hypot(dx, dz);
+      if (d > 4.4) continue;
+      sink.fill(tx + dx, 1, tz + dz, tx + dx, 26, tz + dz, d > 3.3 ? P.brick : P.dbrick);
+      if (d > 3.3 && (dx + dz) % 2 === 0) sink.set(tx + dx, 27, tz + dz, P.pol);
+      const cone = Math.floor((4.4 - d) * 3.6);
+      sink.fill(tx + dx, 27, tz + dz, tx + dx, 27 + cone, tz + dz, d < 1 ? P.emerald : P.dgreen);
+    }
+    for (const y of [9, 16, 22]) for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) sink.fill(tx + dx, y, tz + dz, tx + dx, y + 2, tz + dz, P.gglass);
+    sink.fill(tx, 42, tz, tx, 48, tz, P.iron);
+  }
+  yield 0.86;
+  for (let z = CZ - 4; z <= CZ + 4; z++) {
+    const h = 11 - Math.floor(Math.abs(z - CZ) * 0.9);
+    sink.fill(x0 - 1, 1, z, x0 + 2, h, z, P.air);
+    sink.fill(x0 + 1, 1, z, x0 + 1, h, z, P.gglass);
+    sink.fill(x0 - 1, h + 1, z, x0 + 2, h + 2, z, P.pol);
+  }
+  for (const z of [CZ - 6, CZ + 6]) {
+    sink.fill(x0 - 3, 1, z - 1, x0 - 2, 12, z + 1, P.brick);
+    sink.fill(x0 - 3, 13, z, x0 - 2, 14, z, P.emerald);
+  }
+  for (let s = 0; s < 3; s++) sink.fill(93 + s * 2, 0, CZ - 6 + s, 99, s, CZ + 6 - s, s === 2 ? P.pol : P.brick);
+  sink.fill(98, 3, CZ - 2, 99, 9, CZ + 2, P.pol);
+  sink.fill(98, 4, CZ - 1, 98, 12, CZ + 1, P.dgreen);
+  sink.fill(97, 3, CZ - 2, 97, 4, CZ - 2, P.iron);
+  sink.fill(97, 3, CZ + 2, 97, 4, CZ + 2, P.iron);
+  sink.set(98, 13, CZ, P.emerald);
+  for (const z of [CZ - 12, CZ + 12]) for (const x of [66, 76, 88]) {
+    sink.fill(x, 1, z, x + 1, 9, z + 1, P.brick);
+    sink.fill(x, 10, z, x + 1, 10, z + 1, P.emerald);
+    sink.set(x, 11, z, P.lantern);
+  }
+  sink.fill(84, -11, CZ - 6, 98, -4, CZ + 6, P.dbrick);
+  sink.fill(85, -10, CZ - 5, 97, -5, CZ + 5, P.air);
+  for (let i = 0; i < 11; i++) {
+    const x = 68 + i;
+    sink.fill(x, -i - 1, CZ + 15, x, -i - 1, CZ + 17, P.pol);
+    sink.fill(x, -i, CZ + 15, x, Math.min(3, 4 - i), CZ + 17, P.air);
+    sink.fill(x, -i - 1, CZ + 14, x, 0, CZ + 14, P.dbrick);
+    sink.fill(x, -i - 1, CZ + 18, x, 0, CZ + 18, P.dbrick);
+  }
+  sink.fill(79, -11, CZ + 14, 92, -6, CZ + 18, P.dbrick);
+  sink.fill(79, -10, CZ + 15, 91, -7, CZ + 17, P.air);
+  sink.fill(90, -10, CZ + 5, 91, -7, CZ + 15, P.air);
+  sink.fill(89, -11, CZ + 6, 92, -11, CZ + 14, P.dbrick);
+  sink.fill(89, -10, CZ + 7, 89, -6, CZ + 13, P.dbrick);
+  sink.fill(92, -10, CZ + 7, 92, -6, CZ + 13, P.dbrick);
+  sink.fill(90, -6, CZ + 7, 91, -6, CZ + 13, P.dbrick);
+  for (const [x, z] of [[86, CZ - 4], [96, CZ - 4], [86, CZ + 4], [96, CZ + 4]]) {
+    sink.fill(x, -10, z, x, -6, z, P.quartz);
+    sink.set(x, -5, z, P.sea);
+  }
+  for (const [x, z] of [[82, CZ + 16], [88, CZ + 16], [91, CZ + 10]]) sink.set(x, -11, z, P.sea);
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.hypot(dx, dz) < 2.5) sink.set(92 + dx, -11, CZ + dz, Math.hypot(dx, dz) < 1.2 ? P.sea : P.gold);
+  yield 0.89;
+}
+function statue(sink) {
+  const sx = 110, sz = 80;
+  sink.fill(sx - 7, 1, sz - 8, sx + 6, 4, sz + 8, P.brick);
+  sink.fill(sx - 7, 4, sz - 8, sx + 6, 4, sz + 8, P.pol);
+  for (let y = 5; y <= 32; y++) {
+    const t = (y - 5) / 27;
+    const wz = t < 0.55 ? 6.4 - t * 4.6 : 3.9 + (t - 0.55) * 5.6;
+    const wx = t < 0.55 ? 5 - t * 3.4 : 3.1 + (t - 0.55) * 2;
+    for (let dx = -7; dx <= 7; dx++) for (let dz = -8; dz <= 8; dz++) {
+      const d = (dx / wx) ** 2 + (dz / wz) ** 2;
+      if (d > 1 || d < 0.45) continue;
+      const fold = Math.floor((Math.atan2(dz, dx) + 4) * 4) % 2;
+      const front = dx < 0 && Math.abs(dz) < wz * 0.42;
+      const belt = y === 19 || y === 20;
+      sink.set(sx + dx, y, sz + dz, belt ? front && Math.abs(dz) < 1 ? P.gold : P.pol : front ? y > 20 ? P.gray : fold ? P.green : P.dgreen : fold ? P.dgreen : P.green);
+    }
+  }
+  for (const dz of [-4, 4]) sink.fill(sx - 4, 30, sz + dz - 1, sx - 3, 31, sz + dz, P.gold);
+  for (let dx = -4; dx <= 4; dx++) for (let dy = 0; dy <= 9; dy++) for (let dz = -4; dz <= 4; dz++) {
+    const d = Math.hypot(dx * 0.95, (dy - 4.4) * 0.82, dz);
+    if (d > 4.3 || d < 2.4) continue;
+    const mask = dx <= -2 && Math.abs(dz) <= 2 && dy >= 1 && dy <= 7;
+    sink.set(sx + dx, 33 + dy, sz + dz, mask ? dy === 7 ? P.gray : P.iron : P.dgreen);
+  }
+  for (const dz of [-1, 1]) sink.set(sx - 4, 38, sz + dz, P.emerald);
+  for (const dz of [-1, 0, 1]) sink.set(sx - 4, 35, sz + dz, dz ? P.gray : P.tile);
+  for (let i = 0; i <= 11; i++) {
+    sink.fill(sx - 1, 30 - i, sz - 8 - (i < 3 ? 0 : 1), sx + 1, 30 - i, sz - 6 - (i < 3 ? 0 : 1), i > 8 ? P.gray : P.green);
+    const x = sx - 1 - i;
+    const y = i < 5 ? 28 - i : 23;
+    sink.fill(x, y, sz + 6, x + 1, y + 2, sz + 8, i > 7 ? P.gray : P.green);
+  }
+  ball(sink, sx - 13, 29, sz + 7, 3, (d) => d > 2.9 ? P.sea : P.emerald);
+}
+function gateBlocks() {
+  const out = [];
+  for (let z = CZ - 4; z <= CZ + 4; z++) {
+    const h = 11 - Math.floor(Math.abs(z - CZ) * 0.9);
+    for (let y = 1; y <= h; y++) out.push([CX - WALL + 1, y, z]);
+  }
+  return out;
+}
+var GATE_BLOCK = P.gglass;
+
+// src/cinema.ts
+import {
+  EasingType,
+  HudVisibility,
+  InputPermissionCategory,
+  system as system10
+} from "@minecraft/server";
+
+// src/music.ts
+import { system as system9 } from "@minecraft/server";
+var states2 = /* @__PURE__ */ new Map();
+function st(p) {
+  let s = states2.get(p.id);
+  if (!s) {
+    s = { lastSwing: -99999, stingerUntil: 0, since: 0, swingTrack: Math.random() < 0.5 ? "theme" : "rooftops" };
+    states2.set(p.id, s);
+  }
+  return s;
+}
+var VOLUME = {
+  theme: 0.7,
+  rooftops: 0.7,
+  symbiote: 0.75,
+  incursion: 0.8,
+  doomsday: 0.75,
+  battleworld: 0.8,
+  boss: 0.85,
+  doom: 0.9,
+  farewell: 0.85
+};
+var TURN = 20 * 130;
+function noteSwing(p) {
+  st(p).lastSwing = system9.currentTick;
+}
+function stopMusic(p) {
+  const s = st(p);
+  if (s.playing) safe(() => p.stopMusic());
+  s.playing = void 0;
+}
+function victoryStinger(p) {
+  if (!data(p).settings.music) return;
+  const s = st(p);
+  s.stingerUntil = system9.currentTick + 220;
+  s.playing = void 0;
+  safe(() => p.playMusic("spidey.music.victory", { fade: 0.5, loop: false, volume: 0.9 }));
+}
+function sceneMusic(p, track, ticks) {
+  if (!data(p).settings.music) return;
+  const s = st(p);
+  s.stingerUntil = system9.currentTick + ticks;
+  s.playing = track;
+  s.since = system9.currentTick;
+  safe(() => p.playMusic(`spidey.music.${track}`, { fade: 1.2, loop: true, volume: VOLUME[track] }));
+}
+function tickMusic(p, ctx) {
+  const s = st(p);
+  const d = data(p);
+  if (!d.settings.music) {
+    stopMusic(p);
+    return;
+  }
+  if (system9.currentTick < s.stingerUntil) return;
+  let want;
+  const swinging = system9.currentTick - s.lastSwing < 1200;
+  if (ctx.doom) want = "doom";
+  else if (ctx.boss) want = "boss";
+  else if (ctx.battle) want = "battleworld";
+  else if (ctx.saga === 6) want = "doomsday";
+  else if (ctx.city) want = "incursion";
+  else if (ctx.symbiote && (ctx.saga === 2 || swinging)) want = "symbiote";
+  else if (swinging) {
+    if (s.playing === s.swingTrack && system9.currentTick - s.since > TURN) s.swingTrack = s.swingTrack === "theme" ? "rooftops" : "theme";
+    want = s.swingTrack;
+  }
+  if (want === s.playing) return;
+  if (!want) {
+    stopMusic(p);
+    return;
+  }
+  if ((s.playing === "theme" || s.playing === "rooftops") && !swinging) s.swingTrack = s.playing === "theme" ? "rooftops" : "theme";
+  s.playing = want;
+  s.since = system9.currentTick;
+  safe(() => p.playMusic(`spidey.music.${want}`, { fade: 2.5, loop: true, volume: VOLUME[want] }));
+}
+function dropMusic(id) {
+  states2.delete(id);
+}
+
+// src/cinema.ts
+var running = /* @__PURE__ */ new Map();
+var LOCKS = [InputPermissionCategory.Camera, InputPermissionCategory.LateralMovement, InputPermissionCategory.Jump];
+var FLAG = "spidey:cine";
+function inCinematic(p) {
+  return running.has(p.id);
+}
+function lock(p, on3) {
+  for (const c of LOCKS) safe(() => p.inputPermissions.setPermissionCategory(c, !on3));
+  if (on3) boxed.add(p.id);
+  else if (boxed.delete(p.id) || safe(() => p.getDynamicProperty(FLAG)) === true) {
+    safe(() => p.onScreenDisplay.setTitle(" ", { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 }));
+  }
+  safe(() => p.onScreenDisplay.setHudVisibility(on3 ? HudVisibility.Hide : HudVisibility.Reset));
+  safe(() => p.setDynamicProperty(FLAG, on3 ? true : void 0));
+}
+function restore(p) {
+  lock(p, false);
+  cmd(p, "camera @s fov_clear");
+  safe(() => p.camera.clear());
+}
+function restoreIfStuck(p) {
+  if (safe(() => p.getDynamicProperty(FLAG)) === true && !running.has(p.id)) restore(p);
+}
+function play(p, id, length, steps, onEnd) {
+  const d = data(p);
+  if (!d.settings.cinematics) {
+    for (const s of steps) if (s.key) safe(() => s.run(p));
+    onEnd?.(p, true);
+    return;
+  }
+  if (running.has(p.id)) finish(p, true);
+  const r = {
+    id,
+    pid: p.id,
+    start: system10.currentTick,
+    steps: [...steps].sort((a, b) => a.at - b.at),
+    next: 0,
+    length,
+    onEnd,
+    job: 0,
+    sneak: safe(() => p.isSneaking) === true
+  };
+  running.set(p.id, r);
+  lock(p, true);
+  title(p, " ", "\xA78(sneak to skip)", length + 20);
+  r.job = system10.runInterval(() => tick(p, r), 1);
+}
+function tick(p, r) {
+  if (!valid(p)) {
+    system10.clearRun(r.job);
+    running.delete(r.pid);
+    return;
+  }
+  const t = system10.currentTick - r.start;
+  const sneaking = safe(() => p.isSneaking) === true;
+  const pressed = sneaking && !r.sneak;
+  r.sneak = sneaking;
+  if (pressed && t >= 10) {
+    finish(p, true);
+    return;
+  }
+  try {
+    while (r.next < r.steps.length && r.steps[r.next].at <= t) {
+      const s = r.steps[r.next++];
+      try {
+        s.run(p);
+      } catch (e) {
+        console.warn(`[spidey] cutscene ${r.id} step failed: ${e}`);
+      }
+    }
+  } finally {
+    if (t >= r.length && running.get(p.id) === r) finish(p, false);
+  }
+}
+function finish(p, skipped) {
+  const r = running.get(p.id);
+  if (!r) return;
+  running.delete(p.id);
+  system10.clearRun(r.job);
+  if (skipped) {
+    for (let i = r.next; i < r.steps.length; i++) if (r.steps[i].key) safe(() => r.steps[i].run(p));
+    safe(() => p.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0.1, fadeOutTime: 0.5 } }));
+  }
+  restore(p);
+  const d = data(p);
+  if (!d.seenCine.includes(r.id)) {
+    d.seenCine.push(r.id);
+    save(p);
+  }
+  safe(() => r.onEnd?.(p, skipped));
+}
+function skip(p) {
+  const r = running.get(p.id);
+  if (!r || system10.currentTick - r.start < 10) return;
+  finish(p, true);
+}
+function abort(id) {
+  const r = running.get(id);
+  if (!r) return;
+  system10.clearRun(r.job);
+  running.delete(id);
+}
+var E = EasingType;
+function clearShot(p, location, facing) {
+  const to = V.sub(location, facing);
+  const d = V.len(to);
+  if (d > 26 || d < 0.4) return location;
+  const dir = V.norm(to);
+  const hit = safe(() => p.dimension.getBlockFromRay(facing, dir, { maxDistance: d + 0.4, includePassableBlocks: false, includeLiquidBlocks: false }));
+  if (!hit) return location;
+  const at3 = V.add(hit.block.location, hit.faceLocation);
+  return V.add(facing, V.mul(dir, Math.max(0.8, V.dist(facing, at3) - 0.45)));
+}
+function lens(p, fov, seconds = 0) {
+  cmd(p, seconds > 0 ? `camera @s fov_set ${fov} ${seconds} in_out_sine` : `camera @s fov_set ${fov}`);
+}
+function cut(p, pitch = 1, vol = 0.8) {
+  psound(p, "spidey.cine_hit", vol, pitch);
+}
+function camAt(p, location, facing, ease = 0, type = E.InOutSine) {
+  location = clearShot(p, location, facing);
+  safe(() => p.camera.setCamera("minecraft:free", {
+    location,
+    facingLocation: facing,
+    ...ease > 0 ? { easeOptions: { easeTime: ease, easeType: type } } : {}
+  }));
+}
+function camFollow(p, location, target, ease = 0, type = E.Linear) {
+  safe(() => p.camera.setCamera("minecraft:free", {
+    location,
+    facingEntity: target,
+    ...ease > 0 ? { easeOptions: { easeTime: ease, easeType: type } } : {}
+  }));
+}
+function fade(p, r, g, b, inT, hold, out) {
+  safe(() => p.camera.fade({ fadeColor: { red: r, green: g, blue: b }, fadeTime: { fadeInTime: inT, holdTime: hold, fadeOutTime: out } }));
+}
+function shake(p, intensity, seconds) {
+  cmd(p, `camerashake add @s ${intensity} ${seconds} positional`);
+}
+function side(yaw) {
+  const r = yaw * Math.PI / 180;
+  return { x: -Math.cos(r), y: 0, z: -Math.sin(r) };
+}
+function orbit(c, yaw, deg, radius, h) {
+  const f = yawDir(yaw + deg);
+  return { x: c.x + f.x * radius, y: c.y + h, z: c.z + f.z * radius };
+}
+function biteScene(p, finish2, bite = true) {
+  const yaw = p.getRotation().y;
+  const base = { ...p.location };
+  const chest4 = V.add(base, { x: 0, y: 1.25, z: 0 });
+  const f = yawDir(yaw);
+  const r = side(yaw);
+  const hand2 = V.add(chest4, V.add(V.mul(f, 0.5), V.mul(r, 0.25)));
+  play(p, "bite", 150, [
+    { at: 0, run: (pl) => {
+      camAt(pl, V.add(hand2, V.add(V.mul(r, 1.3), { x: 0, y: 0.45, z: 0 })), hand2);
+      act(pl, "bitten");
+      lens(pl, 34);
+      if (bite) {
+        psound(pl, "spidey.bite", 1, 1);
+        holdSpider(pl, hand2, 26);
+      }
+      psound(pl, "spidey.heartbeat", 1, 1);
+    } },
+    { at: 4, run: (pl) => cap(pl, bite ? "\xA77It weighs nothing. You only notice it because it hurts." : "\xA77It tastes like copper. Then it starts to burn.", 60) },
+    { at: 36, run: (pl) => cap(pl, "\xA77Somewhere under your skin, two kinds of life are shaking hands.", 60) },
+    { at: 72, run: (pl) => cap(pl, "\xA77You can hear a watch ticking. Across the street.", 50) },
+    { at: 2, run: (pl) => camAt(pl, V.add(hand2, V.add(V.mul(r, 0.9), { x: 0, y: 0.25, z: 0 })), hand2, 1.2, E.OutCubic) },
+    { at: 18, run: (pl) => {
+      fade(pl, 0.6, 0, 0, 0.15, 0.05, 0.5);
+      psound(pl, "spidey.heartbeat", 1, 1.1);
+      particle(pl.dimension, "spidey:dna", hand2);
+    } },
+    { at: 28, run: (pl) => {
+      lens(pl, 50);
+      camAt(pl, orbit(chest4, yaw, 25, 2.4, 0.4), chest4, 0.01);
+      cut(pl, 1.2, 0.6);
+    } },
+    { at: 30, run: (pl) => {
+      camAt(pl, orbit(chest4, yaw, 110, 2.6, 0.2), chest4, 1.8, E.InOutSine);
+      psound(pl, "spidey.heartbeat", 1, 1.2);
+    } },
+    ...[34, 44, 54, 64, 74].map((at3, i) => ({ at: at3, run: (pl) => {
+      safe(() => pl.spawnParticle("spidey:dna", V.add(base, { x: 0, y: 0.2 + i * 0.35, z: 0 })));
+      particle(pl.dimension, "spidey:dna", V.add(base, { x: 0, y: 0.6 + i * 0.25, z: 0 }));
+    } })),
+    { at: 48, run: (pl) => {
+      fade(pl, 0.7, 0, 0, 0.1, 0.05, 0.6);
+      psound(pl, "spidey.heartbeat", 1, 1.35);
+      shake(pl, 0.2, 0.5);
+    } },
+    { at: 66, run: (pl) => camAt(pl, orbit(chest4, yaw, 200, 3.2, -0.6), V.add(chest4, { x: 0, y: 0.3, z: 0 }), 1.6, E.InOutCubic) },
+    { at: 70, run: (pl) => psound(pl, "spidey.heartbeat", 1, 1.5) },
+    { at: 92, run: (pl) => {
+      act(pl, "surge");
+      lens(pl, 84, 0.25);
+      fade(pl, 1, 1, 1, 0.08, 0.1, 0.7);
+      psound(pl, "spidey.sense", 1, 0.8);
+      particle(pl.dimension, "spidey:sense_danger", V.add(base, { x: 0, y: 2.2, z: 0 }));
+      particle(pl.dimension, "spidey:shockwave", base);
+      shake(pl, 0.3, 0.4);
+    } },
+    { at: 94, run: (pl) => {
+      camAt(pl, orbit(chest4, yaw, 0, 4.2, -0.9), V.add(chest4, { x: 0, y: 0.4, z: 0 }), 0.01);
+      psound(pl, "spidey.stinger", 0.9, 1.1);
+    } },
+    { at: 96, run: (pl) => camAt(pl, orbit(chest4, yaw, 15, 5.5, -0.4), V.add(chest4, { x: 0, y: 0.4, z: 0 }), 2.2, E.OutSine) },
+    finishStep(104, finish2)
+  ], () => void 0);
+}
+function cap(p, text, stay = 70) {
+  title(p, " ", text, stay);
+}
+function holdSpider(p, hand2, ticks) {
+  const spider = safe(() => p.dimension.getEntities({ type: "spidey:altered_spider", location: p.location, maxDistance: 6, closest: 1 })[0]);
+  if (!spider) return;
+  let left = ticks;
+  const h = system10.runInterval(() => {
+    if (!valid(spider) || left-- <= 0) {
+      system10.clearRun(h);
+      return;
+    }
+    safe(() => spider.teleport(V.add(hand2, { x: 0, y: 0.08, z: 0 }), { facingLocation: V.add(hand2, { x: 0, y: 0.08, z: 0.01 }), keepVelocity: false }));
+  }, 1);
+}
+function finishStep(at3, fn) {
+  let done = false;
+  return { at: at3, key: true, run: () => {
+    if (done) return;
+    done = true;
+    fn();
+  } };
+}
+function meteorScene(p, meteor, target) {
+  const yaw = p.getRotation().y;
+  const eye = p.getHeadLocation();
+  const r = side(yaw);
+  const shoulder = V.add(eye, V.add(V.mul(yawDir(yaw), -2.2), V.add(V.mul(r, -0.9), { x: 0, y: 0.6, z: 0 })));
+  const steps = [
+    { at: 0, run: (pl) => {
+      camFollow(pl, shoulder, meteor);
+      lens(pl, 58);
+      psound(pl, "spidey.cine_rise", 0.9, 0.7);
+      psound(pl, "spidey.rumble", 1, 0.6);
+    } },
+    { at: 6, run: (pl) => cap(pl, "\xA77That isn't a plane.", 60) },
+    { at: 1, run: (pl) => camFollow(pl, V.add(shoulder, { x: 0, y: 1.5, z: 0 }), meteor, 2.2, E.InOutSine) }
+  ];
+  for (let t = 4; t < 60; t += 4) {
+    steps.push({ at: t, run: (pl) => {
+      if (valid(meteor)) {
+        const m = meteor.location;
+        const towards = V.norm(V.sub(target, m));
+        const chase = V.add(m, V.add(V.mul(towards, -9), { x: 0, y: 3, z: 0 }));
+        if (t >= 20 && t < 40) camFollow(pl, chase, meteor, 0.2, E.Linear);
+        else if (t >= 40) camFollow(pl, V.add(target, V.add(V.mul(r, 12), { x: 0, y: 6, z: 0 })), meteor, 0.4, E.OutSine);
+        else camFollow(pl, V.add(shoulder, { x: 0, y: 1.5, z: 0 }), meteor, 0.2, E.Linear);
+      }
+    } });
+  }
+  play(p, "meteor", 120, steps);
+}
+function meteorImpact(p, at3) {
+  if (!inCinematic(p)) {
+    shake(p, 0.5, 0.8);
+    return;
+  }
+  const yaw = p.getRotation().y;
+  const r = side(yaw);
+  shake(p, 0.8, 1.2);
+  lens(p, 88);
+  cut(p, 0.7, 1);
+  fade(p, 1, 0.7, 0.4, 0.05, 0.15, 0.9);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2;
+    particle(p.dimension, "spidey:fx_fireball", V.add(at3, { x: Math.cos(a) * 2.4, y: 0.6, z: Math.sin(a) * 2.4 }));
+  }
+  const wide = V.add(at3, V.add(V.mul(r, 11), { x: 0, y: 5, z: 0 }));
+  camAt(p, wide, at3);
+  system10.runTimeout(() => {
+    if (!inCinematic(p)) return;
+    camAt(p, V.add(at3, V.add(V.mul(r, 5), { x: 0, y: 2, z: 0 })), V.add(at3, { x: 0, y: 0.4, z: 0 }), 2.2, E.InOutSine);
+    lens(p, 48, 2.2);
+  }, 6);
+  system10.runTimeout(() => {
+    if (!inCinematic(p)) return;
+    particle(p.dimension, "spidey:goo_spiral", at3);
+    psound(p, "spidey.symbiote", 1, 0.8);
+    title(p, " ", "\xA78The rock is hollow. The hollow part is breathing.", 50);
+  }, 36);
+  system10.runTimeout(() => skipQuiet(p), 80);
+}
+function skipQuiet(p) {
+  const r = running.get(p.id);
+  if (r?.id === "meteor") finish(p, false);
+}
+function bondScene(p, applySuit, done) {
+  const yaw = p.getRotation().y;
+  const base = { ...p.location };
+  const chest4 = V.add(base, { x: 0, y: 1.2, z: 0 });
+  const steps = [
+    { at: 0, run: (pl) => {
+      camAt(pl, orbit(chest4, yaw, -40, 1.8, -0.9), V.add(base, { x: 0, y: 0.3, z: 0 }));
+      psound(pl, "spidey.bond", 1, 0.9);
+      lens(pl, 40);
+      act(pl, "bond");
+    } },
+    { at: 1, run: (pl) => camAt(pl, orbit(chest4, yaw, 60, 2.2, 0.1), chest4, 2.6, E.InOutSine) },
+    { at: 6, run: (pl) => cap(pl, "\xA78It is cold for one second. Then it is exactly your temperature.", 55) }
+  ];
+  for (let i = 0; i < 8; i++) {
+    steps.push({ at: 4 + i * 6, run: (pl) => {
+      particle(pl.dimension, "spidey:goo_spiral", V.add(base, { x: 0, y: i * 0.22, z: 0 }));
+      particle(pl.dimension, "spidey:goo", V.add(base, { x: 0, y: 0.2 + i * 0.25, z: 0 }));
+    } });
+  }
+  steps.push(
+    { at: 30, run: (pl) => {
+      fade(pl, 0, 0, 0, 0.2, 0.25, 0.5);
+      psound(pl, "spidey.heartbeat", 1, 0.7);
+      psound(pl, "spidey.stinger", 0.8, 0.8);
+    } },
+    { at: 36, key: true, run: () => applySuit() },
+    { at: 40, run: (pl) => {
+      lens(pl, 54);
+      camAt(pl, orbit(chest4, yaw, 180, 2.6, 0.6), V.add(chest4, { x: 0, y: 0.3, z: 0 }), 0.01);
+      cut(pl, 0.7, 0.8);
+    } },
+    { at: 42, run: (pl) => camAt(pl, orbit(chest4, yaw, 250, 3, 0.1), chest4, 2, E.InOutSine) },
+    { at: 46, run: (pl) => cap(pl, '\xA78"You were alone," says something that uses your own voice.', 55) },
+    { at: 78, run: (pl) => cap(pl, `\xA78"Now we aren't."`, 40) },
+    { at: 72, run: (pl) => {
+      shake(pl, 0.35, 0.5);
+      particle(pl.dimension, "spidey:shockwave_dark", base);
+      sound(pl.dimension, "spidey.surge", base, 1, 0.8);
+    } },
+    { at: 74, run: (pl) => {
+      lens(pl, 70);
+      camAt(pl, orbit(chest4, yaw, 0, 3.4, -1), V.add(chest4, { x: 0, y: 0.5, z: 0 }), 0.01);
+      particle(pl.dimension, "spidey:fx_dark_flash", chest4);
+      cut(pl, 0.6, 1);
+    } },
+    { at: 76, run: (pl) => camAt(pl, orbit(chest4, yaw, 10, 4.6, -0.6), V.add(chest4, { x: 0, y: 0.5, z: 0 }), 1.6, E.OutSine) },
+    finishStep(92, done)
+  );
+  play(p, "bond", 112, steps);
+}
+function arrivalScene(p, a, done) {
+  play(p, "arrival", 170, [
+    { at: 0, run: (pl) => {
+      camAt(pl, a.high, a.planet);
+      lens(pl, 46);
+      psound(pl, "spidey.horn", 0.7, 0.7);
+      psound(pl, "spidey.rumble", 1.5, 0.5);
+    } },
+    { at: 1, run: (pl) => {
+      camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4, E.InOutSine);
+      lens(pl, 78, 4);
+    } },
+    { at: 10, key: true, run: (pl) => title(pl, "\xA7c\xA7lEARTH-96283", "\xA77A New York lost to the multiverse", 90) },
+    { at: 10, run: (pl) => psound(pl, "spidey.stinger", 1, 0.9) },
+    { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
+    { at: 84, run: (pl) => particle(pl.dimension, "spidey:rift_debris", V.add(a.rift, { x: 0, y: 2, z: 0 })) },
+    { at: 104, run: (pl) => cap(pl, "\xA77Same street names. Same skyline. Nobody left to say them.", 45) },
+    { at: 132, run: (pl) => camAt(pl, V.add(a.arrival, { x: -4, y: 2.4, z: 0 }), V.add(a.arrival, { x: 8, y: 1.5, z: 0 }), 1.4, E.OutCubic) },
+    finishStep(150, done)
+  ]);
+}
+function victoryScene(p, core, planet, done) {
+  const yaw = p.getRotation().y;
+  play(p, "victory", 150, [
+    { at: 0, run: (pl) => {
+      camAt(pl, orbit(core, yaw, 160, 14, 6), core);
+      lens(pl, 62);
+      cut(pl, 0.6, 1);
+      shake(pl, 0.6, 1.5);
+    } },
+    { at: 6, run: (pl) => cap(pl, "\xA77It doesn't explode. It gives up.", 45) },
+    { at: 72, run: (pl) => cap(pl, "\xA77Two Earths let go of each other, slowly, like people do.", 60) },
+    { at: 1, run: (pl) => camAt(pl, orbit(core, yaw, 200, 18, 9), core, 2.5, E.OutSine) },
+    { at: 55, run: (pl) => {
+      fade(pl, 1, 1, 1, 0.3, 0.3, 1.2);
+    } },
+    { at: 66, run: (pl) => {
+      camAt(pl, V.add(core, { x: 0, y: 30, z: -30 }), planet);
+      psound(pl, "spidey.cine_whoosh", 1, 0.7);
+    } },
+    { at: 68, run: (pl) => camAt(pl, V.add(core, { x: 0, y: 40, z: -50 }), V.add(planet, { x: 0, y: 30, z: 0 }), 3.5, E.InOutSine) },
+    finishStep(140, done)
+  ]);
+}
+function villainIntro(p, villain, name, place, line2, done) {
+  const tall = Math.max(1.5, Math.min(3.4, safe(() => villain.getHeadLocation().y - villain.location.y) ?? 1.7));
+  const foot = { ...villain.location };
+  const head2 = () => valid(villain) ? V.add(villain.location, { x: 0, y: tall, z: 0 }) : V.add(foot, { x: 0, y: tall, z: 0 });
+  const toP = V.norm({ x: p.location.x - foot.x, y: 0, z: p.location.z - foot.z });
+  const sideV = { x: -toP.z, y: 0, z: toP.x };
+  const from = (fwd, across, up) => V.add(foot, V.add(V.mul(toP, fwd), V.add(V.mul(sideV, across), { x: 0, y: up, z: 0 })));
+  play(p, "villain_" + villain.typeId, 130, [
+    { at: 0, run: (pl) => {
+      fade(pl, 0, 0, 0, 0.05, 0.15, 0.7);
+      lens(pl, 82);
+      camAt(pl, from(-4.5, 2.6, 0.7), from(2, 0, tall * 0.7));
+      psound(pl, "spidey.cine_rise", 0.8, 1);
+      if (valid(villain)) safe(() => villain.teleport(villain.location, { facingLocation: V.add(pl.location, { x: 0, y: 1.6, z: 0 }) }));
+    } },
+    { at: 1, run: (pl) => camAt(pl, from(-3.2, 1.7, 1.1), from(2.6, 0, tall * 0.75), 1.9, E.InOutSine) },
+    { at: 34, run: (pl) => {
+      cut(pl, 1.15);
+      lens(pl, 46);
+      camAt(pl, from(2.7, 0.9, 0.35), V.add(foot, { x: 0, y: 0.35, z: 0 }));
+      particle(pl.dimension, "spidey:fx_dust_ring", V.add(foot, { x: 0, y: 0.1, z: 0 }));
+    } },
+    { at: 36, run: (pl) => camAt(pl, from(2.7, 0.7, tall * 0.55), head2(), 1.35, E.InOutCubic) },
+    { at: 62, key: true, run: (pl) => title(pl, `\xA7c\xA7l${name.toUpperCase()}`, `\xA77${place}`, 46) },
+    { at: 62, run: (pl) => {
+      cut(pl, 0.85, 1);
+      psound(pl, "spidey.stinger", 0.9, 1);
+      shake(pl, 0.3, 0.35);
+      lens(pl, 38);
+      camAt(pl, from(3, -0.8, tall * 0.92), head2());
+    } },
+    { at: 64, run: (pl) => {
+      camAt(pl, from(2.5, -0.45, tall * 0.95), head2(), 2.3, E.OutSine);
+      lens(pl, 30, 2.3);
+    } },
+    { at: 82, run: (pl) => cap(pl, `\xA7f"${line2}"`, 40) },
+    { at: 108, run: (pl) => {
+      lens(pl, 66, 0.9);
+      camAt(pl, V.add(pl.location, V.add(V.mul(toP, 3.4), V.add(V.mul(sideV, 0.7), { x: 0, y: 2.2, z: 0 }))), head2(), 1.05, E.InOutCubic);
+      psound(pl, "spidey.cine_whoosh", 0.9, 0.9);
+    } },
+    finishStep(128, done)
+  ]);
+}
+function doomWinsScene(p, doom, heart, allies, done) {
+  const at3 = doom && valid(doom) ? { ...doom.location } : { ...heart };
+  const toH = V.norm({ x: heart.x - at3.x + 0.01, y: 0, z: heart.z - at3.z });
+  const sd = { x: -toH.z, y: 0, z: toH.x };
+  const dHead = () => doom && valid(doom) ? V.add(doom.location, { x: 0, y: 1.5, z: 0 }) : V.add(at3, { x: 0, y: 1.5, z: 0 });
+  const pose2 = (n) => doom && valid(doom) && safe(() => doom.setProperty("spidey:anim", n));
+  const dim = p.dimension;
+  play(p, "doom_wins", 330, [
+    { at: 0, run: (pl) => {
+      lens(pl, 50);
+      camAt(pl, V.add(at3, V.add(V.mul(toH, 3.2), V.add(V.mul(sd, 1.4), { x: 0, y: 0.5, z: 0 }))), V.add(at3, { x: 0, y: 1, z: 0 }));
+      pose2(20);
+      sceneMusic(pl, "farewell", 420);
+      psound(pl, "spidey.doom_hit", 0.8, 0.8);
+    } },
+    { at: 2, run: (pl) => camAt(pl, V.add(at3, V.add(V.mul(toH, 2.4), V.add(V.mul(sd, 0.8), { x: 0, y: 0.8, z: 0 }))), dHead(), 3.4, E.InOutSine) },
+    { at: 10, run: (pl) => cap(pl, '\xA7a"Look at you. Bleeding for a world that is already gone."', 54) },
+    { at: 68, run: (pl) => {
+      cut(pl);
+      pose2(17);
+      lens(pl, 34);
+      camAt(pl, V.add(at3, V.add(V.mul(toH, 2.1), V.add(V.mul(sd, -0.7), { x: 0, y: 1.2, z: 0 }))), dHead());
+      cap(pl, '\xA7a"There were two universes left this morning. I did the arithmetic."', 58);
+    } },
+    { at: 128, run: (pl) => {
+      if (doom && valid(doom)) safe(() => doom.teleport(V.add(heart, V.mul(toH, -1.6)), { facingLocation: V.add(heart, { x: 0, y: 1.4, z: 0 }) }));
+      pose2(18);
+      particle(dim, "spidey:force_burst", V.add(heart, { x: 0, y: 1.4, z: 0 }));
+      psound(pl, "spidey.teleport", 1, 0.6);
+      lens(pl, 70);
+      camAt(pl, V.add(heart, V.add(V.mul(sd, 6), { x: 0, y: 1, z: 0 })), V.add(heart, { x: 0, y: 1.8, z: 0 }));
+    } },
+    { at: 130, run: (pl) => camAt(pl, V.add(heart, V.add(V.mul(sd, 9), { x: 0, y: 4.5, z: 0 })), V.add(heart, { x: 0, y: 2.2, z: 0 }), 4, E.InOutSine) },
+    ...Array.from({ length: 14 }, (_, i) => ({ at: 132 + i * 6, run: (pl) => {
+      particle(dim, "spidey:heart_glow", V.add(heart, { x: 0, y: 1.4, z: 0 }));
+      particle(dim, i % 2 ? "spidey:cosmic_gather" : "spidey:force_ring", V.add(heart, { x: 0, y: 0.6 + i * 0.12, z: 0 }));
+      if (i % 4 === 0) shake(pl, 0.12 + i * 0.03, 0.8);
+      if (i === 2) psound(pl, "spidey.rumble", 1.4, 0.5);
+    } })),
+    { at: 140, run: (pl) => cap(pl, '\xA7f"Kid. Whatever happens next, you hold on to who you are." \xA77- Wolverine', 56) },
+    { at: 200, run: (pl) => cap(pl, '\xA7f"For the record, I hated this ending." \xA77- Deadpool', 46) },
+    { at: 216, run: (pl) => {
+      cut(pl, 0.7, 1);
+      lens(pl, 92);
+      const eye = V.add(pl.location, { x: 0, y: 1.6, z: 0 });
+      camAt(pl, V.add(eye, { x: 0, y: 0.6, z: 0 }), V.add(eye, { x: toH.x * 6, y: 14, z: toH.z * 6 }));
+      psound(pl, "spidey.cine_rise", 1, 0.8);
+      for (const a of allies) if (valid(a)) particle(dim, "spidey:battle_mote", V.add(a.location, { x: 0, y: 1, z: 0 }));
+    } },
+    { at: 222, run: (pl) => cap(pl, "\xA77The two skies touch.", 40) },
+    { at: 252, run: (pl) => {
+      fade(pl, 0.85, 1, 0.92, 0.9, 1.6, 1.4);
+      psound(pl, "spidey.nova", 1, 0.8);
+      shake(pl, 0.6, 1);
+    } },
+    { at: 276, run: (pl) => cap(pl, "\xA78Everything that ever was goes white.", 44) },
+    { at: 296, key: true, run: () => doom && valid(doom) && safe(() => doom.remove()) },
+    finishStep(300, done)
+  ]);
+}
+function battleArrivalScene(p, a, done) {
+  play(p, "battle_arrival", 236, [
+    { at: 0, run: (pl) => {
+      fade(pl, 1, 1, 1, 0, 0.2, 1.4);
+      lens(pl, 60);
+      camAt(pl, V.add(a.sun, { x: -16, y: -8, z: -12 }), a.sun);
+      psound(pl, "spidey.horn", 1, 1);
+    } },
+    { at: 1, run: (pl) => camAt(pl, a.high, a.statue, 4.6, E.InOutSine) },
+    { at: 16, run: (pl) => cap(pl, "\xA77Every world that ended left a piece behind.", 56) },
+    { at: 92, run: (pl) => {
+      cut(pl, 0.8, 1);
+      lens(pl, 40);
+      const face3 = V.add(a.statue, { x: 0, y: 36, z: 0 });
+      camAt(pl, V.add(face3, { x: -26, y: -20, z: -9 }), face3);
+    } },
+    { at: 94, run: (pl) => camAt(pl, V.add(a.statue, { x: -22, y: 28, z: 6 }), V.add(a.statue, { x: 0, y: 35, z: 0 }), 3.2, E.InOutSine) },
+    { at: 96, key: true, run: (pl) => title(pl, "\xA7a\xA7lBATTLEWORLD", "\xA77One planet. One god. No exits.", 62) },
+    { at: 160, run: (pl) => {
+      cut(pl, 1.1);
+      lens(pl, 72);
+      camAt(pl, a.low, V.add(a.arrival, { x: 6, y: 2, z: 0 }));
+    } },
+    { at: 162, run: (pl) => camAt(pl, V.add(a.arrival, { x: -3.4, y: 2.3, z: 0.6 }), V.add(a.arrival, { x: 10, y: 3, z: 0 }), 2.9, E.InOutCubic) },
+    { at: 168, run: (pl) => cap(pl, "\xA77One of the pieces is your street.", 46) },
+    finishStep(222, done)
+  ]);
+}
+function rebirthScene(p, at3, sun, done) {
+  const yaw = p.getRotation().y;
+  const me = { ...p.location };
+  const chest4 = V.add(me, { x: 0, y: 1.3, z: 0 });
+  const dim = p.dimension;
+  play(p, "rebirth", 340, [
+    { at: 0, run: (pl) => {
+      lens(pl, 48);
+      camAt(pl, V.add(at3, { x: 3.6, y: 0.7, z: 2.4 }), V.add(at3, { x: 0, y: 1.2, z: 0 }));
+      sceneMusic(pl, "farewell", 400);
+      psound(pl, "spidey.shield_break", 1, 0.6);
+      particle(dim, "spidey:cosmic_nova", V.add(at3, { x: 0, y: 1, z: 0 }));
+      shake(pl, 0.5, 1);
+    } },
+    { at: 2, run: (pl) => camAt(pl, V.add(at3, { x: 5.4, y: 2.6, z: 3.6 }), V.add(at3, { x: 0, y: 1.6, z: 0 }), 3, E.OutSine) },
+    { at: 8, run: (pl) => cap(pl, '\xA7a"I kept something alive. When nobody else could. Remember that."', 60) },
+    { at: 72, run: (pl) => {
+      cut(pl, 1.1);
+      lens(pl, 40);
+      camAt(pl, orbit(chest4, yaw, 20, 2.6, -0.3), chest4);
+      act(pl, "surge");
+      particle(dim, "spidey:cosmic_gather", chest4);
+    } },
+    { at: 74, run: (pl) => camAt(pl, orbit(chest4, yaw, 150, 2.9, 0.3), chest4, 4.4, E.InOutSine) },
+    ...Array.from({ length: 10 }, (_, i) => ({ at: 76 + i * 9, run: () => {
+      particle(dim, "spidey:cosmic_gather", chest4);
+      particle(dim, "spidey:battle_mote", V.add(me, { x: 0, y: 1 + i * 0.2, z: 0 }));
+    } })),
+    { at: 80, run: (pl) => cap(pl, `\xA7e"It's yours for one breath. Anything you want. What do you want?" \xA77- the Source`, 66) },
+    { at: 150, run: (pl) => cap(pl, '\xA7f"...I want everybody to go home."', 52) },
+    { at: 172, run: (pl) => {
+      lens(pl, 84);
+      camAt(pl, V.add(me, { x: -9, y: 9, z: -9 }), V.lerp(chest4, sun, 0.12), 2.6, E.InCubic);
+      psound(pl, "spidey.cine_rise", 1, 0.9);
+    } },
+    { at: 222, run: (pl) => {
+      fade(pl, 1, 1, 1, 0.5, 1.9, 1.6);
+      psound(pl, "spidey.nova", 1, 1);
+      particle(dim, "spidey:cosmic_nova", chest4);
+    } },
+    { at: 246, key: true, run: (pl) => title(pl, " ", "\xA78And then there were worlds again.", 54) },
+    finishStep(262, done)
+  ]);
+}
+function echoFarewell(p, done) {
+  const yaw = p.getRotation().y;
+  const base = { ...p.location };
+  const chest4 = V.add(base, { x: 0, y: 1.3, z: 0 });
+  const r = side(yaw);
+  const ahead = V.add(base, V.mul(yawDir(yaw), 6));
+  const allies = () => safe(() => p.dimension.getEntities({ type: "spidey:echo_spider", location: base, maxDistance: 48 }), []) ?? [];
+  allies().forEach((a, i) => {
+    const spot = V.add(base, V.mul(r, i % 2 ? 1.8 : -1.8));
+    safe(() => a.teleport(spot, { facingLocation: V.add(ahead, V.mul(r, i % 2 ? 1.8 : -1.8)), keepVelocity: false }));
+  });
+  play(p, "echo_farewell", 150, [
+    { at: 0, run: (pl) => {
+      camAt(pl, orbit(chest4, yaw, 0, 7.5, 0.6), chest4);
+      sceneMusic(pl, "farewell", 260);
+      psound(pl, "spidey.chapter", 1, 1);
+    } },
+    { at: 1, run: (pl) => camAt(pl, orbit(chest4, yaw, 18, 4.6, 0.2), chest4, 3, E.InOutSine) },
+    { at: 6, run: (pl) => cap(pl, "\xA77None of them says it first, so for a while nobody does.", 55) },
+    { at: 50, run: (pl) => {
+      camAt(pl, orbit(chest4, yaw, -35, 3.2, -0.9), V.add(chest4, { x: 0, y: 0.6, z: 0 }), 0.01);
+      psound(pl, "spidey.cine_whoosh", 0.8, 1);
+    } },
+    { at: 52, run: (pl) => camAt(pl, orbit(chest4, yaw, -65, 3.8, -0.5), V.add(chest4, { x: 0, y: 0.5, z: 0 }), 2.4, E.InOutSine) },
+    { at: 56, run: (pl) => cap(pl, '\xA7b"You ever get tired?" "Every day." "...Okay. Good. Me too."', 45) },
+    { at: 92, run: (pl) => {
+      for (const a of allies()) {
+        particle(pl.dimension, "spidey:portal_swirl", V.add(a.location, { x: 0, y: 1, z: 0 }));
+        particle(pl.dimension, "spidey:echo_arrive", V.add(a.location, { x: 0, y: 1, z: 0 }));
+      }
+      psound(pl, "spidey.echo", 1, 0.9);
+      cap(pl, "\xA77Two doors open. Two brothers you never had go home.", 45);
+    } },
+    finishStep(100, done),
+    { at: 104, run: (pl) => camAt(pl, orbit(chest4, yaw, 180, 6, 3), chest4, 2, E.InOutSine) },
+    { at: 130, run: (pl) => fade(pl, 0, 0, 0, 0.6, 0.2, 0.6) }
+  ]);
+}
+
+// src/court.ts
+import { EntityDamageCause as EntityDamageCause4, system as system11, world as world4 } from "@minecraft/server";
+var COURT = [
+  "spidey:doombot",
+  "spidey:witch",
+  "spidey:doom",
+  "spidey:god_doom",
+  "spidey:thunder_guard",
+  "spidey:gamma_baron",
+  "spidey:pharaoh"
+];
+var COURT_BOSS = {
+  "spidey:witch": "Morwenna",
+  "spidey:doom": "Doctor Doom",
+  "spidey:god_doom": "God Emperor Doom",
+  "spidey:gamma_baron": "The Gamma Baron",
+  "spidey:pharaoh": "The Time Pharaoh"
+};
+var VOICE = {
+  "spidey:witch": "\xA7d",
+  "spidey:doom": "\xA72",
+  "spidey:god_doom": "\xA7a",
+  "spidey:gamma_baron": "\xA7a",
+  "spidey:pharaoh": "\xA76"
+};
+var SUBDUED = "spidey_subdued";
+var A_LEAP = 1;
+var A_ROAR2 = 2;
+var A_AIM2 = 3;
+var A_STUN2 = 4;
+var A_SLAM = 5;
+var A_UPPER2 = 10;
+var A_LUNGE3 = 11;
+var A_THROW3 = 13;
+var A_CAST = 16;
+var A_REGAL = 17;
+var A_LEVITATE = 18;
+var A_BEAM = 19;
+var A_HAMMER = 21;
+var A_CRUSH = 23;
+var A_POINT = 24;
+var brains3 = /* @__PURE__ */ new Map();
+var now = () => system11.currentTick;
+function brain3(e) {
+  let b = brains3.get(e.id);
+  if (!b) {
+    const t = now();
+    b = {
+      next: {},
+      busy: t + 20,
+      held: 0,
+      animUntil: 0,
+      phase: 0,
+      quipAt: t + 260,
+      shield: 0,
+      shieldUntil: 0,
+      leaping: 0,
+      rewound: 0,
+      hist: [],
+      overload: 0,
+      seen: t
+    };
+    for (const k of [
+      "volley",
+      "runes",
+      "beam",
+      "blink",
+      "shield",
+      "storm",
+      "summon",
+      "stop",
+      "wave",
+      "boulder",
+      "clap",
+      "rewind",
+      "curse",
+      "bolt",
+      "charge",
+      "slam",
+      "jet",
+      "sand"
+    ]) b.next[k] = t + Math.floor(rand(20, 160));
+    brains3.set(e.id, b);
+  }
+  return b;
+}
+function forgetCourt(id) {
+  brains3.delete(id);
+}
+function isCourt(e) {
+  return !!e && COURT.includes(safe(() => e.typeId) ?? "");
+}
+function holdCourt(e, ticks) {
+  const b = brain3(e);
+  b.held = now() + ticks;
+  b.busy = Math.max(b.busy, b.held + 10);
+  effect(e, "slowness", ticks, 255, false);
+  effect(e, "weakness", ticks, 9, false);
+}
+var cdebug = { on: false };
+function targets(dim, at3, r) {
+  return safe(() => dim.getPlayers({ location: at3, maxDistance: r, excludeGameModes: ["Spectator", "Creative"] }), []) ?? [];
+}
+function watchers(dim, at3, r = 64) {
+  return safe(() => dim.getPlayers({ location: at3, maxDistance: r, excludeGameModes: ["Spectator"] }), []) ?? [];
+}
+function nearest(e, r) {
+  let best;
+  let bd = 1e9;
+  for (const p of targets(e.dimension, e.location, r)) {
+    const d = V.dist(p.location, e.location);
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best;
+}
+function anim2(e, b, n, ticks) {
+  safe(() => e.setProperty("spidey:anim", n));
+  b.animUntil = now() + ticks;
+}
+function ready2(b, key) {
+  const t = now();
+  return t >= b.busy && t >= (b.next[key] ?? 0);
+}
+function use(e, b, key, cd, busy) {
+  const t = now();
+  if (cdebug.on) console.warn(`[spidey] court ${e.typeId.slice(7)} ${key} (phase ${b.phase})`);
+  b.next[key] = t + Math.round((cd + rand(0, cd * 0.25)) * (b.phase >= 2 ? 0.65 : b.phase === 1 ? 0.8 : 1));
+  b.busy = t + busy;
+}
+function frac(e) {
+  const hp = healthOf(e);
+  return hp ? hp.currentValue / hp.effectiveMax : 1;
+}
+function hurt2(p, e, dmg) {
+  safe(() => p.applyDamage(dmg, { cause: EntityDamageCause4.entityAttack, damagingEntity: e }));
+}
+function knock(p, from, h, v) {
+  const to = V.sub(p.location, from);
+  const d = Math.hypot(to.x, to.z) || 1;
+  setVelocity(p, { x: to.x / d * h, y: v, z: to.z / d * h });
+}
+var chest = (e) => V.add(e.location, { x: 0, y: 1.2, z: 0 });
+var hand = (e, up = 1.5) => {
+  const v = safe(() => e.getViewDirection()) ?? { x: 0, y: 0, z: 1 };
+  return V.add(e.location, { x: v.x * 0.9, y: up, z: v.z * 0.9 });
+};
+function face(e, at3) {
+  safe(() => e.teleport(e.location, { facingLocation: V.add(at3, { x: 0, y: 1.2, z: 0 }) }));
+}
+function floorUnder(dim, at3, depth = 14) {
+  const hit = safe(() => dim.getBlockFromRay({ x: at3.x, y: at3.y + 1.5, z: at3.z }, { x: 0, y: -1, z: 0 }, { maxDistance: depth, includePassableBlocks: false }));
+  return hit ? { x: at3.x, y: hit.block.location.y + 1, z: at3.z } : void 0;
+}
+function dodging2(p) {
+  return safe(() => state(p).invulnUntil > now(), false) ?? false;
+}
+function say2(e, msg) {
+  const who = COURT_BOSS[e.typeId] ?? "Doombot";
+  for (const p of watchers(e.dimension, e.location, 56)) safe(() => p.sendMessage(`${VOICE[e.typeId] ?? "\xA77"}${who}:\xA7f "${msg}"`));
+}
+var QUIPS = {
+  "spidey:witch": [
+    "The threads of your world are so easy to cut.",
+    "I read your ending this morning. It was short.",
+    "Hush, little spider. The loom is listening."
+  ],
+  "spidey:doom": [
+    "You swing. Doom ascends.",
+    "I have buried better heroes than you, in better worlds.",
+    "Every second you resist costs a universe its last sunrise.",
+    "Kneel, and I will let you remember their names."
+  ],
+  "spidey:god_doom": [
+    "I wrote the sky you are falling from.",
+    "Pray. I will be the one who hears it.",
+    "There is no world outside my hand.",
+    "You were a footnote. I am striking it out."
+  ],
+  "spidey:gamma_baron": [
+    "LITTLE BUG BRINGS NO TRIBUTE!",
+    "Baron's jungle. Baron's rules. SMASHING rules.",
+    "Clever once. Angry now. Angry better."
+  ],
+  "spidey:pharaoh": [
+    "We have had this fight nine times. You are improving.",
+    "Your past is behind you. So am I.",
+    "Sand remembers every footprint, spider."
+  ]
+};
+function quip2(e, b) {
+  if (now() < b.quipAt || !QUIPS[e.typeId]) return;
+  b.quipAt = now() + 420 + Math.floor(rand(0, 320));
+  say2(e, pick(QUIPS[e.typeId]));
+}
+function blink(e, to, facing) {
+  const from = { ...e.location };
+  for (const dy of [0, 1, 2]) {
+    const ok = safe(() => e.tryTeleport(V.add(to, { x: 0, y: dy, z: 0 }), { facingLocation: V.add(facing, { x: 0, y: 1.2, z: 0 }), checkForBlocks: true }), false);
+    if (ok) {
+      particle(e.dimension, "spidey:force_burst", V.add(from, { x: 0, y: 1, z: 0 }));
+      particle(e.dimension, "spidey:force_burst", chest(e));
+      sound(e.dimension, "spidey.teleport", to, 1.2, 0.8);
+      return true;
+    }
+  }
+  return false;
+}
+function warn(dim, at3, fx = "spidey:telegraph", pitch = 1) {
+  particle(dim, fx, V.add(at3, { x: 0, y: 0.1, z: 0 }));
+  sound(dim, "spidey.sense", at3, 0.7, pitch);
+}
+function burst(e, at3, r, dmg, push2, lift, tall = 3.2) {
+  for (const p of targets(e.dimension, at3, r + 2)) {
+    if (Math.hypot(p.location.x - at3.x, p.location.z - at3.z) > r || Math.abs(p.location.y - at3.y) > tall || dodging2(p)) continue;
+    hurt2(p, e, dmg);
+    knock(p, at3, push2, lift);
+  }
+}
+function bolt(e, from, to, o) {
+  const dim = e.dimension;
+  let pos = { ...from };
+  let dir = V.norm(V.sub(to, from));
+  let life = o.life ?? 40;
+  const run = system11.runInterval(() => {
+    if (--life < 0 || !valid(e)) {
+      system11.clearRun(run);
+      return;
+    }
+    if (o.homing && o.at && valid(o.at)) dir = V.norm(V.lerp(dir, V.norm(V.sub(chest(o.at), pos)), o.homing));
+    const half = V.mul(dir, o.speed / 2);
+    for (let k = 0; k < 2; k++) {
+      pos = V.add(pos, half);
+      particle(dim, o.trail, pos);
+      const hit = targets(dim, V.add(pos, { x: 0, y: -1, z: 0 }), 1.7)[0];
+      if (hit && !dodging2(hit) || isSolid(dim, pos)) {
+        system11.clearRun(run);
+        particle(dim, o.hit, pos);
+        sound(dim, o.snd ?? "spidey.heavy_impact", pos, 0.8, 1.4);
+        if (hit) {
+          hurt2(hit, e, o.dmg);
+          knock(hit, V.sub(pos, dir), 0.35, 0.25);
+        }
+        return;
+      }
+    }
+  }, 1);
+}
+function beam(e, b, target, o) {
+  const dim = e.dimension;
+  face(e, target.location);
+  anim2(e, b, A_BEAM, o.wind + 16);
+  const from = hand(e);
+  const dir = V.norm(V.sub(chest(target), from));
+  sound(dim, "spidey.sense", from, 1, 0.8);
+  for (let i = 0; i < o.wind; i += 3) {
+    system11.runTimeout(() => {
+      if (!valid(e)) return;
+      for (let k = 1; k <= o.len; k += 1.6) particle(dim, "spidey:sense_danger", V.add(from, V.mul(dir, k)));
+    }, i);
+  }
+  system11.runTimeout(() => {
+    if (!valid(e)) return;
+    sound(dim, "spidey.beam", from, 1.6, 1);
+    const done = /* @__PURE__ */ new Set();
+    let reach = o.len;
+    const wall = safe(() => dim.getBlockFromRay(from, dir, { maxDistance: o.len, includePassableBlocks: false }));
+    if (wall) reach = Math.max(1, V.dist(from, V.add(wall.block.location, { x: 0.5, y: 0.5, z: 0.5 })));
+    for (let i = 0; i < 10; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e)) return;
+        for (let k = 0.5; k < reach; k += 0.7) particle(dim, o.fx, V.add(from, V.mul(dir, k)));
+        if (i % 3 === 0) particle(dim, o.hit, V.add(from, V.mul(dir, reach)));
+        for (const p of targets(dim, from, reach + 2)) {
+          if (done.has(p.id) || dodging2(p)) continue;
+          const rel = V.sub(chest(p), from);
+          const along = V.dot(rel, dir);
+          if (along < 0 || along > reach) continue;
+          if (V.dist(rel, V.mul(dir, along)) > 1.25) continue;
+          done.add(p.id);
+          hurt2(p, e, o.dmg);
+          knock(p, V.sub(p.location, dir), 0.7, 0.35);
+        }
+      }, i);
+    }
+  }, o.wind);
+}
+function rune(e, at3, delay, r, dmg, mark = "spidey:doom_rune", boom = "spidey:force_ring") {
+  const dim = e.dimension;
+  const g = floorUnder(dim, at3) ?? at3;
+  warn(dim, g, mark, 1.1);
+  system11.runTimeout(() => {
+    if (!valid(e)) return;
+    particle(dim, boom, V.add(g, { x: 0, y: 0.15, z: 0 }));
+    particle(dim, "spidey:force_burst", V.add(g, { x: 0, y: 1, z: 0 }));
+    particle(dim, "spidey:shockwave", g);
+    sound(dim, "spidey.heavy_impact", g, 1.1, 0.9);
+    burst(e, g, r, dmg, 0.35, 0.6);
+  }, delay);
+}
+function strikeDown(e, at3, delay, dmg, r = 2.2) {
+  const dim = e.dimension;
+  const g = floorUnder(dim, at3) ?? at3;
+  warn(dim, g, "spidey:telegraph", 1.3);
+  system11.runTimeout(() => {
+    if (!valid(e)) return;
+    flashLine(dim, 5, LINE_ZAP, () => ({ at: V.add(g, { x: 0, y: 14, z: 0 }), to: g }), 1);
+    particle(dim, "spidey:electric", V.add(g, { x: 0, y: 0.6, z: 0 }));
+    particle(dim, "spidey:thunder_spark", V.add(g, { x: 0, y: 0.4, z: 0 }));
+    particle(dim, "spidey:shockwave", g);
+    sound(dim, "spidey.zap", g, 1.5, 0.9);
+    burst(e, g, r, dmg, 0.3, 0.45);
+  }, delay);
+}
+function spawnBot(e, at3) {
+  const g = floorUnder(e.dimension, at3) ?? at3;
+  const bot = safe(() => e.dimension.spawnEntity("spidey:doombot", g));
+  if (!bot) return;
+  safe(() => bot.addTag("spidey_minion"));
+  particle(e.dimension, "spidey:doom_rune", V.add(g, { x: 0, y: 0.1, z: 0 }));
+  particle(e.dimension, "spidey:force_burst", V.add(g, { x: 0, y: 1, z: 0 }));
+  sound(e.dimension, "spidey.teleport", g, 1, 1.1);
+}
+function minions(e) {
+  return safe(() => e.dimension.getEntities({ type: "spidey:doombot", location: e.location, maxDistance: 40 }).length, 0) ?? 0;
+}
+function begin(e, b, r = 44) {
+  const t = now();
+  b.seen = t;
+  if (b.animUntil && t >= b.animUntil) {
+    b.animUntil = 0;
+    safe(() => e.setProperty("spidey:anim", 0));
+  }
+  if (t < b.held || safe(() => e.hasTag(SUBDUED), false)) return void 0;
+  const p = nearest(e, r);
+  if (p) quip2(e, b);
+  return p;
+}
+function tickBot(e) {
+  const b = brain3(e);
+  const t = now();
+  const p = begin(e, b, 36);
+  if (b.overload) {
+    if (t % 4 === 0) {
+      particle(e.dimension, "spidey:doom_spark", chest(e));
+      sound(e.dimension, "spidey.sense", e.location, 0.7, 1 + (t - b.overload) / 40);
+    }
+    if (t - b.overload > 34) {
+      const at3 = { ...e.location };
+      particle(e.dimension, "spidey:force_ring", V.add(at3, { x: 0, y: 0.2, z: 0 }));
+      particle(e.dimension, "spidey:fx_fireball", V.add(at3, { x: 0, y: 1, z: 0 }));
+      sound(e.dimension, "random.explode", at3, 1, 1.3);
+      burst(e, at3, 3.2, 9, 0.8, 0.4);
+      safe(() => e.kill());
+    }
+    return;
+  }
+  if (!p) return;
+  const dist = V.dist(p.location, e.location);
+  if (frac(e) < 0.2 && ready2(b, "overload") && Math.random() < 0.02) {
+    b.overload = t;
+    anim2(e, b, A_STUN2, 60);
+    effect(e, "slowness", 60, 5, false);
+    return;
+  }
+  if (dist < 4.5 && ready2(b, "slam")) {
+    use(e, b, "slam", 130, 26);
+    face(e, p.location);
+    anim2(e, b, A_UPPER2, 12);
+    system11.runTimeout(() => {
+      if (!valid(e) || !valid(p) || V.dist(p.location, e.location) > 3.4 || dodging2(p)) return;
+      hurt2(p, e, 7);
+      knock(p, e.location, 0.5, 0.35);
+      particle(e.dimension, "spidey:impact_flash", chest(p));
+      sound(e.dimension, "spidey.punch", p.location, 1, 0.8);
+    }, 6);
+  } else if (dist > 6 && dist < 26 && ready2(b, "bolt")) {
+    use(e, b, "bolt", 90, 24);
+    face(e, p.location);
+    anim2(e, b, A_AIM2, 18);
+    particle(e.dimension, "spidey:doom_spark", hand(e));
+    system11.runTimeout(() => {
+      if (!valid(e) || !valid(p)) return;
+      sound(e.dimension, "spidey.force", e.location, 0.9, 1.5);
+      bolt(e, hand(e), chest(p), { speed: 1.3, dmg: 6, trail: "spidey:doom_bolt", hit: "spidey:force_burst" });
+    }, 9);
+  } else if (dist > 9 && ready2(b, "jet")) {
+    use(e, b, "jet", 180, 22);
+    face(e, p.location);
+    anim2(e, b, A_LUNGE3, 16);
+    const to = V.norm(V.sub(p.location, e.location));
+    safe(() => e.applyImpulse({ x: to.x * 1.3, y: 0.55, z: to.z * 1.3 }));
+    particle(e.dimension, "spidey:ember", e.location);
+    sound(e.dimension, "spidey.whoosh", e.location, 1, 0.7);
+  }
+}
+function tickWitch(e) {
+  const b = brain3(e);
+  const p = begin(e, b);
+  if (!p) return;
+  const t = now();
+  const dist = V.dist(p.location, e.location);
+  if (!b.phase && frac(e) < 0.5) {
+    b.phase = 1;
+    b.busy = t + 40;
+    anim2(e, b, A_LEVITATE, 40);
+    particle(e.dimension, "spidey:shockwave_dark", e.location);
+    sound(e.dimension, "spidey.rift", e.location, 1.6, 0.6);
+    say2(e, "Enough reading. Let me show you the last page.");
+    for (const a of [0, 2.1, 4.2]) spawnBot(e, V.add(e.location, { x: Math.cos(a) * 4, y: 0, z: Math.sin(a) * 4 }));
+    return;
+  }
+  if (dist < 5 && ready2(b, "blink")) {
+    use(e, b, "blink", 110, 14);
+    const a = rand(0, Math.PI * 2);
+    const to = floorUnder(e.dimension, V.add(p.location, { x: Math.cos(a) * 11, y: 1, z: Math.sin(a) * 11 }));
+    if (to) blink(e, to, p.location);
+    return;
+  }
+  if (ready2(b, "volley") && dist < 30) {
+    use(e, b, "volley", 110, 40);
+    face(e, p.location);
+    anim2(e, b, A_CAST, 34);
+    sound(e.dimension, "spidey.echo", e.location, 1, 0.6);
+    const n = b.phase ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e) || !valid(p)) return;
+        const a = i / n * Math.PI * 2;
+        const from = V.add(e.location, { x: Math.cos(a) * 1.4, y: 2.2 + Math.sin(a) * 0.6, z: Math.sin(a) * 1.4 });
+        bolt(e, from, chest(p), { speed: 0.75, dmg: 6, homing: 0.14, at: p, trail: "spidey:rift_spark", hit: "spidey:hit_spark_dark", life: 60 });
+      }, 8 + i * 6);
+    }
+    return;
+  }
+  if (ready2(b, "curse")) {
+    use(e, b, "curse", 190, 34);
+    face(e, p.location);
+    anim2(e, b, A_POINT, 24);
+    const c = { ...p.location };
+    rune(e, c, 26, 2.6, 9);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2;
+      rune(e, V.add(c, { x: Math.cos(a) * 4.6, y: 0, z: Math.sin(a) * 4.6 }), 40, 2, 7);
+    }
+    return;
+  }
+  if (ready2(b, "stop") && frac(e) < 0.8) {
+    use(e, b, "stop", 340, 70);
+    anim2(e, b, A_CAST, 60);
+    say2(e, "Give me a little of your time. You won't miss it.");
+    const hp0 = healthOf(e)?.currentValue ?? 0;
+    for (let i = 0; i < 12; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e) || !valid(p) || V.dist(p.location, e.location) > 14) return;
+        const hp = healthOf(e);
+        if (!hp || hp.currentValue < hp0 - 1 - i * 5) return;
+        const from = chest(p), to = hand(e);
+        for (let k = 0; k <= 8; k++) particle(e.dimension, "spidey:siphon_beam", V.lerp(from, to, k / 8));
+        hurt2(p, e, 1.5);
+        safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + 5)));
+      }, 10 + i * 5);
+    }
+  }
+}
+function raiseShield(e, b, hits, ticks) {
+  b.shield = hits;
+  b.shieldUntil = now() + ticks;
+  sound(e.dimension, "spidey.force", e.location, 1.4, 0.7);
+  particle(e.dimension, "spidey:force_burst", chest(e));
+}
+function onCourtHurt(e, attacker, amount) {
+  const b = brain3(e);
+  if (attacker?.typeId !== "minecraft:player") return;
+  if (b.shield > 0) {
+    const hp = healthOf(e);
+    if (hp && hp.currentValue > 0) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + amount)));
+    b.shield--;
+    particle(e.dimension, "spidey:force_burst", chest(e));
+    sound(e.dimension, "spidey.force", e.location, 0.8, 1.6);
+    if (b.shield <= 0) {
+      b.shieldUntil = 0;
+      b.busy = now() + 60;
+      anim2(e, b, A_STUN2, 55);
+      effect(e, "slowness", 55, 6, false);
+      particle(e.dimension, "spidey:force_ring", V.add(e.location, { x: 0, y: 0.3, z: 0 }));
+      particle(e.dimension, "spidey:cosmic_spark", chest(e));
+      sound(e.dimension, "spidey.shield_break", e.location, 1.6, 1);
+      safe(() => attacker.onScreenDisplay.setTitle(" ", { subtitle: "\xA7aShield shattered!", fadeInDuration: 0, stayDuration: 24, fadeOutDuration: 8 }));
+    }
+    return;
+  }
+  if (e.typeId === "spidey:gamma_baron") b.next.clap = Math.min(b.next.clap ?? 0, now() + 40);
+}
+function tickDoom(e) {
+  const b = brain3(e);
+  const god = e.typeId === "spidey:god_doom";
+  const p = begin(e, b, 54);
+  const t = now();
+  if (b.shield > 0) {
+    if (t > b.shieldUntil) b.shield = 0;
+    else if (t % 6 === 0) particle(e.dimension, "spidey:force_burst", chest(e));
+  }
+  if (!p) return;
+  const dist = V.dist(p.location, e.location);
+  const k = god ? 1.25 : 1;
+  const f = frac(e);
+  const want = f < 0.33 ? 2 : f < 0.66 ? 1 : 0;
+  if (want > b.phase) {
+    b.phase = want;
+    b.busy = t + 50;
+    anim2(e, b, A_LEVITATE, 46);
+    particle(e.dimension, "spidey:force_ring", V.add(e.location, { x: 0, y: 0.2, z: 0 }));
+    particle(e.dimension, god ? "spidey:cosmic_nova" : "spidey:shockwave", e.location);
+    sound(e.dimension, "spidey.rumble", e.location, 1.8, 0.7);
+    burst(e, e.location, 6, 6, 1.3, 0.5);
+    raiseShield(e, b, god ? 8 : 6, 260);
+    say2(e, god ? want === 1 ? "You break a shield. I will break the idea of you." : "NO. I held eight worlds together with these hands. I will NOT let go!" : want === 1 ? "Good. A lesser insect would already be dust." : "You think you are saving them? I am the only one who can!");
+    return;
+  }
+  if (dist < 4.2 && ready2(b, "slam")) {
+    use(e, b, "slam", 90, 36);
+    face(e, p.location);
+    [[A_UPPER2, 4, 7], [A_LUNGE3, 13, 7], [A_THROW3, 24, 11]].forEach(([a, at3, dmg], i) => system11.runTimeout(() => {
+      if (!valid(e) || !valid(p)) return;
+      face(e, p.location);
+      anim2(e, b, a, 10);
+      if (V.dist(p.location, e.location) > 3.9 || dodging2(p)) return;
+      hurt2(p, e, dmg * k);
+      knock(p, e.location, i === 2 ? 1.3 : 0.15, i === 2 ? 0.45 : 0.08);
+      particle(e.dimension, i === 2 ? "spidey:force_burst" : "spidey:impact_flash", chest(p));
+      sound(e.dimension, i === 2 ? "spidey.force" : "spidey.punch", p.location, 1.1, 0.8);
+    }, at3));
+    return;
+  }
+  if (god && ready2(b, "wave") && dist < 24) {
+    use(e, b, "wave", 230, 50);
+    anim2(e, b, A_HAMMER, 26);
+    warn(e.dimension, e.location, "spidey:telegraph", 0.8);
+    system11.runTimeout(() => {
+      if (!valid(e)) return;
+      const c = { ...e.location };
+      sound(e.dimension, "spidey.heavy_impact", c, 2, 0.5);
+      const done = /* @__PURE__ */ new Set();
+      for (let i = 1; i <= 16; i++) {
+        system11.runTimeout(() => {
+          if (!valid(e)) return;
+          const r = i * 1.3;
+          const many = Math.min(26, 6 + i * 2);
+          for (let q = 0; q < many; q++) {
+            const a = q / many * Math.PI * 2 + i;
+            particle(e.dimension, "spidey:doom_spark", { x: c.x + Math.cos(a) * r, y: c.y + 0.4, z: c.z + Math.sin(a) * r });
+          }
+          for (const q of targets(e.dimension, c, r + 2)) {
+            const d = Math.hypot(q.location.x - c.x, q.location.z - c.z);
+            if (done.has(q.id) || Math.abs(d - r) > 1.2 || q.location.y - c.y > 1.1 || dodging2(q)) continue;
+            done.add(q.id);
+            hurt2(q, e, 14);
+            setVelocity(q, { x: 0, y: 0.8, z: 0 });
+          }
+        }, i * 2);
+      }
+    }, 18);
+    return;
+  }
+  if (god && b.phase >= 1 && ready2(b, "stop")) {
+    use(e, b, "stop", 380, 74);
+    anim2(e, b, A_REGAL, 60);
+    say2(e, "Stop.");
+    sound(e.dimension, "spidey.echo", e.location, 1.6, 0.4);
+    for (const q of targets(e.dimension, e.location, 30)) {
+      effect(q, "slowness", 34, 3, false);
+      safe(() => q.camera.fade({ fadeColor: { red: 0.5, green: 1, blue: 0.75 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.8 } }));
+    }
+    const spots = Array.from({ length: 9 }, (_, i) => {
+      const a = i / 9 * Math.PI * 2;
+      return V.add(p.location, { x: Math.cos(a) * 7, y: 3.2, z: Math.sin(a) * 7 });
+    });
+    for (let i = 0; i < 34; i += 3) system11.runTimeout(() => valid(e) && spots.forEach((s) => particle(e.dimension, "spidey:doom_bolt", s)), i);
+    system11.runTimeout(() => {
+      if (!valid(e) || !valid(p)) return;
+      sound(e.dimension, "spidey.force", p.location, 1.4, 0.9);
+      const aim = chest(p);
+      for (const s of spots) bolt(e, s, aim, { speed: 1.1, dmg: 6, trail: "spidey:doom_bolt", hit: "spidey:force_burst", life: 16 });
+    }, 38);
+    return;
+  }
+  if (ready2(b, "volley") && dist > 4) {
+    use(e, b, "volley", 95, 34);
+    face(e, p.location);
+    anim2(e, b, A_CAST, 30);
+    const n = 3 + b.phase + (god ? 1 : 0);
+    for (let i = 0; i < n; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e) || !valid(p)) return;
+        face(e, p.location);
+        sound(e.dimension, "spidey.force", e.location, 1, 1.2 + i * 0.08);
+        const v = safe(() => p.getVelocity()) ?? V.zero();
+        const aim = V.add(chest(p), V.mul(v, i % 2 ? dist / 1.5 : 0));
+        bolt(e, hand(e), aim, { speed: 1.5, dmg: 7 * k, homing: 0.03, at: p, trail: "spidey:doom_bolt", hit: "spidey:force_burst" });
+      }, 8 + i * 5);
+    }
+    return;
+  }
+  if (ready2(b, "runes")) {
+    use(e, b, "runes", 170, 40);
+    anim2(e, b, A_POINT, 26);
+    for (let i = 0; i < 3 + b.phase; i++) system11.runTimeout(() => valid(e) && valid(p) && rune(e, p.location, 22, 2.6, 10 * k), i * 13);
+    return;
+  }
+  if (b.phase >= 1 && ready2(b, "beam") && dist > 6) {
+    use(e, b, "beam", 200, 48);
+    beam(e, b, p, { len: 30, wind: 22, dmg: 15 * k, fx: "spidey:siphon_beam", hit: "spidey:force_burst" });
+    return;
+  }
+  if (ready2(b, "blink") && dist > 13) {
+    use(e, b, "blink", 150, 22);
+    const back = V.norm(V.sub(p.location, e.location));
+    const to = floorUnder(e.dimension, V.add(p.location, V.add(V.mul({ x: back.x, y: 0, z: back.z }, 2.6), { x: 0, y: 1, z: 0 })));
+    if (to && blink(e, to, p.location)) {
+      warn(e.dimension, to, "spidey:telegraph", 1.5);
+      b.next.slam = 0;
+    }
+    return;
+  }
+  if (!god && b.phase >= 1 && ready2(b, "summon") && minions(e) < 2) {
+    use(e, b, "summon", 420, 40);
+    anim2(e, b, A_REGAL, 34);
+    say2(e, "To me.");
+    for (const s of [-1, 1]) spawnBot(e, V.add(e.location, { x: s * 4, y: 0, z: 2 }));
+    return;
+  }
+  if (god && b.phase >= 1 && ready2(b, "storm")) {
+    use(e, b, "storm", 260, 60);
+    anim2(e, b, A_LEVITATE, 54);
+    for (let i = 0; i < 9 + b.phase * 3; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e) || !valid(p)) return;
+        const at3 = i % 3 === 0 ? p.location : V.add(p.location, { x: rand(-8, 8), y: 0, z: rand(-8, 8) });
+        strikeDown(e, at3, 20, 9 * k, 2.1);
+      }, 6 + i * 5);
+    }
+  }
+}
+function tickGuard(e) {
+  const b = brain3(e);
+  const p = begin(e, b, 34);
+  if (!p) return;
+  const dist = V.dist(p.location, e.location);
+  if (dist < 5 && ready2(b, "slam")) {
+    use(e, b, "slam", 120, 32);
+    face(e, p.location);
+    anim2(e, b, A_HAMMER, 24);
+    const at3 = V.add(e.location, V.mul(V.norm(V.sub(p.location, e.location)), 1.8));
+    warn(e.dimension, floorUnder(e.dimension, at3) ?? at3);
+    system11.runTimeout(() => {
+      if (!valid(e)) return;
+      const g = floorUnder(e.dimension, at3) ?? at3;
+      particle(e.dimension, "spidey:shockwave", g);
+      particle(e.dimension, "spidey:thunder_spark", V.add(g, { x: 0, y: 0.5, z: 0 }));
+      sound(e.dimension, "spidey.heavy_impact", g, 1.4, 0.8);
+      burst(e, g, 3, 10, 0.7, 0.5);
+    }, 15);
+  } else if (dist > 6 && ready2(b, "storm")) {
+    use(e, b, "storm", 200, 34);
+    face(e, p.location);
+    anim2(e, b, A_POINT, 24);
+    for (let i = 0; i < 3; i++) system11.runTimeout(() => valid(e) && valid(p) && strikeDown(e, p.location, 18, 8), i * 10);
+  } else if (dist > 7 && ready2(b, "charge")) {
+    use(e, b, "charge", 170, 26);
+    face(e, p.location);
+    anim2(e, b, A_LUNGE3, 18);
+    const to = V.norm(V.sub(p.location, e.location));
+    safe(() => e.applyImpulse({ x: to.x * 1.5, y: 0.3, z: to.z * 1.5 }));
+    sound(e.dimension, "spidey.zap", e.location, 1, 0.7);
+    system11.runTimeout(() => valid(e) && burst(e, e.location, 2.6, 8, 0.9, 0.35), 9);
+  }
+}
+function tickBaron(e) {
+  const b = brain3(e);
+  const t = now();
+  const p = begin(e, b);
+  if (b.leaping && t - b.leaping > 8 && safe(() => e.isOnGround, true)) {
+    b.leaping = 0;
+    anim2(e, b, A_SLAM, 12);
+    particle(e.dimension, "spidey:shockwave", e.location);
+    particle(e.dimension, "spidey:gamma_ring", V.add(e.location, { x: 0, y: 0.2, z: 0 }));
+    particle(e.dimension, "spidey:gamma_spark", e.location);
+    sound(e.dimension, "spidey.heavy_impact", e.location, 2, 0.6);
+    for (const q of watchers(e.dimension, e.location, 18)) cmd(q, "camerashake add @s 0.4 0.35 positional");
+    burst(e, e.location, 4.6, 13, 0.9, 0.65);
+  }
+  if (!p) return;
+  const dist = V.dist(p.location, e.location);
+  if (!b.phase && frac(e) < 0.5) {
+    b.phase = 1;
+    b.busy = t + 50;
+    anim2(e, b, A_ROAR2, 46);
+    say2(e, "BARON. IS. ANGRY.");
+    sound(e.dimension, "spidey.roar", e.location, 2, 0.6);
+    particle(e.dimension, "spidey:gamma_ring", V.add(e.location, { x: 0, y: 0.2, z: 0 }));
+    effect(e, "speed", 1200, 1, false);
+    return;
+  }
+  if (dist < 6 && ready2(b, "clap")) {
+    use(e, b, "clap", 140, 30);
+    face(e, p.location);
+    anim2(e, b, A_CRUSH, 22);
+    system11.runTimeout(() => {
+      if (!valid(e)) return;
+      const v = e.getViewDirection();
+      sound(e.dimension, "spidey.heavy_impact", e.location, 2, 1.2);
+      for (let i = 2; i < 10; i += 2) particle(e.dimension, "spidey:gamma_ring", V.add(e.location, { x: v.x * i, y: 0.4, z: v.z * i }));
+      for (const q of targets(e.dimension, e.location, 10)) {
+        const to = V.norm(V.sub(q.location, e.location));
+        if (V.dot(to, V.norm({ x: v.x, y: 0, z: v.z })) < 0.45 || dodging2(q)) continue;
+        hurt2(q, e, 10);
+        knock(q, e.location, 1.7, 0.6);
+      }
+    }, 13);
+    return;
+  }
+  if (dist > 7 && ready2(b, "boulder")) {
+    use(e, b, "boulder", 130, 36);
+    face(e, p.location);
+    anim2(e, b, A_THROW3, 26);
+    const n = b.phase ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e) || !valid(p)) return;
+        const from = V.add(e.location, { x: 0, y: 3.4, z: 0 });
+        const land = floorUnder(e.dimension, V.add(p.location, { x: rand(-1, 1) * i, y: 0, z: rand(-1, 1) * i })) ?? { ...p.location };
+        warn(e.dimension, land);
+        for (let s = 0; s <= 16; s++) {
+          system11.runTimeout(() => {
+            if (!valid(e)) return;
+            const q = V.lerp(from, land, s / 16);
+            q.y += Math.sin(s / 16 * Math.PI) * 4;
+            particle(e.dimension, "spidey:fx_chips", q);
+            particle(e.dimension, "spidey:gamma_spark", q);
+            if (s < 16) return;
+            particle(e.dimension, "spidey:shockwave", land);
+            sound(e.dimension, "spidey.heavy_impact", land, 1.6, 0.7);
+            burst(e, land, 3, 11, 0.6, 0.5);
+          }, s);
+        }
+      }, 12 + i * 9);
+    }
+    return;
+  }
+  if (dist > 5 && ready2(b, "charge")) {
+    use(e, b, "charge", 120, 34);
+    face(e, p.location);
+    anim2(e, b, A_LEAP, 30);
+    const to = V.sub(p.location, e.location);
+    const h = Math.hypot(to.x, to.z) || 1;
+    const sp = Math.min(1.7, h / 8);
+    warn(e.dimension, p.location, "spidey:telegraph", 0.9);
+    safe(() => e.applyImpulse({ x: to.x / h * sp, y: 0.85, z: to.z / h * sp }));
+    b.leaping = t;
+  }
+}
+function tickPharaoh(e) {
+  const b = brain3(e);
+  const t = now();
+  const p = begin(e, b);
+  const hp = healthOf(e);
+  if (hp && t % 20 === 0) {
+    b.hist.push(hp.currentValue);
+    if (b.hist.length > 9) b.hist.shift();
+  }
+  if (!p) return;
+  const dist = V.dist(p.location, e.location);
+  if (hp && b.rewound < 2 && frac(e) < (b.rewound ? 0.3 : 0.6) && t >= b.busy) {
+    b.rewound++;
+    b.phase = 1;
+    b.busy = t + 60;
+    anim2(e, b, A_REGAL, 56);
+    raiseShield(e, b, 4, 50);
+    say2(e, b.rewound === 1 ? "That did not happen." : "Neither did that.");
+    sound(e.dimension, "spidey.echo", e.location, 1.8, 0.5);
+    const goal = Math.min(hp.effectiveMax, Math.max(...b.hist, hp.currentValue));
+    for (let i = 0; i < 9; i++) system11.runTimeout(() => valid(e) && particle(e.dimension, "spidey:time_rune", V.add(e.location, { x: 0, y: 0.2 + i * 0.25, z: 0 })), i * 5);
+    system11.runTimeout(() => {
+      if (!valid(e)) return;
+      if (b.shield <= 0) {
+        say2(e, "My... my sand...!");
+        return;
+      }
+      b.shield = 0;
+      const h = healthOf(e);
+      if (h) safe(() => h.setCurrentValue(Math.min(goal, h.currentValue + 110)));
+      particle(e.dimension, "spidey:time_sand", chest(e));
+    }, 50);
+    return;
+  }
+  if (ready2(b, "sand") && dist < 26) {
+    use(e, b, "sand", 200, 30);
+    face(e, p.location);
+    anim2(e, b, A_HAMMER, 24);
+    const c = floorUnder(e.dimension, p.location) ?? { ...p.location };
+    particle(e.dimension, "spidey:time_rune", V.add(c, { x: 0, y: 0.1, z: 0 }));
+    sound(e.dimension, "spidey.sense", c, 1, 0.6);
+    for (let i = 0; i < 9; i++) {
+      system11.runTimeout(() => {
+        if (!valid(e)) return;
+        particle(e.dimension, "spidey:time_rune", V.add(c, { x: 0, y: 0.1, z: 0 }));
+        particle(e.dimension, "spidey:time_sand", V.add(c, { x: rand(-3, 3), y: 0.4, z: rand(-3, 3) }));
+        for (const q of targets(e.dimension, c, 4.4)) effect(q, "slowness", 10, 2, false);
+        if (i === 8) {
+          particle(e.dimension, "spidey:shockwave", c);
+          sound(e.dimension, "spidey.heavy_impact", c, 1.4, 1.2);
+          burst(e, c, 4.4, 11, 0.5, 0.6);
+        }
+      }, 8 + i * 5);
+    }
+    return;
+  }
+  if (ready2(b, "beam") && dist > 5) {
+    use(e, b, "beam", 150, 44);
+    beam(e, b, p, { len: 28, wind: b.phase ? 16 : 22, dmg: 12, fx: "spidey:time_sand", hit: "spidey:hit_spark" });
+    return;
+  }
+  if (ready2(b, "blink")) {
+    use(e, b, "blink", 130, 26);
+    const v = safe(() => p.getViewDirection()) ?? { x: 0, y: 0, z: 1 };
+    const to = floorUnder(e.dimension, V.add(p.location, { x: -v.x * 2.4, y: 1, z: -v.z * 2.4 }));
+    if (to && blink(e, to, p.location)) {
+      anim2(e, b, A_UPPER2, 18);
+      system11.runTimeout(() => {
+        if (!valid(e) || !valid(p) || V.dist(p.location, e.location) > 3.6 || dodging2(p)) return;
+        hurt2(p, e, 10);
+        knock(p, e.location, 0.7, 0.4);
+        particle(e.dimension, "spidey:katana_slash", chest(p));
+      }, 12);
+    }
+  }
+}
+var TICK = {
+  "spidey:doombot": tickBot,
+  "spidey:witch": tickWitch,
+  "spidey:doom": tickDoom,
+  "spidey:god_doom": tickDoom,
+  "spidey:thunder_guard": tickGuard,
+  "spidey:gamma_baron": tickBaron,
+  "spidey:pharaoh": tickPharaoh
+};
+function tickCourt() {
+  for (const id of ["overworld", CITY_DIM, BATTLE_DIM]) {
+    const dim = safe(() => world4.getDimension(id));
+    if (!dim) continue;
+    for (const e of safe(() => dim.getEntities({ families: ["spidey_doom"] }), []) ?? []) {
+      try {
+        TICK[e.typeId]?.(e);
+      } catch (err) {
+        console.warn(`[spidey] ${e.typeId} brain error: ${err}`);
+      }
+    }
+  }
+}
+var slots = /* @__PURE__ */ new Map();
+function keepBoss(key, dim, type, home, o) {
+  let s = slots.get(key);
+  if (!s) {
+    s = { type, gone: 0, next: 0 };
+    slots.set(key, s);
+  }
+  const t = now();
+  const list = safe(() => dim.getEntities({ type, location: home, maxDistance: 120 }), []) ?? [];
+  const e = list[0];
+  for (const extra of list.slice(1)) safe(() => extra.remove());
+  const inside = o.hunters.filter((p) => valid(p) && p.dimension.id === dim.id && V.dist(p.location, home) < o.leash + 14);
+  if (!e) {
+    if (t < s.next || !inside.some((p) => V.dist(p.location, home) < o.near)) return void 0;
+    const spot = floorUnder(dim, V.add(home, { x: 0, y: 1, z: 0 })) ?? home;
+    const fresh = safe(() => dim.spawnEntity(type, spot));
+    if (!fresh) return void 0;
+    s.next = t + 60;
+    s.gone = 0;
+    const first = !s.id;
+    s.id = fresh.id;
+    safe(() => fresh.addTag("spidey_story"));
+    o.arrive(fresh, first);
+    return fresh;
+  }
+  const l = e.location;
+  if (Math.hypot(l.x - home.x, l.z - home.z) > o.leash || l.y < home.y - 12) {
+    const back = floorUnder(dim, V.add(home, { x: 0, y: 1, z: 0 })) ?? home;
+    particle(dim, "spidey:force_burst", V.add(l, { x: 0, y: 1, z: 0 }));
+    safe(() => e.teleport(back));
+    particle(dim, "spidey:force_burst", V.add(back, { x: 0, y: 1, z: 0 }));
+  }
+  if (inside.length) s.gone = 0;
+  else if (!s.gone) s.gone = t;
+  else if (t - s.gone > 160) {
+    s.gone = 0;
+    safe(() => e.remove());
+  }
+  return e;
+}
+function clearSlot(key) {
+  slots.delete(key);
+}
+
 // src/incursion.ts
+import {
+  BlockVolume,
+  ItemStack as ItemStack5,
+  system as system12,
+  world as world5
+} from "@minecraft/server";
 var ORIGIN = { x: 0, y: 100, z: 0 };
 var END = CITY_DIM;
-var CITY_VERSION = 5;
-var INFO2 = cityInfo();
+var CITY_VERSION = 6;
+var INFO = cityInfo();
 var toWorld = (v) => ({ x: ORIGIN.x + v.x, y: ORIGIN.y + v.y, z: ORIGIN.z + v.z });
 function endDim() {
-  return world6.getDimension(CITY_DIM);
+  return world5.getDimension(CITY_DIM);
 }
 function inCity(p) {
   if (p.dimension.id !== END) return false;
   const l = p.location;
   return l.x > ORIGIN.x - 60 && l.x < ORIGIN.x + SIZE + 60 && l.z > ORIGIN.z - 60 && l.z < ORIGIN.z + SIZE + 60;
 }
-var building2 = false;
+var building = false;
 var buildPct = 0;
 var waiting = [];
 function arenaInfo() {
@@ -8875,16 +7831,21 @@ function arenaInfo() {
   return `stage=${arenaStage()} dp=${w.dpBeaten} wv=${w.wvBeaten} coreGone=${w.coreDestroyed} v2=${w.arenaV2} core=${core ? `shield:${safe(() => core.getProperty("spidey:shield"))}` : "none"} guardians=[${g.join("; ")}] cores=${safe(() => endDim().getEntities({ type: "spidey:incursion_core" }).length, -1)}`;
 }
 function cityStatus() {
-  if (building2) return `forming ${Math.round(buildPct * 100)}%`;
+  if (building) return `forming ${Math.round(buildPct * 100)}%`;
   return wdata().cityBuilt ? "stable" : "not yet formed";
 }
 var WorldSink = class {
-  constructor(dim) {
+  constructor(dim, o = ORIGIN) {
     this.dim = dim;
+    this.o = o;
+    this.failures = 0;
+  }
+  at(v) {
+    return { x: this.o.x + v.x, y: this.o.y + v.y, z: this.o.z + v.z };
   }
   fill(x0, y0, z0, x1, y1, z1, block) {
     const ax = Math.max(0, Math.min(x0, x1)), bx = Math.min(SIZE - 1, Math.max(x0, x1));
-    const ay = Math.min(y0, y1), by = Math.min(Math.max(y0, y1), 255 - ORIGIN.y);
+    const ay = Math.min(y0, y1), by = Math.min(Math.max(y0, y1), 255 - this.o.y);
     const az = Math.max(0, Math.min(z0, z1)), bz = Math.min(SIZE - 1, Math.max(z0, z1));
     if (ax > bx || az > bz || ay > by) return;
     const dx = bx - ax + 1, dz = bz - az + 1;
@@ -8893,30 +7854,29 @@ var WorldSink = class {
       const yy = Math.min(by, y + layers - 1);
       try {
         this.dim.fillBlocks(
-          new BlockVolume2(toWorld({ x: ax, y, z: az }), toWorld({ x: bx, y: yy, z: bz })),
+          new BlockVolume(this.at({ x: ax, y, z: az }), this.at({ x: bx, y: yy, z: bz })),
           block,
           { ignoreChunkBoundErrors: true }
         );
       } catch (e) {
-        failures++;
-        if (failures < 5) console.warn(`[spidey] fill ${block} failed: ${e}`);
+        this.failures++;
+        if (this.failures < 5) console.warn(`[spidey] fill ${block} failed: ${e}`);
       }
     }
   }
   set(x, y, z, block) {
-    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y > 255 - ORIGIN.y) return;
+    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y > 255 - this.o.y) return;
     try {
-      this.dim.setBlockType(toWorld({ x, y, z }), block);
+      this.dim.setBlockType(this.at({ x, y, z }), block);
     } catch (e) {
-      failures++;
-      if (failures < 5) console.warn(`[spidey] set ${block} failed: ${e}`);
+      this.failures++;
+      if (this.failures < 5) console.warn(`[spidey] set ${block} failed: ${e}`);
     }
   }
 };
-var failures = 0;
-function areaLoaded(dim) {
+function areaLoaded(dim, o = ORIGIN) {
   for (const [x, z] of [[0, 0], [SIZE - 1, 0], [0, SIZE - 1], [SIZE - 1, SIZE - 1], [80, 80]]) {
-    if (!safe(() => dim.isChunkLoaded(toWorld({ x, y: 0, z })), false)) return false;
+    if (!safe(() => dim.isChunkLoaded({ x: o.x + x, y: o.y, z: o.z + z }), false)) return false;
   }
   return true;
 }
@@ -8926,19 +7886,18 @@ function buildCity(then) {
     return;
   }
   if (then) waiting.push(then);
-  if (building2) return;
-  building2 = true;
+  if (building) return;
+  building = true;
   buildPct = 0;
-  failures = 0;
   const dim = endDim();
   cmd(dim, `tickingarea add ${ORIGIN.x} ${ORIGIN.y} ${ORIGIN.z} ${ORIGIN.x + SIZE - 1} ${ORIGIN.y} ${ORIGIN.z + SIZE - 1} spidey_city true`);
   let waited = 0;
-  const poll = system15.runInterval(() => {
+  const poll = system12.runInterval(() => {
     waited++;
     if (!areaLoaded(dim) && waited < 60) return;
-    system15.clearRun(poll);
+    system12.clearRun(poll);
     console.warn(`[spidey] city chunks ready after ${waited}s (loaded=${areaLoaded(dim)})`);
-    system15.runJob(job(dim));
+    system12.runJob(job(dim));
   }, 20);
 }
 function* job(dim) {
@@ -8950,49 +7909,52 @@ function* job(dim) {
       if (y % 3 === 0) yield;
     }
   }
-  for (const pct of generateCity(sink)) {
-    buildPct = pct;
+  for (const pct2 of generateCity(sink)) {
+    buildPct = pct2;
     yield;
   }
-  console.warn(`[spidey] city generated in ${Date.now() - t0} ms with ${failures} failures`);
-  building2 = false;
+  console.warn(`[spidey] city generated in ${Date.now() - t0} ms with ${sink.failures} failures`);
+  building = false;
   const w = wdata();
   w.cityBuilt = true;
   w.cityVersion = CITY_VERSION;
   wsave();
-  system15.runTimeout(() => {
+  system12.runTimeout(() => {
     ensureCityEntities();
     const cbs = waiting.splice(0);
     for (const cb of cbs) safe(cb);
   }, 5);
 }
-function findNear(type, at2, r) {
-  return safe(() => endDim().getEntities({ type, location: at2, maxDistance: r }), []) ?? [];
+function findNear(type, at3, r) {
+  return safe(() => endDim().getEntities({ type, location: at3, maxDistance: r }), []) ?? [];
 }
 function ensure(type, rel, r = 4) {
-  const at2 = toWorld(rel);
-  const have = findNear(type, at2, r);
+  const at3 = toWorld(rel);
+  const have = findNear(type, at3, r);
   if (have.length) {
     for (const extra of have.slice(1)) safe(() => extra.remove());
     return have[0];
   }
-  return safe(() => endDim().spawnEntity(type, at2));
+  return safe(() => endDim().spawnEntity(type, at3));
 }
 function ensureCityEntities() {
   if (!wdata().cityBuilt) return;
-  const planet = ensure("spidey:incursion_planet", INFO2.planet, 12);
+  const planet = ensure("spidey:incursion_planet", INFO.planet, 12);
   safe(() => planet?.setRotation({ x: 0, y: 200 }));
-  const exit = ensure("spidey:incursion_rift", INFO2.exitRift, 3);
+  const exit = ensure("spidey:incursion_rift", INFO.exitRift, 3);
   safe(() => exit?.setRotation({ x: 0, y: 90 }));
-  for (const e of INFO2.echoes) {
+  for (const e of INFO.echoes) {
     const ent = ensure("spidey:echo_fragment", e.pos, 3);
     safe(() => ent?.setDynamicProperty("spidey:echo", e.id));
   }
   migrateArena();
-  if (!wdata().coreDestroyed) syncCore(ensure("spidey:incursion_core", INFO2.core, 12));
+  if (!wdata().coreDestroyed) syncCore(ensure("spidey:incursion_core", INFO.core, 12));
 }
 var fogged = /* @__PURE__ */ new Set();
 var travelCooldown = /* @__PURE__ */ new Map();
+function holdTravel(p, ticks) {
+  travelCooldown.set(p.id, system12.currentTick + ticks);
+}
 var riftComing = /* @__PURE__ */ new Set();
 function beginIncursionSaga(p) {
   tell(p, `\xA7fThe sky over you \xA7ccracks like glass\xA7f. Spider-OS: "Two universes are touching. Stay back." \xA77(You won't.)`);
@@ -9002,25 +7964,30 @@ function beginIncursionSaga(p) {
   riftComing.add(p.id);
   buildCity(() => {
     riftComing.delete(p.id);
-    const pl = world6.getEntity(p.id);
+    const pl = world5.getEntity(p.id);
     if (valid(pl)) openRiftNear(pl);
   });
 }
-function openRiftNear(p) {
+var doors = /* @__PURE__ */ new Map();
+function onRiftTo(to, enter) {
+  doors.set(to, enter);
+}
+function openRiftNear(p, to, head2 = "\xA75\xA7lINCURSION", sub = "\xA7fA rift has opened. Step through.") {
   const f = yawDir(p.getRotation().y);
-  const at2 = { x: p.location.x + f.x * 7, y: p.location.y + 0.2, z: p.location.z + f.z * 7 };
-  const r = safe(() => p.dimension.spawnEntity("spidey:incursion_rift", at2));
+  const at3 = { x: p.location.x + f.x * 7, y: p.location.y + 0.2, z: p.location.z + f.z * 7 };
+  const r = safe(() => p.dimension.spawnEntity("spidey:incursion_rift", at3));
   if (!r) return;
   safe(() => r.setDynamicProperty("spidey:expire", Date.now() + 18e4));
+  if (to) safe(() => r.setDynamicProperty("spidey:to", to));
   safe(() => r.setRotation({ x: 0, y: p.getRotation().y + 180 }));
-  sound(p.dimension, "spidey.rift", at2, 2, 1);
-  particle(p.dimension, "spidey:rift_spark", V.add(at2, { x: 0, y: 1.5, z: 0 }));
-  title(p, "\xA75\xA7lINCURSION", "\xA7fA rift has opened. Step through.", 60);
+  sound(p.dimension, "spidey.rift", at3, 2, 1);
+  particle(p.dimension, "spidey:rift_spark", V.add(at3, { x: 0, y: 1.5, z: 0 }));
+  title(p, head2, sub, 60);
 }
 function enterCity(p) {
   const w = wdata();
   const outdated = w.cityBuilt && w.cityVersion !== CITY_VERSION && !players().some((q) => inCity(q));
-  if (!w.cityBuilt || outdated || building2) {
+  if (!w.cityBuilt || outdated || building) {
     actionbar(p, `\xA75The rift is still stabilising... ${cityStatus()}`);
     buildCity();
     return;
@@ -9030,14 +7997,14 @@ function enterCity(p) {
     d.home = { x: p.location.x, y: p.location.y, z: p.location.z, dim: p.dimension.id };
     save(p);
   }
-  travelCooldown.set(p.id, system15.currentTick + 80);
+  travelCooldown.set(p.id, system12.currentTick + 80);
   safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.4, holdTime: 0.9, fadeOutTime: 1.2 }, fadeColor: { red: 0.9, green: 0.45, blue: 0.1 } }));
   sound(p.dimension, "spidey.teleport", p.location, 1.5, 0.8);
-  system15.runTimeout(() => {
+  system12.runTimeout(() => {
     if (!valid(p)) return;
-    const arrival = toWorld(INFO2.arrival);
-    safe(() => p.teleport(arrival, { dimension: endDim(), rotation: { x: 0, y: INFO2.arrivalYaw } }));
-    system15.runTimeout(() => {
+    const arrival = toWorld(INFO.arrival);
+    safe(() => p.teleport(arrival, { dimension: endDim(), rotation: { x: 0, y: INFO.arrivalYaw } }));
+    system12.runTimeout(() => {
       if (!valid(p)) return;
       ensureCityEntities();
       applyFog(p);
@@ -9047,37 +8014,37 @@ function enterCity(p) {
   }, 14);
 }
 function arrivalCinematic(p) {
-  const arrival = toWorld(INFO2.arrival);
+  const arrival = toWorld(INFO.arrival);
   sound(p.dimension, "spidey.rumble", arrival, 1.5, 0.5);
   arrivalScene(p, {
     arrival,
-    planet: toWorld(INFO2.planet),
-    rift: toWorld(INFO2.exitRift),
+    planet: toWorld(INFO.planet),
+    rift: toWorld(INFO.exitRift),
     skyline: toWorld({ x: 80, y: 20, z: 100 }),
     high: toWorld({ x: 40, y: 70, z: 20 }),
     mid: toWorld({ x: 22, y: 14, z: 70 })
   }, () => {
     if (!valid(p)) return;
     const d = data(p);
-    tell(p, "\xA7fThis is \xA7cEarth-96283\xA7f \u2014 or what's left of it. Another Earth hangs in the sky. " + (d.saga === 4 ? "Find the \xA7bEcho Fragments\xA7f, then the \xA7dIncursion Core\xA7f." : "The rift on the bridge leads home."));
+    tell(p, "\xA7fThis is \xA7cEarth-96283\xA7f \u2014 or what's left of it. Another Earth hangs in the sky. " + (d.saga === 4 ? "Find the \xA7bEcho Fragments\xA7f, then the \xA7dIncursion Core\xA7f." : d.saga === 6 ? "Get to the \xA7acrater arena\xA7f: that's where the heart is." : "The rift on the bridge leads home."));
   });
 }
 function exitCity(p) {
   const d = data(p);
-  travelCooldown.set(p.id, system15.currentTick + 80);
+  travelCooldown.set(p.id, system12.currentTick + 80);
   const home = d.home;
   safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.4, holdTime: 0.6, fadeOutTime: 1 }, fadeColor: { red: 1, green: 1, blue: 1 } }));
   sound(p.dimension, "spidey.teleport", p.location, 1.5, 1.2);
-  system15.runTimeout(() => {
+  system12.runTimeout(() => {
     if (!valid(p)) return;
     removeFog(p);
     stopMusic(p);
     if (home) {
-      safe(() => p.teleport({ x: home.x, y: home.y + 0.2, z: home.z }, { dimension: world6.getDimension(home.dim) }));
+      safe(() => p.teleport({ x: home.x, y: home.y + 0.2, z: home.z }, { dimension: world5.getDimension(home.dim) }));
     } else {
       const sp = safe(() => p.getSpawnPoint());
-      const ow2 = world6.getDimension("overworld");
-      const ds = world6.getDefaultSpawnLocation();
+      const ow2 = world5.getDimension("overworld");
+      const ds = world5.getDefaultSpawnLocation();
       if (sp) safe(() => p.teleport(sp, { dimension: sp.dimension }));
       else {
         safe(() => p.addEffect("slow_falling", 600, { showParticles: false }));
@@ -9095,26 +8062,29 @@ function removeFog(p) {
   fogged.delete(p.id);
 }
 function tickRifts() {
-  const now3 = Date.now();
-  for (const dimId of ["overworld", "nether", "the_end", CITY_DIM]) {
-    const dim = world6.getDimension(dimId);
+  const now4 = Date.now();
+  for (const dimId of ["overworld", "nether", "the_end", CITY_DIM, BATTLE_DIM]) {
+    const dim = world5.getDimension(dimId);
     const rifts = safe(() => dim.getEntities({ type: "spidey:incursion_rift" }), []) ?? [];
     for (const r of rifts) {
       const exp = safe(() => r.getDynamicProperty("spidey:expire"));
-      if (exp && now3 > exp) {
+      if (exp && now4 > exp) {
         particle(dim, "spidey:rift_spark", V.add(r.location, { x: 0, y: 1.5, z: 0 }));
         safe(() => r.remove());
         continue;
       }
       const center3 = V.add(r.location, { x: 0, y: 1.6, z: 0 });
       particle(dim, "spidey:vortex", center3);
-      if (system15.currentTick % 10 === 0) particle(dim, "spidey:portal_swirl", center3);
-      if (system15.currentTick % 15 === 0) particle(dim, "spidey:rift_debris", center3);
-      if (system15.currentTick % 20 === 0) particle(dim, "spidey:rift_spark", V.add(center3, { x: rand(-1.5, 1.5), y: rand(-1.5, 1.5), z: rand(-1.5, 1.5) }));
-      if (system15.currentTick % 60 === 0) sound(dim, "spidey.rift", center3, 0.6, rand(0.9, 1.1));
+      if (system12.currentTick % 10 === 0) particle(dim, "spidey:portal_swirl", center3);
+      if (system12.currentTick % 15 === 0) particle(dim, "spidey:rift_debris", center3);
+      if (system12.currentTick % 20 === 0) particle(dim, "spidey:rift_spark", V.add(center3, { x: rand(-1.5, 1.5), y: rand(-1.5, 1.5), z: rand(-1.5, 1.5) }));
+      if (system12.currentTick % 60 === 0) sound(dim, "spidey.rift", center3, 0.6, rand(0.9, 1.1));
       for (const p of safe(() => dim.getPlayers({ location: center3, maxDistance: 2.2 }), []) ?? []) {
-        if ((travelCooldown.get(p.id) ?? 0) > system15.currentTick) continue;
-        if (inCity(p)) exitCity(p);
+        if ((travelCooldown.get(p.id) ?? 0) > system12.currentTick) continue;
+        const to = safe(() => r.getDynamicProperty("spidey:to"));
+        travelCooldown.set(p.id, system12.currentTick + 60);
+        if (to && doors.has(to)) doors.get(to)(p);
+        else if (inCity(p) || dimId === BATTLE_DIM) exitCity(p);
         else enterCity(p);
       }
     }
@@ -9133,16 +8103,16 @@ function skyEvents(p, t) {
     nextSky.set(p.id, n);
   }
   const dim = p.dimension;
-  const at2 = p.location;
+  const at3 = p.location;
   if (t >= n.streak) {
     n.streak = t + Math.floor(rand(120, 260));
-    const ang = rand(0, Math.PI * 2);
+    const ang2 = rand(0, Math.PI * 2);
     const far = rand(40, 70);
-    const end = { x: at2.x + Math.cos(ang) * far, y: ORIGIN.y + rand(0, 6), z: at2.z + Math.sin(ang) * far };
-    const side2 = ang + rand(-1.2, 1.2);
+    const end = { x: at3.x + Math.cos(ang2) * far, y: ORIGIN.y + rand(0, 6), z: at3.z + Math.sin(ang2) * far };
+    const side2 = ang2 + rand(-1.2, 1.2);
     const start = { x: end.x + Math.cos(side2) * 35, y: end.y + rand(45, 65), z: end.z + Math.sin(side2) * 35 };
     for (let i = 0; i <= 14; i++) {
-      system15.runTimeout(() => {
+      system12.runTimeout(() => {
         if (!valid(p)) return;
         const q = V.lerp(start, end, i / 14);
         particle(dim, "spidey:ember", q);
@@ -9156,17 +8126,17 @@ function skyEvents(p, t) {
   }
   if (t >= n.pulse) {
     n.pulse = t + Math.floor(rand(700, 1100));
-    sound(dim, "spidey.core_hum", at2, 1, 0.5);
-    sound(dim, "spidey.rumble", at2, 0.8, 0.6);
+    sound(dim, "spidey.core_hum", at3, 1, 0.5);
+    sound(dim, "spidey.rumble", at3, 0.8, 0.6);
     cmd(p, "camerashake add @s 0.12 1.8 rotational");
     for (let i = 0; i < 10; i++) {
-      particle(dim, "spidey:rift_debris", { x: at2.x + rand(-12, 12), y: at2.y + rand(0, 6), z: at2.z + rand(-12, 12) });
+      particle(dim, "spidey:rift_debris", { x: at3.x + rand(-12, 12), y: at3.y + rand(0, 6), z: at3.z + rand(-12, 12) });
     }
     actionbar(p, "\xA76\xA7lINCURSION PULSE \xA7r\xA77- the other Earth is getting closer");
   }
   if (t >= n.glitch) {
     n.glitch = t + Math.floor(rand(400, 800));
-    const g = { x: at2.x + rand(-6, 6), y: at2.y + rand(1, 4), z: at2.z + rand(-6, 6) };
+    const g = { x: at3.x + rand(-6, 6), y: at3.y + rand(1, 4), z: at3.z + rand(-6, 6) };
     for (let i = 0; i < 4; i++) particle(dim, "spidey:glitch", V.add(g, { x: rand(-1, 1), y: rand(-1, 1), z: rand(-1, 1) }));
     particle(dim, "spidey:rift_spark", g);
     sound(dim, "spidey.rift", g, 0.5, rand(1.4, 1.8));
@@ -9178,13 +8148,13 @@ function inOldCity(p) {
   return l.x > 29900 && l.x < 30300 && l.z > 29900 && l.z < 30300;
 }
 function tickCityPlayer(p) {
-  if (system15.currentTick % 40 === 0 && inOldCity(p) && (travelCooldown.get(p.id) ?? 0) <= system15.currentTick) {
+  if (system12.currentTick % 40 === 0 && inOldCity(p) && (travelCooldown.get(p.id) ?? 0) <= system12.currentTick) {
     tell(p, "\xA77The ruined city has moved into its own dimension. Taking you home - step through a rift to go back.");
     exitCity(p);
     return;
   }
-  if (p.dimension.id === END && (p.location.y < ORIGIN.y - 48 || !inCity(p) && system15.currentTick % 20 === 0)) {
-    safe(() => p.teleport(toWorld(INFO2.arrival), { rotation: { x: 0, y: INFO2.arrivalYaw } }));
+  if (p.dimension.id === END && (p.location.y < ORIGIN.y - 48 || !inCity(p) && system12.currentTick % 20 === 0)) {
+    safe(() => p.teleport(toWorld(INFO.arrival), { rotation: { x: 0, y: INFO.arrivalYaw } }));
     title(p, "", "\xA77The void spits you back out...", 40);
     safe(() => p.addEffect("slow_falling", 60, { showParticles: false }));
     return;
@@ -9195,7 +8165,7 @@ function tickCityPlayer(p) {
     return;
   }
   if (!fogged.has(p.id)) applyFog(p);
-  const t = system15.currentTick;
+  const t = system12.currentTick;
   const d = data(p);
   if (t % 20 === 0) {
     particle(p.dimension, "spidey:ash", V.add(p.location, { x: 0, y: 6, z: 0 }));
@@ -9206,14 +8176,14 @@ function tickCityPlayer(p) {
   }
   skyEvents(p, t);
   if (t % 30 === 0) {
-    const r = toWorld(INFO2.arena);
+    const r = toWorld(INFO.arena);
     particle(p.dimension, "spidey:rift_debris", { x: r.x + rand(-20, 20), y: r.y + rand(5, 30), z: r.z + rand(-20, 20) });
   }
   if (t % 10 !== 0) return;
-  for (const e of INFO2.echoes) {
-    const at2 = toWorld(e.pos);
-    const dist = V.dist(at2, p.location);
-    if (!d.echoes.includes(e.id) && dist < 120 && t % 20 === 0) particle(p.dimension, "spidey:echo_beam", at2);
+  for (const e of INFO.echoes) {
+    const at3 = toWorld(e.pos);
+    const dist = V.dist(at3, p.location);
+    if (!d.echoes.includes(e.id) && dist < 120 && t % 20 === 0) particle(p.dimension, "spidey:echo_beam", at3);
     if (dist > 3) continue;
     if (d.echoes.includes(e.id)) {
       if (t % 100 === 0) actionbar(p, `\xA7b${e.title}\xA77 \u2014 you already carry this echo.`);
@@ -9222,22 +8192,22 @@ function tickCityPlayer(p) {
     d.echoes.push(e.id);
     save(p);
     const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-    const left = inv?.addItem(new ItemStack6("spidey:echo_fragment", 1));
+    const left = inv?.addItem(new ItemStack5("spidey:echo_fragment", 1));
     if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    echoPickupFx(p, at2);
+    echoPickupFx(p, at3);
     title(p, `\xA7b\xA7lECHO ${d.echoes.length}/3`, `\xA7f${e.title}`, 60);
     tell(p, `\xA7b\u2726 Echo \u2014 ${e.title}: \xA77\xA7o${ECHO_TEXT[e.id]}`);
     progress(p, "echo");
   }
-  const arena2 = toWorld(INFO2.arena);
-  if (Math.hypot(p.location.x - arena2.x, p.location.z - arena2.z) < INFO2.arenaRadius + 4 && Math.abs(p.location.y - arena2.y) < 14) {
+  const arena2 = toWorld(INFO.arena);
+  if (Math.hypot(p.location.x - arena2.x, p.location.z - arena2.z) < INFO.arenaRadius + 4 && Math.abs(p.location.y - arena2.y) < 14) {
     triggerArena(p);
   }
 }
-function echoPickupFx(p, at2) {
-  particle(p.dimension, "spidey:echo_burst", at2);
-  particle(p.dimension, "spidey:gold", at2);
-  sound(p.dimension, "spidey.echo", at2, 1.2, 1);
+function echoPickupFx(p, at3) {
+  particle(p.dimension, "spidey:echo_burst", at3);
+  particle(p.dimension, "spidey:gold", at3);
+  sound(p.dimension, "spidey.echo", at3, 1.2, 1);
   psound(p, "spidey.chapter", 0.5, 1.4);
   safe(() => p.camera.fade({
     fadeTime: { fadeInTime: 0.05, holdTime: 0.1, fadeOutTime: 0.6 },
@@ -9248,6 +8218,11 @@ function riftNear(p, r = 48) {
   return (safe(() => p.dimension.getEntities({ location: p.location, maxDistance: r, type: "spidey:incursion_rift" }), []) ?? []).length > 0;
 }
 var CITY_ALLOWED = /* @__PURE__ */ new Set(["spidey:deadpool", "spidey:wolverine", "spidey:incursion_core", "minecraft:armor_stand"]);
+var DOOM_CAST = /* @__PURE__ */ new Set(["spidey:doombot", "spidey:doom", "spidey:echo_spider", "spidey:world_heart"]);
+var doomInCity = () => false;
+function setDoomCheck(fn) {
+  doomInCity = fn;
+}
 var freeCity = false;
 function setFreeCity(v) {
   freeCity = v;
@@ -9256,6 +8231,7 @@ function unwelcomeInCity(e) {
   if (freeCity) return false;
   const type = safe(() => e.typeId) ?? "";
   if (type === "minecraft:player" || CITY_ALLOWED.has(type)) return false;
+  if (DOOM_CAST.has(type) && doomInCity()) return false;
   return !!safe(() => e.matches({ families: ["mob"] }), false);
 }
 function sweepCity() {
@@ -9268,8 +8244,8 @@ function cityPlayers() {
   return players().filter(inCity);
 }
 var GUARDIANS = ["spidey:deadpool", "spidey:wolverine"];
-var LEASH = INFO2.arenaRadius + 12;
-var PRESENCE = INFO2.arenaRadius + 26;
+var LEASH = INFO.arenaRadius + 12;
+var PRESENCE = INFO.arenaRadius + 26;
 var fightWanted = () => false;
 function setFightCheck(fn) {
   fightWanted = fn;
@@ -9295,7 +8271,7 @@ function guardians() {
   return GUARDIANS.flatMap((type) => safe(() => dim.getEntities({ type }), []) ?? []);
 }
 function theCore() {
-  return findNear("spidey:incursion_core", toWorld(INFO2.core), 16)[0];
+  return findNear("spidey:incursion_core", toWorld(INFO.core), 16)[0];
 }
 function syncCore(core) {
   if (!core) return;
@@ -9329,8 +8305,8 @@ function migrateArena() {
 var nextGuardianAt = 0;
 var emptySince = -1;
 var lastPolice = 0;
-function inArena(p, r = INFO2.arenaRadius + 4) {
-  const arena2 = toWorld(INFO2.arena);
+function inArena(p, r = INFO.arenaRadius + 4) {
+  const arena2 = toWorld(INFO.arena);
   return Math.hypot(p.location.x - arena2.x, p.location.z - arena2.z) < r && Math.abs(p.location.y - arena2.y) < 14;
 }
 function triggerArena(p) {
@@ -9345,15 +8321,15 @@ function triggerArena(p) {
   }
   syncCore(core);
   if (st2 === "core") return;
-  if (guardians().length || system15.currentTick < nextGuardianAt || !fightWanted(p)) return;
+  if (guardians().length || system12.currentTick < nextGuardianAt || !fightWanted(p)) return;
   spawnGuardian(st2 === "deadpool" ? "spidey:deadpool" : "spidey:wolverine");
 }
 var seenIntro = /* @__PURE__ */ new Set();
 function spawnGuardian(type) {
   const dp = type === "spidey:deadpool";
-  const home = toWorld(dp ? INFO2.deadpool : INFO2.wolverine);
-  const at2 = dp ? home : V.add(home, { x: 0, y: 16, z: 0 });
-  const e = safe(() => endDim().spawnEntity(type, at2));
+  const home = toWorld(dp ? INFO.deadpool : INFO.wolverine);
+  const at3 = dp ? home : V.add(home, { x: 0, y: 16, z: 0 });
+  const e = safe(() => endDim().spawnEntity(type, at3));
   if (!e) return;
   safe(() => e.setDynamicProperty("spidey:home", home));
   bossEntrance(e);
@@ -9372,7 +8348,7 @@ function spawnGuardian(type) {
   }
   if (!again) {
     holdBoss(e, dp ? 150 : 175);
-    system15.runTimeout(() => {
+    system12.runTimeout(() => {
       if (!valid(e)) return;
       for (const pl of cityPlayers().filter((q) => inArena(q, PRESENCE))) {
         villainIntro(
@@ -9393,10 +8369,10 @@ function spawnGuardian(type) {
     [25, '\xA7eWolverine:\xA7f "Wade went down to a kid in pyjamas? ...Figures."'],
     [95, '\xA7eWolverine:\xA7f "My turn. Try not to bleed on the claws."']
   ];
-  for (const [delay, msg] of lines) system15.runTimeout(() => cityPlayers().forEach((pl) => tell(pl, msg)), delay);
+  for (const [delay, msg] of lines) system12.runTimeout(() => cityPlayers().forEach((pl) => tell(pl, msg)), delay);
 }
 function tickArena() {
-  const t = system15.currentTick;
+  const t = system12.currentTick;
   if (t - lastPolice < 20) return;
   lastPolice = t;
   if (!wdata().cityBuilt || freeCity) return;
@@ -9417,7 +8393,7 @@ function tickArena() {
     emptySince = -1;
     return;
   }
-  const arena2 = toWorld(INFO2.arena);
+  const arena2 = toWorld(INFO.arena);
   const home = safe(() => kept.getDynamicProperty("spidey:home")) ?? arena2;
   const l = kept.location;
   if (Math.hypot(l.x - arena2.x, l.z - arena2.z) > LEASH || l.y < arena2.y - 8 || l.y > arena2.y + 30) {
@@ -9442,13 +8418,13 @@ function onCityDeath(type, where) {
   if (type === "spidey:deadpool" && !w.dpBeaten) {
     w.dpBeaten = true;
     wsave();
-    nextGuardianAt = system15.currentTick + 120;
+    nextGuardianAt = system12.currentTick + 120;
     for (const pl of cityPlayers()) {
       progress(pl, "deadpool_dead");
       title(pl, "\xA7a\xA7lDEADPOOL DOWN", "\xA77...something is coming", 60);
       tell(pl, `\xA7cDeadpool:\xA7f "Tell my agent... I want... a sequel..." \xA77(He'll be fine. He always is.)`);
     }
-    system15.runTimeout(() => {
+    system12.runTimeout(() => {
       for (const pl of cityPlayers()) {
         sound(pl.dimension, "spidey.snikt", pl.location, 1.5, 0.85);
         tell(pl, "\xA77A metal \xA7fSNIKT\xA77 echoes off the girders above you.");
@@ -9462,7 +8438,7 @@ function onCityDeath(type, where) {
       progress(pl, "wolverine_dead");
       tell(pl, `\xA7eWolverine:\xA7f "...Not bad, kid. Now finish it." \xA77(He'll heal. Eventually.)`);
     }
-    system15.runTimeout(() => {
+    system12.runTimeout(() => {
       const core = theCore();
       if (!core) return;
       syncCore(core);
@@ -9473,11 +8449,11 @@ function onCityDeath(type, where) {
   }
   if (type === "spidey:incursion_core") {
     w.coreDestroyed = true;
-    w.arenaClearTick = system15.currentTick;
+    w.arenaClearTick = system12.currentTick;
     wsave();
     particle(endDim(), "spidey:shockwave", where);
     for (let i = 0; i < 6; i++) {
-      system15.runTimeout(() => {
+      system12.runTimeout(() => {
         particle(endDim(), "spidey:rift_spark", V.add(where, { x: rand(-3, 3), y: rand(-2, 3), z: rand(-3, 3) }));
         particle(endDim(), "minecraft:huge_explosion_emitter", V.add(where, { x: rand(-3, 3), y: rand(-2, 3), z: rand(-3, 3) }));
         sound(endDim(), "random.explode", where, 2, rand(0.6, 0.9));
@@ -9485,22 +8461,3747 @@ function onCityDeath(type, where) {
     }
     for (const pl of cityPlayers()) {
       victoryStinger(pl);
-      victoryScene(pl, where, toWorld(INFO2.planet), () => void 0);
+      victoryScene(pl, where, toWorld(INFO.planet), () => void 0);
       title(pl, "\xA76\xA7lVICTORY", "\xA7fThe two Earths drift apart", 100);
       progress(pl, "core_dead");
       const d = data(pl);
       d.stats.bosses++;
       save(pl);
-      system15.runTimeout(() => tell(pl, "\xA7fThe city is quiet for the first time in years. The rift on the bridge will take you home."), 120);
+      system12.runTimeout(() => tell(pl, "\xA7fThe city is quiet for the first time in years. The rift on the bridge will take you home."), 120);
     }
   }
 }
 
+// src/battleworld.ts
+var SAGA = 7;
+var VERSION = 1;
+var BATTLE_ORIGIN = { x: 0, y: 100, z: 0 };
+var BINFO = battleInfo();
+var at = (v) => ({ x: BATTLE_ORIGIN.x + v.x, y: BATTLE_ORIGIN.y + v.y, z: BATTLE_ORIGIN.z + v.z });
+var bdim = () => world6.getDimension(BATTLE_DIM);
+function inBattle(p) {
+  return p.dimension.id === BATTLE_DIM;
+}
+var building2 = false;
+var pct = 0;
+var waiting2 = [];
+function battleBuilt() {
+  return wdata().battleVersion === VERSION;
+}
+function battleStatus() {
+  if (building2) return `forming ${Math.round(pct * 100)}%`;
+  return battleBuilt() ? "stable" : "not yet formed";
+}
+function buildBattle(then) {
+  if (battleBuilt() && !building2) {
+    then?.();
+    return;
+  }
+  if (then) waiting2.push(then);
+  if (building2) return;
+  building2 = true;
+  pct = 0;
+  const dim = bdim();
+  const o = BATTLE_ORIGIN;
+  cmd(dim, `tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + SIZE - 1} ${o.y} ${o.z + SIZE - 1} spidey_battle true`);
+  let waited = 0;
+  const poll = system13.runInterval(() => {
+    waited++;
+    if (!areaLoaded(dim, o) && waited < 60) return;
+    system13.clearRun(poll);
+    system13.runJob(job2(dim));
+  }, 20);
+}
+function* job2(dim) {
+  const sink = new WorldSink(dim, BATTLE_ORIGIN);
+  const t0 = Date.now();
+  if (wdata().battleVersion > 0) {
+    for (let y = -46; y <= 120; y++) {
+      sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, BATTLE_BLOCKS.air);
+      if (y % 3 === 0) yield;
+    }
+  }
+  for (const f of generateBattleworld(sink)) {
+    pct = f;
+    yield;
+  }
+  console.warn(`[spidey] battleworld generated in ${Date.now() - t0} ms with ${sink.failures} failures`);
+  const w = wdata();
+  w.battleVersion = VERSION;
+  w.gateOpen = false;
+  wsave();
+  building2 = false;
+  system13.runTimeout(() => {
+    ensureProps();
+    for (const cb of waiting2.splice(0)) safe(cb);
+  }, 5);
+}
+function one(type, where, r = 6) {
+  const dim = bdim();
+  const list = safe(() => dim.getEntities({ type, location: where, maxDistance: r }), []) ?? [];
+  for (const extra of list.slice(1)) safe(() => extra.remove());
+  return list[0] ?? safe(() => dim.spawnEntity(type, where));
+}
+function ensureProps() {
+  if (!battleBuilt()) return;
+  const rift = one("spidey:incursion_rift", at(BINFO.exitRift));
+  if (rift) safe(() => rift.setRotation({ x: 0, y: 90 }));
+  const loom = one("spidey:loom", at(BINFO.loom));
+  if (loom) safe(() => {
+    loom.nameTag = "\xA75The Loom";
+  });
+  const src = one("spidey:source", at(BINFO.source));
+  if (src) safe(() => {
+    src.nameTag = "\xA7eThe Source";
+  });
+}
+var coming = /* @__PURE__ */ new Set();
+function beginBattle(p) {
+  if (coming.has(p.id)) return;
+  coming.add(p.id);
+  if (!battleBuilt()) actionbar(p, "\xA72What is left of everything is being stitched together...");
+  sound(p.dimension, "spidey.rumble", p.location, 1.4, 0.6);
+  buildBattle(() => {
+    coming.delete(p.id);
+    const pl = world6.getEntity(p.id);
+    if (valid(pl)) openBattleRift(pl);
+  });
+}
+function openBattleRift(p) {
+  openRiftNear(p, "battleworld", "\xA7a\xA7lBATTLEWORLD", "\xA7fA rift has opened. Step through.");
+}
+onRiftTo("battleworld", (p) => enterBattle(p));
+function enterBattle(p) {
+  if (!battleBuilt() || building2) {
+    actionbar(p, `\xA72Battleworld is still forming... ${battleStatus()}`);
+    buildBattle();
+    return;
+  }
+  const d = data(p);
+  if (!inCity(p) && !inBattle(p)) {
+    d.home = { x: p.location.x, y: p.location.y, z: p.location.z, dim: p.dimension.id };
+    save(p);
+  }
+  holdTravel(p, 100);
+  safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.4, holdTime: 0.9, fadeOutTime: 1.2 }, fadeColor: { red: 0.8, green: 1, blue: 0.85 } }));
+  sound(p.dimension, "spidey.teleport", p.location, 1.5, 0.7);
+  system13.runTimeout(() => {
+    if (!valid(p)) return;
+    const a = at(BINFO.arrival);
+    safe(() => p.teleport(a, { dimension: bdim(), rotation: { x: 0, y: BINFO.arrivalYaw } }));
+    system13.runTimeout(() => {
+      if (!valid(p) || !inBattle(p)) return;
+      ensureProps();
+      applyFog2(p);
+      battleArrivalScene(p, {
+        arrival: a,
+        sun: at(BINFO.sun),
+        statue: at(BINFO.statue),
+        high: at({ x: -8, y: 74, z: 28 }),
+        low: at({ x: 4, y: 9, z: 72 })
+      }, () => {
+        if (!valid(p)) return;
+        tell(p, data(p).saga === SAGA ? "\xA7fA street, a jungle, a desert and a piece of night, stapled together under a \xA7agreen sun\xA7f. Everyone here kneels to the same man." : "\xA7fWelcome back to \xA7aBattleworld\xA7f. The rift behind you leads home.");
+      });
+      progress(p, "battle_enter");
+    }, 10);
+  }, 14);
+}
+var fogged2 = /* @__PURE__ */ new Set();
+function applyFog2(p) {
+  cmd(p, "fog @s remove spidey_battle");
+  if (cmd(p, "fog @s push spidey:battle_fog spidey_battle")) fogged2.add(p.id);
+}
+var DOMAIN_NAME = {
+  city: "\xA7bTHE LAST BLOCK \xA77of Manhattan",
+  gamma: "\xA7aTHE GAMMA JUNGLE \xA77\xB7 Baron's land",
+  time: "\xA76THE LONG DESERT \xA77\xB7 where it is always yesterday",
+  night: "\xA75THE NIGHT DOMAIN \xA77\xB7 it is looking back at you",
+  dead: "\xA74THE DEAD LANDS \xA77\xB7 behind the wall. Stay out",
+  doom: "\xA72THE CITADEL OF DOOM"
+};
+var lastDomain = /* @__PURE__ */ new Map();
+function tickBattlePlayer(p) {
+  if (!inBattle(p)) {
+    if (fogged2.has(p.id)) {
+      cmd(p, "fog @s remove spidey_battle");
+      fogged2.delete(p.id);
+      lastDomain.delete(p.id);
+    }
+    return;
+  }
+  const t = system13.currentTick;
+  if (!fogged2.has(p.id)) applyFog2(p);
+  const l = p.location;
+  if (l.y < BATTLE_ORIGIN.y - 48) {
+    safe(() => p.teleport(at(BINFO.arrival), { rotation: { x: 0, y: BINFO.arrivalYaw } }));
+    title(p, "", "\xA77There is nothing below Battleworld. It puts you back.", 44);
+    effect(p, "slow_falling", 60, 0, false);
+    return;
+  }
+  if (t % 20 !== 0) return;
+  const rx = Math.floor(l.x - BATTLE_ORIGIN.x), rz = Math.floor(l.z - BATTLE_ORIGIN.z);
+  const dom = domainAt(rx, rz);
+  particle(p.dimension, "spidey:battle_mote", V.add(l, { x: rand(-8, 8), y: rand(1, 5), z: rand(-8, 8) }));
+  if (dom === "gamma") particle(p.dimension, "spidey:gamma_spark", V.add(l, { x: rand(-10, 10), y: rand(0, 3), z: rand(-10, 10) }));
+  else if (dom === "time") particle(p.dimension, "spidey:time_sand", V.add(l, { x: rand(-9, 9), y: rand(0, 2), z: rand(-9, 9) }));
+  else if (dom === "night") particle(p.dimension, "spidey:sym_drip", V.add(l, { x: rand(-7, 7), y: rand(2, 5), z: rand(-7, 7) }));
+  else if (dom === "dead") particle(p.dimension, "spidey:ash", V.add(l, { x: 0, y: 5, z: 0 }));
+  else if (dom === "doom" && Math.random() < 0.4) particle(p.dimension, "spidey:doom_spark", V.add(l, { x: rand(-9, 9), y: rand(1, 6), z: rand(-9, 9) }));
+  if (lastDomain.get(p.id) !== dom) {
+    const first = !lastDomain.has(p.id);
+    lastDomain.set(p.id, dom);
+    if (!first) actionbar(p, DOMAIN_NAME[dom]);
+  }
+}
+function unwelcomeInBattle(e) {
+  const type = safe(() => e.typeId) ?? "";
+  if (type === "minecraft:player" || type === "spidey:venom" || COURT.includes(type)) return false;
+  return !!safe(() => e.matches({ families: ["mob"] }), false);
+}
+function sweepBattle() {
+  if (!battleBuilt()) return;
+  for (const e of safe(() => bdim().getEntities({ families: ["mob"] }), []) ?? []) if (unwelcomeInBattle(e)) safe(() => e.remove());
+}
+var deadPlayer = (p) => (safe(() => p.getComponent("minecraft:health")?.currentValue) ?? 1) <= 0;
+var on = (kind) => players().filter((p) => valid(p) && inBattle(p) && !deadPlayer(p) && quest.kind(p) === kind);
+function meet(key, type, home, hunters, o) {
+  if (!hunters.length) return;
+  const dim = bdim();
+  keepBoss(key, dim, type, home, {
+    near: o.near ?? 24,
+    leash: o.leash ?? 19,
+    hunters,
+    arrive: (e, first) => {
+      particle(dim, "spidey:force_ring", V.add(e.location, { x: 0, y: 0.2, z: 0 }));
+      sound(dim, "spidey.doom_hit", e.location, 1.8, 1.1);
+      const speak = (m) => type === "spidey:venom" ? hunters.forEach((p) => valid(p) && safe(() => p.sendMessage(`\xA75The Night Baron:\xA7f "${m}"`))) : say2(e, m);
+      if (!first) {
+        speak(o.again);
+        return;
+      }
+      if (type === "spidey:venom") holdBoss(e, 146);
+      else holdCourt(e, 146);
+      system13.runTimeout(() => {
+        for (const p of hunters) if (valid(p) && valid(e)) villainIntro(p, e, o.name, o.place, o.line, () => void 0);
+      }, 4);
+    }
+  });
+}
+var nextGuard = 0;
+function tickPatrol(t) {
+  const hunters = on("thunder_guard");
+  if (!hunters.length || t < nextGuard) return;
+  const home = at(BINFO.patrol);
+  if (!hunters.some((p) => V.dist(p.location, home) < 32)) return;
+  const dim = bdim();
+  const alive2 = (safe(() => dim.getEntities({ type: "spidey:thunder_guard" }), []) ?? []).length;
+  const left = 4 - Math.min(...hunters.map((p) => Math.floor(quest.at(p).prog)));
+  if (alive2 >= Math.min(2, left)) return;
+  nextGuard = t + 50;
+  const spot = floorUnder(dim, V.add(home, { x: rand(-4, 5), y: 3, z: rand(-4, 4) })) ?? home;
+  particle(dim, "spidey:telegraph", V.add(spot, { x: 0, y: 0.1, z: 0 }));
+  system13.runTimeout(() => {
+    const g = safe(() => dim.spawnEntity("spidey:thunder_guard", spot));
+    if (!g) return;
+    safe(() => g.addTag("spidey_story"));
+    particle(dim, "spidey:electric", V.add(spot, { x: 0, y: 1, z: 0 }));
+    particle(dim, "spidey:thunder_spark", V.add(spot, { x: 0, y: 0.5, z: 0 }));
+    particle(dim, "spidey:shockwave", spot);
+    sound(dim, "spidey.zap", spot, 1.8, 0.7);
+  }, 14);
+}
+function gateWanted() {
+  return !players().some((p) => valid(p) && inBattle(p) && quest.at(p).saga === SAGA && quest.at(p).obj <= STEP.loom);
+}
+var STEP = { enter: 0, guard: 1, gamma: 2, time: 3, night: 4, loom: 5, source: 6, god: 7 };
+function tickGate() {
+  if (!battleBuilt()) return;
+  if (!players().some((p) => valid(p) && inBattle(p))) return;
+  const want = gateWanted();
+  const w = wdata();
+  if (w.gateOpen === want) return;
+  setGate(want);
+}
+function setGate(open) {
+  const dim = bdim();
+  const w = wdata();
+  let ok = true;
+  for (const [x, y, z] of gateBlocks()) {
+    const b = at({ x, y, z });
+    const done = safe(() => {
+      dim.setBlockType(b, open ? BATTLE_BLOCKS.air : GATE_BLOCK);
+      return true;
+    }, false);
+    if (!done) ok = false;
+    else if (open && (y + z) % 3 === 0) particle(dim, "spidey:doom_spark", V.add(b, { x: 0.5, y: 0.5, z: 0.5 }));
+  }
+  if (!ok) return;
+  w.gateOpen = open;
+  wsave();
+  sound(dim, open ? "spidey.shield_break" : "spidey.force", at(BINFO.gate), 2.5, open ? 0.7 : 0.6);
+}
+var loomBusy = /* @__PURE__ */ new Map();
+function onLoomUse(p) {
+  const t = system13.currentTick;
+  if ((loomBusy.get(p.id) ?? 0) > t) return;
+  const story = quest.kind(p) === "loom";
+  loomBusy.set(p.id, t + (story ? 200 : 2400));
+  const dim = p.dimension;
+  const loom = at(BINFO.loom);
+  sound(dim, "spidey.loom", loom, 1.6, 1);
+  for (let i = 0; i < 12; i++) {
+    system13.runTimeout(() => {
+      if (!valid(p)) return;
+      particle(dim, "spidey:goo_spiral", V.add(p.location, { x: 0, y: i % 6 * 0.35, z: 0 }));
+      particle(dim, "spidey:cosmic_spark", V.lerp(V.add(loom, { x: 0, y: 1.4, z: 0 }), V.add(p.location, { x: 0, y: 1.2, z: 0 }), i % 6 / 6));
+    }, i * 5);
+  }
+  system13.runTimeout(() => {
+    if (!valid(p)) return;
+    mend(p);
+    particle(dim, "spidey:fx_dark_flash", V.add(p.location, { x: 0, y: 1.1, z: 0 }));
+    sound(dim, "spidey.symbiote", p.location, 1, 1.2);
+    if (!story) {
+      actionbar(p, "\xA75The loom mends your suit. It still remembers your size.");
+      return;
+    }
+    tell(p, "\xA75The machine is not from any of these worlds.\xA7f It mends every tear in your suit, then holds up a black thread and waits.");
+    tell(p, "\xA7fYou say no, thank you. \xA77It looks almost hurt.");
+    progress(p, "loom");
+    system13.runTimeout(() => {
+      if (!valid(p)) return;
+      title(p, "\xA7a\xA7lTHE GATE IS OPEN", "\xA7fAll three sigils answered the loom", 56);
+      psound(p, "spidey.horn", 1, 0.8);
+    }, 30);
+  }, 64);
+}
+function mend(p) {
+  const eq = safe(() => p.getComponent(EntityComponentTypes.Equippable));
+  if (!eq) return;
+  for (const slot of [EquipmentSlot2.Head, EquipmentSlot2.Chest, EquipmentSlot2.Legs, EquipmentSlot2.Feet]) {
+    safe(() => {
+      const it = eq.getEquipment(slot);
+      const dur = it?.getComponent("minecraft:durability");
+      if (!it || !dur || !dur.damage) return;
+      dur.damage = 0;
+      eq.setEquipment(slot, it);
+    });
+  }
+  effect(p, "regeneration", 100, 1, false);
+}
+var FOOD = /bread|apple|carrot|potato|cooked_|beef|chicken|porkchop|mutton|rabbit|cod|salmon|cookie|pie|cake|melon_slice|berries|stew|soup|beetroot$|kelp$|honey_bottle|chorus_fruit$/;
+function isFood(it) {
+  if (!it) return false;
+  return !!safe(() => it.getComponent("minecraft:food")) || FOOD.test(it.typeId);
+}
+function holdsFood(p) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  for (let i = 0; inv && i < inv.size; i++) if (isFood(safe(() => inv.getItem(i)))) return true;
+  return false;
+}
+function ensureFood(p) {
+  if (holdsFood(p)) return;
+  giveItems(p, "spidey:wheat_cakes", 1);
+  tell(p, "\xA77You find a wrapped stack of \xA7eWheat Cakes\xA77 at the bottom of your bag. Of course you do.");
+}
+var srcBusy = /* @__PURE__ */ new Map();
+function onSourceUse(p) {
+  const t = system13.currentTick;
+  if ((srcBusy.get(p.id) ?? 0) > t) return;
+  srcBusy.set(p.id, t + 40);
+  const src = (safe(() => bdim().getEntities({ type: "spidey:source", location: at(BINFO.source), maxDistance: 6 }), []) ?? [])[0];
+  const talk = (m) => valid(p) && safe(() => p.sendMessage(`\xA7eThe Source:\xA7f "${m}"`));
+  if (quest.kind(p) !== "source") {
+    talk(quest.at(p).saga === SAGA && quest.at(p).obj > STEP.source ? "Go on. He's upstairs, pretending he isn't scared." : "Mm. You smell like a world that still has weather. That's nice.");
+    return;
+  }
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  const slot = p.selectedSlotIndex;
+  const it = safe(() => inv?.getItem(slot));
+  if (!inv || !isFood(it)) {
+    talk("He asks me for suns and oceans. Nobody ever asks if I've eaten.");
+    actionbar(p, "\xA77Hold any \xA7efood\xA77 and use it on the Source.");
+    return;
+  }
+  srcBusy.set(p.id, t + 400);
+  const left = it.amount - 1;
+  safe(() => {
+    if (left > 0) {
+      it.amount = left;
+      inv.setItem(slot, it);
+    } else inv.setItem(slot, void 0);
+  });
+  if (src) {
+    safe(() => src.setProperty("spidey:anim", 18));
+    system13.runTimeout(() => valid(src) && safe(() => src.setProperty("spidey:anim", 0)), 150);
+    for (let i = 0; i < 8; i++) system13.runTimeout(() => valid(src) && particle(src.dimension, "spidey:cosmic_gather", V.add(src.location, { x: 0, y: 1.2, z: 0 })), i * 16);
+  }
+  sound(p.dimension, "random.eat", p.location, 1, 1);
+  system13.runTimeout(() => talk("...Huh. You shared. You had one thing and you shared it."), 24);
+  system13.runTimeout(() => talk("Everything up there runs on me. His sun. His sky. His being right all the time."), 74);
+  system13.runTimeout(() => talk("I'm going to stop helping him now. Just him. Go and see."), 130);
+  system13.runTimeout(() => {
+    if (!valid(p)) return;
+    particle(p.dimension, "spidey:cosmic_nova", V.add(p.location, { x: 0, y: 1, z: 0 }));
+    psound(p, "spidey.nova", 0.9, 1.3);
+    gift(p);
+    progress(p, "source");
+  }, 176);
+}
+function gift(p) {
+  effect(p, "absorption", 2400, 3, false);
+  effect(p, "regeneration", 200, 1, false);
+  effect(p, "resistance", 1200, 0, false);
+  actionbar(p, "\xA7eThe Source is on your side: \xA7fextra hearts and resistance.");
+}
+var endingUntil = 0;
+function tickGod(t) {
+  if (t < endingUntil) return;
+  const hunters = on("god_doom");
+  if (!hunters.length) return;
+  const court = at(BINFO.court);
+  meet("god_doom", "spidey:god_doom", court, hunters, {
+    name: "God Emperor Doom",
+    place: "He made this world. He will not share it",
+    near: 17,
+    leash: 22,
+    line: "I saved all of this. Every stone, every breath. And you came to thank me with your fists.",
+    again: "You died. I noticed. I allowed you back, so that you would understand it."
+  });
+}
+var nextRift = /* @__PURE__ */ new Map();
+var sweptAt = 0;
+function tickBattleworld() {
+  const t = system13.currentTick;
+  const mine = players().filter((p) => valid(p) && quest.at(p).saga === SAGA);
+  if (t - sweptAt >= 100) {
+    sweptAt = t;
+    sweepBattle();
+    if (players().some((p) => valid(p) && inBattle(p))) ensureProps();
+    if (!mine.length) clearCourt();
+  }
+  if (t % 20 !== 0) return;
+  tickGate();
+  if (!mine.length) return;
+  tickPatrol(t);
+  meet("gamma", "spidey:gamma_baron", at(BINFO.gamma), on("sigil_gamma"), {
+    name: "The Gamma Baron",
+    place: "He ate the last baron of the jungle",
+    line: "NEW BUG! BARON WAS SO BORED!",
+    again: "BUG CAME BACK! GOOD BUG!"
+  });
+  meet("time", "spidey:pharaoh", at(BINFO.time), on("sigil_time"), {
+    name: "The Time Pharaoh",
+    place: "Ruler of one endless afternoon",
+    line: "You are late. You are always late. Sit. Watch yourself lose.",
+    again: "And here you are again. I did say."
+  });
+  meet("night", "spidey:venom", at(BINFO.night), on("sigil_night"), {
+    name: "The Night Baron",
+    place: "A symbiote with a kingdom to feed",
+    line: "Doom gave us a country, little spider. All it needs is a heart. YOURS will do.",
+    again: "We could taste you coming."
+  });
+  tickGod(t);
+  for (const p of mine) {
+    if (inBattle(p) || inCity(p) || deadPlayer(p) || t < endingUntil || quest.at(p).obj < STEP.guard) {
+      nextRift.set(p.id, t + 120);
+      continue;
+    }
+    if (!nextRift.has(p.id)) nextRift.set(p.id, t + 120);
+    if (t < nextRift.get(p.id) || riftNear(p)) continue;
+    nextRift.set(p.id, t + 400);
+    if (battleBuilt()) openBattleRift(p);
+    else beginBattle(p);
+  }
+}
+function clearCourt() {
+  if (!battleBuilt()) return;
+  const dim = bdim();
+  for (const type of [...COURT, "spidey:venom"]) {
+    for (const e of safe(() => dim.getEntities({ type, tags: ["spidey_story"] }), []) ?? []) safe(() => e.remove());
+  }
+  for (const k of ["gamma", "time", "night", "god_doom"]) clearSlot(k);
+}
+var SIGIL = {
+  "spidey:gamma_baron": { key: "gamma", kind: "sigil_gamma", name: "\xA7aGAMMA SIGIL", last: '\xA7aThe Gamma Baron:\xA7f "Baron... sleepy. Bug can have the shiny."' },
+  "spidey:pharaoh": { key: "time", kind: "sigil_time", name: "\xA76TIME SIGIL", last: '\xA76The Time Pharaoh:\xA7f "Ah. So this is the tenth time."' },
+  "spidey:venom": { key: "night", kind: "sigil_night", name: "\xA75NIGHT SIGIL", last: '\xA75The Night Baron:\xA7f "It was cold here anyway..."' }
+};
+function onBattleDeath(type, where, dim) {
+  if (dim.id !== BATTLE_DIM) return;
+  const near2 = (kind) => on(kind).filter((p) => V.dist(p.location, where) < 80);
+  if (type === "spidey:thunder_guard") {
+    particle(dim, "spidey:thunder_spark", V.add(where, { x: 0, y: 0.6, z: 0 }));
+    for (const p of near2("thunder_guard")) progress(p, "thunder_guard");
+    return;
+  }
+  const s = SIGIL[type];
+  if (s) {
+    clearSlot(s.key);
+    particle(dim, "spidey:cosmic_nova", V.add(where, { x: 0, y: 1.2, z: 0 }));
+    sound(dim, "spidey.nova", where, 1.4, 1.1);
+    for (const p of near2(s.kind)) {
+      safe(() => p.sendMessage(s.last));
+      const d = data(p);
+      if (type !== "spidey:venom") d.stats.bosses++;
+      save(p);
+      title(p, `\xA7l${s.name}`, "\xA7fThe baron's seal is yours", 50);
+      progress(p, s.kind);
+    }
+    return;
+  }
+  if (type === "spidey:god_doom") {
+    const team = on("god_doom");
+    clearSlot("god_doom");
+    if (!team.length) return;
+    endingUntil = system13.currentTick + 400;
+    for (const p of team) {
+      rebirthScene(p, where, at(BINFO.sun), () => {
+        if (!valid(p)) return;
+        const d = data(p);
+        d.stats.bosses++;
+        save(p);
+        exitCity(p);
+        system13.runTimeout(() => {
+          if (!valid(p)) return;
+          tell(p, "\xA7fYour own bed. Your own street. Somebody is burning toast two floors down. \xA77It smells wonderful.");
+          progress(p, "god_doom");
+        }, 40);
+      });
+    }
+  }
+}
+function battleTarget(p, kind) {
+  if (!kind || !inBattle(p)) return void 0;
+  switch (kind) {
+    case "thunder_guard":
+      return { name: "Thunder Guard", at: at(BINFO.patrol) };
+    case "sigil_gamma":
+      return { name: "Gamma Jungle", at: at(BINFO.gamma) };
+    case "sigil_time":
+      return { name: "Long Desert", at: at(BINFO.time) };
+    case "sigil_night":
+      return { name: "Night Domain", at: at(BINFO.night) };
+    case "loom":
+      return { name: "The Loom", at: at(BINFO.loom) };
+    case "source":
+      return { name: "The Crypt", at: at(BINFO.source) };
+    case "god_doom":
+      return { name: "The Court", at: at(BINFO.court) };
+    default:
+      return void 0;
+  }
+}
+function dropBattle(id) {
+  loomBusy.delete(id);
+  srcBusy.delete(id);
+  nextRift.delete(id);
+  lastDomain.delete(id);
+  fogged2.delete(id);
+  coming.delete(id);
+}
+function resetBattle() {
+  for (const k of ["gamma", "time", "night", "god_doom"]) clearSlot(k);
+}
+
+// src/doomsday.ts
+import { EntityDamageCause as EntityDamageCause5, system as system14, world as world7 } from "@minecraft/server";
+var SAGA2 = 6;
+var ORBIT = "spidey:siphon";
+var on2 = (kind) => players().filter((p) => valid(p) && quest.kind(p) === kind);
+var deadPlayer2 = (p) => (safe(() => p.getComponent("minecraft:health")?.currentValue) ?? 1) <= 0;
+function groundNear(p, minR, maxR) {
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = rand(minR, maxR);
+    const x = Math.floor(p.location.x + Math.cos(a) * r) + 0.5;
+    const z = Math.floor(p.location.z + Math.sin(a) * r) + 0.5;
+    const top = safe(() => p.dimension.getTopmostBlock({ x, z }, Math.floor(p.location.y) + 24));
+    if (!top || top.isLiquid || Math.abs(top.location.y - p.location.y) > 22) continue;
+    return { x, y: top.location.y + 1, z };
+  }
+  return void 0;
+}
+function dropBot(dim, at3, tag) {
+  particle(dim, "spidey:telegraph", V.add(at3, { x: 0, y: 0.1, z: 0 }));
+  const lean = { x: rand(-14, 14), y: 38, z: rand(-14, 14) };
+  for (let i = 0; i <= 14; i++) {
+    system14.runTimeout(() => {
+      const q = V.add(at3, V.mul(lean, 1 - i / 14));
+      particle(dim, "spidey:meteor_trail", q);
+      particle(dim, "spidey:doom_spark", q);
+      if (i === 4) sound(dim, "spidey.whoosh", at3, 1.4, 0.6);
+      if (i < 14) return;
+      const bot = safe(() => dim.spawnEntity("spidey:doombot", at3));
+      if (!bot) return;
+      safe(() => bot.addTag(tag));
+      safe(() => bot.setProperty("spidey:anim", 5));
+      system14.runTimeout(() => valid(bot) && safe(() => bot.setProperty("spidey:anim", 0)), 12);
+      particle(dim, "spidey:shockwave", at3);
+      particle(dim, "spidey:force_burst", V.add(at3, { x: 0, y: 1, z: 0 }));
+      sound(dim, "spidey.heavy_impact", at3, 1.3, 0.8);
+      sound(dim, "spidey.doom_step", at3, 1.4, 0.8);
+    }, i + 8);
+  }
+}
+function botsNear(dim, at3, r) {
+  return (safe(() => dim.getEntities({ type: "spidey:doombot", location: at3, maxDistance: r }), []) ?? []).filter(valid);
+}
+function atHome(p) {
+  return p.dimension.id !== CITY_DIM && p.dimension.id !== BATTLE_DIM;
+}
+var nextBot = /* @__PURE__ */ new Map();
+function tickBots(t) {
+  for (const p of on2("doombot")) {
+    if (deadPlayer2(p)) continue;
+    if (!atHome(p)) {
+      if (t % 100 === 0) actionbar(p, "\xA77The Doombots are falling on your own world. Go home first.");
+      continue;
+    }
+    const want = Math.min(3, 8 - Math.floor(quest.at(p).prog)) - botsNear(p.dimension, p.location, 48).length;
+    if (want <= 0 || t < (nextBot.get(p.id) ?? 0)) continue;
+    const at3 = groundNear(p, 8, 16);
+    nextBot.set(p.id, t + (at3 ? 70 : 100));
+    if (at3) dropBot(p.dimension, at3, "spidey_story");
+    else actionbar(p, "\xA77Get out in the open: the machines are looking for you.");
+  }
+}
+function spotOf(p) {
+  const raw = safe(() => p.getDynamicProperty(ORBIT));
+  if (typeof raw !== "string") return void 0;
+  return safe(() => JSON.parse(raw));
+}
+function setSpot(p, s) {
+  safe(() => p.setDynamicProperty(ORBIT, s ? JSON.stringify(s) : void 0));
+}
+var siphonAt = /* @__PURE__ */ new Map();
+function siphonNear(dim, at3, r = 8) {
+  return (safe(() => dim.getEntities({ type: "spidey:siphon", location: at3, maxDistance: r }), []) ?? [])[0];
+}
+function tickSiphons(t) {
+  for (const p of on2("siphon")) {
+    if (deadPlayer2(p) || !atHome(p)) continue;
+    const dim = p.dimension;
+    let s = spotOf(p);
+    if (!s || s.dim !== dim.id || Math.hypot(s.x - p.location.x, s.z - p.location.z) > 260) {
+      const at3 = groundNear(p, 36, 58) ?? groundNear(p, 18, 32);
+      if (!at3) {
+        actionbar(p, "\xA77No open ground for the siphon here. Head somewhere open.");
+        continue;
+      }
+      s = { ...at3, dim: dim.id };
+      setSpot(p, s);
+      tell(p, "\xA72Reality Siphon\xA7f detected. \xA77Follow the \u27A4 on the sidebar, or the green light in the sky.");
+      psound(p, "spidey.horn", 0.7, 1.2);
+    }
+    const d = Math.hypot(s.x - p.location.x, s.z - p.location.z);
+    if (d < 90) for (let y = 3; y < 44; y += 4) particle(dim, "spidey:siphon_beam", { x: s.x, y: s.y + y, z: s.z });
+    if (d > 32) continue;
+    let e = siphonNear(dim, s);
+    if (!e) {
+      if (t - (siphonAt.get(p.id) ?? -999) < 60) continue;
+      siphonAt.set(p.id, t);
+      const g = floorUnder(dim, V.add(s, { x: 0, y: 6, z: 0 }), 24) ?? s;
+      e = safe(() => dim.spawnEntity("spidey:siphon", g));
+      if (!e) continue;
+      setSpot(p, { x: g.x, y: g.y, z: g.z, dim: dim.id });
+      safe(() => {
+        e.nameTag = "\xA72Reality Siphon";
+      });
+      particle(dim, "spidey:force_ring", V.add(g, { x: 0, y: 0.2, z: 0 }));
+      sound(dim, "spidey.force", g, 1.6, 0.6);
+      for (let i = 0; i < 3; i++) {
+        const a = i / 3 * Math.PI * 2 + 0.4;
+        const at3 = floorUnder(dim, { x: g.x + Math.cos(a) * 5, y: g.y + 3, z: g.z + Math.sin(a) * 5 }, 16);
+        if (at3) dropBot(dim, at3, "spidey_story");
+      }
+      tell(p, "\xA7fIts shield feeds on its guards. \xA77Break the \xA72Doombots\xA77, then the siphon.");
+      continue;
+    }
+    if (t - (siphonAt.get(p.id) ?? -999) < 60) continue;
+    siphonAt.delete(p.id);
+    const guards = botsNear(dim, e.location, 26).length;
+    const up = guards > 0;
+    if (safe(() => e.getProperty("spidey:shield")) !== up) {
+      safe(() => e.setProperty("spidey:shield", up));
+      if (!up) {
+        sound(dim, "spidey.shield_break", e.location, 1.6, 1);
+        particle(dim, "spidey:force_burst", V.add(e.location, { x: 0, y: 1.4, z: 0 }));
+        title(p, "", "\xA7aShield down. Smash the siphon!", 46);
+      }
+    }
+    if (up) for (const b of botsNear(dim, e.location, 26)) flashLine(dim, 16, LINE_ZAP, () => valid(b) && valid(e) ? { at: V.add(b.location, { x: 0, y: 1.3, z: 0 }), to: V.add(e.location, { x: 0, y: 1.8, z: 0 }) } : void 0, 4);
+  }
+}
+var witchHome;
+function tickWitch2() {
+  const hunters = on2("witch").filter((p) => atHome(p) && !deadPlayer2(p));
+  if (!hunters.length) return;
+  const lead = hunters[0];
+  if (!witchHome) {
+    const e = (safe(() => lead.dimension.getEntities({ type: "spidey:witch", location: lead.location, maxDistance: 80 }), []) ?? [])[0];
+    if (e) witchHome = { dim: lead.dimension.id, at: { ...e.location } };
+  }
+  if (!witchHome || !hunters.some((p) => p.dimension.id === witchHome.dim && V.dist(p.location, witchHome.at) < 90)) {
+    const at3 = groundNear(lead, 14, 22);
+    if (!at3) {
+      actionbar(lead, "\xA77She is waiting under the open sky.");
+      return;
+    }
+    witchHome = { dim: lead.dimension.id, at: at3 };
+  }
+  const dim = world7.getDimension(witchHome.dim);
+  keepBoss("witch", dim, "spidey:witch", witchHome.at, {
+    near: 44,
+    leash: 30,
+    hunters,
+    arrive: (e, first) => {
+      particle(dim, "spidey:shockwave_dark", e.location);
+      sound(dim, "spidey.rift", e.location, 1.6, 0.7);
+      if (!first) {
+        say2(e, "You came back. The page said you would.");
+        return;
+      }
+      holdCourt(e, 146);
+      system14.runTimeout(() => {
+        for (const p of hunters) {
+          if (valid(p) && valid(e)) {
+            villainIntro(
+              p,
+              e,
+              "Morwenna",
+              "The witch who reads the last page first",
+              "He told me you would come. He told me how it ends, too.",
+              () => void 0
+            );
+          }
+        }
+      }, 4);
+    }
+  });
+}
+var HEART = () => V.add(toWorld(INFO.arena), { x: 0.5, y: 0, z: 0.5 });
+var fight;
+var endingUntil2 = 0;
+function inDoomCity(p) {
+  const q = quest.at(p);
+  return q.saga === SAGA2 && q.obj >= 4 && inCity(p);
+}
+setDoomCheck(() => players().some((p) => valid(p) && quest.at(p).saga === SAGA2 && quest.at(p).obj >= 3 && inCity(p)));
+var FRIENDS = [
+  { v: 2, name: "\xA7eWolverine", hello: "You look like hell, kid. Good. Means you're paying attention." },
+  { v: 3, name: "\xA7cDeadpool", hello: "Team-up! I'm contractually obligated to say I was never really a villain." }
+];
+var friendNext = /* @__PURE__ */ new Map();
+function heartEntity(dim) {
+  return (safe(() => dim.getEntities({ type: "spidey:world_heart", location: HEART(), maxDistance: 12 }), []) ?? [])[0];
+}
+function friends(dim) {
+  return (safe(() => dim.getEntities({ type: "spidey:echo_spider" }), []) ?? []).filter(valid);
+}
+function clearCity() {
+  const dim = world7.getDimension(CITY_DIM);
+  for (const type of ["spidey:world_heart", "spidey:echo_spider", "spidey:doombot", "spidey:doom"]) {
+    for (const e of safe(() => dim.getEntities({ type }), []) ?? []) {
+      particle(dim, "spidey:force_burst", V.add(e.location, { x: 0, y: 1, z: 0 }));
+      safe(() => e.remove());
+    }
+  }
+  fight = void 0;
+  clearSlot("doom");
+}
+var cleared = false;
+function tickHeart(t) {
+  const here = players().filter((p) => valid(p) && inDoomCity(p));
+  if (!here.length) {
+    if (!cleared && t > endingUntil2) clearCity();
+    cleared = true;
+    return;
+  }
+  cleared = false;
+  if (t < endingUntil2) return;
+  const dim = world7.getDimension(CITY_DIM);
+  const heartPos = HEART();
+  const near2 = here.filter((p) => V.dist(p.location, heartPos) < 34 && !deadPlayer2(p));
+  if (here.some((p) => V.dist(p.location, heartPos) < 60) && !heartEntity(dim)) {
+    const g = floorUnder(dim, V.add(heartPos, { x: 0, y: 4, z: 0 })) ?? heartPos;
+    const h = safe(() => dim.spawnEntity("spidey:world_heart", g));
+    if (h) safe(() => {
+      h.nameTag = "\xA7aThe World Heart";
+    });
+  }
+  const heart = heartEntity(dim);
+  if (near2.length && heart) ensureFriends(dim, near2);
+  tickFriends(dim, t);
+  if (heart && t % 20 === 0) particle(dim, "spidey:heart_glow", V.add(heart.location, { x: 0, y: 1, z: 0 }));
+  const defenders = near2.filter((p) => quest.kind(p) === "heart_wave");
+  if (defenders.length && heart) tickWave(dim, heart, defenders, t);
+  const fighters = here.filter((p) => quest.kind(p) === "doom_down");
+  if (fighters.length && heart) tickDoomFight(dim, heart, fighters);
+}
+function ensureFriends(dim, near2) {
+  const have = new Set(friends(dim).map((e) => safe(() => e.getProperty("spidey:variant"))));
+  for (const f of FRIENDS) {
+    if (have.has(f.v)) continue;
+    const at3 = floorUnder(dim, V.add(HEART(), { x: f.v === 2 ? -4 : 4, y: 3, z: 3 })) ?? HEART();
+    const e = safe(() => dim.spawnEntity("spidey:echo_spider", at3));
+    if (!e) continue;
+    safe(() => e.setProperty("spidey:variant", f.v));
+    safe(() => {
+      e.nameTag = f.name;
+    });
+    particle(dim, "spidey:echo_arrive", V.add(at3, { x: 0, y: 1, z: 0 }));
+    sound(dim, f.v === 2 ? "spidey.snikt" : "spidey.teleport", at3, 1.2, 1);
+    system14.runTimeout(() => near2.forEach((p) => valid(p) && safe(() => p.sendMessage(`${f.name}\xA7f: "${f.hello}"`))), 20 + f.v * 24);
+  }
+}
+function tickFriends(dim, t) {
+  const home = HEART();
+  for (const e of friends(dim)) {
+    if (V.dist(e.location, home) > 22) {
+      particle(dim, "spidey:glitch", V.add(e.location, { x: 0, y: 1, z: 0 }));
+      safe(() => e.teleport(floorUnder(dim, V.add(home, { x: rand(-5, 5), y: 3, z: rand(-5, 5) })) ?? home));
+    }
+    if ((friendNext.get(e.id) ?? 0) > t) continue;
+    const logan = safe(() => e.getProperty("spidey:variant")) === 2;
+    const reach = logan ? 3.6 : 16;
+    const foe = (safe(() => dim.getEntities({ families: ["spidey_doom"], location: e.location, maxDistance: reach, closest: 1, excludeTags: [SUBDUED] }), []) ?? [])[0];
+    if (!foe) continue;
+    friendNext.set(e.id, t + (logan ? 24 : 34) + Math.floor(rand(0, 14)));
+    const body = V.add(foe.location, { x: 0, y: 1.2, z: 0 });
+    safe(() => e.teleport(e.location, { facingLocation: body }));
+    safe(() => e.setProperty("spidey:anim", logan ? 9 : 14));
+    system14.runTimeout(() => valid(e) && safe(() => e.setProperty("spidey:anim", 0)), 12);
+    if (logan) {
+      particle(dim, "spidey:claw_slash", body);
+      sound(dim, "spidey.slash", body, 1, 0.9);
+    } else {
+      particle(dim, "spidey:muzzle", V.add(e.location, { x: 0, y: 1.4, z: 0 }));
+      particle(dim, "spidey:hit_spark", body);
+      sound(dim, "spidey.gunshot", e.location, 0.8, 1);
+    }
+    safe(() => foe.applyDamage(logan ? 9 : 6, { cause: EntityDamageCause5.entityAttack, damagingEntity: e }));
+  }
+}
+function tickWave(dim, heart, team, t) {
+  const wave = Math.min(...team.map((p) => Math.floor(quest.at(p).prog))) + 1;
+  if (!fight || fight.wave !== wave) {
+    fight = { wave, hp: Math.min(100, (fight?.hp ?? 100) + 30), left: 3 + wave, nextDrop: 0, pauseUntil: t + 70, low: false };
+    for (const p of team) {
+      title(p, `\xA7a\xA7lWAVE ${wave}/3`, "\xA7fKeep them off the World Heart", 50);
+      psound(p, "spidey.horn", 0.8, 0.9 + wave * 0.08);
+    }
+    return;
+  }
+  if (t < fight.pauseUntil) return;
+  const home = heart.location;
+  if (fight.left > 0 && t >= fight.nextDrop) {
+    const a = Math.random() * Math.PI * 2;
+    const at3 = floorUnder(dim, { x: home.x + Math.cos(a) * 11, y: home.y + 6, z: home.z + Math.sin(a) * 11 }, 18);
+    fight.nextDrop = t + 34 - wave * 4;
+    if (at3) {
+      fight.left--;
+      dropBot(dim, at3, "spidey_story");
+      fight.pauseUntil = Math.max(fight.pauseUntil, t);
+      lastDrop = t;
+    }
+  }
+  const bots = botsNear(dim, home, 40);
+  const draining = bots.filter((b) => V.dist(b.location, home) < 4.6);
+  if (draining.length) {
+    fight.hp = Math.max(0, fight.hp - draining.length * 0.6);
+    for (const b of draining) flashLine(dim, 8, LINE_ZAP, () => valid(b) ? { at: V.add(b.location, { x: 0, y: 1.3, z: 0 }), to: V.add(home, { x: 0, y: 1.2, z: 0 }) } : void 0, 3);
+    if (t % 20 === 0) sound(dim, "spidey.core_hum", home, 1.2, 1.4);
+    if (fight.hp < 40 && !fight.low) {
+      fight.low = true;
+      for (const p of team) title(p, "", "\xA7cThe heart is failing! Get them off it!", 46);
+    }
+  }
+  if (fight.hp <= 0) {
+    for (const b of bots) {
+      particle(dim, "spidey:force_burst", V.add(b.location, { x: 0, y: 1, z: 0 }));
+      safe(() => b.remove());
+    }
+    particle(dim, "spidey:force_ring", V.add(home, { x: 0, y: 0.3, z: 0 }));
+    sound(dim, "spidey.shield_break", home, 2, 0.6);
+    fight = { wave, hp: 100, left: 3 + wave, nextDrop: 0, pauseUntil: t + 100, low: false };
+    for (const p of team) {
+      title(p, "\xA7c\xA7lHEART OVERLOAD", "\xA7fIt threw them back. Hold the line again.", 60);
+      tell(p, '\xA7eWolverine:\xA7f "On your feet. We go again."');
+    }
+    return;
+  }
+  if (fight.left <= 0 && !bots.length && t - lastDrop > 40) {
+    particle(dim, "spidey:cosmic_spark", V.add(home, { x: 0, y: 1.4, z: 0 }));
+    sound(dim, "spidey.cine_hit", home, 1.2, 1.2);
+    const said = [
+      `\xA7cDeadpool:\xA7f "That's one! Do we get a jingle? We should get a jingle."`,
+      `\xA7eWolverine:\xA7f "They're testing us. The real thing's still up there."`,
+      `\xA7eWolverine:\xA7f "...You smell that? Ozone. And cheap theatrics. He's here."`
+    ];
+    for (const p of team) {
+      safe(() => p.sendMessage(said[Math.min(2, wave - 1)]));
+      progress(p, "heart_wave");
+    }
+  }
+}
+var lastDrop = 0;
+function tickDoomFight(dim, heart, fighters) {
+  const home = V.add(heart.location, { x: 0, y: 0, z: -7 });
+  const e = keepBoss("doom", dim, "spidey:doom", home, {
+    near: 30,
+    leash: 24,
+    hunters: fighters.filter((p) => !deadPlayer2(p)),
+    arrive: (d, first) => {
+      particle(dim, "spidey:force_ring", V.add(d.location, { x: 0, y: 0.2, z: 0 }));
+      particle(dim, "spidey:doom_rune", V.add(d.location, { x: 0, y: 0.1, z: 0 }));
+      sound(dim, "spidey.doom_hit", d.location, 2, 1);
+      if (!first) {
+        say2(d, "Again? Very well. Doom has time. You do not.");
+        return;
+      }
+      holdCourt(d, 146);
+      system14.runTimeout(() => {
+        for (const p of fighters) {
+          if (valid(p) && valid(d)) {
+            villainIntro(
+              p,
+              d,
+              "Doctor Doom",
+              "Sovereign of the last two universes",
+              "Step away from it, child. One of us knows what it is for.",
+              () => void 0
+            );
+          }
+        }
+      }, 4);
+    }
+  });
+  if (e && frac(e) <= 0.15) doomFalls(e);
+}
+function onDoomHurt(e) {
+  if (e.dimension.id !== CITY_DIM || system14.currentTick < endingUntil2) return;
+  if (frac(e) <= 0.15 && on2("doom_down").some((p) => inCity(p))) doomFalls(e);
+}
+function doomFalls(e) {
+  const t = system14.currentTick;
+  if (t < endingUntil2) return;
+  endingUntil2 = t + 380;
+  const dim = world7.getDimension(CITY_DIM);
+  if (e && valid(e)) {
+    safe(() => e.addTag(SUBDUED));
+    safe(() => e.setProperty("spidey:anim", 20));
+    effect(e, "slowness", 400, 255, false);
+    effect(e, "weakness", 400, 9, false);
+  }
+  for (const b of botsNear(dim, HEART(), 60)) safe(() => b.remove());
+  const heart = heartEntity(dim)?.location ?? HEART();
+  const team = on2("doom_down").filter((p) => inCity(p));
+  for (const p of team) {
+    doomWinsScene(p, e, heart, friends(dim), () => {
+      if (!valid(p)) return;
+      const d = data(p);
+      d.stats.bosses++;
+      save(p);
+      exitCity(p);
+      system14.runTimeout(() => {
+        if (!valid(p)) return;
+        tell(p, "\xA77You wake up at home. The clocks have all stopped at the same second, and the stars are in the wrong places.");
+        progress(p, "doom_down");
+      }, 40);
+    });
+  }
+}
+function ensureDoomRift(p) {
+  if (inCity(p) || riftNear(p) || deadPlayer2(p)) return;
+  if (wdata().cityBuilt) openRiftNear(p, void 0, "\xA72\xA7lDOOMSDAY", "\xA7fThe rift is open. The heart is on the other side.");
+  else beginIncursionSaga(p);
+}
+var nextRift2 = /* @__PURE__ */ new Map();
+function tickDoomsday() {
+  const t = system14.currentTick;
+  const any = players().some((p) => valid(p) && quest.at(p).saga === SAGA2);
+  if (t % 200 === 0) sweepStrays();
+  if (!any) {
+    if (!cleared && t > endingUntil2) {
+      clearCity();
+      cleared = true;
+    }
+    return;
+  }
+  if (t % 20 === 0) {
+    tickBots(t);
+    tickSiphons(t);
+    tickWitch2();
+    for (const p of [...on2("heart_wave"), ...on2("doom_down")]) {
+      if (inCity(p) || deadPlayer2(p) || t < endingUntil2) {
+        nextRift2.set(p.id, t + 120);
+        continue;
+      }
+      if (t < (nextRift2.get(p.id) ?? (nextRift2.set(p.id, t + 120), t + 120))) continue;
+      nextRift2.set(p.id, t + 400);
+      ensureDoomRift(p);
+    }
+  }
+  tickHeart(t);
+}
+function sweepStrays() {
+  for (const id of ["overworld", "nether", "the_end"]) {
+    const dim = safe(() => world7.getDimension(id));
+    if (!dim) continue;
+    for (const type of ["spidey:doombot", "spidey:siphon", "spidey:witch"]) {
+      for (const e of safe(() => dim.getEntities({ type }), []) ?? []) {
+        if (type !== "spidey:siphon" && !e.hasTag("spidey_story") && !e.hasTag("spidey_minion")) continue;
+        const wanted2 = players().some((p) => valid(p) && p.dimension.id === e.dimension.id && V.dist(p.location, e.location) < 120 && quest.at(p).saga === SAGA2);
+        if (wanted2) continue;
+        particle(dim, "spidey:force_burst", V.add(e.location, { x: 0, y: 1, z: 0 }));
+        safe(() => e.remove());
+      }
+    }
+  }
+}
+function onDoomDeath(type, where, dim) {
+  const near2 = (kind, r) => on2(kind).filter((p) => p.dimension.id === dim.id && V.dist(p.location, where) < r);
+  if (type === "spidey:doombot") {
+    particle(dim, "spidey:doom_spark", V.add(where, { x: 0, y: 1, z: 0 }));
+    particle(dim, "spidey:fx_metal", V.add(where, { x: 0, y: 0.8, z: 0 }));
+    for (const p of near2("doombot", 56)) progress(p, "doombot");
+  } else if (type === "spidey:siphon") {
+    particle(dim, "spidey:force_ring", V.add(where, { x: 0, y: 0.3, z: 0 }));
+    particle(dim, "spidey:fx_fireball", V.add(where, { x: 0, y: 1.4, z: 0 }));
+    particle(dim, "spidey:cosmic_spark", V.add(where, { x: 0, y: 1.4, z: 0 }));
+    sound(dim, "spidey.nova", where, 1.4, 1.3);
+    for (const p of near2("siphon", 72)) {
+      cmd(p, "camerashake add @s 0.35 0.5 positional");
+      setSpot(p, void 0);
+      siphonAt.delete(p.id);
+      progress(p, "siphon");
+    }
+  } else if (type === "spidey:witch") {
+    witchHome = void 0;
+    clearSlot("witch");
+    particle(dim, "spidey:shockwave_dark", where);
+    particle(dim, "spidey:cosmic_nova", V.add(where, { x: 0, y: 1, z: 0 }));
+    sound(dim, "spidey.echo", where, 1.6, 0.5);
+    for (const p of near2("witch", 110)) {
+      safe(() => p.sendMessage('\xA7dMorwenna:\xA7f "This... is not the page I read..."'));
+      const d = data(p);
+      d.stats.bosses++;
+      save(p);
+      progress(p, "witch");
+    }
+  } else if (type === "spidey:doom" && dim.id === CITY_DIM) {
+    doomFalls(void 0);
+  }
+}
+function doomTarget(p, kind) {
+  if (kind === "siphon") {
+    const s = spotOf(p);
+    return s && s.dim === p.dimension.id ? { name: "Siphon", at: s } : void 0;
+  }
+  if (kind === "witch" && witchHome && witchHome.dim === p.dimension.id) return { name: "Morwenna", at: witchHome.at };
+  if ((kind === "heart_wave" || kind === "doom_down") && inCity(p)) return { name: "World Heart", at: HEART() };
+  return void 0;
+}
+function heartLines(p) {
+  if (!fight || quest.kind(p) !== "heart_wave" || !inCity(p)) return [];
+  const n = Math.max(0, Math.min(10, Math.round(fight.hp / 10)));
+  const c = fight.hp > 60 ? "\xA7a" : fight.hp > 30 ? "\xA7e" : "\xA7c";
+  return [`\xA7a\xA7lHEART \xA7r${c}${"|".repeat(n)}\xA78${"|".repeat(10 - n)} \xA7f${Math.ceil(fight.hp)}%`];
+}
+function resetDoomsday(p) {
+  setSpot(p, void 0);
+  siphonAt.delete(p.id);
+  nextBot.delete(p.id);
+  witchHome = void 0;
+  clearSlot("witch");
+  clearSlot("doom");
+  fight = void 0;
+}
+function dropDoomsday(id) {
+  siphonAt.delete(id);
+  nextBot.delete(id);
+  nextRift2.delete(id);
+}
+
+// src/villains.ts
+import { EntityDamageCause as EntityDamageCause6, system as system15, world as world8 } from "@minecraft/server";
+var VILLAIN_IDS = ["spidey:doc_ock", "spidey:sandman", "spidey:electro", "spidey:lizard", "spidey:goblin"];
+var VILLAIN_NAMES = {
+  "spidey:doc_ock": "Doctor Octopus",
+  "spidey:sandman": "Sandman",
+  "spidey:electro": "Electro",
+  "spidey:lizard": "Lizard",
+  "spidey:goblin": "Green Goblin"
+};
+var SUBDUED2 = "spidey_subdued";
+var VBUFF2 = 1.5;
+var SUBDUE_AT = 0.12;
+var SUBDUE_TICKS = 600;
+var A_LEAP2 = 1;
+var A_ROAR3 = 2;
+var A_AIM3 = 3;
+var A_STUN3 = 4;
+var A_SLAM2 = 5;
+var A_SLASH3 = 9;
+var A_UPPER3 = 10;
+var A_LUNGE4 = 11;
+var A_SPIN2 = 12;
+var A_THROW4 = 13;
+var brains4 = /* @__PURE__ */ new Map();
+function brain4(e) {
+  let b = brains4.get(e.id);
+  if (!b) {
+    const t = system15.currentTick;
+    b = {
+      next: {},
+      busyUntil: t + 40,
+      animUntil: 0,
+      lastHurt: 0,
+      phase: 0,
+      subduedUntil: 0,
+      curing: false,
+      leaping: 0,
+      quipAt: t + 200,
+      orbit: rand(0, Math.PI * 2),
+      storm: 0,
+      hover: 0
+    };
+    if (safe(() => e.hasTag(SUBDUED2), false)) {
+      b.subduedUntil = t + SUBDUE_TICKS;
+      b.animUntil = b.subduedUntil;
+      if (e.typeId === "spidey:goblin") b.phase = 2;
+      safe(() => e.setProperty("spidey:anim", A_STUN3));
+      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveItems(p, "spidey:cure_kit", 1);
+    }
+    b.home = safe(() => e.getDynamicProperty("spidey:home"));
+    brains4.set(e.id, b);
+  }
+  return b;
+}
+function forgetVillain(id) {
+  brains4.delete(id);
+}
+function isVillain(e) {
+  return !!e && VILLAIN_IDS.includes(e.typeId);
+}
+function now2() {
+  return system15.currentTick;
+}
+function nearestPlayer3(e, r) {
+  const ps = safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: r, excludeGameModes: ["Spectator", "Creative"] }), []) ?? [];
+  let best;
+  let bd = 1e9;
+  for (const p of ps) {
+    const d = V.dist(p.location, e.location);
+    if (d < bd) {
+      bd = d;
+      best = p;
+    }
+  }
+  return best;
+}
+function playersNear2(dim, at3, r) {
+  return safe(() => dim.getPlayers({ location: at3, maxDistance: r, excludeGameModes: ["Spectator", "Creative"] }), []) ?? [];
+}
+function allNear(dim, at3, r) {
+  return safe(() => dim.getPlayers({ location: at3, maxDistance: r, excludeGameModes: ["Spectator"] }), []) ?? [];
+}
+function blink2(e, to, facing) {
+  for (const dy of [0, 1, 2]) {
+    const ok = safe(() => e.tryTeleport(V.add(to, { x: 0, y: dy, z: 0 }), { facingLocation: facing, checkForBlocks: true }), false);
+    if (ok) return true;
+  }
+  return false;
+}
+function anim3(e, b, n, ticks) {
+  safe(() => e.setProperty("spidey:anim", n));
+  b.animUntil = now2() + ticks;
+}
+function setPhase(e, n) {
+  safe(() => e.setProperty("spidey:phase", n));
+}
+function ready3(b, key) {
+  const t = now2();
+  return t >= b.busyUntil && t >= (b.next[key] ?? 0);
+}
+var vdebug = { on: false };
+function use2(b, key, cd, busy) {
+  const t = now2();
+  if (vdebug.on) console.warn(`[spidey] villain move ${key} (phase ${b.phase})`);
+  b.next[key] = t + Math.round(cd * (b.phase >= 1 ? 0.75 : 1));
+  b.busyUntil = t + busy;
+}
+function hpFrac2(e) {
+  const hp = healthOf(e);
+  return hp ? hp.currentValue / hp.effectiveMax : 1;
+}
+function heal2(e, amount) {
+  const hp = healthOf(e);
+  if (hp && hp.currentValue > 0) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + amount)));
+}
+function hurtP(p, e, dmg) {
+  safe(() => p.applyDamage(dmg * VBUFF2, { cause: EntityDamageCause6.entityAttack, damagingEntity: e }));
+}
+function knock2(p, from, h, v) {
+  const to = V.sub(p.location, from);
+  const d = Math.hypot(to.x, to.z) || 1;
+  setVelocity(p, { x: to.x / d * h, y: v, z: to.z / d * h });
+}
+function face2(e, at3) {
+  safe(() => e.teleport(e.location, { facingLocation: V.add(at3, { x: 0, y: 1.2, z: 0 }) }));
+}
+function center(e) {
+  return V.add(e.location, { x: 0, y: 1.1, z: 0 });
+}
+function telegraph3(dim, at3, pitch = 1) {
+  particle(dim, "spidey:telegraph", V.add(at3, { x: 0, y: 0.1, z: 0 }));
+  sound(dim, "spidey.sense", at3, 0.8, pitch);
+}
+function say3(e, msg) {
+  const who = VILLAIN_NAMES[e.typeId] ?? "Villain";
+  for (const p of allNear(e.dimension, e.location, 48)) safe(() => p.sendMessage(`\xA7c${who}:\xA7f "${msg}"`));
+}
+var QUIPS2 = {
+  "spidey:doc_ock": [
+    "Intelligence is not a privilege, it is a gift. And you are in my way.",
+    "Four arms, one brain. You never stood a chance.",
+    "Stop jumping around! I am trying to do science!"
+  ],
+  "spidey:sandman": [
+    "You can't punch the beach, kid.",
+    "I just want to go home. You're making it hard.",
+    "Every grain of me remembers how to hit back."
+  ],
+  "spidey:electro": [
+    "I can feel every power line in this city.",
+    "You want a spark? I'm the whole storm.",
+    "Nobody ignores me now."
+  ],
+  "spidey:lizard": [
+    "No more weakness. No more pain!",
+    "Evolution doesn't wait for you to catch up.",
+    "Hssss... come closer."
+  ],
+  "spidey:goblin": [
+    "Little spider, you look so tired!",
+    "Is it past your bedtime? Let me tuck you in!",
+    "Oh, we're going to have SO much fun!"
+  ]
+};
+function quip3(e, b) {
+  if (now2() < b.quipAt) return;
+  b.quipAt = now2() + 400 + Math.floor(rand(0, 300));
+  say3(e, pick(QUIPS2[e.typeId] ?? ["..."]));
+}
+function lob(e, to, fx, dmg, r, flight = 14, boom = "spidey.heavy_impact") {
+  const dim = e.dimension;
+  const from = V.add(e.location, { x: 0, y: 2.2, z: 0 });
+  for (let i = 1; i <= flight; i++) {
+    system15.runTimeout(() => {
+      const k = i / flight;
+      particle(dim, fx, V.add(V.lerp(from, to, k), { x: 0, y: Math.sin(k * Math.PI) * 3.5, z: 0 }));
+    }, i);
+  }
+  telegraph3(dim, to, 1.3);
+  system15.runTimeout(() => {
+    particle(dim, "spidey:shockwave", to);
+    particle(dim, "spidey:smoke", V.add(to, { x: 0, y: 0.5, z: 0 }));
+    sound(dim, boom, to, 2, 0.7);
+    for (const p of playersNear2(dim, to, r)) {
+      if (valid(e)) hurtP(p, e, dmg);
+      knock2(p, to, 0.8, 0.45);
+    }
+  }, flight + 2);
+}
+function onVillainHurt(e, attacker) {
+  const b = brain4(e);
+  b.lastHurt = now2();
+  if (b.subduedUntil || b.curing) return;
+  const f = hpFrac2(e);
+  if (f < 0.3) effect(e, "resistance", 60, 2, false);
+  if (f > SUBDUE_AT) {
+    if (attacker?.typeId === "minecraft:player" && Math.random() < 0.06) b.quipAt = 0;
+    return;
+  }
+  subdue(e, b);
+}
+function subdue(e, b) {
+  safe(() => e.addTag(SUBDUED2));
+  b.subduedUntil = now2() + SUBDUE_TICKS;
+  b.storm = 0;
+  setPhase(e, e.typeId === "spidey:goblin" ? 2 : 0);
+  anim3(e, b, A_STUN3, SUBDUE_TICKS);
+  effect(e, "slowness", SUBDUE_TICKS, 6, false);
+  effect(e, "weakness", SUBDUE_TICKS, 6, false);
+  safe(() => e.clearVelocity());
+  sound(e.dimension, "spidey.chapter", e.location, 1.2, 0.8);
+  particle(e.dimension, "spidey:echo_burst", center(e));
+  const name = VILLAIN_NAMES[e.typeId] ?? "Villain";
+  for (const p of allNear(e.dimension, e.location, 48)) {
+    title(p, "\xA7e\xA7lSUBDUED!", `\xA7fUse an \xA7bEcho Cure\xA7f on ${name}`, 70);
+    tell(p, `\xA7e${name} is down! \xA7fHold an \xA7bEcho Cure\xA7f and press use within 8 blocks to send them home. \xA77(You have 30 seconds.)`);
+    if (!hasCure(p)) {
+      giveItems(p, "spidey:cure_kit", 1);
+      tell(p, "\xA77An Echo Cure was added to your inventory.");
+    }
+  }
+}
+function hasCure(p) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  if (!inv) return false;
+  for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === "spidey:cure_kit") return true;
+  return false;
+}
+function recover(e, b) {
+  safe(() => e.removeTag(SUBDUED2));
+  b.subduedUntil = 0;
+  safe(() => e.removeEffect("slowness"));
+  safe(() => e.removeEffect("weakness"));
+  const hp = healthOf(e);
+  if (hp) safe(() => hp.setCurrentValue(hp.effectiveMax * 0.35));
+  anim3(e, b, A_ROAR3, 30);
+  sound(e.dimension, "spidey.roar", e.location, 1.5, 1);
+  say3(e, "Not... yet!");
+  for (const p of allNear(e.dimension, e.location, 48)) actionbar2(p, "\xA7cThey got back up! \xA7fSubdue them again.");
+}
+function actionbar2(p, t) {
+  safe(() => p.onScreenDisplay.setActionBar(t));
+}
+function useCure(p) {
+  const near2 = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 8, tags: [SUBDUED2] }), []) ?? [];
+  const e = near2.find((x) => isVillain(x));
+  if (!e) {
+    actionbar2(p, "\xA77Bring a villain down to \xA7e12% health\xA77 first, then use the \xA7bEcho Cure\xA77 next to them.");
+    return false;
+  }
+  const b = brain4(e);
+  if (b.curing) return false;
+  b.curing = true;
+  cureSequence(p, e, b);
+  return true;
+}
+function cureSequence(p, e, b) {
+  const dim = e.dimension;
+  const at3 = e.location;
+  const name = VILLAIN_NAMES[e.typeId] ?? "Villain";
+  const type = e.typeId;
+  sound(dim, "spidey.cure", at3, 1.5, 1);
+  flashLine(dim, 30, LINE_WEB, () => valid(p) && valid(e) ? { at: V.add(p.location, { x: 0, y: 1.3, z: 0 }), to: center(e) } : void 0, 4);
+  for (let k = 0; k < 6; k++) system15.runTimeout(() => valid(e) && particle(dim, "spidey:cure_swirl", e.location), k * 8);
+  system15.runTimeout(() => {
+    particle(dim, "spidey:cure_beam", at3);
+    particle(dim, "spidey:echo_arrive", V.add(at3, { x: 0, y: 1, z: 0 }));
+    sound(dim, "spidey.rift", at3, 1.2, 1.4);
+    sound(dim, "spidey.echo", at3, 1.2, 0.9);
+    if (valid(p)) takeItem(p, "spidey:cure_kit", 1);
+    const id = safe(() => e.id);
+    if (valid(e)) safe(() => e.remove());
+    if (id) brains4.delete(id);
+    cured(type, at3, dim, name);
+  }, 52);
+}
+var lastCured = /* @__PURE__ */ new Map();
+function cured(type, at3, dim, name) {
+  if (now2() - (lastCured.get(type) ?? -9999) < 100) return;
+  lastCured.set(type, now2());
+  const key = "cure_" + type.slice(7);
+  for (const p of allNear(dim, at3, 64)) {
+    title(p, "\xA7b\xA7lCURED", `\xA7f${name} \xA77goes home`, 70);
+    tell(p, `\xA7b${name} is cured\xA7f and back in their own universe. \xA76+3 Suit Tokens\xA7f, \xA7e+200 XP`);
+    giveItems(p, "spidey:suit_token", 3);
+    if (type === "spidey:electro") giveItems(p, "spidey:electro_core", 4);
+    if (type === "spidey:goblin") giveItems(p, "spidey:goblin_tech", 4);
+    addXp(p, 200, "Villain cured");
+    const d = data(p);
+    d.stats.bosses++;
+    save(p);
+    progress(p, key);
+  }
+  if (type === "spidey:goblin") {
+    system15.runTimeout(() => {
+      const near2 = allNear(dim, at3, 64);
+      if (!near2.length) removeAllies(dim, at3);
+      for (const p of near2) echoFarewell(p, () => removeAllies(dim, at3));
+    }, 70);
+    system15.runTimeout(() => removeAllies(dim, at3), 260);
+  }
+}
+function onVillainDeath(type, at3, dim) {
+  if (!VILLAIN_IDS.includes(type)) return;
+  particle(dim, "spidey:echo_arrive", V.add(at3, { x: 0, y: 1, z: 0 }));
+  cured(type, at3, dim, VILLAIN_NAMES[type]);
+}
+function common(e, b) {
+  const t = now2();
+  if (b.animUntil && t > b.animUntil && !b.subduedUntil) {
+    safe(() => e.setProperty("spidey:anim", 0));
+    b.animUntil = 0;
+  }
+  if (b.curing) return void 0;
+  if (b.subduedUntil) {
+    if (t % 10 === 0) {
+      particle(e.dimension, "spidey:echo_beam", e.location);
+      const left = Math.ceil((b.subduedUntil - t) / 20);
+      for (const p of allNear(e.dimension, e.location, 24)) actionbar2(p, `\xA7e${VILLAIN_NAMES[e.typeId]} subdued \xA77\xB7 \xA7bEcho Cure\xA7f: \xA7e${left}s`);
+    }
+    if (t >= b.subduedUntil) recover(e, b);
+    return void 0;
+  }
+  const target = nearestPlayer3(e, 40);
+  if (target) quip3(e, b);
+  return target;
+}
+function tickOck(e) {
+  const dim = e.dimension;
+  const b = brain4(e);
+  const target = common(e, b);
+  if (!target) return;
+  const t = now2();
+  const dist = V.dist(e.location, target.location);
+  if (b.phase === 0 && hpFrac2(e) < 0.5) {
+    b.phase = 1;
+    anim3(e, b, A_ROAR3, 30);
+    say3(e, "The power of the sun... in the palm of my hand!");
+    sound(dim, "spidey.electric_hum", e.location, 1.5, 0.6);
+    b.busyUntil = t + 30;
+    return;
+  }
+  if (b.leaping && t - b.leaping > 8 && safe(() => e.isOnGround)) {
+    b.leaping = 0;
+    anim3(e, b, A_SLAM2, 14);
+    particle(dim, "spidey:shockwave", e.location);
+    sound(dim, "spidey.heavy_impact", e.location, 2, 0.6);
+    cmd(e, "camerashake add @a[r=12] 0.5 0.4 positional");
+    for (const p of playersNear2(dim, e.location, 5)) {
+      hurtP(p, e, 9);
+      knock2(p, e.location, 1, 0.6);
+    }
+    return;
+  }
+  if (b.phase >= 1 && ready3(b, "reactor") && dist < 14) {
+    use2(b, "reactor", 360, 70);
+    anim3(e, b, A_ROAR3, 60);
+    say3(e, "Feel the heat of a star!");
+    for (let k = 0; k < 12; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e)) return;
+        const c = V.add(e.location, { x: 0, y: 3.2, z: 0 });
+        particle(dim, "spidey:reactor", c);
+        if (k % 3 === 0) sound(dim, "spidey.electric_hum", c, 1.2, 0.5 + k * 0.05);
+        for (const p of playersNear2(dim, c, 12)) {
+          const to = V.sub(c, p.location);
+          const d = Math.max(1, V.len(to));
+          setVelocity(p, { x: to.x / d * 0.45, y: 0.12, z: to.z / d * 0.45 });
+          if (d < 3 && k % 3 === 0) hurtP(p, e, 3);
+        }
+      }, k * 5);
+    }
+    return;
+  }
+  if (dist < 7 && ready3(b, "smash")) {
+    use2(b, "smash", 60, 22);
+    face2(e, target.location);
+    anim3(e, b, A_SLAM2, 18);
+    const spot = target.location;
+    telegraph3(dim, spot);
+    sound(dim, "spidey.servo", e.location, 1.2, 1);
+    system15.runTimeout(() => {
+      if (!valid(e)) return;
+      particle(dim, "spidey:shockwave", spot);
+      sound(dim, "spidey.heavy_impact", spot, 1.6, 0.8);
+      for (const p of playersNear2(dim, spot, 2.6)) {
+        hurtP(p, e, 9);
+        knock2(p, spot, 0.6, 0.7);
+      }
+    }, 11);
+    return;
+  }
+  if (dist < 10 && ready3(b, "grab")) {
+    use2(b, "grab", 150, 34);
+    face2(e, target.location);
+    anim3(e, b, A_AIM3, 14);
+    sound(dim, "spidey.servo", e.location, 1.2, 1.3);
+    flashLine(dim, 12, LINE_ZAP, () => valid(e) && valid(target) ? { at: V.add(e.location, { x: 0, y: 2.2, z: 0 }), to: center(target) } : void 0, 2);
+    for (let k = 0; k < 8; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e) || !valid(target)) return;
+        const to = V.sub(V.add(e.location, { x: 0, y: 2, z: 0 }), target.location);
+        const d = Math.max(1, V.len(to));
+        setVelocity(target, { x: to.x / d * 0.6, y: to.y / d * 0.4 + 0.1, z: to.z / d * 0.6 });
+      }, k);
+    }
+    system15.runTimeout(() => {
+      if (!valid(e) || !valid(target)) return;
+      anim3(e, b, A_THROW4, 14);
+      sound(dim, "spidey.whoosh", e.location, 1.2, 0.8);
+      hurtP(target, e, 7);
+      const look = e.getViewDirection();
+      setVelocity(target, { x: look.x * 1.6, y: 0.75, z: look.z * 1.6 });
+    }, 12);
+    return;
+  }
+  if (dist >= 6 && dist < 22 && ready3(b, "debris")) {
+    use2(b, "debris", 150, 26);
+    face2(e, target.location);
+    anim3(e, b, A_THROW4, 16);
+    sound(dim, "spidey.servo", e.location, 1, 0.9);
+    const lead = V.add(target.location, V.mul(safe(() => target.getVelocity(), V.zero()) ?? V.zero(), 10));
+    system15.runTimeout(() => valid(e) && lob(e, lead, "spidey:smoke", 8, 2.8, 14), 6);
+    return;
+  }
+  if (dist < 5 && ready3(b, "spin")) {
+    use2(b, "spin", 220, 40);
+    anim3(e, b, A_SPIN2, 34);
+    telegraph3(dim, e.location, 0.8);
+    for (let k = 1; k <= 6; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e)) return;
+        sound(dim, "spidey.whoosh", e.location, 1, 0.7 + k * 0.05);
+        for (const p of playersNear2(dim, e.location, 4.6)) {
+          hurtP(p, e, 3);
+          knock2(p, e.location, 0.7, 0.3);
+        }
+      }, 4 + k * 5);
+    }
+    return;
+  }
+  if (dist > 8 && ready3(b, "climb")) {
+    use2(b, "climb", 320, 30);
+    anim3(e, b, A_LEAP2, 30);
+    sound(dim, "spidey.servo", e.location, 1.4, 0.8);
+    const to = V.sub(target.location, e.location);
+    const h = Math.hypot(to.x, to.z) || 1;
+    safe(() => e.applyImpulse({ x: to.x / h * Math.min(1.8, h / 8), y: 1.25, z: to.z / h * Math.min(1.8, h / 8) }));
+    b.leaping = t;
+    telegraph3(dim, target.location, 0.9);
+  }
+}
+function tickSandman(e) {
+  const dim = e.dimension;
+  const b = brain4(e);
+  const target = common(e, b);
+  if (!target) {
+    if (b.storm && now2() > b.storm) endStorm(e, b);
+    return;
+  }
+  const t = now2();
+  const dist = V.dist(e.location, target.location);
+  if (b.phase === 0 && hpFrac2(e) < 0.5) {
+    b.phase = 1;
+    setPhase(e, 2);
+    anim3(e, b, A_ROAR3, 40);
+    sound(dim, "spidey.sand", e.location, 2, 0.5);
+    sound(dim, "spidey.roar", e.location, 1.5, 0.6);
+    particle(dim, "spidey:sand_storm", e.location);
+    say3(e, "You want big? I'll give you big.");
+    effect(e, "resistance", 99999, 0, false);
+    b.busyUntil = t + 40;
+    return;
+  }
+  const giant = b.phase >= 1;
+  if (b.storm) {
+    if (t > b.storm) endStorm(e, b);
+    else if (t % 10 === 0) {
+      particle(dim, "spidey:sand_storm", e.location);
+      heal2(e, 4);
+      for (const p of playersNear2(dim, e.location, 10)) {
+        effect(p, "blindness", 30, 0, false);
+        if (t % 20 === 0) hurtP(p, e, 1.5);
+      }
+    }
+  }
+  if (dist < (giant ? 6 : 4.5) && ready3(b, "hammer")) {
+    use2(b, "hammer", 70, 24);
+    face2(e, target.location);
+    anim3(e, b, A_SLAM2, 20);
+    const spot = V.add(e.location, V.mul(V.norm({ x: target.location.x - e.location.x, y: 0, z: target.location.z - e.location.z }), 2.2));
+    telegraph3(dim, spot, 0.8);
+    sound(dim, "spidey.sand", e.location, 1.4, 1.2);
+    system15.runTimeout(() => {
+      if (!valid(e)) return;
+      particle(dim, "spidey:sand_burst", spot);
+      particle(dim, "spidey:shockwave", spot);
+      sound(dim, "spidey.heavy_impact", spot, 2, 0.5);
+      cmd(e, "camerashake add @a[r=10] 0.4 0.3 positional");
+      for (const p of playersNear2(dim, spot, giant ? 4.5 : 3.2)) {
+        hurtP(p, e, giant ? 13 : 10);
+        knock2(p, spot, 0.9, 0.5);
+      }
+    }, 12);
+    return;
+  }
+  if (dist < 3.6 && ready3(b, "upper")) {
+    use2(b, "upper", 100, 16);
+    face2(e, target.location);
+    anim3(e, b, A_UPPER3, 14);
+    sound(dim, "spidey.sand", e.location, 1.2, 1.4);
+    system15.runTimeout(() => {
+      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 4.2) return;
+      hurtP(target, e, 8);
+      setVelocity(target, { x: 0, y: 1.15, z: 0 });
+      particle(dim, "spidey:sand_burst", center(target));
+    }, 7);
+    return;
+  }
+  if (dist >= 5 && dist < 20 && ready3(b, "wave")) {
+    use2(b, "wave", 160, 26);
+    face2(e, target.location);
+    anim3(e, b, A_LUNGE4, 16);
+    const from = e.location;
+    const dir = V.norm({ x: target.location.x - from.x, y: 0, z: target.location.z - from.z });
+    sound(dim, "spidey.sand", from, 2, 0.8);
+    const hit = /* @__PURE__ */ new Set();
+    for (let k = 1; k <= 14; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e)) return;
+        const at3 = V.add(from, V.mul(dir, k * 1.5));
+        particle(dim, "spidey:sand_burst", at3);
+        for (const p of playersNear2(dim, at3, 2.2)) {
+          if (hit.has(p.id) || Math.abs(p.location.y - at3.y) > 2.5) continue;
+          hit.add(p.id);
+          hurtP(p, e, 8);
+          knock2(p, from, 1.1, 0.55);
+        }
+      }, k);
+    }
+    return;
+  }
+  if (!b.storm && dist < 12 && ready3(b, "storm")) {
+    use2(b, "storm", 420, 30);
+    b.storm = t + 120;
+    setPhase(e, giant ? 2 : 1);
+    anim3(e, b, A_ROAR3, 26);
+    sound(dim, "spidey.sand", e.location, 2, 0.6);
+    say3(e, "Can't hit what you can't see.");
+    for (const p of playersNear2(dim, e.location, 24)) actionbar2(p, "\xA76SANDSTORM! \xA7fGet out of the storm (10 blocks)");
+    return;
+  }
+  if (!giant && dist > 6 && ready3(b, "burrow")) {
+    use2(b, "burrow", 280, 50);
+    setPhase(e, 1);
+    effect(e, "invisibility", 34, 0, false);
+    particle(dim, "spidey:sand_burst", e.location);
+    sound(dim, "spidey.sand", e.location, 1.5, 0.7);
+    system15.runTimeout(() => {
+      if (!valid(e) || !valid(target)) return;
+      const under = target.location;
+      telegraph3(dim, under, 1.2);
+      particle(dim, "spidey:sand_puff", under);
+      system15.runTimeout(() => {
+        if (!valid(e)) return;
+        safe(() => e.teleport(under));
+        setPhase(e, 0);
+        safe(() => e.removeEffect("invisibility"));
+        anim3(e, b, A_UPPER3, 14);
+        particle(dim, "spidey:sand_burst", under);
+        sound(dim, "spidey.heavy_impact", under, 1.5, 1.1);
+        for (const p of playersNear2(dim, under, 2.4)) {
+          hurtP(p, e, 10);
+          setVelocity(p, { x: 0, y: 1.2, z: 0 });
+        }
+      }, 16);
+    }, 18);
+  }
+}
+function endStorm(e, b) {
+  b.storm = 0;
+  setPhase(e, b.phase >= 1 ? 2 : 0);
+}
+function tickElectro(e) {
+  const dim = e.dimension;
+  const b = brain4(e);
+  const target = common(e, b);
+  if (!target) return;
+  const t = now2();
+  const dist = V.dist(e.location, target.location);
+  if (t % 20 === 0 && safe(() => e.isInWater)) {
+    safe(() => e.applyDamage(6));
+    particle(dim, "spidey:electric_ring", e.location);
+    sound(dim, "spidey.zap", e.location, 1.2, 0.6);
+  }
+  if (b.phase === 0 && hpFrac2(e) < 0.5) {
+    b.phase = 1;
+    anim3(e, b, A_ROAR3, 30);
+    say3(e, "Let's see how you do against the WHOLE grid!");
+    sound(dim, "spidey.thunder", e.location, 2, 1);
+    particle(dim, "spidey:electric_ring", e.location);
+    b.busyUntil = t + 30;
+    return;
+  }
+  if (b.phase >= 1 && t % 2 === 0) {
+    const ground = safe(() => dim.getTopmostBlock({ x: Math.floor(e.location.x), z: Math.floor(e.location.z) }, Math.floor(e.location.y) + 1));
+    const want = (ground ? ground.location.y + 1 : e.location.y) + 3.2 + Math.sin(t * 0.08) * 0.4;
+    if (e.location.y < want) safe(() => e.applyImpulse({ x: 0, y: Math.min(0.12, (want - e.location.y) * 0.08), z: 0 }));
+    effect(e, "slow_falling", 30, 0, false);
+    if (t % 6 === 0) particle(dim, "spidey:electric", V.add(e.location, { x: 0, y: -0.2, z: 0 }));
+  }
+  const hand2 = () => V.add(e.location, { x: 0, y: 1.6, z: 0 });
+  if (dist < 26 && ready3(b, "bolt")) {
+    use2(b, "bolt", 40, 14);
+    face2(e, target.location);
+    anim3(e, b, A_AIM3, 12);
+    particle(dim, "spidey:electric", hand2());
+    sound(dim, "spidey.electric_hum", e.location, 0.8, 1.6);
+    system15.runTimeout(() => {
+      if (!valid(e) || !valid(target)) return;
+      flashLine(dim, 5, LINE_ZAP, () => valid(e) && valid(target) ? { at: hand2(), to: center(target) } : void 0, 1);
+      sound(dim, "spidey.zap", target.location, 1.2, 1);
+      particle(dim, "spidey:electric", center(target));
+      hurtP(target, e, 6);
+      effect(target, "slowness", 20, 1, false);
+    }, 7);
+    return;
+  }
+  if (dist < 18 && ready3(b, "chain")) {
+    use2(b, "chain", 150, 24);
+    face2(e, target.location);
+    anim3(e, b, A_AIM3, 16);
+    sound(dim, "spidey.electric_hum", e.location, 1, 1.2);
+    const hits = playersNear2(dim, target.location, 10).slice(0, 3);
+    if (hits.length === 1) hits.push(hits[0]);
+    hits.forEach((p, k) => {
+      system15.runTimeout(() => {
+        if (!valid(e) || !valid(p)) return;
+        const from = k === 0 ? hand2() : center(hits[k - 1]);
+        flashLine(dim, 5, LINE_ZAP, () => ({ at: from, to: center(p) }), 1);
+        sound(dim, "spidey.zap", p.location, 1, 1.2 + k * 0.1);
+        hurtP(p, e, 5);
+      }, 8 + k * 5);
+    });
+    return;
+  }
+  if (dist > 5 && dist < 20 && ready3(b, "dash")) {
+    use2(b, "dash", 170, 20);
+    const from = e.location;
+    const behind = V.add(target.location, V.mul(V.norm({ x: target.location.x - from.x, y: 0, z: target.location.z - from.z }), 2.2));
+    line(dim, "spidey:electric", V.add(from, { x: 0, y: 1, z: 0 }), V.add(behind, { x: 0, y: 1, z: 0 }), 0.8, 30);
+    sound(dim, "spidey.thunder", from, 1, 1.6);
+    if (!blink2(e, behind, target.location)) blink2(e, V.lerp(from, target.location, 0.8), target.location);
+    system15.runTimeout(() => {
+      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 3.5) return;
+      anim3(e, b, A_SLASH3, 8);
+      hurtP(target, e, 7);
+      knock2(target, e.location, 0.8, 0.4);
+      particle(dim, "spidey:electric", center(target));
+    }, 5);
+    return;
+  }
+  if (dist < 7 && ready3(b, "ring")) {
+    use2(b, "ring", 220, 34);
+    anim3(e, b, A_ROAR3, 24);
+    telegraph3(dim, e.location, 1.5);
+    sound(dim, "spidey.electric_hum", e.location, 1.6, 0.8);
+    system15.runTimeout(() => {
+      if (!valid(e)) return;
+      particle(dim, "spidey:electric_ring", e.location);
+      sound(dim, "spidey.thunder", e.location, 1.6, 1.2);
+      for (const p of playersNear2(dim, e.location, 6.5)) {
+        hurtP(p, e, 10);
+        knock2(p, e.location, 1.2, 0.5);
+      }
+    }, 20);
+    return;
+  }
+  if (dist < 24 && ready3(b, "storm")) {
+    use2(b, "storm", 300, 40);
+    anim3(e, b, A_ROAR3, 30);
+    say3(e, "Look up!");
+    const spots = [
+      target.location,
+      V.add(target.location, { x: rand(-3, 3), y: 0, z: rand(-3, 3) }),
+      V.add(target.location, { x: rand(-4, 4), y: 0, z: rand(-4, 4) })
+    ];
+    spots.forEach((s, k) => {
+      system15.runTimeout(() => valid(e) && telegraph3(dim, s, 1.6), k * 4);
+      system15.runTimeout(() => {
+        if (!valid(e)) return;
+        line(dim, "spidey:electric", V.add(s, { x: 0, y: 14, z: 0 }), s, 0.7, 24);
+        particle(dim, "spidey:electric_ring", s);
+        sound(dim, "spidey.thunder", s, 2, 1);
+        for (const p of playersNear2(dim, s, 2.3)) hurtP(p, e, 9);
+      }, 26 + k * 4);
+    });
+  }
+}
+function tickLizard(e) {
+  const dim = e.dimension;
+  const b = brain4(e);
+  const target = common(e, b);
+  if (!target) return;
+  const t = now2();
+  const dist = V.dist(e.location, target.location);
+  if (t - b.lastHurt > 80 && t % 20 === 0 && hpFrac2(e) < 1) {
+    heal2(e, 6);
+    particle(dim, "spidey:lizard_goo", center(e));
+  }
+  if (b.phase === 0 && hpFrac2(e) < 0.5) {
+    b.phase = 1;
+    anim3(e, b, A_ROAR3, 30);
+    sound(dim, "spidey.hiss", e.location, 2, 0.7);
+    effect(e, "speed", 99999, 1, false);
+    say3(e, "Hssss... I am the next step!");
+    b.busyUntil = t + 30;
+    return;
+  }
+  if (b.leaping && t - b.leaping > 6 && safe(() => e.isOnGround)) {
+    b.leaping = 0;
+    anim3(e, b, A_SLAM2, 10);
+    particle(dim, "spidey:shockwave", e.location);
+    for (const p of playersNear2(dim, e.location, 3)) {
+      hurtP(p, e, 9);
+      knock2(p, e.location, 0.5, 0.3);
+      effect(p, "slowness", 30, 2, false);
+    }
+    return;
+  }
+  if (dist < 3.8 && ready3(b, "claws")) {
+    use2(b, "claws", 50, 26);
+    for (let k = 0; k < 3; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e) || !valid(target)) return;
+        face2(e, target.location);
+        anim3(e, b, k === 2 ? A_UPPER3 : A_SLASH3, 6);
+        sound(dim, "spidey.slash", e.location, 1, 0.8 + k * 0.1);
+        if (V.dist(e.location, target.location) < 4) {
+          hurtP(target, e, 5);
+          particle(dim, "spidey:claw_slash", center(target));
+          if (k === 2) knock2(target, e.location, 0.7, 0.5);
+        }
+      }, k * 7);
+    }
+    return;
+  }
+  if (dist < 5.5 && ready3(b, "tail")) {
+    use2(b, "tail", 120, 22);
+    anim3(e, b, A_SPIN2, 18);
+    telegraph3(dim, e.location, 0.7);
+    sound(dim, "spidey.whoosh", e.location, 1.4, 0.6);
+    system15.runTimeout(() => {
+      if (!valid(e)) return;
+      for (const p of playersNear2(dim, e.location, 5.2)) {
+        hurtP(p, e, 8);
+        knock2(p, e.location, 1.4, 0.45);
+      }
+    }, 9);
+    return;
+  }
+  if (dist >= 5 && dist < 16 && ready3(b, "pounce")) {
+    use2(b, "pounce", 140, 24);
+    face2(e, target.location);
+    anim3(e, b, A_LEAP2, 20);
+    sound(dim, "spidey.hiss", e.location, 1.4, 1.2);
+    const to = V.sub(target.location, e.location);
+    const h = Math.hypot(to.x, to.z) || 1;
+    safe(() => e.applyImpulse({ x: to.x / h * Math.min(1.7, h / 7), y: 0.7, z: to.z / h * Math.min(1.7, h / 7) }));
+    b.leaping = t;
+    return;
+  }
+  if (dist < 12 && ready3(b, "roar")) {
+    use2(b, "roar", 280, 30);
+    anim3(e, b, A_ROAR3, 28);
+    sound(dim, "spidey.hiss", e.location, 2, 0.5);
+    sound(dim, "spidey.roar", e.location, 1.5, 0.8);
+    for (const p of playersNear2(dim, e.location, 11)) {
+      effect(p, "slowness", 80, 1, false);
+      effect(p, "weakness", 80, 0, false);
+      safe(() => p.camera.fade({ fadeColor: { red: 0.1, green: 0.3, blue: 0.05 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.4 } }));
+    }
+  }
+}
+function tickGoblin(e) {
+  const dim = e.dimension;
+  const b = brain4(e);
+  const target = common(e, b);
+  if (!target) return;
+  const t = now2();
+  const dist = V.dist(e.location, target.location);
+  if (b.phase === 0 && hpFrac2(e) < 0.45) {
+    b.phase = 2;
+    setPhase(e, 2);
+    anim3(e, b, A_ROAR3, 30);
+    particle(dim, "spidey:shockwave", e.location);
+    particle(dim, "spidey:smoke", e.location);
+    sound(dim, "spidey.shatter", e.location, 2, 0.8);
+    sound(dim, "spidey.cackle", e.location, 2, 0.9);
+    say3(e, "My glider! Oh, you'll pay for that. In pieces!");
+    effect(e, "speed", 99999, 1, false);
+    b.busyUntil = t + 30;
+    return;
+  }
+  const flying = b.phase === 0;
+  if (dist < 22 && ready3(b, "pumpkin")) {
+    use2(b, "pumpkin", flying ? 50 : 70, 14);
+    face2(e, target.location);
+    anim3(e, b, A_THROW4, 12);
+    if (Math.random() < 0.3) sound(dim, "spidey.cackle", e.location, 1.6, 1.1);
+    const lead = V.add(target.location, V.mul(safe(() => target.getVelocity(), V.zero()) ?? V.zero(), 8));
+    system15.runTimeout(() => {
+      if (!valid(e)) return;
+      lob(e, lead, "spidey:pumpkin", 7, 3.2, 12);
+      system15.runTimeout(() => particle(dim, "spidey:pumpkin_flash", V.add(lead, { x: 0, y: 0.5, z: 0 })), 14);
+    }, 5);
+    return;
+  }
+  if (dist < 20 && ready3(b, "bats")) {
+    use2(b, "bats", 170, 20);
+    anim3(e, b, A_THROW4, 14);
+    sound(dim, "spidey.cackle", e.location, 1.4, 1.3);
+    for (let n = 0; n < 5; n++) {
+      const off = { x: rand(-1.5, 1.5), y: rand(-0.5, 1), z: rand(-1.5, 1.5) };
+      const from = V.add(e.location, { x: 0, y: 1.6, z: 0 });
+      const hit = { done: false };
+      for (let k = 1; k <= 16; k++) {
+        system15.runTimeout(() => {
+          if (!valid(target) || hit.done) return;
+          const to = V.add(center(target), off);
+          const at3 = V.lerp(from, to, k / 16);
+          particle(dim, "spidey:razor_bat", at3);
+          if (V.dist(at3, center(target)) < 1.6) {
+            hit.done = true;
+            if (valid(e)) hurtP(target, e, 2.5);
+            effect(target, "wither", 30, 0, false);
+            sound(dim, "spidey.slash", at3, 0.8, 1.6);
+          }
+        }, n * 3 + k);
+      }
+    }
+    return;
+  }
+  if (flying && dist > 4 && dist < 22 && ready3(b, "ram")) {
+    use2(b, "ram", 200, 30);
+    const from = e.location;
+    const end = V.add(target.location, { x: 0, y: 0.5, z: 0 });
+    telegraph3(dim, target.location, 1.2);
+    line(dim, "spidey:goblin_jet", from, end, 1.2, 20);
+    sound(dim, "spidey.glider_jet", from, 2, 1.1);
+    b.hover = t + 26;
+    for (let k = 1; k <= 12; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e)) return;
+        const at3 = V.lerp(from, end, k / 12);
+        safe(() => e.teleport(at3, { facingLocation: end }));
+        particle(dim, "spidey:goblin_jet", at3);
+        if (k === 12) {
+          for (const p of playersNear2(dim, at3, 2.4)) {
+            hurtP(p, e, 10);
+            knock2(p, from, 1.3, 0.6);
+          }
+        }
+      }, 8 + k);
+    }
+    return;
+  }
+  if (dist < 4 && ready3(b, "shock")) {
+    use2(b, "shock", flying ? 120 : 80, 16);
+    face2(e, target.location);
+    anim3(e, b, A_SLASH3, 10);
+    sound(dim, "spidey.zap", e.location, 1.2, 0.8);
+    system15.runTimeout(() => {
+      if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 4.5) return;
+      flashLine(dim, 4, LINE_ZAP, () => valid(e) && valid(target) ? { at: V.add(e.location, { x: 0, y: 1.2, z: 0 }), to: center(target) } : void 0, 1);
+      hurtP(target, e, 6);
+      effect(target, "slowness", 25, 4, false);
+      particle(dim, "spidey:electric", center(target));
+    }, 5);
+    return;
+  }
+  if (!flying && dist < 3.5 && ready3(b, "combo")) {
+    use2(b, "combo", 60, 22);
+    for (let k = 0; k < 3; k++) {
+      system15.runTimeout(() => {
+        if (!valid(e) || !valid(target)) return;
+        face2(e, target.location);
+        anim3(e, b, k === 2 ? A_UPPER3 : A_SLASH3, 6);
+        sound(dim, "spidey.punch", e.location, 1, 0.8 + k * 0.1);
+        if (V.dist(e.location, target.location) < 3.8) {
+          hurtP(target, e, k === 2 ? 7 : 4);
+          if (k === 2) knock2(target, e.location, 0.8, 0.6);
+        }
+      }, k * 7);
+    }
+    return;
+  }
+  if (!flying && dist > 6 && dist < 16 && ready3(b, "leap")) {
+    use2(b, "leap", 160, 22);
+    anim3(e, b, A_LEAP2, 20);
+    sound(dim, "spidey.cackle", e.location, 1.2, 1.4);
+    const to = V.sub(target.location, e.location);
+    const h = Math.hypot(to.x, to.z) || 1;
+    safe(() => e.applyImpulse({ x: to.x / h * Math.min(1.6, h / 7), y: 0.8, z: to.z / h * Math.min(1.6, h / 7) }));
+  }
+}
+function flyGoblin(e) {
+  const b = brain4(e);
+  if (b.phase !== 0 || b.subduedUntil || b.curing || now2() < b.hover) return;
+  const target = nearestPlayer3(e, 48);
+  const t = now2();
+  b.home ?? (b.home = e.location);
+  const base = target ? target.location : b.home;
+  b.orbit += 0.025;
+  const ground = safe(() => e.dimension.getTopmostBlock({ x: Math.floor(base.x), z: Math.floor(base.z) }, Math.floor(base.y) + 10));
+  const floorY = ground ? ground.location.y + 1 : base.y;
+  const want = {
+    x: base.x + Math.cos(b.orbit) * 9,
+    y: Math.min(Math.max(floorY, base.y), base.y + 14) + (target ? 6 : 4) + Math.sin(t * 0.07) * 0.8,
+    z: base.z + Math.sin(b.orbit) * 9
+  };
+  const to = V.sub(want, e.location);
+  const d = V.len(to);
+  const step = d > 0.05 ? V.mul(to, Math.min(1, 0.55 / d)) : V.zero();
+  const next = V.add(e.location, step);
+  const look = target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step);
+  const solid = isSolid(e.dimension, V.add(next, { x: 0, y: 0.5, z: 0 }));
+  const to2 = solid ? V.add(e.location, { x: 0, y: 0.55, z: 0 }) : next;
+  safe(() => e.teleport(to2, { facingLocation: look }));
+  if (t % 3 === 0) particle(e.dimension, "spidey:goblin_jet", V.add(next, { x: 0, y: -0.2, z: 0 }));
+  if (t % 40 === 0) sound(e.dimension, "spidey.glider_jet", next, 0.7, 1);
+}
+var TICK2 = {
+  "spidey:doc_ock": tickOck,
+  "spidey:sandman": tickSandman,
+  "spidey:electro": tickElectro,
+  "spidey:lizard": tickLizard,
+  "spidey:goblin": tickGoblin
+};
+function tickVillains() {
+  const dim = world8.getDimension("overworld");
+  const t = now2();
+  for (const type of VILLAIN_IDS) {
+    for (const e of safe(() => dim.getEntities({ type }), []) ?? []) {
+      try {
+        if (type === "spidey:goblin") flyGoblin(e);
+        if (t % 2 === 0) TICK2[type](e);
+      } catch (err) {
+        console.warn(`[spidey] ${type} brain error: ${err}`);
+      }
+    }
+  }
+  if (t % 4 === 0) tickAllies(dim);
+}
+var ALLY_NAMES = ["\xA7cSpider-Man \xA77(Earth-96283)", "\xA7cSpider-Man \xA77(Earth-120703)"];
+var ALLY_LINES = [
+  ["Hey. Nice suit. I make my own webs, by the way.", "Okay, Goblin. Let's finish this, the right way."],
+  ["You're doing great. Seriously, you're doing amazing.", "Remember: we cure them. We don't kill them."]
+];
+var allyNext = /* @__PURE__ */ new Map();
+var allyWanted = /* @__PURE__ */ new Map();
+var onFinale = () => false;
+function setFinaleCheck(fn) {
+  onFinale = fn;
+}
+function spawnAllies(p, at3) {
+  for (let v = 0; v < 2; v++) {
+    const pos = V.add(at3, { x: v ? 2 : -2, y: 0, z: 1.5 });
+    const e = safe(() => p.dimension.spawnEntity("spidey:echo_spider", pos));
+    if (!e) continue;
+    safe(() => e.setProperty("spidey:variant", v));
+    safe(() => e.nameTag = ALLY_NAMES[v]);
+    particle(p.dimension, "spidey:echo_arrive", V.add(pos, { x: 0, y: 1, z: 0 }));
+    sound(p.dimension, "spidey.rift", pos, 1, 1.5);
+    system15.runTimeout(() => valid(e) && safe(() => p.sendMessage(`${ALLY_NAMES[v]}\xA7f: "${ALLY_LINES[v][0]}"`)), 30 + v * 40);
+  }
+}
+function removeAllies(dim, at3) {
+  for (const e of safe(() => dim.getEntities({ type: "spidey:echo_spider", location: at3, maxDistance: 96 }), []) ?? []) {
+    particle(dim, "spidey:echo_arrive", V.add(e.location, { x: 0, y: 1, z: 0 }));
+    safe(() => e.remove());
+  }
+}
+function tickAllies(dim) {
+  const t = now2();
+  if (t % 100 === 0) {
+    for (const g of safe(() => dim.getEntities({ type: "spidey:goblin" }), []) ?? []) {
+      const b = brain4(g);
+      if (t < b.hover + 60 || b.curing) continue;
+      const p = allNear(dim, g.location, 60).find((x) => onFinale(x));
+      if (!p) continue;
+      const have = safe(() => dim.getEntities({ type: "spidey:echo_spider", location: p.location, maxDistance: 96 }).length, 1) ?? 1;
+      if (!have) spawnAllies(p, p.location);
+    }
+  }
+  for (const e of safe(() => dim.getEntities({ type: "spidey:echo_spider" }), []) ?? []) {
+    const v = safe(() => e.getProperty("spidey:variant")) ?? 0;
+    if (v < 2 && t % 20 === 0) {
+      if (allNear(dim, e.location, 96).some((x) => onFinale(x)) || !allyWanted.has(e.id)) allyWanted.set(e.id, t);
+      else if (t - (allyWanted.get(e.id) ?? t) > 400) {
+        particle(dim, "spidey:echo_arrive", V.add(e.location, { x: 0, y: 1, z: 0 }));
+        allyWanted.delete(e.id);
+        safe(() => e.remove());
+        continue;
+      }
+    }
+    const p = (safe(() => dim.getPlayers({ location: e.location, maxDistance: 96, closest: 1, excludeGameModes: ["Spectator"] }), []) ?? [])[0];
+    if (!p) {
+      safe(() => e.remove());
+      continue;
+    }
+    if (V.dist(e.location, p.location) > 18) {
+      const to = V.add(p.location, { x: rand(-2, 2), y: 0.5, z: rand(-2, 2) });
+      line(dim, "spidey:web_burst", e.location, to, 3, 6);
+      safe(() => e.teleport(to));
+    }
+    if ((allyNext.get(e.id) ?? 0) > t) continue;
+    const foes = (safe(() => dim.getEntities({ location: e.location, maxDistance: 20, families: ["spidey_villain"] }), []) ?? []).filter((x) => !x.hasTag(SUBDUED2));
+    const f = foes[0];
+    if (!f) continue;
+    allyNext.set(e.id, t + 30 + Math.floor(rand(0, 20)));
+    safe(() => e.teleport(e.location, { facingLocation: center(f) }));
+    safe(() => e.setProperty("spidey:anim", A_AIM3));
+    system15.runTimeout(() => valid(e) && safe(() => e.setProperty("spidey:anim", 0)), 10);
+    flashLine(dim, 6, LINE_WEB, () => valid(e) && valid(f) ? { at: V.add(e.location, { x: 0, y: 1.3, z: 0 }), to: center(f) } : void 0, 2);
+    sound(dim, "spidey.thwip", e.location, 0.8, 1.1);
+    safe(() => f.applyDamage(5, { cause: EntityDamageCause6.entityAttack, damagingEntity: e }));
+    effect(f, "slowness", 30, 1, false);
+  }
+}
+var ENTRANCE = {
+  "spidey:doc_ock": "You're not from around here. Neither am I. Shall we?",
+  "spidey:sandman": "I don't want to fight you, kid. But I will.",
+  "spidey:electro": "Hey, Spider-Man. Remember me? No? You will.",
+  "spidey:lizard": "You can't cure what isn't broken, Peter!",
+  "spidey:goblin": "There you are! Two more spiders came to watch you lose!"
+};
+function spawnVillainFor(p, type, at3, place) {
+  const dim = p.dimension;
+  let e;
+  try {
+    e = dim.spawnEntity(type, at3);
+  } catch (err) {
+    console.warn(`[spidey] could not spawn ${type} at ${Math.floor(at3.x)} ${Math.floor(at3.y)} ${Math.floor(at3.z)}: ${err}`);
+    return;
+  }
+  safe(() => e.addTag("spidey_story"));
+  particle(dim, "spidey:echo_arrive", V.add(at3, { x: 0, y: 1, z: 0 }));
+  particle(dim, "spidey:shockwave", at3);
+  sound(dim, "spidey.rift", at3, 1.6, 0.8);
+  const b = brain4(e);
+  b.busyUntil = now2() + 146;
+  b.quipAt = now2() + 600;
+  b.hover = now2() + 140;
+  b.home = at3;
+  safe(() => e.setDynamicProperty("spidey:home", at3));
+  effect(e, "slowness", 140, 255, false);
+  effect(e, "weakness", 140, 9, false);
+  safe(() => e.teleport(at3, { facingLocation: V.add(p.location, { x: 0, y: 1.6, z: 0 }) }));
+  system15.runTimeout(() => valid(e) && anim3(e, b, A_ROAR3, 40), 66);
+  const name = VILLAIN_NAMES[type] ?? "Villain";
+  const line2 = ENTRANCE[type] ?? "...";
+  const start = () => {
+    if (type === "spidey:goblin" && valid(p)) spawnAllies(p, p.location);
+    for (const q of allNear(dim, at3, 64)) {
+      safe(() => q.sendMessage(`\xA7c${name}:\xA7f "${line2}"`));
+      if (q.id !== p.id) title(q, `\xA7c\xA7l${name.toUpperCase()}`, `\xA77${place}`, 60);
+    }
+    for (const q of allNear(dim, at3, 64)) {
+      tell(q, "\xA77Bring them down to \xA7e12% health\xA77, then use an \xA7bEcho Cure\xA77 next to them to send them home.");
+    }
+  };
+  villainIntro(p, e, name, place, line2, start);
+}
+
+// src/landmarks.ts
+import {
+  BlockPermutation,
+  BlockVolume as BlockVolume2,
+  ItemStack as ItemStack7,
+  system as system16,
+  world as world9
+} from "@minecraft/server";
+
+// src/structgen.ts
+var SITE_NAMES = {
+  apartment: "Parker Apartments",
+  trainyard: "Train Yard",
+  quarry: "Sand Quarry",
+  powerstation: "Power Station",
+  sewerlab: "Sewer Lab",
+  tower: "Osborn Tower"
+};
+var VILLAIN_OF = {
+  apartment: "",
+  trainyard: "spidey:doc_ock",
+  quarry: "spidey:sandman",
+  powerstation: "spidey:electro",
+  sewerlab: "spidey:lizard",
+  tower: "spidey:goblin"
+};
+var A = "minecraft:air";
+var S = {
+  brick: "minecraft:brick_block",
+  sbrick: "minecraft:stone_bricks",
+  mossy: "minecraft:mossy_stone_bricks",
+  cracked: "minecraft:cracked_stone_bricks",
+  chisel: "minecraft:chiseled_stone_bricks",
+  smooth: "minecraft:smooth_stone",
+  andesite: "minecraft:polished_andesite",
+  stone: "minecraft:stone",
+  dirt: "minecraft:dirt",
+  grass: "minecraft:grass_block",
+  gravel: "minecraft:gravel",
+  pane: "minecraft:glass_pane",
+  glass: "minecraft:glass",
+  bars: "minecraft:iron_bars",
+  iron: "minecraft:iron_block",
+  oak: "minecraft:oak_planks",
+  spruce: "minecraft:spruce_planks",
+  dark: "minecraft:dark_oak_planks",
+  fence: "minecraft:spruce_fence",
+  log: "minecraft:stripped_spruce_log",
+  oakLog: "minecraft:oak_log",
+  leaves: "minecraft:oak_leaves[persistent_bit=true]",
+  lantern: "minecraft:lantern",
+  hang: "minecraft:lantern[hanging=true]",
+  wallPost: "minecraft:polished_blackstone_wall",
+  black: "minecraft:black_concrete",
+  gray: "minecraft:gray_concrete",
+  lgray: "minecraft:light_gray_concrete",
+  white: "minecraft:white_concrete",
+  red: "minecraft:red_concrete",
+  blue: "minecraft:blue_concrete",
+  yellow: "minecraft:yellow_concrete",
+  orange: "minecraft:orange_concrete",
+  green: "minecraft:green_concrete",
+  lime: "minecraft:lime_concrete",
+  redWool: "minecraft:red_wool",
+  blueWool: "minecraft:blue_wool",
+  whiteWool: "minecraft:white_wool",
+  grayWool: "minecraft:gray_wool",
+  shelf: "minecraft:bookshelf",
+  table: "minecraft:crafting_table",
+  furnace: "minecraft:furnace",
+  cauldron: "minecraft:cauldron",
+  brewing: "minecraft:brewing_stand",
+  barrelUp: "minecraft:barrel[facing_direction=1]",
+  seaLantern: "minecraft:sea_lantern",
+  shroom: "minecraft:shroomlight",
+  froglight: "minecraft:verdant_froglight",
+  lamp: "minecraft:redstone_lamp",
+  quartz: "minecraft:quartz_block",
+  qpillar: "minecraft:quartz_pillar",
+  smoothQuartz: "minecraft:smooth_quartz",
+  cyanGlass: "minecraft:cyan_stained_glass",
+  lgrayGlass: "minecraft:light_gray_stained_glass",
+  limeGlass: "minecraft:lime_stained_glass",
+  greenGlass: "minecraft:green_stained_glass",
+  grayGlass: "minecraft:gray_stained_glass",
+  water: "minecraft:water",
+  sand: "minecraft:sand",
+  sandstone: "minecraft:sandstone",
+  smoothSand: "minecraft:smooth_sandstone",
+  cutSand: "minecraft:cut_sandstone",
+  chiselSand: "minecraft:chiseled_sandstone",
+  copper: "minecraft:waxed_copper",
+  oxCopper: "minecraft:waxed_oxidized_copper",
+  rod: "minecraft:lightning_rod[facing_direction=1]",
+  endRod: "minecraft:end_rod[facing_direction=1]",
+  slime: "minecraft:slime",
+  moss: "minecraft:moss_block",
+  mossyCobble: "minecraft:mossy_cobblestone",
+  cobble: "minecraft:cobblestone",
+  hay: "minecraft:hay_block",
+  terracotta: "minecraft:orange_terracotta",
+  railX: "minecraft:rail[rail_direction=1]",
+  coal: "minecraft:coal_block",
+  deepTiles: "minecraft:deepslate_tiles",
+  polDeep: "minecraft:polished_deepslate",
+  blackstoneBricks: "minecraft:polished_blackstone_bricks",
+  pot: "minecraft:flower_pot"
+};
+function ladder(facing) {
+  return `minecraft:ladder[facing_direction=${facing}]`;
+}
+function chest2(dir) {
+  return `minecraft:chest["minecraft:cardinal_direction"=${dir}]`;
+}
+function stairs(id, dir, upside = false) {
+  return `minecraft:${id}[weirdo_direction=${dir},upside_down_bit=${upside}]`;
+}
+function trapdoorFloor(id = "iron_trapdoor") {
+  return `minecraft:${id}[direction=0,open_bit=false,upside_down_bit=true]`;
+}
+function slab(id, top = false) {
+  return `minecraft:${id}["minecraft:vertical_half"=${top ? "top" : "bottom"}]`;
+}
+var Rng2 = class {
+  constructor(s) {
+    this.s = s;
+    this.s = Math.abs(s) % 2147483646 + 1;
+  }
+  next() {
+    this.s = this.s * 16807 % 2147483647;
+    return (this.s - 1) / 2147483646;
+  }
+  int(a, b) {
+    return a + Math.floor(this.next() * (b - a + 1));
+  }
+  pick(arr) {
+    return arr[Math.floor(this.next() * arr.length)];
+  }
+  chance(p) {
+    return this.next() < p;
+  }
+};
+function box(s, x0, y0, z0, x1, y1, z1, wall, inside = A) {
+  s.fill(x0, y0, z0, x1, y1, z1, wall);
+  if (x1 - x0 >= 2 && z1 - z0 >= 2 && y1 - y0 >= 2) s.fill(x0 + 1, y0 + 1, z0 + 1, x1 - 1, y1 - 1, z1 - 1, inside);
+}
+function streetLamp(s, x, y, z, h = 4) {
+  s.fill(x, y, z, x, y + h - 1, z, S.wallPost);
+  s.set(x, y + h, z, S.blackstoneBricks);
+  s.set(x, y + h - 1, z + 1, S.hang);
+  s.set(x, y + h, z + 1, S.blackstoneBricks);
+}
+function tree2(s, x, y, z, h = 4, r = 2) {
+  s.fill(x - r, y + h - 1, z - r, x + r, y + h, z + r, S.leaves);
+  s.fill(x - 1, y + h + 1, z - 1, x + 1, y + h + 1, z + 1, S.leaves);
+  s.set(x, y + h + 2, z, S.leaves);
+  if (r >= 2) for (const [dx, dz] of [[-r, -r], [r, -r], [-r, r], [r, r]]) s.set(x + dx, y + h, z + dz, A);
+  s.fill(x, y, z, x, y + h, z, S.oakLog);
+}
+function parkedCar(s, x, y, z, color, alongX = true) {
+  const [lx, lz] = alongX ? [4, 1] : [1, 4];
+  s.fill(x, y, z, x + lx, y, z + lz, color);
+  s.fill(x + (alongX ? 1 : 0), y + 1, z + (alongX ? 0 : 1), x + lx - (alongX ? 1 : 0), y + 1, z + lz - (alongX ? 0 : 1), S.grayGlass);
+  s.set(x, y, z, S.black);
+  s.set(x + lx, y, z + lz, S.black);
+  s.set(x + (alongX ? lx : 0), y, z + (alongX ? 0 : lz), S.black);
+  s.set(x + (alongX ? 0 : lx), y, z + (alongX ? lz : 0), S.black);
+}
+var AP_W = 25;
+var AP_D = 22;
+function* apartment(s) {
+  s.fill(0, 0, 0, AP_W - 1, 0, AP_D - 1, S.smooth);
+  s.fill(0, 0, 0, AP_W - 1, 0, 1, S.gray);
+  s.fill(0, 0, 2, AP_W - 1, 0, 2, S.sbrick);
+  for (let x = 2; x < AP_W - 2; x += 6) s.set(x, 0, 0, S.yellow);
+  const x0 = 2, x1 = 22, z0 = 5, z1 = 18;
+  const FLOORS = 5, FH = 4;
+  const top = FLOORS * FH;
+  s.fill(x0, 1, z0, x1, top, z1, S.brick);
+  s.fill(x0 + 1, 1, z0 + 1, x1 - 1, top, z1 - 1, A);
+  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) s.fill(cx, 1, cz, cx, top, cz, S.sbrick);
+  for (let f = 1; f <= FLOORS; f++) {
+    const y = f * FH;
+    s.fill(x0, y, z0, x1, y, z0, S.sbrick);
+    s.fill(x0, y, z1, x1, y, z1, S.sbrick);
+    s.fill(x0, y, z0, x0, y, z1, S.sbrick);
+    s.fill(x1, y, z0, x1, y, z1, S.sbrick);
+    if (f < FLOORS) s.fill(x0 + 1, y, z0 + 1, x1 - 1, y, z1 - 1, S.oak);
+  }
+  s.fill(x0, top + 1, z0, x1, top + 1, z1, S.sbrick);
+  s.fill(x0 + 1, top + 1, z0 + 1, x1 - 1, top + 1, z1 - 1, S.polDeep);
+  s.fill(x0, top + 2, z0, x1, top + 2, z1, S.brick);
+  s.fill(x0 + 1, top + 2, z0 + 1, x1 - 1, top + 2, z1 - 1, A);
+  s.fill(x0 - 1, top, z0 - 1, x1 + 1, top, z0 - 1, slab("stone_brick_slab", true));
+  s.fill(x0 + 1, 0, z0 + 1, x1 - 1, 0, z1 - 1, S.andesite);
+  s.fill(11, 1, z0, 13, 3, z0, A);
+  s.fill(11, 1, z0, 11, 3, z0, S.pane);
+  s.fill(13, 1, z0, 13, 3, z0, S.pane);
+  s.fill(10, 4, z0 - 1, 14, 4, z0 - 1, slab("dark_oak_slab", false));
+  s.set(12, 3, z0 - 1, S.hang);
+  s.set(12, 0, z0 - 1, S.sbrick);
+  for (const wx of [4, 7, 17, 20]) s.fill(wx - 1, 1, z0, wx + 1, 3, z0, S.pane);
+  yield 0.15;
+  for (let f = 1; f < FLOORS; f++) {
+    const y = f * FH + 1;
+    for (let wx = x0 + 2; wx <= x1 - 2; wx += 3) {
+      for (const wz of [z0, z1]) {
+        s.fill(wx, y, wz, wx, y + 1, wz, S.pane);
+        s.set(wx, y + 2, wz, S.sbrick);
+      }
+      s.set(wx, y - 1, z0 - 1, slab("stone_brick_slab", true));
+    }
+    for (let wz = z0 + 3; wz <= z1 - 3; wz += 4) {
+      for (const wx of [x0, x1]) s.fill(wx, y, wz, wx, y + 1, wz, S.pane);
+    }
+  }
+  yield 0.3;
+  for (let f = 1; f <= FLOORS; f++) s.set(x0 + 1, f * FH, z1 - 1, A);
+  s.set(x0 + 1, top + 1, z1 - 1, trapdoorFloor("spruce_trapdoor"));
+  s.fill(x0 + 1, 1, z1 - 1, x0 + 1, top, z1 - 1, ladder(2));
+  for (let f = 1; f < FLOORS; f++) {
+    const y = f * FH + 1;
+    s.fill(12, y, z0 + 1, 12, y + 2, z1 - 4, S.white);
+    s.fill(x0 + 1, y, z1 - 4, x1 - 1, y + 2, z1 - 4, S.white);
+    s.fill(6, y, z1 - 4, 7, y + 1, z1 - 4, A);
+    s.fill(17, y, z1 - 4, 18, y + 1, z1 - 4, A);
+    s.set(12, y + 2, z1 - 2, S.hang);
+    s.set(7, y + 2, z0 + 4, S.hang);
+    s.set(17, y + 2, z0 + 4, S.hang);
+  }
+  yield 0.45;
+  const flat2 = (f, left, k) => {
+    const y = f * FH + 1;
+    const ax = left ? x0 + 1 : 13, bx = left ? 11 : x1 - 1;
+    s.fill(ax, y, z1 - 5, ax + 3, y, z1 - 5, S.dark);
+    s.set(ax, y, z1 - 5, S.furnace);
+    s.set(ax + 1, y, z1 - 5, S.cauldron);
+    s.fill(bx - 3, y, z0 + 1, bx - 1, y, z0 + 1, k % 2 ? S.grayWool : S.blueWool);
+    s.fill(ax + 3, y, z0 + 3, bx - 3, y, z0 + 5, k % 2 ? "minecraft:red_carpet" : "minecraft:light_gray_carpet");
+    s.set(bx - 1, y, z1 - 6, S.redWool.replace("red", k % 2 ? "cyan" : "brown"));
+    s.set(bx - 2, y, z1 - 6, S.whiteWool);
+    s.set(ax + 1, y, z0 + 1, S.pot);
+  };
+  for (const f of [1, 2, 4]) {
+    flat2(f, true, f);
+    flat2(f, false, f + 1);
+  }
+  {
+    const y = 3 * FH + 1;
+    flat2(3, true, 3);
+    s.fill(14, y, z0 + 1, 15, y, z0 + 1, S.redWool);
+    s.set(16, y, z0 + 1, S.whiteWool);
+    s.fill(13, y, z0 + 3, 17, y, z0 + 4, "minecraft:blue_carpet");
+    s.fill(19, y, z0 + 1, 21, y, z0 + 1, S.dark);
+    s.set(20, y + 1, z0 + 1, S.black);
+    s.set(21, y + 1, z0 + 1, S.lantern);
+    s.set(19, y + 1, z0 + 1, S.pot);
+    s.fill(x1 - 1, y, z0 + 3, x1 - 1, y + 2, z0 + 6, S.shelf);
+    s.set(14, y + 2, z0 + 1, S.red);
+    s.set(15, y + 2, z0 + 1, S.blue);
+    s.fill(17, y, z0, 17, y + 1, z0, A);
+    s.fill(13, y, z1 - 6, 14, y + 2, z1 - 6, S.spruce);
+    s.set(13, y, z1 - 5, chest2("south"));
+    s.set(x1 - 1, y, z1 - 5, S.table);
+  }
+  yield 0.6;
+  const fx0 = 15, fx1 = 20, fz = z0 - 2;
+  for (let f = 1; f < FLOORS; f++) {
+    const y = f * FH;
+    s.fill(fx0, y, fz, fx1, y, fz + 1, trapdoorFloor());
+    s.fill(fx0, y + 1, fz, fx1, y + 1, fz, S.bars);
+    s.set(fx0, y + 1, fz + 1, S.bars);
+    s.set(fx1, y + 1, fz + 1, S.bars);
+  }
+  for (let f = 1; f < FLOORS - 1; f++) s.fill(fx1 - 1, f * FH + 1, fz + 1, fx1 - 1, (f + 1) * FH, fz + 1, ladder(2));
+  s.fill(fx0 + 1, 1, fz + 1, fx0 + 1, FH, fz + 1, ladder(2));
+  yield 0.7;
+  const tx = 7, tz = 12, ty = top + 2;
+  for (const [lx, lz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) s.fill(tx + lx, ty, tz + lz, tx + lx, ty + 3, tz + lz, S.fence);
+  s.fill(tx - 2, ty + 4, tz - 2, tx + 2, ty + 4, tz + 2, S.spruce);
+  for (let y = ty + 5; y <= ty + 9; y++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        const r = Math.hypot(dx, dz);
+        if (r <= 3.2 && r > 2.2) s.set(tx + dx, y, tz + dz, y === ty + 7 ? S.log : S.spruce);
+      }
+    }
+  }
+  for (let k = 0; k < 3; k++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        const r = Math.hypot(dx, dz);
+        if (r <= 3.2 - k * 1.2) s.set(tx + dx, ty + 10 + k, tz + dz, k === 2 ? S.spruce : S.dark);
+      }
+    }
+  }
+  s.fill(17, ty, 9, 18, ty + 1, 10, S.iron);
+  s.fill(20, ty, 15, 20, ty + 6, 15, S.bars);
+  s.set(20, ty + 7, 15, S.endRod);
+  s.set(15, ty, 15, S.barrelUp);
+  s.set(16, ty, 16, stairs("dark_oak_stairs", 1));
+  yield 0.85;
+  streetLamp(s, 1, 1, 3);
+  streetLamp(s, AP_W - 1, 1, 3);
+  for (const x of [6, 22]) {
+    s.fill(x - 1, 0, 3, x + 1, 0, 3, S.grass);
+    tree2(s, x, 1, 3, 4, 1);
+  }
+  s.set(9, 1, 3, S.red);
+  s.set(9, 2, 3, slab("red_sandstone_slab"));
+  s.set(14, 1, 4, S.cauldron);
+  s.set(10, 1, 4, S.cauldron);
+  parkedCar(s, 13, 1, 0, S.yellow);
+  s.fill(4, 1, z1 + 1, 6, 2, z1 + 2, S.green);
+  s.fill(4, 3, z1 + 1, 6, 3, z1 + 2, slab("dark_oak_slab"));
+  s.fill(15, 1, z1, 16, 2, z1, A);
+  yield 1;
+}
+function apartmentInfo() {
+  return {
+    kind: "apartment",
+    name: SITE_NAMES.apartment,
+    w: AP_W,
+    d: AP_D,
+    h: 36,
+    below: 0,
+    arena: { x: 12, y: 1, z: 3 },
+    chests: [
+      { pos: { x: 13, y: 13, z: 13 }, table: "stash" }
+    ],
+    packs: [{ x: 15, y: 22, z: 15 }],
+    villain: ""
+  };
+}
+var TY_W = 44;
+var TY_D = 30;
+function subwayCar(s, x, y, z, len, wrecked = false) {
+  box(s, x, y, z, x + len - 1, y + 3, z + 3, S.lgray);
+  s.fill(x, y + 3, z, x + len - 1, y + 3, z + 3, S.iron);
+  s.fill(x, y + 1, z, x + len - 1, y + 1, z, S.red);
+  s.fill(x, y + 1, z + 3, x + len - 1, y + 1, z + 3, S.red);
+  for (let k = 2; k < len - 2; k += 3) {
+    s.fill(x + k, y + 2, z, x + k + 1, y + 2, z, S.grayGlass);
+    s.fill(x + k, y + 2, z + 3, x + k + 1, y + 2, z + 3, S.grayGlass);
+  }
+  s.fill(x + Math.floor(len / 2), y + 1, z, x + Math.floor(len / 2), y + 2, z, A);
+  s.set(x, y + 1, z + 1, S.seaLantern);
+  s.set(x, y + 1, z + 2, S.seaLantern);
+  s.fill(x + 1, y - 1, z, x + 2, y - 1, z, S.black);
+  s.fill(x + len - 3, y - 1, z, x + len - 2, y - 1, z, S.black);
+  s.fill(x + 1, y - 1, z + 3, x + 2, y - 1, z + 3, S.black);
+  s.fill(x + len - 3, y - 1, z + 3, x + len - 2, y - 1, z + 3, S.black);
+  if (wrecked) {
+    s.fill(x + len - 4, y + 2, z, x + len - 1, y + 3, z + 1, A);
+    s.set(x + len - 2, y + 1, z, S.coal);
+  }
+}
+function* trainyard(s) {
+  const r = new Rng2(7);
+  s.fill(0, 0, 0, TY_W - 1, 0, TY_D - 1, S.gravel);
+  for (let x = 0; x < TY_W; x++) for (let z = 0; z < TY_D; z++) if (r.chance(0.12)) s.set(x, 0, z, S.andesite);
+  for (const tz of [5, 12, 22]) {
+    for (let x = 0; x < TY_W; x += 2) s.fill(x, 0, tz - 1, x, 0, tz + 1, S.spruce);
+    s.fill(0, 1, tz, TY_W - 1, 1, tz, S.railX);
+  }
+  yield 0.2;
+  subwayCar(s, 6, 2, 3, 13);
+  subwayCar(s, 20, 2, 3, 13);
+  s.fill(19, 2, 4, 19, 2, 5, S.black);
+  box(s, 24, 1, 19, 37, 4, 24, S.lgray);
+  s.fill(24, 2, 19, 37, 2, 19, S.red);
+  for (let k = 26; k < 36; k += 3) s.fill(k, 3, 24, k + 1, 3, 24, S.grayGlass);
+  s.fill(24, 3, 19, 27, 4, 22, A);
+  for (const [cx, cz] of [[38, 18], [39, 20], [38, 22], [40, 19]]) {
+    s.fill(cx, 1, cz, cx + 1, 2, cz + 1, S.log);
+  }
+  s.fill(39, 3, 19, 39, 3, 20, S.log);
+  yield 0.45;
+  s.fill(2, 0, 8, TY_W - 3, 1, 9, S.smooth);
+  s.fill(2, 1, 8, TY_W - 3, 1, 8, S.yellow);
+  for (let x = 4; x < TY_W - 3; x += 6) {
+    s.fill(x, 2, 9, x, 5, 9, S.blackstoneBricks);
+  }
+  s.fill(2, 6, 8, TY_W - 3, 6, 10, slab("blackstone_slab"));
+  for (let x = 4; x < TY_W - 3; x += 6) s.set(x, 5, 8, S.hang);
+  for (let x = 7; x < TY_W - 3; x += 12) s.set(x, 1, 10, stairs("stone_brick_stairs", 3));
+  yield 0.6;
+  box(s, 2, 1, 15, 7, 5, 19, S.brick);
+  s.fill(3, 5, 16, 6, 5, 18, S.dark);
+  s.fill(2, 1, 17, 2, 2, 17, A);
+  s.fill(4, 3, 15, 5, 3, 15, S.pane);
+  s.fill(7, 3, 16, 7, 3, 18, S.pane);
+  s.set(6, 1, 18, chest2("west"));
+  s.set(3, 1, 18, S.table);
+  s.set(5, 4, 17, S.hang);
+  for (const sx of [12, 32]) {
+    s.fill(sx, 1, 15, sx, 5, 15, S.wallPost);
+    s.set(sx, 6, 15, S.red);
+    s.set(sx, 7, 15, S.lamp);
+  }
+  for (const [lx, lz] of [[1, 1], [TY_W - 2, 1], [1, TY_D - 2], [TY_W - 2, TY_D - 2]]) {
+    s.fill(lx, 1, lz, lx, 7, lz, S.bars);
+    s.fill(lx, 8, lz, lx, 8, lz, S.seaLantern);
+  }
+  for (const [bx, bz] of [[30, 15], [31, 15], [30, 16], [14, 26], [15, 27]]) s.set(bx, 1, bz, S.barrelUp);
+  s.set(10, 1, 27, S.coal);
+  s.fill(40, 1, 6, 40, 1, 12, S.wallPost.replace("polished_blackstone_wall", "cobblestone_wall"));
+  yield 1;
+}
+function trainyardInfo() {
+  return {
+    kind: "trainyard",
+    name: SITE_NAMES.trainyard,
+    w: TY_W,
+    d: TY_D,
+    h: 14,
+    below: 0,
+    arena: { x: 22, y: 1, z: 16 },
+    chests: [{ pos: { x: 6, y: 1, z: 18 }, table: "site" }],
+    packs: [{ x: 31, y: 1, z: 16 }],
+    villain: VILLAIN_OF.trainyard
+  };
+}
+var QY_W = 40;
+var QY_D = 40;
+function* quarry(s) {
+  const r = new Rng2(11);
+  const cx = 20, cz = 20;
+  s.fill(0, 0, 0, QY_W - 1, 0, QY_D - 1, S.sand);
+  const dist = (x, z) => {
+    const m = Math.max(Math.abs(x - cx), Math.abs(z - cz));
+    return m * 0.6 + Math.hypot(x - cx, z - cz) * 0.4;
+  };
+  for (let k = 1; k <= 6; k++) {
+    const rad2 = 18 - k * 2;
+    for (let x = 0; x < QY_W; x++) {
+      for (let z = 0; z < QY_D; z++) {
+        const d = dist(x, z);
+        if (d > rad2) continue;
+        s.fill(x, -k + 1, z, x, 0, z, A);
+        s.set(x, -k, z, d > rad2 - 1 ? S.cutSand : k % 2 ? S.smoothSand : S.sandstone);
+      }
+    }
+    yield k * 0.07;
+  }
+  for (let x = cx - 6; x <= cx + 6; x++) {
+    for (let z = cz - 6; z <= cz + 6; z++) s.set(x, -6, z, r.chance(0.2) ? S.terracotta : S.sand);
+  }
+  for (let n = 0; n < 9; n++) {
+    const a = n / 9 * Math.PI * 2;
+    const dx = Math.round(cx + Math.cos(a) * 17), dz = Math.round(cz + Math.sin(a) * 17);
+    const h = r.int(1, 2);
+    for (let y = 1; y <= h; y++) {
+      const rr = h - y + 1;
+      s.fill(dx - rr, y, dz - rr, dx + rr, y, dz + rr, S.sand);
+    }
+  }
+  yield 0.5;
+  const kx = 4, kz = 4;
+  for (let y = 1; y <= 22; y++) {
+    for (const [dx, dz] of [[0, 0], [2, 0], [0, 2], [2, 2]]) s.set(kx + dx, y, kz + dz, S.yellow);
+    if (y % 3 === 0) {
+      s.fill(kx, y, kz, kx + 2, y, kz, S.bars);
+      s.fill(kx, y, kz + 2, kx + 2, y, kz + 2, S.bars);
+    }
+  }
+  s.fill(kx - 1, 23, kz - 1, kx + 3, 24, kz + 3, S.yellow);
+  s.fill(kx, 25, kz + 1, kx + 1, 25, kz + 1, S.orange);
+  for (let k = 0; k < 18; k++) s.set(kx + 3 + k, 24, kz + 3 + k, S.yellow);
+  for (let k = 0; k < 3; k++) s.set(kx - 1 - k, 24, kz - 1 - k, S.yellow);
+  s.fill(0, 22, 0, 1, 23, 1, S.iron);
+  s.fill(21, 14, 21, 21, 23, 21, S.bars);
+  s.fill(20, 11, 20, 22, 13, 22, S.iron);
+  s.fill(21, 13, 21, 21, 13, 21, S.sand);
+  yield 0.7;
+  box(s, 30, 1, 2, 37, 4, 6, S.white);
+  s.fill(30, 4, 2, 37, 4, 6, S.gray);
+  s.fill(33, 1, 2, 33, 2, 2, A);
+  s.fill(35, 2, 2, 36, 2, 2, S.pane);
+  s.set(36, 1, 5, chest2("west"));
+  s.set(31, 1, 5, S.table);
+  s.set(34, 3, 4, S.hang);
+  for (const [bx, bz] of [[3, 34], [4, 34], [3, 35], [36, 35]]) s.set(bx, 1, bz, S.hay);
+  s.set(5, 1, 35, S.barrelUp);
+  for (const [lx, lz] of [[1, 18], [38, 18], [18, 38]]) {
+    s.fill(lx, 1, lz, lx, 6, lz, S.wallPost);
+    s.set(lx, 7, lz, S.seaLantern);
+  }
+  yield 1;
+}
+function quarryInfo() {
+  return {
+    kind: "quarry",
+    name: SITE_NAMES.quarry,
+    w: QY_W,
+    d: QY_D,
+    h: 28,
+    below: 8,
+    arena: { x: 20, y: -5, z: 20 },
+    chests: [{ pos: { x: 36, y: 1, z: 5 }, table: "site" }],
+    packs: [{ x: 5, y: 1, z: 35 }],
+    villain: VILLAIN_OF.quarry
+  };
+}
+var PS_W = 38;
+var PS_D = 32;
+function transformer(s, x, z) {
+  s.fill(x, 1, z, x + 3, 3, z + 2, S.lgray);
+  s.fill(x, 2, z - 1, x + 3, 2, z - 1, S.iron);
+  for (let k = 0; k < 4; k++) s.set(x + k, 4, z + 1, k % 2 ? S.copper : S.oxCopper);
+  s.set(x, 5, z + 1, S.rod);
+  s.set(x + 3, 5, z + 1, S.rod);
+  s.fill(x + 1, 1, z + 3, x + 2, 1, z + 3, S.yellow);
+}
+function pylon(s, x, z, h) {
+  for (let y = 1; y <= h; y++) {
+    const w = y < h * 0.5 ? 1 : 0;
+    for (const [dx, dz] of [[-w, -w], [w, -w], [-w, w], [w, w]]) s.set(x + dx, y, z + dz, S.bars);
+  }
+  s.fill(x - 3, h, z, x + 3, h, z, S.iron);
+  s.set(x - 3, h - 1, z, S.endRod.replace("facing_direction=1", "facing_direction=0"));
+  s.set(x + 3, h - 1, z, S.endRod.replace("facing_direction=1", "facing_direction=0"));
+}
+function* powerstation(s) {
+  s.fill(0, 0, 0, PS_W - 1, 0, PS_D - 1, S.gravel);
+  s.fill(3, 0, 3, PS_W - 4, 0, PS_D - 4, S.lgray);
+  for (let x = 3; x <= PS_W - 4; x++) {
+    s.set(x, 0, 3, x % 2 ? S.yellow : S.black);
+    s.set(x, 0, PS_D - 4, x % 2 ? S.yellow : S.black);
+  }
+  for (let x = 1; x < PS_W - 1; x++) {
+    s.fill(x, 1, 1, x, 3, 1, S.bars);
+    s.fill(x, 1, PS_D - 2, x, 3, PS_D - 2, S.bars);
+  }
+  for (let z = 1; z < PS_D - 1; z++) {
+    s.fill(1, 1, z, 1, 3, z, S.bars);
+    s.fill(PS_W - 2, 1, z, PS_W - 2, 3, z, S.bars);
+  }
+  for (let x = 1; x < PS_W - 1; x += 6) s.fill(x, 1, 1, x, 4, 1, S.wallPost);
+  s.fill(17, 1, 1, 20, 3, 1, A);
+  yield 0.25;
+  for (const tx of [6, 12, 24, 30]) {
+    transformer(s, tx, 6);
+    transformer(s, tx, 22);
+  }
+  yield 0.5;
+  const cx = 19, cz = 15;
+  s.fill(cx - 2, 1, cz - 2, cx + 2, 1, cz + 2, S.copper);
+  s.fill(cx - 1, 2, cz - 1, cx + 1, 3, cz + 1, S.oxCopper);
+  s.fill(cx, 4, cz, cx, 9, cz, S.iron);
+  for (let y = 5; y <= 9; y += 2) {
+    s.set(cx - 1, y, cz, S.copper);
+    s.set(cx + 1, y, cz, S.copper);
+    s.set(cx, y, cz - 1, S.copper);
+    s.set(cx, y, cz + 1, S.copper);
+  }
+  s.fill(cx - 1, 10, cz - 1, cx + 1, 10, cz + 1, S.seaLantern);
+  s.set(cx, 11, cz, S.rod);
+  yield 0.65;
+  box(s, 26, 1, 12, 34, 6, 18, S.white);
+  s.fill(26, 6, 12, 34, 6, 18, S.gray);
+  s.fill(26, 1, 15, 26, 3, 15, A);
+  for (let z = 13; z <= 17; z += 2) s.set(34, 3, z, S.pane);
+  s.fill(28, 3, 12, 32, 3, 12, S.pane);
+  s.fill(29, 1, 17, 32, 1, 17, S.lamp);
+  s.fill(29, 2, 17, 32, 2, 17, S.grayGlass);
+  s.set(33, 1, 13, chest2("west"));
+  s.set(30, 5, 15, S.hang);
+  pylon(s, 4, 15, 14);
+  pylon(s, 9, 28, 12);
+  for (const [lx, lz] of [[3, 3], [PS_W - 4, 3], [3, PS_D - 4], [PS_W - 4, PS_D - 4]]) {
+    s.fill(lx, 1, lz, lx, 5, lz, S.wallPost);
+    s.set(lx, 6, lz, S.seaLantern);
+  }
+  s.set(16, 2, 1, S.yellow);
+  s.set(21, 2, 1, S.yellow);
+  s.set(10, 1, 14, S.barrelUp);
+  yield 1;
+}
+function powerInfo() {
+  return {
+    kind: "powerstation",
+    name: SITE_NAMES.powerstation,
+    w: PS_W,
+    d: PS_D,
+    h: 18,
+    below: 0,
+    arena: { x: 18, y: 1, z: 11 },
+    chests: [{ pos: { x: 33, y: 1, z: 13 }, table: "site" }],
+    packs: [{ x: 10, y: 1, z: 14 }],
+    villain: VILLAIN_OF.powerstation
+  };
+}
+var SL_W = 30;
+var SL_D = 24;
+var SL_DEPTH = 14;
+function* sewerlab(s) {
+  const r = new Rng2(23);
+  s.fill(1, 0, 1, 11, 0, 11, S.gray);
+  s.fill(2, 0, 2, 10, 0, 10, S.smooth);
+  streetLamp(s, 2, 1, 2, 4);
+  s.fill(9, 1, 9, 10, 2, 10, S.green);
+  s.set(10, 1, 2, S.cauldron);
+  box(s, 4, 0, 4, 8, 5, 8, S.brick);
+  s.fill(5, 5, 5, 7, 5, 7, S.sbrick);
+  s.fill(6, 1, 4, 6, 3, 4, A);
+  s.set(6, 4, 4, S.seaLantern);
+  s.set(6, 4, 6, S.hang);
+  const by = -SL_DEPTH;
+  yield 0.2;
+  const y0 = by - 1, y1 = by + 7;
+  s.fill(1, y0, 2, SL_W - 2, y1, SL_D - 3, S.sbrick);
+  s.fill(2, y0 + 1, 3, SL_W - 3, y1 - 1, SL_D - 4, A);
+  for (let x = 1; x < SL_W - 1; x++) for (let z = 2; z < SL_D - 2; z++) {
+    if (r.chance(0.18)) s.set(x, y0, z, S.mossy);
+    if (r.chance(0.08)) s.set(x, y1, z, S.cracked);
+  }
+  s.fill(5, y1, 5, 7, -1, 7, S.sbrick);
+  s.fill(6, y0 + 1, 5, 6, y1 - 1, 5, S.sbrick);
+  s.fill(6, y1, 6, 6, 0, 6, A);
+  s.fill(6, y0 + 1, 6, 6, 0, 6, ladder(3));
+  yield 0.45;
+  s.fill(2, y0, 11, SL_W - 3, y0, 13, S.sbrick);
+  s.fill(2, y0 - 1, 11, SL_W - 3, y0 - 1, 13, S.sbrick);
+  s.fill(2, y0, 11, SL_W - 3, y0, 13, S.water);
+  for (const bx of [9, 20]) s.fill(bx, y0 + 1, 11, bx + 1, y0 + 1, 13, slab("stone_brick_slab"));
+  for (let x = 4; x < SL_W - 3; x += 5) {
+    s.fill(x, y0 + 1, 3, x, y1 - 1, 3, S.chisel);
+    s.fill(x, y0 + 1, SL_D - 4, x, y1 - 1, SL_D - 4, S.chisel);
+    s.set(x, y1 - 1, 4, S.seaLantern);
+    s.set(x, y1 - 1, SL_D - 5, S.seaLantern);
+  }
+  yield 0.6;
+  for (const tx of [14, 18, 22]) {
+    s.fill(tx, y0 + 1, 16, tx + 1, y0 + 3, 17, S.greenGlass);
+    s.fill(tx, y0 + 1, 16, tx, y0 + 2, 16, S.slime);
+    s.fill(tx, y0 + 4, 16, tx + 1, y0 + 4, 17, S.iron);
+    s.set(tx, y0, 16, S.froglight);
+  }
+  s.fill(12, y0 + 1, 5, 24, y0 + 1, 5, S.dark);
+  for (let x = 13; x <= 23; x += 3) s.set(x, y0 + 2, 5, S.brewing);
+  s.set(16, y0 + 2, 5, S.cauldron);
+  s.fill(24, y0 + 1, 8, 26, y0 + 4, 9, S.bars);
+  s.set(25, y0 + 1, 8, A);
+  s.set(25, y0 + 1, 9, S.moss);
+  s.set(3, y0 + 1, 18, chest2("east"));
+  s.set(3, y0 + 1, 16, S.table);
+  s.set(26, y0 + 1, 18, S.barrelUp);
+  for (let n = 0; n < 30; n++) {
+    const x = r.int(2, SL_W - 3), z = r.int(3, SL_D - 4);
+    if (z >= 11 && z <= 13) continue;
+    s.set(x, y0, z, r.chance(0.5) ? S.moss : S.mossyCobble);
+  }
+  yield 1;
+}
+function sewerInfo() {
+  const y = -SL_DEPTH;
+  return {
+    kind: "sewerlab",
+    name: SITE_NAMES.sewerlab,
+    w: SL_W,
+    d: SL_D,
+    h: 8,
+    below: SL_DEPTH + 3,
+    surface: [1, 1, 11, 11],
+    arena: { x: 16, y, z: 8 },
+    chests: [{ pos: { x: 3, y, z: 18 }, table: "site" }],
+    packs: [{ x: 26, y, z: 18 }],
+    villain: VILLAIN_OF.sewerlab
+  };
+}
+var OT_W = 36;
+var OT_D = 38;
+function* tower2(s) {
+  s.fill(0, 0, 0, OT_W - 1, 0, OT_D - 1, S.andesite);
+  for (let x = 0; x < OT_W; x += 4) for (let z = 0; z < OT_D; z += 4) s.set(x, 0, z, S.smoothQuartz);
+  const fx = 18, fz = 10;
+  for (let x = fx - 4; x <= fx + 4; x++) {
+    for (let z = fz - 4; z <= fz + 4; z++) {
+      const d = Math.hypot(x - fx, z - fz);
+      if (d <= 4.4 && d > 3.4) s.set(x, 1, z, S.quartz);
+      else if (d <= 3.4) s.set(x, 0, z, S.water);
+    }
+  }
+  s.fill(fx, 1, fz, fx, 3, fz, S.qpillar);
+  s.set(fx, 4, fz, S.seaLantern);
+  for (const [tx, tz] of [[4, 4], [OT_W - 5, 4], [4, 15], [OT_W - 5, 15]]) {
+    s.fill(tx - 1, 1, tz - 1, tx + 1, 1, tz + 1, S.smoothQuartz);
+    s.set(tx, 1, tz, S.grass);
+    tree2(s, tx, 2, tz, 4);
+  }
+  for (const lx of [9, 27]) streetLamp(s, lx, 1, 2, 5);
+  yield 0.15;
+  const x0 = 11, x1 = 25, z0 = 21, z1 = 35, H = 44;
+  s.fill(x0, 1, z0, x1, H, z1, S.cyanGlass);
+  s.fill(x0 + 1, 1, z0 + 1, x1 - 1, H, z1 - 1, A);
+  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) s.fill(cx, 1, cz, cx, H + 2, cz, S.qpillar);
+  for (let k = x0 + 4; k <= x1 - 4; k += 4) {
+    s.fill(k, 1, z0, k, H, z0, S.lgrayGlass);
+    s.fill(k, 1, z1, k, H, z1, S.lgrayGlass);
+  }
+  for (let y = 4; y <= H; y += 4) {
+    s.fill(x0, y, z0, x1, y, z1, S.smoothQuartz);
+    if (y < H) s.fill(x0 + 1, y, z0 + 1, x1 - 1, y, z1 - 1, S.quartz);
+    yield 0.15 + y / H * 0.5;
+  }
+  s.fill(16, 1, z0, 20, 3, z0, A);
+  s.fill(15, 1, z0 + 4, 21, 1, z0 + 4, S.smoothQuartz);
+  s.set(18, 2, z0 + 4, S.lime);
+  s.set(22, 1, z0 + 10, chest2("west"));
+  s.fill(13, 1, z0 + 11, 13, 3, z0 + 11, S.qpillar);
+  s.set(13, 4, z0 + 11, S.green);
+  for (let y = 3; y < H; y += 4) s.set(18, y, 28, S.hang);
+  s.fill(x1 - 1, 1, z1, x1 - 1, H, z1, S.qpillar);
+  for (let y = 4; y <= H; y += 4) s.set(x1 - 1, y, z1 - 1, A);
+  s.fill(x1 - 1, 1, z1 - 1, x1 - 1, H, z1 - 1, ladder(2));
+  yield 0.75;
+  s.fill(x0 - 1, H + 1, z0 - 1, x1 + 1, H + 1, z1 + 1, S.smoothQuartz);
+  s.fill(x0, H + 2, z0, x1, H + 2, z1, S.limeGlass);
+  s.fill(x0 + 1, H + 2, z0 + 1, x1 - 1, H + 2, z1 - 1, A);
+  s.fill(x0 + 1, H + 1, z0 + 1, x1 - 1, H + 1, z1 - 1, S.gray);
+  s.set(x1 - 1, H + 1, z1 - 1, trapdoorFloor("spruce_trapdoor"));
+  const hx = 18, hz = 28;
+  s.fill(hx - 2, H + 1, hz - 3, hx - 2, H + 1, hz + 3, S.yellow);
+  s.fill(hx + 2, H + 1, hz - 3, hx + 2, H + 1, hz + 3, S.yellow);
+  s.fill(hx - 2, H + 1, hz, hx + 2, H + 1, hz, S.yellow);
+  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) s.set(cx, H + 3, cz, S.seaLantern);
+  for (let y = 6; y < H; y += 8) {
+    for (const [cx, cz] of [[x0 - 1, z0], [x1 + 1, z0], [x0 - 1, z1], [x1 + 1, z1]]) s.set(cx, y, cz, S.froglight);
+  }
+  s.set(30, 1, 30, S.barrelUp);
+  yield 1;
+}
+function towerInfo() {
+  return {
+    kind: "tower",
+    name: SITE_NAMES.tower,
+    w: OT_W,
+    d: OT_D,
+    h: 50,
+    below: 0,
+    arena: { x: 18, y: 1, z: 15 },
+    chests: [{ pos: { x: 22, y: 1, z: 31 }, table: "tower" }],
+    packs: [{ x: 30, y: 1, z: 30 }],
+    villain: VILLAIN_OF.tower
+  };
+}
+var GEN = {
+  apartment,
+  trainyard,
+  quarry,
+  powerstation,
+  sewerlab,
+  tower: tower2
+};
+var INFO2 = {
+  apartment: apartmentInfo,
+  trainyard: trainyardInfo,
+  quarry: quarryInfo,
+  powerstation: powerInfo,
+  sewerlab: sewerInfo,
+  tower: towerInfo
+};
+var SITE_KINDS = ["apartment", "trainyard", "quarry", "powerstation", "sewerlab", "tower"];
+function siteInfo(kind) {
+  return INFO2[kind]();
+}
+function generateSite(kind, s) {
+  return GEN[kind](s);
+}
+
+// src/landmarks.ts
+var KEY2 = "spidey_sites";
+var store;
+function db() {
+  if (store) return store;
+  store = { sites: [], skip: [] };
+  try {
+    const raw = world9.getDynamicProperty(KEY2);
+    if (typeof raw === "string") {
+      const s = JSON.parse(raw);
+      store = { sites: Array.isArray(s.sites) ? s.sites : [], skip: Array.isArray(s.skip) ? s.skip : [] };
+    }
+  } catch {
+  }
+  return store;
+}
+function persist() {
+  const s = db();
+  if (s.skip.length > 1500) s.skip.splice(0, s.skip.length - 1500);
+  safe(() => world9.setDynamicProperty(KEY2, JSON.stringify(s)));
+}
+function allSites() {
+  return db().sites;
+}
+var ow = () => world9.getDimension("overworld");
+function siteCenter(s) {
+  const i = siteInfo(s.k);
+  return { x: s.x + i.w / 2, y: s.y + 1, z: s.z + i.d / 2 };
+}
+function siteArena(s) {
+  const a = siteInfo(s.k).arena;
+  return { x: s.x + a.x + 0.5, y: s.y + a.y, z: s.z + a.z + 0.5 };
+}
+function nearestSite(at3, kind, maxDist = 1e9) {
+  let best;
+  let bd = maxDist;
+  for (const s of db().sites) {
+    if (kind && s.k !== kind) continue;
+    const d = V.dist(siteCenter(s), at3);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  return best;
+}
+var WorldStructSink = class {
+  constructor(dim, o) {
+    this.dim = dim;
+    this.o = o;
+    this.failures = 0;
+  }
+  perm(b) {
+    const k = b.indexOf("[");
+    if (k < 0) return b;
+    const id = b.slice(0, k);
+    const states3 = {};
+    for (const part of b.slice(k + 1, -1).split(",")) {
+      const [rk, rv] = part.split("=");
+      const key = rk.replace(/"/g, "").trim();
+      const v = rv.replace(/"/g, "").trim();
+      states3[key] = v === "true" ? true : v === "false" ? false : /^-?\d+$/.test(v) ? Number(v) : v;
+    }
+    try {
+      return BlockPermutation.resolve(id, states3);
+    } catch {
+      return id;
+    }
+  }
+  fill(x0, y0, z0, x1, y1, z1, block) {
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), az = Math.min(z0, z1), bz = Math.max(z0, z1);
+    const ay = Math.max(-63 - this.o.y, Math.min(y0, y1)), by = Math.min(318 - this.o.y, Math.max(y0, y1));
+    if (ay > by) return;
+    const b = this.perm(block);
+    const dx = bx - ax + 1, dz = bz - az + 1;
+    const layers = Math.max(1, Math.floor(32768 / (dx * dz)));
+    for (let y = ay; y <= by; y += layers) {
+      const yy = Math.min(by, y + layers - 1);
+      try {
+        this.dim.fillBlocks(
+          new BlockVolume2(
+            { x: this.o.x + ax, y: this.o.y + y, z: this.o.z + az },
+            { x: this.o.x + bx, y: this.o.y + yy, z: this.o.z + bz }
+          ),
+          b,
+          { ignoreChunkBoundErrors: true }
+        );
+      } catch (e) {
+        if (++this.failures < 6) console.warn(`[spidey] site fill ${block} failed: ${e}`);
+      }
+    }
+  }
+  set(x, y, z, block) {
+    const b = this.perm(block);
+    const at3 = { x: this.o.x + x, y: this.o.y + y, z: this.o.z + z };
+    try {
+      if (typeof b === "string") this.dim.setBlockType(at3, b);
+      else this.dim.setBlockPermutation(at3, b);
+    } catch (e) {
+      if (++this.failures < 6) console.warn(`[spidey] site set ${block} failed: ${e}`);
+    }
+  }
+};
+var MADE = /cobblestone|stonebrick|stone_bricks|_wall$|trapdoor|button|lever|pressure_plate|redstone|repeater|hopper|farmland|grass_path|dirt_path|hay_block|polished|smooth_stone|scaffolding|enchanting|beacon|shulker|banner|stripped|glazed|flower_pot|frame|jukebox|noteblock|piston|observer|loom|stonecutter|grindstone|cauldron|brewing|end_rod|planks|glass|_bed$|^minecraft:bed|chest|barrel|door|torch|lantern|wool|concrete|_bricks|brick_block|crafting_table|furnace|fence|_slab|stairs|carpet|bookshelf|ladder|rail|sign|terracotta|quartz|bell|anvil|smoker|lectern|composter|campfire/;
+function surfaceOf(info) {
+  return info.surface ?? [0, 0, info.w - 1, info.d - 1];
+}
+function loaded(dim, x0, z0, x1, z1) {
+  for (let x = x0; x <= x1 + 15; x += 16) {
+    for (let z = z0; z <= z1 + 15; z += 16) {
+      if (!safe(() => dim.isChunkLoaded({ x: Math.min(x, x1), y: 64, z: Math.min(z, z1) }), false)) return false;
+    }
+  }
+  return true;
+}
+function nearHome(x, z) {
+  const ds = safe(() => world9.getDefaultSpawnLocation());
+  if (ds && Math.hypot(ds.x - x, ds.z - z) < 48) return true;
+  return world9.getAllPlayers().some((p) => {
+    const sp = safe(() => p.getSpawnPoint());
+    return !!sp && sp.dimension.id === "minecraft:overworld" && Math.hypot(sp.x - x, sp.z - z) < 48;
+  });
+}
+function survey(dim, x, z, info, relaxed = false) {
+  const [sx0, sz0, sx1, sz1] = surfaceOf(info);
+  const pts = [[(sx0 + sx1) / 2, (sz0 + sz1) / 2], [sx0, sz0], [sx1, sz0], [sx0, sz1], [sx1, sz1]];
+  const hs = [];
+  for (const [px, pz] of pts) {
+    const top = safe(() => dim.getTopmostBlock({ x: x + Math.floor(px), z: z + Math.floor(pz) }));
+    if (!top || top.location.y > 300) return { ok: false, y: 0, why: "unloaded" };
+    if (!relaxed && (top.isLiquid || top.typeId.includes("ice"))) return { ok: false, y: 0, why: "water" };
+    let y = top.location.y;
+    for (let k = 0; k < 24; k++) {
+      const b = safe(() => dim.getBlock({ x: top.location.x, y, z: top.location.z }));
+      const id = b?.typeId ?? "";
+      if (/leaves|log|vine|air|grass$|short_grass|tall_grass|fern|flower|bush|snow_layer|azalea|mangrove_roots/.test(id) || id === "") y--;
+      else break;
+    }
+    hs.push(y);
+  }
+  const cy = relaxed ? [...hs].sort((a, b) => a - b)[2] : hs[0];
+  if (Math.max(...hs) - Math.min(...hs) > (relaxed ? 40 : 10)) return { ok: false, y: cy, why: "steep" };
+  for (let px = sx0; px <= sx1; px += 2) {
+    for (let pz = sz0; pz <= sz1; pz += 2) {
+      for (let dy = -1; dy <= 13; dy += 2) {
+        const id = safe(() => dim.getBlock({ x: x + px, y: cy + dy, z: z + pz }))?.typeId ?? "";
+        if (MADE.test(id)) return { ok: false, y: cy, why: "built" };
+      }
+    }
+  }
+  return { ok: true, y: cy };
+}
+var building3 = /* @__PURE__ */ new Set();
+function liftFor(info, ground) {
+  return Math.max(0, -62 + info.below - ground);
+}
+function build(dim, kind, x, ground, z, then, redo) {
+  const key = `${kind}@${x},${z}`;
+  if (building3.has(key)) return;
+  building3.add(key);
+  const info = siteInfo(kind);
+  const lift = redo ? redo.lift ?? 0 : liftFor(info, ground);
+  const y = redo ? redo.y : ground + lift;
+  const site = redo ?? { k: kind, x, y, z, done: false, ...lift ? { lift } : {} };
+  if (!redo) db().sites.push(site);
+  persist();
+  system16.runJob((function* () {
+    const sink = new WorldStructSink(dim, { x, y, z });
+    const [sx0, sz0, sx1, sz1] = surfaceOf(info);
+    for (let yy = 1; yy <= info.h; yy += 4) {
+      sink.fill(sx0, yy, sz0, sx1, Math.min(info.h, yy + 3), sz1, "minecraft:air");
+      yield;
+    }
+    for (let k = 1; k <= lift; k++) {
+      sink.fill(sx0 - k, -k, sz0 - k, sx1 + k, -k, sz1 + k, "minecraft:grass_block");
+      if (k % 4 === 0) yield;
+    }
+    sink.fill(sx0, -3, sz0, sx1, -1, sz1, "minecraft:stone");
+    sink.fill(sx0, 0, sz0, sx1, 0, sz1, "minecraft:grass_block");
+    for (const [px, pz] of [[sx0, sz0], [sx1 - 1, sz0], [sx0, sz1 - 1], [sx1 - 1, sz1 - 1]]) {
+      const under = safe(() => dim.getBlock({ x: x + px, y: y - 4, z: z + pz }));
+      if (under?.isLiquid || under?.isAir) sink.fill(px, -18, pz, px + 1, -4, pz + 1, "minecraft:stone");
+    }
+    yield;
+    for (const _ of generateSite(kind, sink)) yield;
+    const loot = stock(dim, site, info);
+    site.done = true;
+    persist();
+    building3.delete(key);
+    console.warn(`[spidey] built ${kind} at ${x} ${y} ${z} (${sink.failures} failures, ${loot})`);
+    then?.(site);
+  })());
+}
+function finishSites() {
+  if (building3.size) return;
+  const dim = ow();
+  for (const s of db().sites) {
+    if (s.done !== false) continue;
+    const info = siteInfo(s.k);
+    if (!world9.getAllPlayers().some((p) => p.dimension.id === dim.id && Math.hypot(p.location.x - s.x, p.location.z - s.z) < 120)) continue;
+    if (!loaded(dim, s.x, s.z, s.x + info.w - 1, s.z + info.d - 1)) continue;
+    build(dim, s.k, s.x, s.y, s.z, void 0, s);
+    return;
+  }
+}
+var LOOT = {
+  stash: [
+    ["spidey:suit_token", 4, 5],
+    ["spidey:cure_kit", 2, 2],
+    ["spidey:spider_dna", 3, 5],
+    ["spidey:web_fluid", 8, 12],
+    ["spidey:hormone_suppressant", 1, 1],
+    ["spidey:wheat_cakes", 3, 5],
+    ["minecraft:golden_apple", 1, 2],
+    ["minecraft:iron_ingot", 4, 8]
+  ],
+  site: [
+    ["spidey:suit_token", 2, 3],
+    ["spidey:cure_kit", 1, 1],
+    ["spidey:spider_dna", 1, 3],
+    ["spidey:web_fluid", 4, 8],
+    ["minecraft:iron_ingot", 3, 7],
+    ["minecraft:gold_ingot", 1, 4],
+    ["minecraft:cooked_beef", 4, 8],
+    ["minecraft:ender_pearl", 1, 2],
+    ["minecraft:redstone", 4, 10]
+  ],
+  tower: [
+    ["spidey:goblin_tech", 2, 2],
+    ["spidey:suit_token", 3, 4],
+    ["spidey:cure_kit", 1, 2],
+    ["minecraft:diamond", 1, 3],
+    ["minecraft:golden_carrot", 4, 8],
+    ["minecraft:emerald", 2, 5]
+  ]
+};
+function rint(a, b) {
+  return a + Math.floor(Math.random() * (b - a + 1));
+}
+function fillChest(dim, at3, table) {
+  const inv = safe(() => dim.getBlock(at3)?.getComponent("minecraft:inventory"))?.container;
+  if (!inv) return false;
+  let slot = 0;
+  for (const [id, a, b] of LOOT[table] ?? LOOT.site) {
+    const n = rint(a, b);
+    if (n <= 0) continue;
+    safe(() => inv.setItem(slot, new ItemStack7(id, n)));
+    slot += rint(1, 3);
+    if (slot >= inv.size) break;
+  }
+  return true;
+}
+function stock(dim, s, info) {
+  let chests = 0, packs = 0;
+  for (const c of info.chests) if (fillChest(dim, { x: s.x + c.pos.x, y: s.y + c.pos.y, z: s.z + c.pos.z }, c.table)) chests++;
+  for (const p of info.packs) {
+    const at3 = { x: s.x + p.x, y: s.y + p.y, z: s.z + p.z };
+    safe(() => dim.setBlockPermutation(at3, BlockPermutation.resolve("minecraft:barrel", { facing_direction: 1 })));
+    const inv = safe(() => dim.getBlock(at3)?.getComponent("minecraft:inventory"))?.container;
+    try {
+      if (inv) {
+        inv.setItem(4, new ItemStack7("spidey:backpack", 1));
+        packs++;
+      }
+    } catch {
+    }
+  }
+  return `chests ${chests}/${info.chests.length}, backpacks ${packs}/${info.packs.length}`;
+}
+var CELL = 288;
+var WEIGHTS = [
+  ["apartment", 0.4],
+  ["trainyard", 0.12],
+  ["quarry", 0.12],
+  ["powerstation", 0.12],
+  ["sewerlab", 0.12],
+  ["tower", 0.12]
+];
+function hash2(x, z, s) {
+  let n = x * 374761393 + z * 668265263 + s * 1442695041 | 0;
+  n = Math.imul(n ^ n >>> 13, 1274126177);
+  n = n ^ n >>> 16;
+  return (n >>> 0) / 4294967295;
+}
+function cellPlan(cx, cz) {
+  if (hash2(cx, cz, 1) > 0.5) return void 0;
+  let r = hash2(cx, cz, 2);
+  let kind = "apartment";
+  for (const [k, w] of WEIGHTS) {
+    if (r < w) {
+      kind = k;
+      break;
+    }
+    r -= w;
+  }
+  const info = siteInfo(kind);
+  const x = cx * CELL + 40 + Math.floor(hash2(cx, cz, 3) * (CELL - 80 - info.w));
+  const z = cz * CELL + 40 + Math.floor(hash2(cx, cz, 4) * (CELL - 80 - info.d));
+  return { kind, x, z };
+}
+function tooClose(x, z, minD) {
+  return db().sites.some((s) => Math.hypot(s.x - x, s.z - z) < minD);
+}
+function tryNatural(p) {
+  const dim = p.dimension;
+  const cx0 = Math.floor(p.location.x / CELL), cz0 = Math.floor(p.location.z / CELL);
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) {
+      const cx = cx0 + dx, cz = cz0 + dz;
+      const key = `${cx},${cz}`;
+      if (db().skip.includes(key)) continue;
+      const plan = cellPlan(cx, cz);
+      if (!plan) {
+        db().skip.push(key);
+        continue;
+      }
+      const info = siteInfo(plan.kind);
+      const c = { x: plan.x + info.w / 2, z: plan.z + info.d / 2 };
+      const dist = Math.hypot(c.x - p.location.x, c.z - p.location.z);
+      if (dist > 100 || dist < Math.max(info.w, info.d) / 2 + 14) continue;
+      if (Math.hypot(plan.x, plan.z) < 96) {
+        db().skip.push(key);
+        continue;
+      }
+      if (db().sites.some((s) => s.x === plan.x && s.z === plan.z) || tooClose(plan.x, plan.z, 100)) {
+        db().skip.push(key);
+        continue;
+      }
+      if (!loaded(dim, plan.x, plan.z, plan.x + info.w - 1, plan.z + info.d - 1)) continue;
+      const sv = survey(dim, plan.x, plan.z, info);
+      db().skip.push(key);
+      if (!sv.ok || nearHome(plan.x, plan.z)) {
+        persist();
+        continue;
+      }
+      build(dim, plan.kind, plan.x, sv.y, plan.z);
+      return;
+    }
+  }
+}
+var pendingSites = /* @__PURE__ */ new Map();
+var scanAgain = /* @__PURE__ */ new Map();
+var areaN = 0;
+function ensureSite(p, kind) {
+  const have = nearestSite(p.location, kind, 900);
+  if (have) return have;
+  if (!pendingSites.has(kind) && system16.currentTick >= (scanAgain.get(kind) ?? 0)) {
+    pendingSites.set(kind, { kind, pid: p.id, tries: 0, seen: system16.currentTick });
+    tell(p, `\xA7bSpider-OS:\xA7f scanning for the ${SITE_NAMES[kind]}...`);
+  }
+  return void 0;
+}
+function tickPending() {
+  const dim = ow();
+  for (const pd of pendingSites.values()) {
+    const p = world9.getAllPlayers().find((x) => x.id === pd.pid && x.dimension.id === "minecraft:overworld");
+    if (!p) {
+      if (system16.currentTick - pd.seen > 600) {
+        if (pd.cand) cmd(dim, `tickingarea remove ${pd.cand.area}`);
+        pendingSites.delete(pd.kind);
+      }
+      continue;
+    }
+    pd.seen = system16.currentTick;
+    const info = siteInfo(pd.kind);
+    if (!pd.cand) {
+      if (pd.tries++ > 26) {
+        pendingSites.delete(pd.kind);
+        scanAgain.set(pd.kind, system16.currentTick + 1200);
+        tell(p, `\xA77Spider-OS found no free ground for the ${SITE_NAMES[pd.kind]}. \xA7fHead away from your builds: it scans again in a minute.`);
+        continue;
+      }
+      const look = p.getViewDirection();
+      const yaw = Math.atan2(look.z, look.x) + (Math.random() - 0.5) * 2.2;
+      const r = 70 + Math.random() * (40 + pd.tries * 3);
+      const x = Math.floor(p.location.x + Math.cos(yaw) * r - info.w / 2);
+      const z = Math.floor(p.location.z + Math.sin(yaw) * r - info.d / 2);
+      if (tooClose(x, z, 80) || nearHome(x, z)) continue;
+      const area = `spidey_site_${areaN++ % 4}`;
+      cmd(dim, `tickingarea remove ${area}`);
+      cmd(dim, `tickingarea add ${x - 16} 64 ${z - 16} ${x + info.w + 15} 64 ${z + info.d + 15} ${area} true`);
+      pd.cand = { x, z, area, since: system16.currentTick };
+      continue;
+    }
+    const c = pd.cand;
+    const ready5 = loaded(dim, c.x, c.z, c.x + info.w - 1, c.z + info.d - 1);
+    if (!ready5 && system16.currentTick - c.since < 400) continue;
+    const sv = ready5 ? survey(dim, c.x, c.z, info, pd.tries > 9) : { ok: false, y: 0, why: "unloaded" };
+    if (!sv.ok) {
+      cmd(dim, `tickingarea remove ${c.area}`);
+      pd.cand = void 0;
+      continue;
+    }
+    pendingSites.delete(pd.kind);
+    build(dim, pd.kind, c.x, sv.y, c.z, (s) => {
+      system16.runTimeout(() => cmd(dim, `tickingarea remove ${c.area}`), 40);
+      const c2 = siteCenter(s);
+      for (const pl of world9.getAllPlayers()) {
+        if (pl.dimension.id !== "minecraft:overworld") continue;
+        tell(pl, `\xA7bSpider-OS:\xA7f found the \xA7e${SITE_NAMES[s.k]}\xA7f, ${Math.round(V.dist(pl.location, c2))} blocks ${dirWord(pl, c2)}. \xA77Follow the \u27A4 on the sidebar.`);
+      }
+    });
+  }
+}
+var OBJ_SITE = {
+  site_apartment: "apartment",
+  cure_doc_ock: "trainyard",
+  cure_sandman: "quarry",
+  cure_electro: "powerstation",
+  cure_lizard: "sewerlab",
+  cure_goblin: "tower"
+};
+function navTarget(p, objKind) {
+  if (!objKind) return void 0;
+  const k = OBJ_SITE[objKind];
+  if (!k || p.dimension.id !== "minecraft:overworld") return void 0;
+  const s = nearestSite(p.location, k, 2e3);
+  if (!s) return void 0;
+  return { name: SITE_NAMES[k], at: k === "apartment" ? siteCenter(s) : siteArena(s) };
+}
+function dirWord(p, at3) {
+  const a = Math.atan2(at3.z - p.location.z, at3.x - p.location.x) * 180 / Math.PI;
+  const names = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
+  return names[(Math.round(a / 45) % 8 + 8) % 8];
+}
+var spawnVillain;
+var currentObjKind = () => void 0;
+function hookLandmarks(objKind, spawner) {
+  currentObjKind = objKind;
+  spawnVillain = spawner;
+}
+var lastSpawn = /* @__PURE__ */ new Map();
+function storyTick(p) {
+  const ok = currentObjKind(p);
+  if (!ok) return;
+  const k = OBJ_SITE[ok];
+  if (!k || p.dimension.id !== "minecraft:overworld") return;
+  const s = nearestSite(p.location, k, 900) ?? ensureSite(p, k);
+  if (!s) return;
+  if (k === "apartment") {
+    if (V.dist(p.location, siteCenter(s)) < 18) progress(p, "site_apartment");
+    return;
+  }
+  const arena2 = siteArena(s);
+  if (V.dist(p.location, arena2) > 34) return;
+  const info = siteInfo(k);
+  const there = safe(() => ow().getEntities({ type: info.villain, location: arena2, maxDistance: 96 }), []) ?? [];
+  if (there.length) return;
+  const key = `${k}@${s.x},${s.z}`;
+  if (system16.currentTick - (lastSpawn.get(key) ?? -9999) < 200) return;
+  lastSpawn.set(key, system16.currentTick);
+  spawnVillain?.(p, info.villain, arena2, SITE_NAMES[k]);
+}
+var PACK_LORE = [
+  "A crumpled photo booth strip: two teenagers pulling faces, one wearing a lab badge.",
+  "A notebook full of web-fluid formulas. Half are crossed out. One is circled three times.",
+  "A camera with a cracked lens. The last photo is a blurry red-and-blue shape on a rooftop.",
+  'A science fair ribbon, second place, and a note: "next year, first."',
+  "A pizza delivery cap with a hole burned through the top.",
+  "Mechanical web-shooter blueprints, drawn on the back of a library card.",
+  "A tiny jar of homemade adhesive. It is still sticky after all these years.",
+  'A ticket stub from a school dance, with "sorry I left early" written on the back.',
+  "A spare mask, hand-stitched, with uneven eyes.",
+  "A watch that is stuck at the moment two universes touched."
+];
+function openBackpack(p) {
+  if (!takeItem(p, "spidey:backpack", 1)) return;
+  const d = data(p);
+  const n = (d.packs ?? 0) + 1;
+  d.packs = n;
+  save(p);
+  psound(p, "random.chestopen", 1, 1.2);
+  particle(p.dimension, "spidey:gold", p.location);
+  giveItems(p, "spidey:suit_token", 1 + (n % 3 === 0 ? 1 : 0));
+  giveItems(p, pick(["spidey:spider_dna", "spidey:web_fluid", "spidey:wheat_cakes"]), 2);
+  addXp(p, 60, "Backpack");
+  title(p, `\xA76\xA7lBACKPACK ${n}`, "\xA77Something from another life", 60);
+  tell(p, `\xA76Backpack ${n}:\xA7f ${PACK_LORE[(n - 1) % PACK_LORE.length]} \xA77(+Suit Token, +60 XP)`);
+  progress(p, "backpack");
+}
+var lastNatural = /* @__PURE__ */ new Map();
+function tickLandmarks() {
+  const t = system16.currentTick;
+  if (t % 20 === 0) safe(tickPending);
+  if (t % 100 === 0) safe(finishSites);
+  for (const p of world9.getAllPlayers()) {
+    if (p.dimension.id !== "minecraft:overworld") continue;
+    try {
+      if (t % 20 === 0) storyTick(p);
+      if (t - (lastNatural.get(p.id) ?? 0) >= 60 && data(p).settings.landmarks !== false) {
+        lastNatural.set(p.id, t);
+        if (!building3.size) tryNatural(p);
+      }
+    } catch (e) {
+      console.warn(`[spidey] landmarks: ${e}`);
+    }
+  }
+}
+function buildHere(p, kind) {
+  const info = siteInfo(kind);
+  const look = p.getViewDirection();
+  const x = Math.floor(p.location.x + look.x * (info.w / 2 + 8) - info.w / 2);
+  const z = Math.floor(p.location.z + look.z * (info.d / 2 + 8) - info.d / 2);
+  const dim = p.dimension;
+  const area = `spidey_site_${areaN++ % 4}`;
+  cmd(dim, `tickingarea remove ${area}`);
+  cmd(dim, `tickingarea add ${x} 64 ${z} ${x + info.w - 1} 64 ${z + info.d - 1} ${area} true`);
+  let tries = 0;
+  const job3 = system16.runInterval(() => {
+    tries++;
+    if (!loaded(dim, x, z, x + info.w - 1, z + info.d - 1) && tries < 30) return;
+    system16.clearRun(job3);
+    const sv = survey(dim, x, z, { ...info, surface: [Math.floor(info.w / 2), Math.floor(info.d / 2), Math.floor(info.w / 2), Math.floor(info.d / 2)] });
+    if (sv.why === "unloaded") {
+      cmd(dim, `tickingarea remove ${area}`);
+      tell(p, "\xA7cThat ground never loaded. Try again.");
+      return;
+    }
+    build(dim, kind, x, sv.y, z, () => {
+      system16.runTimeout(() => cmd(dim, `tickingarea remove ${area}`), 40);
+      if (p.isValid) tell(p, `\xA7aBuilt the ${SITE_NAMES[kind]}.`);
+    });
+    sound(dim, "spidey.chapter", p.location, 1, 1);
+  }, 10);
+}
+function clearSites() {
+  store = { sites: [], skip: [] };
+  persist();
+}
+
+// src/buffs.ts
+import { system as system17 } from "@minecraft/server";
+var rageUntil = /* @__PURE__ */ new Map();
+var instinctUntil = /* @__PURE__ */ new Map();
+var overdriveUntil = /* @__PURE__ */ new Map();
+function raging(p) {
+  return (rageUntil.get(p.id) ?? 0) > system17.currentTick;
+}
+function damageMult(p, d, target) {
+  let m = 1;
+  if (hasMod(d, "heavy")) m *= 1.2;
+  if (hasMod(d, "air") && !p.isOnGround) m *= 1.3;
+  if (raging(p)) m *= 1.5;
+  if ((overdriveUntil.get(p.id) ?? 0) > system17.currentTick) m *= 1.5;
+  if (target && (target.typeId === "spidey:venom" || target.typeId === "spidey:symbiote") && antiVenomOn(p)) m *= 2;
+  return m;
+}
+function antiVenomOn(p) {
+  return worn(p).full === "antivenom";
+}
+function dropBuffs(id) {
+  rageUntil.delete(id);
+  instinctUntil.delete(id);
+  overdriveUntil.delete(id);
+}
+
+// src/combat.ts
+import { EntityDamageCause as EntityDamageCause7, system as system18 } from "@minecraft/server";
+var combos = /* @__PURE__ */ new Map();
+var comboWindow = (d) => hasSkill(d, "combo_master") ? 54 : 36;
+function comboCount(p) {
+  const c = combos.get(p.id);
+  if (!c) return 0;
+  return system18.currentTick - c.last > comboWindow(data(p)) ? 0 : c.n;
+}
+var GROUND = ["jab", "hook", "kick", "jab", "spin_kick", "uppercut"];
+var AIR = ["kick", "spin_kick", "hook", "kick"];
+function symbiote2(p, d) {
+  return symActive(p, d);
+}
+function hpOf(e) {
+  const h = safe(() => e.getComponent("minecraft:health"));
+  return h ? { cur: h.currentValue, max: h.effectiveMax } : void 0;
+}
+function isBoss2(e) {
+  return safe(() => e.matches({ families: ["spidey_boss"] }), false) === true || e.typeId === "spidey:venom";
+}
+function popup(e, amount, color = "\xA7f") {
+  const dim = safe(() => e.dimension);
+  const at3 = safe(() => e.location);
+  if (!dim || !at3) return;
+  const h = safe(() => e.getComponent("minecraft:collision_box"));
+  void h;
+  const start = V.add(at3, { x: rand(-0.4, 0.4), y: 2.1, z: rand(-0.4, 0.4) });
+  const tag = safe(() => dim.spawnEntity("spidey:popup", start));
+  if (!tag) return;
+  safe(() => tag.nameTag = `${color}\xA7l${amount >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10}`);
+  let t = 0;
+  const id = system18.runInterval(() => {
+    t++;
+    if (!valid(tag) || t > 14) {
+      system18.clearRun(id);
+      if (valid(tag)) safe(() => tag.remove());
+      return;
+    }
+    safe(() => tag.teleport(V.add(start, { x: 0, y: t * 0.06, z: 0 })));
+  }, 1);
+}
+function hurt3(p, e, amount, color = "\xA7e") {
+  if (amount <= 0) return;
+  const ok = safe(() => e.applyDamage(amount, { cause: EntityDamageCause7.entityAttack, damagingEntity: p }), false);
+  if (ok) popup(e, amount, color);
+}
+function hurtLater(p, e, amount, ticks = 10, color = "\xA7e") {
+  system18.runTimeout(() => {
+    if (valid(e) && valid(p)) hurt3(p, e, amount, color);
+  }, ticks);
+}
+function knock3(e, dir, h, v) {
+  system18.run(() => {
+    if (valid(e)) safe(() => e.applyKnockback({ x: dir.x * h, z: dir.z * h }, v));
+  });
+}
+function heavyImpact(p, target, at3, sym, launch, shake2 = 0.22) {
+  particle(p.dimension, "spidey:impact_flash", at3);
+  particle(p.dimension, sym ? "spidey:hit_spark_dark" : "spidey:hit_spark", at3);
+  particle(p.dimension, sym ? "spidey:shockwave_dark" : "spidey:shockwave", target.location);
+  sound(p.dimension, "spidey.heavy_impact", at3, 1, rand(1, 1.25));
+  safe(() => cmd(p, `camerashake add @s ${shake2} 0.14 positional`));
+  if (valid(target)) {
+    safe(() => target.clearVelocity());
+    effect(target, "slowness", 3, 9);
+  }
+  system18.runTimeout(launch, 2);
+}
+function onMeleeHit(p, target, o = {}) {
+  const d = data(p);
+  if (!d.powers || !valid(target) || !isShootable(target)) return;
+  const s = state(p);
+  const now4 = system18.currentTick;
+  let c = combos.get(p.id);
+  if (!c || now4 - c.last > comboWindow(d)) c = { n: 0, last: now4 };
+  c.n++;
+  c.last = now4;
+  c.target = target.id;
+  combos.set(p.id, c);
+  const sym = symbiote2(p, d);
+  const counter = now4 <= s.counterUntil;
+  if (counter) s.counterUntil = 0;
+  const bonus = meleeBonus(d, sym) * damageMult(p, d, target) * (counter ? 1.6 : 1);
+  const kbScale = knockScale(d, sym);
+  const dir = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
+  const hp = hpOf(target);
+  const boss = isBoss2(target);
+  const spark = sym ? "spidey:hit_spark_dark" : "spidey:hit_spark";
+  const hitAt = V.add(target.location, { x: 0, y: 1.1, z: 0 });
+  const color = sym ? "\xA75" : "\xA7e";
+  const deal = (mult, delay = 10) => {
+    const amount = bonus * mult * (o.strike ? 2 : 1) + (o.ability ? 1 : 0) + (o.strike ? 2 : 0);
+    if (o.ability) hurt3(p, target, amount, color);
+    else hurtLater(p, target, amount, delay, color);
+  };
+  const sneak = o.launcher ?? p.isSneaking;
+  const need = hasSkill(d, "takedown_plus") ? 75 : 100;
+  if (sneak && s.focus >= need && hp && hp.cur <= hp.max * 0.5) {
+    s.focus -= need;
+    takedown(p, target, d, boss, dir);
+    return;
+  }
+  if (sneak && webbedLevel(target) >= 3 && !boss) {
+    act(p, "throw");
+    const f = yawDir(p.getRotation().y);
+    knock3(target, f, 2.4 * kbScale, 0.6);
+    deal(1.6, 14);
+    sound(p.dimension, "spidey.whoosh", p.location, 1, 0.8);
+    particle(p.dimension, "spidey:wrap", hitAt);
+    addFocus(p, 10);
+    comboText(p, c.n, "WEB THROW");
+    return;
+  }
+  if (sneak && p.isOnGround) {
+    act(p, "uppercut");
+    const big = hasSkill(d, "launcher_plus");
+    knock3(target, dir, 0.15, boss ? 0.45 : big ? 1.25 : 1.05);
+    deal(0.8, 4);
+    if (big) hurtLater(p, target, 4, 12, color);
+    system18.runTimeout(() => {
+      if (valid(p)) setVelocity(p, { x: dir.x * 0.25, y: 1, z: dir.z * 0.25 });
+    }, 2);
+    particle(p.dimension, spark, hitAt);
+    sound(p.dimension, "spidey.punch", hitAt, 1, 0.8);
+    addFocus(p, 8);
+    comboText(p, c.n, "LAUNCHER");
+    return;
+  }
+  if (!p.isOnGround) {
+    const move2 = AIR[(c.n - 1) % AIR.length];
+    act(p, move2);
+    const finisher = c.n % 4 === 0;
+    if (finisher || counter) {
+      deal(1.5);
+      heavyImpact(p, target, hitAt, sym, () => knock3(target, dir, 1.4 * kbScale, -0.9));
+    } else {
+      knock3(target, dir, 0.12, boss ? 0.1 : 0.32);
+      deal(0.8);
+      system18.run(() => {
+        if (valid(p)) setVelocity(p, { x: dir.x * 0.05, y: 0.3, z: dir.z * 0.05 });
+      });
+      sound(p.dimension, "spidey.kick_hit", hitAt, 0.9, rand(1, 1.2));
+    }
+    particle(p.dimension, spark, hitAt);
+    addFocus(p, 6);
+    comboText(p, c.n, counter ? "COUNTER" : finisher ? "SPIKE" : "AIR");
+    return;
+  }
+  const move = GROUND[(c.n - 1) % GROUND.length];
+  act(p, move);
+  if (move === "uppercut" || counter) {
+    deal(1.6);
+    heavyImpact(p, target, hitAt, sym, () => knock3(target, dir, 0.9 * kbScale, boss ? 0.35 : 0.75));
+    addFocus(p, counter ? 15 : 8);
+    addXp(p, counter ? 3 : 1);
+  } else if (move === "spin_kick") {
+    knock3(target, dir, 1 * kbScale, 0.3);
+    deal(1.3);
+    particle(p.dimension, "spidey:fx_slash_white", hitAt);
+    particle(p.dimension, "spidey:impact_flash", hitAt);
+    particle(p.dimension, spark, hitAt);
+    sound(p.dimension, "spidey.kick_hit", hitAt, 1, 0.85);
+    sound(p.dimension, "spidey.whoosh", p.location, 0.6, 1.3);
+    addFocus(p, 6);
+  } else {
+    knock3(target, dir, (move === "kick" ? 0.75 : 0.4) * kbScale, 0.2);
+    deal(move === "kick" ? 1.2 : 1);
+    particle(p.dimension, spark, hitAt);
+    sound(p.dimension, move === "kick" ? "spidey.kick_hit" : "spidey.punch", hitAt, 0.9, rand(0.95, 1.15));
+    addFocus(p, 5);
+  }
+  comboText(p, c.n, counter ? "COUNTER" : void 0);
+}
+var strikeBusy = /* @__PURE__ */ new Map();
+function strikePress(p) {
+  const d = data(p);
+  if (!d.powers) return;
+  const now4 = system18.currentTick;
+  if ((strikeBusy.get(p.id) ?? 0) > now4) return;
+  strikeBusy.set(p.id, now4 + 6);
+  const target = aimTarget(p, 11, 0.55) ?? hostilesNear(p, p.location, 4).sort((a, b) => V.dist(a.location, p.location) - V.dist(b.location, p.location))[0];
+  const sneak = p.isSneaking;
+  if (!target) {
+    if (!p.isOnGround && diveSlam(p)) return;
+    const f = yawDir(p.getRotation().y);
+    if (p.isOnGround) setVelocity(p, { x: f.x * 0.6, y: 0.12, z: f.z * 0.6 });
+    act(p, sneak ? "uppercut" : "jab");
+    actionbar(p, "\xA77No target in reach");
+    return;
+  }
+  const dist = V.dist(target.location, p.location);
+  const hitNow = () => {
+    if (!valid(target) || !valid(p)) return;
+    if (V.dist(target.location, p.location) > 4.2) return;
+    onMeleeHit(p, target, { ability: true, launcher: sneak });
+  };
+  if (dist <= 3.2) {
+    hitNow();
+    return;
+  }
+  const to = V.norm(V.sub(target.location, p.location));
+  const speed = Math.min(1.6, 0.7 + dist * 0.09);
+  setVelocity(p, { x: to.x * speed, y: Math.max(0.15, to.y * speed + 0.12), z: to.z * speed });
+  act(p, dist > 6 ? "web_strike" : "kick");
+  sound(p.dimension, "spidey.whoosh", p.location, 0.9, 1.1);
+  particle(p.dimension, "spidey:trail", V.add(p.location, { x: 0, y: 1, z: 0 }));
+  const ticks = Math.max(3, Math.min(10, Math.round((dist - 2.2) / speed)));
+  strikeBusy.set(p.id, now4 + ticks + 2);
+  system18.runTimeout(hitNow, ticks);
+}
+function comboText(p, n, move) {
+  if (n < 2 && !move) return;
+  const s = state(p);
+  const color = n >= 15 ? "\xA76" : n >= 8 ? "\xA7e" : "\xA7f";
+  const focus = Math.floor(s.focus / 10);
+  const bar2 = "\uE602".repeat(focus) + "\uE606".repeat(10 - focus);
+  actionbar(p, `${color}\xA7l${n}x COMBO${move ? ` \xA7r\xA7c${move}` : ""} \xA7r\xA77FOCUS ${bar2}`);
+  s.lastAlert = system18.currentTick;
+  if (n > 0 && n % 10 === 0) {
+    psound(p, "spidey.combo", 0.8, 1 + Math.min(0.5, n / 60));
+    addXp(p, 3);
+  }
+}
+function takedown(p, target, d, boss, dir) {
+  const sym = symbiote2(p, d);
+  const bonus = meleeBonus(d, sym);
+  act(p, "takedown");
+  sound(p.dimension, "spidey.combo", p.location, 1, 0.8);
+  safe(() => p.camera.fade({ fadeColor: { red: 1, green: 1, blue: 1 }, fadeTime: { fadeInTime: 0.05, holdTime: 0.05, fadeOutTime: 0.3 } }));
+  setVelocity(p, { x: 0, y: 0.55, z: 0 });
+  knock3(target, dir, 0.1, 0.8);
+  system18.runTimeout(() => {
+    if (!valid(target) || !valid(p)) return;
+    const at3 = target.location;
+    const hp = hpOf(target);
+    const dmg = boss ? 14 + bonus * 3 : (hp?.cur ?? 40) + 20;
+    hurt3(p, target, dmg, "\xA76");
+    safe(() => target.applyKnockback({ x: dir.x * 1.2, z: dir.z * 1.2 }, -1.2));
+    particle(p.dimension, sym ? "spidey:shockwave_dark" : "spidey:shockwave", at3);
+    particle(p.dimension, sym ? "spidey:hit_spark_dark" : "spidey:hit_spark", V.add(at3, { x: 0, y: 1, z: 0 }));
+    particle(p.dimension, "spidey:web_burst", at3);
+    sound(p.dimension, "spidey.heavy_impact", at3, 1.3, 0.8);
+    cmd(p, "camerashake add @s 0.4 0.3 positional");
+    actionbar(p, "\xA76\xA7lTAKEDOWN!");
+    state(p).lastAlert = system18.currentTick;
+    addXp(p, 10, "Takedown");
+    if (hasSkill(d, "finisher_heal")) {
+      const php = safe(() => p.getComponent("minecraft:health"));
+      if (php) safe(() => php.setCurrentValue(Math.min(php.effectiveMax, php.currentValue + 6)));
+      particle(p.dimension, "spidey:focus", p.location);
+    }
+  }, 9);
+}
+function dropCombat(id) {
+  combos.delete(id);
+  strikeBusy.delete(id);
+}
+function killXp(p, dead, maxHp, boss) {
+  void dead;
+  const xp = boss ? 150 : 5 + maxHp / 4;
+  addXp(p, xp, boss ? "Boss defeated" : void 0);
+  addFocus(p, boss ? 30 : 6);
+}
+
+// src/crimes.ts
+import { system as system21 } from "@minecraft/server";
+
 // src/story.ts
-import { ItemStack as ItemStack8, system as system17, world as world7 } from "@minecraft/server";
+import { ItemStack as ItemStack9, system as system20, world as world10 } from "@minecraft/server";
 
 // src/mutation.ts
-import { ItemStack as ItemStack7, system as system16 } from "@minecraft/server";
+import { ItemStack as ItemStack8, system as system19 } from "@minecraft/server";
 
 // src/effects.ts
 var owned = /* @__PURE__ */ new Map();
@@ -9597,12 +12298,12 @@ function drinkSuppressant(p) {
     d.instability = clamp(d.instability - 60, 0, 100);
     actionbar(p, `\xA7bDNA stabilised. Instability ${Math.round(d.instability)}%`);
   }
-  if (d.episodeUntil > system16.currentTick) endEpisode(p, d);
+  if (d.episodeUntil > system19.currentTick) endEpisode(p, d);
   save(p);
   progress(p, "suppress");
 }
 function startEpisode(p, d) {
-  d.episodeUntil = system16.currentTick + 300;
+  d.episodeUntil = system19.currentTick + 300;
   d.stats.episodes++;
   save(p);
   title(p, "\xA74\xA7lMUTATING", "\xA7fDrink a Suppressant Serum!", 70);
@@ -9624,8 +12325,8 @@ function endEpisode(p, d) {
 function episodeTick(p, d) {
   if (Math.random() < 0.35) {
     const dir = V.norm({ x: rand(-1, 1), y: rand(0.1, 0.8), z: rand(-1, 1) });
-    const ball = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(p.getHeadLocation(), dir)));
-    const proj = ball && safe(() => ball.getComponent("minecraft:projectile"));
+    const ball2 = safe(() => p.dimension.spawnEntity("spidey:web_ball", V.add(p.getHeadLocation(), dir)));
+    const proj = ball2 && safe(() => ball2.getComponent("minecraft:projectile"));
     if (proj) {
       proj.owner = p;
       proj.shoot(V.mul(dir, 1.6));
@@ -9633,7 +12334,7 @@ function episodeTick(p, d) {
     sound(p.dimension, "spidey.thwip", p.location, 0.8, rand(0.6, 0.9));
   }
   particle(p.dimension, "spidey:glitch", p.location);
-  if (system16.currentTick >= d.episodeUntil) endEpisode(p, d);
+  if (system19.currentTick >= d.episodeUntil) endEpisode(p, d);
 }
 var WHISPERS = [
   "You could hit harder. Let us.",
@@ -9672,7 +12373,7 @@ function giveItemOnce(p, id) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   if (!inv) return;
   for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === id) return;
-  const left = inv.addItem(new ItemStack7(id, 1));
+  const left = inv.addItem(new ItemStack8(id, 1));
   if (left) safe(() => p.dimension.spawnItem(left, p.location));
 }
 function onBellRung(p, block) {
@@ -9708,14 +12409,14 @@ function stunVenomNear(block) {
     safe(() => v.setProperty("spidey:anim", 4));
     effect(v, "slowness", 100, 6, true);
     effect(v, "weakness", 100, 2, true);
-    safe(() => v.setDynamicProperty("spidey:stun", system16.currentTick + 100));
+    safe(() => v.setDynamicProperty("spidey:stun", system19.currentTick + 100));
     sound(v.dimension, "spidey.roar", v.location, 1, 1.4);
   }
 }
 function tickMutation(p) {
   const d = data(p);
   const w = worn(p);
-  const t = system16.currentTick;
+  const t = system19.currentTick;
   if (d.episodeUntil > t + 300) d.episodeUntil = t + 300;
   const want = wantedEffects(d, w.full);
   if (d.powers && rushing(p)) want.speed = Math.min(6, (want.speed ?? -1) + 3);
@@ -9771,7 +12472,7 @@ function wantedEffects(d, full) {
 // src/story.ts
 function give(p, id, n = 1) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  const left = inv?.addItem(new ItemStack8(id, n));
+  const left = inv?.addItem(new ItemStack9(id, n));
   if (left) safe(() => p.dimension.spawnItem(left, p.location));
 }
 function near(p, type, r) {
@@ -9811,10 +12512,10 @@ function ensureSymbiote(p, d, why) {
   spawnNear(p, "spidey:symbiote", 7, 11);
   tell(p, `\xA78${why} \xA77Let it touch you.`);
 }
-function onSymbioteLost(at2, dimId) {
-  system17.runTimeout(() => {
-    for (const p of world7.getAllPlayers()) {
-      if (p.dimension.id !== dimId || V.dist(p.location, at2) > 96) continue;
+function onSymbioteLost(at3, dimId) {
+  system20.runTimeout(() => {
+    for (const p of world10.getAllPlayers()) {
+      if (p.dimension.id !== dimId || V.dist(p.location, at3) > 96) continue;
       const d = data(p);
       if (d.saga !== 2 || d.bonded || worn(p).full === "black") continue;
       ensureSymbiote(p, d, "The symbiote reformed from the goo.");
@@ -9827,7 +12528,7 @@ var SAGAS = [
     title: "With Great Power",
     tag: "Origin",
     icon: "textures/spidey/items/altered_spider_jar",
-    intro: "A genetics lab across town lost a jar last night. Something small, red and blue is loose in your neighbourhood, and it bites.",
+    intro: 'Last night a lab across town lost a jar. This morning they are calling it "nothing to worry about", very loudly, with torches, in your neighbourhood.',
     requires: [],
     objectives: [
       {
@@ -9838,7 +12539,7 @@ var SAGAS = [
         start: (p, d) => {
           if (d.powers) return;
           spawnNear(p, "spidey:altered_spider", 10, 16);
-          tell(p, `\xA7fYour Spider Wheel picks up a lab alert: \xA7c"Specimen 42 escaped."\xA7f It's close.`);
+          tell(p, `\xA7fLab channel, intercepted: \xA7c"Forty-two is out. No, don't tell anyone. Find a glass or something."`);
         },
         ensure: (p, d) => {
           if (d.powers || near(p, "spidey:altered_spider", 40) || countItem2(p, ["spidey:altered_spider_jar", HORMONE])) return;
@@ -9865,7 +12566,7 @@ var SAGAS = [
         hint: "A few just appeared near you. Spider Strike dashes in and hits; keep using it for a full combo.",
         start: (p) => {
           for (let i = 0; i < 3; i++) setupHench(spawnNear(p, "spidey:thug", 12, 20), FIRST_FIGHT);
-          tell(p, "\xA7fScanner: \xA7cthree street thugs\xA7f causing trouble nearby. Go!");
+          tell(p, '\xA7fPolice scanner: \xA7c"...three of them, shaking down the corner shop. Nearest car is twenty minutes out."\xA7f You are twenty seconds out.');
         },
         // the goal is 5: keep a few around until it's reached
         ensure: (p, d) => {
@@ -9900,7 +12601,7 @@ var SAGAS = [
     title: "Back in Black",
     tag: "Symbiote",
     icon: "textures/spidey/items/symbiote_sample",
-    intro: "A meteor is falling toward your world. Whatever is riding it is alive, hungry for a host, and it likes you.",
+    intro: "Something fell out of the sky tonight, and it aimed. It crossed four galaxies in the dark, all alone, looking for somebody exactly like you.",
     requires: [1],
     objectives: [
       {
@@ -9959,7 +12660,7 @@ var SAGAS = [
     title: "Brand New Day",
     tag: "Mutation",
     icon: "textures/spidey/items/arachnid_hormone",
-    intro: "Something is wrong with your DNA. The arachnid hormones are taking over the human ones: new powers, organic webbing, and episodes nobody can explain. Time to find a cure without losing who you are.",
+    intro: "You woke up stuck to the ceiling, and you hadn't done it on purpose. The spider in your blood is still writing. Before it finishes the sentence, you need to decide which words are yours.",
     requires: [1],
     objectives: [
       {
@@ -9995,7 +12696,7 @@ var SAGAS = [
         // episodes only happen at stage 2+, and a serum resets the instability
         ensure: (p, d) => {
           ensureHormone(p, d);
-          if (d.hormone >= 2 && d.episodeUntil <= system17.currentTick && d.instability < 99) {
+          if (d.hormone >= 2 && d.episodeUntil <= system20.currentTick && d.instability < 99) {
             d.instability = 99.6;
             save(p);
           }
@@ -10017,7 +12718,7 @@ var SAGAS = [
         text: "Brand new day: defeat 8 hostile mobs",
         goal: 8,
         kind: "kill",
-        hint: "Patrol the night. Your city needs you."
+        hint: "Go out and be somebody's good luck tonight."
       }
     ],
     reward: "Brand New Day Suit, +3 stat points, 2 Suppressant Serums",
@@ -10032,7 +12733,7 @@ var SAGAS = [
     title: "Incursion",
     tag: "Multiverse",
     icon: "textures/spidey/ui/icons/rift",
-    intro: "Two Earths are colliding. A rift has torn open, and on the other side is a ruined New York from another universe \u2014 the home of a different, older Spider-Man. Two unstoppable mercenaries are guarding the thing causing it.",
+    intro: "There is a second sun in the sky, and it has streetlights. Another Earth is leaning on yours, and a rift has torn open between them. On the far side is a New York that already lost its Spider-Man, and two men who were paid to make sure nobody closes the door.",
     requires: [1],
     objectives: [
       {
@@ -10097,7 +12798,7 @@ var SAGAS = [
     title: "Web of Echoes",
     tag: "Spider-Verse",
     icon: "textures/spidey/items/echo_fragment",
-    intro: "Closing the incursion had a cost. The echoes of three universes leaked into yours, and five villains from other Spider-Men's worlds came with them. They don't belong here, and killing them would change their worlds forever. Subdue them, cure them, send them home. You won't be alone at the end.",
+    intro: "You shut the door, but three other worlds had their fingers in it. Five men came through who each lost to a Spider-Man you have never met. Every one of them was somebody's friend, once. Beat them, cure them, send them home alive. You won't be alone at the end.",
     requires: [4],
     objectives: [
       {
@@ -10157,6 +12858,146 @@ var SAGAS = [
       bonusPoints(p, 6);
       give(p, "spidey:cure_kit", 3);
     }
+  },
+  {
+    id: 6,
+    title: "Doomsday",
+    tag: "Doom",
+    icon: "textures/spidey/items/doom_alloy",
+    intro: "It started as rain, and then the rain had faces. Someone has been keeping count of the universes, and he is down to two: yours, and the ruined one you closed the door on. He intends to be left with one. His name is \xA72Victor von Doom\xA7f, and the worst part is that he may be right.",
+    requires: [5],
+    objectives: [
+      {
+        text: "Destroy 8 Doombots",
+        goal: 8,
+        kind: "doombot",
+        hint: "They fall from the sky around you. A broken one overloads: finish it or get clear.",
+        start: (p) => {
+          resetDoomsday(p);
+          tell(p, '\xA72A voice, from every one of them at once:\xA7f "This world is now an asset. Do not damage the asset."');
+        }
+      },
+      {
+        text: "Shut down 3 Reality Siphons",
+        goal: 3,
+        kind: "siphon",
+        hint: "Follow the \u27A4 to the green light. Its guards feed the shield: break them first, then the siphon.",
+        start: (p) => tell(p, "\xA7fThe sky is a shade paler than yesterday. \xA77Something is drinking it.")
+      },
+      {
+        text: "Defeat Morwenna, Doom's Witch",
+        goal: 1,
+        kind: "witch",
+        hint: "Dodge the homing bolts and step off the runes. When she ties a thread to you, hit her or run.",
+        start: (p) => tell(p, "\xA7dSomeone hums nearby, a tune you don't know yet. \xA77Follow the \u27A4.")
+      },
+      {
+        text: "Follow the trail to the ruined city",
+        goal: 1,
+        kind: "rift_enter",
+        hint: "The siphons all pumped into one place: Earth-96283. A rift is opening. Step through.",
+        start: (p) => ensureDoomRift(p),
+        met: (p) => inCity(p),
+        ensure: (p) => ensureDoomRift(p)
+      },
+      {
+        text: "Defend the World Heart: 3 waves",
+        goal: 3,
+        kind: "heart_wave",
+        hint: "It beats in the crater arena. Keep the Doombots off it. Two old enemies are already there, on your side.",
+        start: (p) => tell(p, "\xA7fTwo universes left, one heart between them. \xA77If it stops, so does everybody.")
+      },
+      {
+        text: "Stop Doctor Doom",
+        goal: 1,
+        kind: "doom_down",
+        hint: "Break his force field with fast hits, dodge the runes and the beam. Bring him to his knees."
+      }
+    ],
+    reward: "Doombreaker Suit, +7 stat points, 8 Latverian Alloy... and a world that isn't yours any more",
+    give: (p) => {
+      giveSuit(p, "doombreaker");
+      bonusPoints(p, 7);
+      give(p, "spidey:doom_alloy", 8);
+    }
+  },
+  {
+    id: 7,
+    title: "Secret Wars",
+    tag: "Battleworld",
+    icon: "textures/spidey/items/cosmic_shard",
+    intro: "Everything died. Then somebody swept up the pieces, glued them into one planet and called himself God. On \xA7aBattleworld\xA7f nobody remembers there was ever anything else. Nobody but you, because you were holding on to somebody's hand when the sky went white.",
+    requires: [6],
+    objectives: [
+      {
+        text: "Cross over to Battleworld",
+        goal: 1,
+        kind: "battle_enter",
+        hint: "A rift opens as soon as the patchwork planet has formed. Step through.",
+        start: (p) => {
+          resetBattle();
+          beginBattle(p);
+        },
+        met: (p) => inBattle(p),
+        ensure: (p) => {
+          if (inBattle(p) || riftNear(p)) return;
+          if (battleBuilt()) openBattleRift(p);
+          else beginBattle(p);
+        }
+      },
+      {
+        text: "Get past the Thunder Guard",
+        goal: 4,
+        kind: "thunder_guard",
+        hint: "Doom's police hold the street to the citadel. Watch the hammers, dodge the lightning rings.",
+        start: (p) => tell(p, '\xA7b"HALT. Name your baron." \xA7f...\xA7b "He has no baron. HE HAS NO BARON!"')
+      },
+      {
+        text: "Gamma Sigil: beat the Gamma Baron",
+        goal: 1,
+        kind: "sigil_gamma",
+        hint: "North, in the jungle. When he leaps, leave the ring on the ground. He gets faster at half health.",
+        start: (p) => tell(p, "\xA7fThree barons, three sigils, one gate. \xA77The jungle is north of the ring road.")
+      },
+      {
+        text: "Time Sigil: beat the Time Pharaoh",
+        goal: 1,
+        kind: "sigil_time",
+        hint: "East, in the desert. When he starts to rewind, hit him four times fast or he undoes your work."
+      },
+      {
+        text: "Night Sigil: beat the Night Baron",
+        goal: 1,
+        kind: "sigil_night",
+        hint: "South, where the ground is black. You know this one. He has had a whole country to eat since."
+      },
+      {
+        text: "Wake the Loom",
+        goal: 1,
+        kind: "loom",
+        hint: "An alien machine stands south of the night arena. Use it: the sigils open the citadel through it."
+      },
+      {
+        text: "Feed the Source",
+        goal: 1,
+        kind: "source",
+        hint: "Through the open gate and down the stairs in the court. Hold any food and use it on him.",
+        start: (p) => ensureFood(p),
+        ensure: (p) => ensureFood(p)
+      },
+      {
+        text: "Defeat God Emperor Doom",
+        goal: 1,
+        kind: "god_doom",
+        hint: "In the court of the citadel. Jump the ring that rolls along the floor, and move the second time starts again."
+      }
+    ],
+    reward: "Cosmic Suit, +10 stat points, 6 Cosmic Shards, Battleworld travel, and every world back where it belongs",
+    give: (p) => {
+      giveSuit(p, "cosmic");
+      bonusPoints(p, 10);
+      give(p, "spidey:cosmic_shard", 6);
+    }
   }
 ];
 hookLandmarks((p) => {
@@ -10169,6 +13010,11 @@ setFinaleCheck((p) => {
   return d.saga === 5 && currentObjective(d)?.kind === "cure_goblin";
 });
 var SAGA_BY_ID = Object.fromEntries(SAGAS.map((s) => [s.id, s]));
+quest.kind = (p) => pending2.has(p.id) ? void 0 : currentObjective(data(p))?.kind;
+quest.at = (p) => {
+  const d = data(p);
+  return { saga: d.saga, obj: d.obj, prog: d.prog };
+};
 function unlocked(d, s) {
   return d.settings.unlockAll || s.requires.every((r) => d.done.includes(r));
 }
@@ -10193,7 +13039,7 @@ function startSaga(p, id) {
   psound(p, "spidey.chapter", 1, 1);
   title(p, `\xA7c\xA7lSAGA ${id}`, `\xA7f${s.title}`, 70);
   pending2.add(p.id);
-  system17.runTimeout(() => {
+  system20.runTimeout(() => {
     pending2.delete(p.id);
     if (!valid(p)) return;
     tell(p, `\xA7e${s.title}\xA7f \u2014 ${s.intro}`);
@@ -10216,7 +13062,7 @@ function beginObjective(p) {
   const d = data(p);
   const o = currentObjective(d);
   if (!o) return;
-  begunAt.set(p.id, system17.currentTick);
+  begunAt.set(p.id, system20.currentTick);
   if (isMet(p, d, o)) {
     tell(p, `\xA76\u25B6 Objective:\xA7f ${o.text} \xA7a(already done)`);
     completeObjective(p);
@@ -10260,7 +13106,7 @@ function completeObjective(p) {
     return;
   }
   pending2.add(p.id);
-  system17.runTimeout(() => beginObjective(p), 50);
+  system20.runTimeout(() => beginObjective(p), 50);
 }
 function finishSaga(p, s, d) {
   const replay = d.done.includes(s.id);
@@ -10273,7 +13119,7 @@ function finishSaga(p, s, d) {
   safe(() => s.give(p));
   safe(() => p.addLevels(s.id * 3));
   giveItems(p, "spidey:suit_token", tokens);
-  system17.runTimeout(() => {
+  system20.runTimeout(() => {
     if (!valid(p)) return;
     victoryStinger(p);
     title(p, "\xA76\xA7lSAGA COMPLETE", `\xA7f${s.title}`, 90);
@@ -10305,7 +13151,7 @@ function checkState(p) {
     completeObjective(p);
     return;
   }
-  const t = system17.currentTick;
+  const t = system20.currentTick;
   if (!begunAt.has(p.id)) begunAt.set(p.id, t);
   if (!o.ensure || t - (begunAt.get(p.id) ?? t) < 400 || t - (lastEnsure.get(p.id) ?? -99999) < 600) return;
   lastEnsure.set(p.id, t);
@@ -10326,16 +13172,16 @@ function dropSaga(id) {
 var FIRST_FIGHT = { pool: [0, 0, 1], tier: 1, tag: "spidey_story" };
 function spawnNear(p, type, minR, maxR) {
   for (let tries = 0; tries < 12; tries++) {
-    const ang = Math.random() * Math.PI * 2;
+    const ang2 = Math.random() * Math.PI * 2;
     const r = rand(minR, maxR);
-    const x = p.location.x + Math.cos(ang) * r;
-    const z = p.location.z + Math.sin(ang) * r;
+    const x = p.location.x + Math.cos(ang2) * r;
+    const z = p.location.z + Math.sin(ang2) * r;
     const top = safe(() => p.dimension.getTopmostBlock({ x, z }, Math.floor(p.location.y) + 12));
     if (!top || top.isLiquid || Math.abs(top.location.y - p.location.y) > 14) continue;
-    const at2 = { x, y: top.location.y + 1, z };
-    const e = safe(() => p.dimension.spawnEntity(type, at2));
+    const at3 = { x, y: top.location.y + 1, z };
+    const e = safe(() => p.dimension.spawnEntity(type, at3));
     if (e) {
-      particle(p.dimension, "spidey:glitch", at2);
+      particle(p.dimension, "spidey:glitch", at3);
       return e;
     }
   }
@@ -10366,8 +13212,8 @@ function startMeteor(p) {
   meteorScene(p, m, target);
 }
 var crashSites = [];
-function saveCrash(p, at2) {
-  safe(() => p.setDynamicProperty("spidey:crash", JSON.stringify({ x: at2.x, y: at2.y, z: at2.z, dim: p.dimension.id })));
+function saveCrash(p, at3) {
+  safe(() => p.setDynamicProperty("spidey:crash", JSON.stringify({ x: at3.x, y: at3.y, z: at3.z, dim: p.dimension.id })));
 }
 function loadCrash(p) {
   const raw = safe(() => p.getDynamicProperty("spidey:crash"));
@@ -10405,7 +13251,7 @@ function ensureMeteor(p) {
 function tickMeteors() {
   for (let i = meteors.length - 1; i >= 0; i--) {
     const m = meteors[i];
-    const e = world7.getEntity(m.id);
+    const e = world10.getEntity(m.id);
     if (!valid(e)) {
       meteors.splice(i, 1);
       continue;
@@ -10415,22 +13261,22 @@ function tickMeteors() {
     const d = V.len(to);
     if (d < 2.2 || m.t > 400) {
       meteors.splice(i, 1);
-      const at2 = e.location;
+      const at3 = e.location;
       safe(() => e.remove());
-      safe(() => m.dim.createExplosion(at2, 3.2, { breaksBlocks: true, causesFire: false }));
-      particle(m.dim, "spidey:shockwave", at2);
-      particle(m.dim, "spidey:ember", at2);
-      particle(m.dim, "spidey:smoke", at2);
-      particle(m.dim, "minecraft:huge_explosion_emitter", at2);
-      sound(m.dim, "spidey.rumble", at2, 2, 0.6);
-      sound(m.dim, "random.explode", at2, 2, 0.6);
-      const owner = world7.getEntity(m.owner);
-      if (valid(owner)) meteorImpact(owner, at2);
-      cmd(m.dim, `fill ${Math.floor(at2.x) - 1} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z) - 1} ${Math.floor(at2.x) + 1} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z) + 1} blackstone replace`);
-      cmd(m.dim, `setblock ${Math.floor(at2.x)} ${Math.floor(at2.y) - 2} ${Math.floor(at2.z)} crying_obsidian`);
-      system17.runTimeout(() => {
-        safe(() => m.dim.spawnEntity("spidey:symbiote", { x: at2.x, y: at2.y + 0.5, z: at2.z }));
-        crashSites.push({ pos: at2, dim: m.dim.id, owner: m.owner });
+      safe(() => m.dim.createExplosion(at3, 3.2, { breaksBlocks: true, causesFire: false }));
+      particle(m.dim, "spidey:shockwave", at3);
+      particle(m.dim, "spidey:ember", at3);
+      particle(m.dim, "spidey:smoke", at3);
+      particle(m.dim, "minecraft:huge_explosion_emitter", at3);
+      sound(m.dim, "spidey.rumble", at3, 2, 0.6);
+      sound(m.dim, "random.explode", at3, 2, 0.6);
+      const owner = world10.getEntity(m.owner);
+      if (valid(owner)) meteorImpact(owner, at3);
+      cmd(m.dim, `fill ${Math.floor(at3.x) - 1} ${Math.floor(at3.y) - 2} ${Math.floor(at3.z) - 1} ${Math.floor(at3.x) + 1} ${Math.floor(at3.y) - 2} ${Math.floor(at3.z) + 1} blackstone replace`);
+      cmd(m.dim, `setblock ${Math.floor(at3.x)} ${Math.floor(at3.y) - 2} ${Math.floor(at3.z)} crying_obsidian`);
+      system20.runTimeout(() => {
+        safe(() => m.dim.spawnEntity("spidey:symbiote", { x: at3.x, y: at3.y + 0.5, z: at3.z }));
+        crashSites.push({ pos: at3, dim: m.dim.id, owner: m.owner });
       }, 30);
       continue;
     }
@@ -10446,7 +13292,7 @@ function tickMeteors() {
   }
   for (let i = crashSites.length - 1; i >= 0; i--) {
     const c = crashSites[i];
-    for (const p of world7.getAllPlayers()) {
+    for (const p of world10.getAllPlayers()) {
       if (p.dimension.id !== c.dim || V.dist(p.location, c.pos) > 7) continue;
       crashSites.splice(i, 1);
       safe(() => p.setDynamicProperty("spidey:crash", void 0));
@@ -10505,22 +13351,22 @@ function spawnVenomFor(p) {
   const bell = safe(() => p.getDynamicProperty("spidey:bell"));
   const base = bell ? { x: bell.x + 4, y: p.location.y, z: bell.z + 4 } : V.add(p.location, { x: 6, y: 0, z: 6 });
   const top = safe(() => p.dimension.getTopmostBlock({ x: base.x, z: base.z }, Math.floor(p.location.y) + 20));
-  const at2 = { x: base.x + 0.5, y: (top?.location.y ?? p.location.y) + 1, z: base.z + 0.5 };
-  system17.runTimeout(() => {
-    const v = safe(() => p.dimension.spawnEntity("spidey:venom", at2));
+  const at3 = { x: base.x + 0.5, y: (top?.location.y ?? p.location.y) + 1, z: base.z + 0.5 };
+  system20.runTimeout(() => {
+    const v = safe(() => p.dimension.spawnEntity("spidey:venom", at3));
     if (!v) return;
-    particle(p.dimension, "spidey:goo", at2);
-    sound(p.dimension, "spidey.roar", at2, 2, 0.9);
+    particle(p.dimension, "spidey:goo", at3);
+    sound(p.dimension, "spidey.roar", at3, 2, 0.9);
     safe(() => v.setProperty("spidey:anim", 2));
-    system17.runTimeout(() => safe(() => v.setProperty("spidey:anim", 0)), 40);
+    system20.runTimeout(() => safe(() => v.setProperty("spidey:anim", 0)), 40);
     holdBoss(v, 140);
     villainIntro(p, v, "Venom", "The symbiote found a new host", "You threw us away, little spider. Now we are HUNGRY.", () => void 0);
   }, 60);
 }
 function randomThugNight() {
-  const time = world7.getTimeOfDay();
+  const time = world10.getTimeOfDay();
   if (time < 13e3 || time > 23e3) return;
-  for (const p of world7.getAllPlayers()) {
+  for (const p of world10.getAllPlayers()) {
     if (p.dimension.id !== "minecraft:overworld") continue;
     if (!data(p).powers || Math.random() > 0.25) continue;
     const near2 = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 40, type: "spidey:thug" }), []) ?? [];
@@ -10556,7 +13402,7 @@ function completeAll(p) {
   victoryStinger(p);
   title(p, "\xA76\xA7lCOMPLETE!", "\xA7fEvery reward unlocked", 90);
   particle(p.dimension, "spidey:gold", p.location);
-  tell(p, "\xA7aEvery saga is marked complete and all rewards are yours \xA77(Classic, Symbiote, Brand New Day and Multiverse suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)\xA7a. Rift travel is unlocked. Open \xA7eSpider Wheel > Sagas\xA7a any time to replay a story.");
+  tell(p, "\xA7aAll seven sagas are marked complete and every reward is yours \xA77(Classic, Symbiote, Brand New Day, Multiverse, Amazing, Black & Gold, Doombreaker and Cosmic suits, every ability incl. the Symbiote, organic webs, stat points, echoes and more)\xA7a. Rift travel is unlocked. Open \xA7eSpider Wheel > Sagas\xA7a any time to replay a story.");
 }
 
 // src/crimes.ts
@@ -10588,7 +13434,7 @@ function activeCrime(p) {
     rel: relDir(p, c.pos),
     left: left.length,
     total: c.total,
-    secs: Math.max(0, Math.ceil((c.until - system18.currentTick) / 20)),
+    secs: Math.max(0, Math.ceil((c.until - system21.currentTick) / 20)),
     pos: c.pos,
     crooks: left
   };
@@ -10598,14 +13444,14 @@ function compass(from, to) {
   const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   return dirs[Math.round((a + 360) % 360 / 45) % 8];
 }
-function relDir(p, at2) {
-  const to = V.sub(at2, p.location);
-  const ang = (Math.atan2(-to.x, to.z) * 180 / Math.PI - p.getRotation().y + 540) % 360 - 180;
-  const a = Math.abs(ang);
-  const side2 = ang > 0 ? "RIGHT" : "LEFT";
+function relDir(p, at3) {
+  const to = V.sub(at3, p.location);
+  const ang2 = (Math.atan2(-to.x, to.z) * 180 / Math.PI - p.getRotation().y + 540) % 360 - 180;
+  const a = Math.abs(ang2);
+  const side2 = ang2 > 0 ? "RIGHT" : "LEFT";
   if (a < 22.5) return "\xA7a\u25B2 AHEAD";
   if (a < 67.5) return `\xA7e\u25B2 AHEAD ${side2}`;
-  if (a < 112.5) return ang > 0 ? "\xA7e\u25B6 RIGHT" : "\xA7e\u25C0 LEFT";
+  if (a < 112.5) return ang2 > 0 ? "\xA7e\u25B6 RIGHT" : "\xA7e\u25C0 LEFT";
   if (a < 157.5) return `\xA76\u25BC BEHIND ${side2}`;
   return "\xA76\u25BC BEHIND";
 }
@@ -10628,8 +13474,8 @@ function startCrime(p, want) {
   if (!first) return false;
   crooks.push(first);
   for (let i = 1; i < n; i++) {
-    const at2 = V.add(first.location, { x: rand(-3, 3), y: 0, z: rand(-3, 3) });
-    const e = safe(() => p.dimension.spawnEntity("spidey:thug", at2));
+    const at3 = V.add(first.location, { x: rand(-3, 3), y: 0, z: rand(-3, 3) });
+    const e = safe(() => p.dimension.spawnEntity("spidey:thug", at3));
     if (e) crooks.push(e);
   }
   crooks.forEach((e, i) => {
@@ -10640,16 +13486,16 @@ function startCrime(p, want) {
     sound(p.dimension, "spidey.rift", first.location, 1.5, 1.3);
     for (let i = 0; i < 6; i++) particle(p.dimension, "spidey:portal_swirl", V.add(first.location, { x: 0, y: 1 + i * 0.5, z: 0 }));
   }
-  const now3 = system18.currentTick;
+  const now4 = system21.currentTick;
   const c = {
     kind,
     threat,
     dim: p.dimension,
     pos: first.location,
     crooks,
-    until: now3 + 3600,
+    until: now4 + 3600,
     total: crooks.length,
-    remindAt: now3 + 600
+    remindAt: now4 + 600
   };
   crimes.set(p.id, c);
   alert(p, c);
@@ -10659,14 +13505,14 @@ function alert(p, c) {
   const info = activeCrime(p);
   if (!info) return;
   psound(p, "spidey.sense", 1, 0.8);
-  system18.runTimeout(() => valid(p) && psound(p, "spidey.ui_open", 0.9, 1.6), 4);
-  system18.runTimeout(() => valid(p) && psound(p, "spidey.ui_open", 0.9, 1.6), 10);
+  system21.runTimeout(() => valid(p) && psound(p, "spidey.ui_open", 0.9, 1.6), 4);
+  system21.runTimeout(() => valid(p) && psound(p, "spidey.ui_open", 0.9, 1.6), 10);
   title(p, "\xA7c\xA7lCRIME!", `\xA7f${c.kind.name} \xA77\xB7 ${info.threatName} \xA77\xB7 \xA7f${info.dist}m`, 50);
   tell(p, `\xA7c\uE629 \xA7lCRIME ALERT\xA7r \xA7f${c.kind.name} \xA77(${info.threatName}\xA77 threat): ${c.kind.blurb} \xA7f${info.dist}m ${info.rel}\xA77. \xA78Spider Wheel > Radar shows where.`);
 }
 function endCrime(p, c, won) {
   crimes.delete(p.id);
-  nextAt.set(p.id, system18.currentTick + randInt(2400, 4800));
+  nextAt.set(p.id, system21.currentTick + randInt(2400, 4800));
   if (won) {
     const d = data(p);
     d.stats.crimes = (d.stats.crimes ?? 0) + 1;
@@ -10700,7 +13546,7 @@ function tickCrimes(p) {
       return;
     }
     const far = p.dimension.id !== c.dim.id || V.dist(p.location, c.pos) > 160;
-    if (far || system18.currentTick > c.until || !d.settings.crimes) {
+    if (far || system21.currentTick > c.until || !d.settings.crimes) {
       endCrime(p, c, false);
       return;
     }
@@ -10708,8 +13554,8 @@ function tickCrimes(p) {
     for (let y = 3; y <= 13; y += 2) particle(c.dim, "spidey:sense_mark", V.add(lead.location, { x: 0, y, z: 0 }));
     c.pos = lead.location;
     const dist = V.dist(p.location, c.pos);
-    if (system18.currentTick > c.remindAt && dist > 24) {
-      c.remindAt = system18.currentTick + 600;
+    if (system21.currentTick > c.remindAt && dist > 24) {
+      c.remindAt = system21.currentTick + 600;
       const info = activeCrime(p);
       if (info) tell(p, `\xA7c\uE629 \xA7fStill going: ${c.kind.name} \xA77\xB7 ${info.dist}m ${info.rel} \xA77\xB7 ${info.secs}s left`);
       psound(p, "spidey.ui_open", 0.7, 1.6);
@@ -10718,13 +13564,13 @@ function tickCrimes(p) {
   }
   if (!d.powers || !d.settings.crimes) return;
   if (p.dimension.id !== "minecraft:overworld" || inCity(p)) return;
-  const at2 = nextAt.get(p.id);
-  if (at2 === void 0) {
-    nextAt.set(p.id, system18.currentTick + randInt(1800, 3600));
+  const at3 = nextAt.get(p.id);
+  if (at3 === void 0) {
+    nextAt.set(p.id, system21.currentTick + randInt(1800, 3600));
     return;
   }
-  if (system18.currentTick < at2) return;
-  if (!startCrime(p)) nextAt.set(p.id, system18.currentTick + 600);
+  if (system21.currentTick < at3) return;
+  if (!startCrime(p)) nextAt.set(p.id, system21.currentTick + 600);
 }
 function dropCrime(id) {
   const c = crimes.get(id);
@@ -10782,8 +13628,8 @@ function radarGrid(p, blips, cols = 11, rows = 7) {
       grid[r].push(ring > 0 && ring % 3 === 0 ? "\xA78" : "\xA70");
     }
   }
-  const place = (at2, col) => {
-    const dx = at2.x - p.location.x, dz = at2.z - p.location.z;
+  const place = (at3, col) => {
+    const dx = at3.x - p.location.x, dz = at3.z - p.location.z;
     const right = (dx * rx + dz * rz) / scale;
     const fwd = (dx * fx + dz * fz) / scale;
     const k = clamp(Math.round(half + right), 0, cols - 1);
@@ -10798,10 +13644,10 @@ function radarGrid(p, blips, cols = 11, rows = 7) {
 }
 
 // src/hud.ts
-import { system as system20 } from "@minecraft/server";
+import { system as system23 } from "@minecraft/server";
 
 // src/kit.ts
-import { system as system19 } from "@minecraft/server";
+import { system as system22 } from "@minecraft/server";
 var kits = /* @__PURE__ */ new Map();
 function kit(p) {
   let k = kits.get(p.id);
@@ -10817,12 +13663,12 @@ function symbiote3(p, d) {
 function symbioteReady(p, d) {
   return symActive(p, d);
 }
-var now2 = () => system19.currentTick;
-function ready3(k, key) {
-  return now2() >= (k.ready[key] ?? 0);
+var now3 = () => system22.currentTick;
+function ready4(k, key) {
+  return now3() >= (k.ready[key] ?? 0);
 }
 function startCd(k, key, ticks, p, category) {
-  k.ready[key] = now2() + ticks;
+  k.ready[key] = now3() + ticks;
   k.cdLen[key] = ticks;
   if (p && category) sweep(p, category, ticks);
 }
@@ -10833,10 +13679,10 @@ function cooldown(p, key) {
   const k = kit(p);
   const end = k.ready[key] ?? 0;
   const len = k.cdLen[key] ?? 1;
-  const left = Math.max(0, end - now2());
+  const left = Math.max(0, end - now3());
   return { left: Math.ceil(left / 20), frac: left <= 0 ? 1 : 1 - left / len };
 }
-function chest2(p) {
+function chest3(p) {
   const back = yawDir(p.getRotation().y);
   return V.add(p.location, { x: -back.x * 0.25, y: 1.3, z: -back.z * 0.25 });
 }
@@ -10860,15 +13706,15 @@ function webShotAbility(p, item) {
   }
   if (shotPress(p, item)) {
     k.ammo -= need;
-    k.lastShot = now2();
+    k.lastShot = now3();
   }
 }
 function tickAmmo(p, k, d) {
   const max = ammoMax(d);
-  if (k.ammo >= max || now2() - k.lastShot < 16 || now2() < k.regenAt) return;
+  if (k.ammo >= max || now3() - k.lastShot < 16 || now3() < k.regenAt) return;
   k.ammo++;
   const base = hasMod(d, "websaver") ? 3 : 6;
-  k.regenAt = now2() + Math.max(2, Math.round(base - rank(d, "webs") * 0.12));
+  k.regenAt = now3() + Math.max(2, Math.round(base - rank(d, "webs") * 0.12));
 }
 var GADGETS = [
   { id: "bomb", name: "Web Bomb", level: 1, cd: 100, desc: "A thrown web grenade that webs everyone it bursts on." },
@@ -10914,7 +13760,7 @@ function useGadget(p) {
     const i = list.findIndex((g2) => g2.id === selectedGadget(d).id);
     const next = list[(i + 1) % list.length];
     selectGadget(p, next.id);
-    const left = (k.ready["g:" + next.id] ?? 0) - now2();
+    const left = (k.ready["g:" + next.id] ?? 0) - now3();
     if (left > 2) sweep(p, "spidey_ab_gadgets", left);
     psound(p, "random.click", 0.7, 1.4);
     actionbar(p, `\xA7eGadget: \xA7f${next.name}  \xA77(${list.length} unlocked \xB7 sneak + use to switch)`);
@@ -10922,7 +13768,7 @@ function useGadget(p) {
   }
   const g = selectedGadget(d);
   const key = "g:" + g.id;
-  if (!ready3(k, key)) {
+  if (!ready4(k, key)) {
     actionbar(p, `\xA77${g.name} recharging: \xA7f${cooldown(p, key).left}s`);
     return;
   }
@@ -10946,7 +13792,7 @@ function fireGadget(p, d, k, g) {
     case "drones":
       return launchDrones(p, d, k);
     case "shield":
-      return raiseShield(p, d, k);
+      return raiseShield2(p, d, k);
     case "gravity":
       return gravityWeb(p, d);
     case "blast":
@@ -10974,14 +13820,14 @@ function electricWeb(p, d) {
   sound(p.dimension, "spidey.zap", p.location, 1, rand(0.9, 1.1));
   const dmg = 4 + rank(d, "webs") * 0.25;
   chain.forEach((e, i) => {
-    system19.runTimeout(() => {
+    system22.runTimeout(() => {
       if (!valid(e) || !valid(p)) return;
       if (i === 0) flashPlayerLine(p, 6, LINE_ZAP, () => valid(e) ? center2(e) : void 0, 1, FROM_RHAND);
       else {
         const prev = chain[i - 1];
         flashLine(p.dimension, 6, LINE_ZAP, () => valid(e) ? { at: valid(prev) ? center2(prev) : center2(e), to: center2(e) } : void 0, 1);
       }
-      hurt2(p, e, i === 0 ? dmg : dmg * 0.7, "\xA7b");
+      hurt3(p, e, i === 0 ? dmg : dmg * 0.7, "\xA7b");
       webEntity(e, 1, p);
       effect(e, "slowness", 70, 3, false);
       effect(e, "weakness", 70, 0, false);
@@ -11000,9 +13846,9 @@ function impactWeb(p, d) {
   sound(p.dimension, "spidey.thwip", p.location, 1, 0.8);
   flashPlayerLine(p, 4, LINE_WEB, () => valid(t) ? center2(t) : void 0, 1, FROM_RHAND);
   const dir = V.norm({ x: t.location.x - p.location.x, y: 0, z: t.location.z - p.location.z });
-  hurt2(p, t, 3 + rank(d, "webs") * 0.2, "\xA7f");
+  hurt3(p, t, 3 + rank(d, "webs") * 0.2, "\xA7f");
   safe(() => t.applyKnockback({ x: dir.x * 2.2, z: dir.z * 2.2 }, 0.3));
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(t)) return;
     const behind = V.add(t.location, { x: dir.x * 0.9, y: 1, z: dir.z * 0.9 });
     const pinned = isSolid(t.dimension, V.floor(behind));
@@ -11025,7 +13871,7 @@ function webTrap(p, k) {
     includeLiquidBlocks: false
   }));
   const pos = hit ? V.add(hit.block.location, { x: 0.5, y: 1.05, z: 0.5 }) : V.add(p.location, { x: 0, y: 0.05, z: 0 });
-  k.traps.push({ dim: p.dimension, pos, until: now2() + 1200 });
+  k.traps.push({ dim: p.dimension, pos, until: now3() + 1200 });
   if (k.traps.length > 3) k.traps.shift();
   act(p, "throw");
   sound(p.dimension, "spidey.thwip", p.location, 1, 0.6);
@@ -11036,8 +13882,8 @@ function webTrap(p, k) {
 function tickTraps(p, k) {
   if (!k.traps.length) return;
   k.traps = k.traps.filter((t) => {
-    if (now2() > t.until) return false;
-    if (now2() % 20 === 0) particle(t.dim, "spidey:web_dot", t.pos);
+    if (now3() > t.until) return false;
+    if (now3() % 20 === 0) particle(t.dim, "spidey:web_dot", t.pos);
     if (t.dim.id !== p.dimension.id) return true;
     if (!hostilesNear(p, t.pos, 2.6).length) return true;
     particle(t.dim, "spidey:web_burst", t.pos);
@@ -11046,7 +13892,7 @@ function tickTraps(p, k) {
       const to = V.norm(V.sub(t.pos, e.location));
       safe(() => e.applyKnockback({ x: to.x * 1.2, z: to.z * 1.2 }, 0.2));
       webEntity(e, 3, p);
-      hurt2(p, e, 3, "\xA7f");
+      hurt3(p, e, 3, "\xA7f");
       flashLine(t.dim, 8, LINE_WEB, () => valid(e) ? { at: t.pos, to: center2(e) } : void 0);
     }
     addXp(p, 3);
@@ -11063,9 +13909,9 @@ function launchDrones(p, d, k) {
     safe(() => e.setProperty("spidey:slot", Math.round(i * 5 / n) % 5));
     const mounted = attach(p, e);
     safe(() => e.setProperty("spidey:mounted", mounted));
-    k.drones.push({ e, phase: i / n * Math.PI * 2, next: now2() + 12 + i * 5 });
+    k.drones.push({ e, phase: i / n * Math.PI * 2, next: now3() + 12 + i * 5 });
   }
-  k.dronesUntil = now2() + 400;
+  k.dronesUntil = now3() + 400;
   sound(p.dimension, "spidey.drone", p.location, 1, 1);
   act(p, "throw");
   actionbar(p, `\xA7b${k.drones.length} Spider-Drones deployed \xA77(20s)`);
@@ -11083,40 +13929,40 @@ function clearDrones(k) {
 }
 function tickDrones(p, k, d) {
   if (!k.drones.length) return;
-  if (now2() > k.dronesUntil || !valid(p)) {
+  if (now3() > k.dronesUntil || !valid(p)) {
     clearDrones(k);
     return;
   }
-  const foes = now2() % 4 === 0 ? hostilesNear(p, p.location, 13) : void 0;
+  const foes = now3() % 4 === 0 ? hostilesNear(p, p.location, 13) : void 0;
   const base = V.add(p.location, { x: 0, y: 2.3, z: 0 });
   k.drones = k.drones.filter((dr) => valid(dr.e));
   for (const dr of k.drones) {
-    const a = now2() * 0.07 + dr.phase;
+    const a = now3() * 0.07 + dr.phase;
     const mounted = isAttached(dr.e);
-    const pos = V.add(base, { x: Math.cos(a) * 1.6, y: Math.sin(now2() * 0.11 + dr.phase) * 0.3, z: Math.sin(a) * 1.6 });
+    const pos = V.add(base, { x: Math.cos(a) * 1.6, y: Math.sin(now3() * 0.11 + dr.phase) * 0.3, z: Math.sin(a) * 1.6 });
     if (!mounted) safe(() => dr.e.teleport(V.add(pos, { x: 0, y: 1.42, z: 0 })));
-    let face2 = { x: -Math.sin(a), y: 0, z: Math.cos(a) };
-    if (foes && foes.length && now2() >= dr.next) {
+    let face3 = { x: -Math.sin(a), y: 0, z: Math.cos(a) };
+    if (foes && foes.length && now3() >= dr.next) {
       const target = foes.sort((x, y) => V.dist(x.location, pos) - V.dist(y.location, pos))[0];
-      face2 = V.norm(V.sub(target.location, pos));
-      dr.next = now2() + 16;
+      face3 = V.norm(V.sub(target.location, pos));
+      dr.next = now3() + 16;
       const zapFrom = () => {
         const to = V.norm({ x: target.location.x - p.location.x, y: 0, z: target.location.z - p.location.z });
         return V.add(p.location, { x: to.x * 1.3, y: 2.2, z: to.z * 1.3 });
       };
       flashLine(p.dimension, 4, LINE_ZAP, () => valid(p) && valid(target) ? { at: zapFrom(), to: center2(target) } : void 0, 1);
-      hurt2(p, target, 2 + rank(d, "webs") * 0.12, "\xA7b");
+      hurt3(p, target, 2 + rank(d, "webs") * 0.12, "\xA7b");
       particle(target.dimension, "spidey:hit_spark", center2(target));
       if (Math.random() < 0.3) webEntity(target, 1, p);
       sound(p.dimension, "spidey.zap", pos, 0.5, 1.6);
     }
     safe(() => {
-      dr.e.setProperty("spidey:fx", Math.round(face2.x * 100) / 100);
-      dr.e.setProperty("spidey:fz", Math.round(face2.z * 100) / 100);
+      dr.e.setProperty("spidey:fx", Math.round(face3.x * 100) / 100);
+      dr.e.setProperty("spidey:fz", Math.round(face3.z * 100) / 100);
     });
   }
 }
-function raiseShield(p, d, k) {
+function raiseShield2(p, d, k) {
   dropShield(k, false);
   const max = 10 + (hasSkill(d, "shield_plus") ? 6 : 0);
   const e = safe(() => p.dimension.spawnEntity("spidey:web_shield", p.location));
@@ -11124,21 +13970,21 @@ function raiseShield(p, d, k) {
     KEEP.add(e.id);
     attach(p, e);
   }
-  k.shield = { e, hits: max, max, until: now2() + 300 };
+  k.shield = { e, hits: max, max, until: now3() + 300 };
   effect(p, "resistance", 300, 1, false);
   act(p, "blossom");
   sound(p.dimension, "spidey.wrap", p.location, 1.2, 0.8);
   particle(p.dimension, "spidey:web_burst", V.add(p.location, { x: 0, y: 1, z: 0 }));
   return true;
 }
-function dropShield(k, burst) {
+function dropShield(k, burst2) {
   const sh = k.shield;
   if (!sh) return;
   k.shield = void 0;
   if (sh.e) {
     KEEP.delete(sh.e.id);
     if (valid(sh.e)) {
-      if (burst) {
+      if (burst2) {
         particle(sh.e.dimension, "spidey:web_burst", V.add(sh.e.location, { x: 0, y: 1, z: 0 }));
         sound(sh.e.dimension, "spidey.web_bomb", sh.e.location, 1, 1.4);
       }
@@ -11153,7 +13999,7 @@ function shieldState(p) {
 function tickShield(p, k) {
   const sh = k.shield;
   if (!sh) return;
-  if (now2() > sh.until) {
+  if (now3() > sh.until) {
     dropShield(k, true);
     return;
   }
@@ -11164,7 +14010,7 @@ function absorbHit(p, amount, cause) {
   const k = kit(p);
   if (k.shield) {
     k.shield.hits--;
-    system19.run(() => {
+    system22.run(() => {
       if (!valid(p)) return;
       particle(p.dimension, "spidey:web_dot", V.add(p.location, { x: rand(-1, 1), y: rand(0.5, 2), z: rand(-1, 1) }));
       sound(p.dimension, "spidey.wrap", p.location, 0.6, 1.5);
@@ -11175,9 +14021,9 @@ function absorbHit(p, amount, cause) {
     });
     return true;
   }
-  if ((instinctUntil.get(p.id) ?? 0) > now2()) {
+  if ((instinctUntil.get(p.id) ?? 0) > now3()) {
     const side2 = V.rotY(yawDir(p.getRotation().y), Math.random() < 0.5 ? 90 : -90);
-    system19.run(() => {
+    system22.run(() => {
       if (!valid(p)) return;
       dodgeDash(p, side2, 0.9, 8);
       actionbar(p, "\xA7b\xA7lINSTINCT DODGE");
@@ -11199,8 +14045,8 @@ function gravityWeb(p, d) {
     flashPlayerLine(p, 7, LINE_WEB, () => valid(e) ? center2(e) : void 0, 3, FROM_CHEST);
     effect(e, "levitation", 55, 1, false);
     webEntity(e, 2, p);
-    hurt2(p, e, 2, "\xA7f");
-    system19.runTimeout(() => {
+    hurt3(p, e, 2, "\xA7f");
+    system22.runTimeout(() => {
       if (valid(e)) effect(e, "slowness", 60, 2, false);
     }, 55);
   }
@@ -11221,7 +14067,7 @@ function airBlast(p, d) {
     const dir = V.norm({ x: to.x, y: 0, z: to.z });
     if (V.dot(dir, flat2) < 0.45) continue;
     safe(() => e.applyKnockback({ x: dir.x * 3, z: dir.z * 3 }, 0.6));
-    hurt2(p, e, 5 + rank(d, "webs") * 0.3, "\xA7f");
+    hurt3(p, e, 5 + rank(d, "webs") * 0.3, "\xA7f");
     effect(e, "weakness", 80, 0, false);
   }
   setVelocity(p, { x: -flat2.x * 0.35, y: 0.15, z: -flat2.z * 0.35 });
@@ -11249,7 +14095,7 @@ function useSymbiote(p) {
     const next = SYM_POWERS[(i + 1) % SYM_POWERS.length];
     d.symPower = next.id;
     save(p);
-    const left = (k.ready["s:" + next.id] ?? 0) - now2();
+    const left = (k.ready["s:" + next.id] ?? 0) - now3();
     if (left > 2) sweep(p, "spidey_ab_symbiote", left);
     psound(p, "spidey.symbiote", 0.5, 1.4);
     actionbar(p, `\xA75Symbiote: \xA7f${next.name}  \xA77(sneak + use to switch)`);
@@ -11257,7 +14103,7 @@ function useSymbiote(p) {
   }
   const pw = selectedSym(d);
   const key = "s:" + pw.id;
-  if (!ready3(k, key)) {
+  if (!ready4(k, key)) {
     if (pw.cd > 40) actionbar(p, `\xA78${pw.name} recharging: \xA7f${cooldown(p, key).left}s`);
     return;
   }
@@ -11286,7 +14132,7 @@ function symWear(p, mode, ticks) {
     safe(() => e.remove());
     return void 0;
   }
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     KEEP.delete(e.id);
     if (valid(e)) safe(() => e.remove());
   }, ticks);
@@ -11294,7 +14140,7 @@ function symWear(p, mode, ticks) {
 }
 function symHit(p, e, dmg, push2, lift) {
   if (!valid(e)) return;
-  hurt2(p, e, dmg, "\xA75");
+  hurt3(p, e, dmg, "\xA75");
   particle(e.dimension, "spidey:hit_spark_dark", center2(e));
   const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
   if (push2 || lift) safe(() => e.applyKnockback({ x: out.x * push2, z: out.z * push2 }, lift));
@@ -11313,24 +14159,24 @@ function abyssSpikes(p, d) {
   const flat2 = V.norm({ x: look.x, y: 0, z: look.z });
   const bonus = meleeBonus(d, true);
   const hit = /* @__PURE__ */ new Set();
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(p)) return;
     let y = p.location.y;
     const from = { ...p.location };
     particle(p.dimension, "spidey:shockwave_dark", from);
     cmd(p, "camerashake add @s 0.35 0.45 positional");
     for (let i = 1; i <= 10; i++) {
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p)) return;
-        const at2 = V.add(from, V.mul(flat2, i * 1.35));
-        const g = groundAt2(p, at2.x, y, at2.z);
+        const at3 = V.add(from, V.mul(flat2, i * 1.35));
+        const g = groundAt2(p, at3.x, y, at3.z);
         if (g === void 0) return;
         y = g;
-        at2.y = g;
-        particle(p.dimension, "spidey:fx_spikes", at2);
-        particle(p.dimension, "spidey:fx_goo_chunks", at2);
-        if (i % 2) sound(p.dimension, "spidey.tendril", at2, 1, 0.55 + i * 0.05);
-        for (const e of hostilesNear(p, at2, 2)) {
+        at3.y = g;
+        particle(p.dimension, "spidey:fx_spikes", at3);
+        particle(p.dimension, "spidey:fx_goo_chunks", at3);
+        if (i % 2) sound(p.dimension, "spidey.tendril", at3, 1, 0.55 + i * 0.05);
+        for (const e of hostilesNear(p, at3, 2)) {
           if (hit.has(e.id)) continue;
           hit.add(e.id);
           symHit(p, e, 9 + bonus * 1.4, 0.35, 0.85);
@@ -11339,40 +14185,40 @@ function abyssSpikes(p, d) {
         }
       }, i);
     }
-    system19.runTimeout(() => valid(p) && addFocus(p, 4 + hit.size * 3), 12);
+    system22.runTimeout(() => valid(p) && addFocus(p, 4 + hit.size * 3), 12);
   }, 6);
   return true;
 }
 var lashChain = /* @__PURE__ */ new Map();
 function tendrilLash(p, d) {
   const c = lashChain.get(p.id);
-  const n = c && now2() - c.at < 45 ? (c.n + 1) % 3 : 0;
-  lashChain.set(p.id, { n, at: now2() });
+  const n = c && now3() - c.at < 45 ? (c.n + 1) % 3 : 0;
+  lashChain.set(p.id, { n, at: now3() });
   if (n === 2) return skewer(p, d);
   act(p, n ? "throw" : "tendril_lash");
   sound(p.dimension, "spidey.tendril", p.location, 1.2, rand(0.85, 1));
   sound(p.dimension, "spidey.whoosh", p.location, 0.8, 0.7);
   const look = p.getViewDirection();
   const flat2 = V.norm({ x: look.x, y: 0, z: look.z });
-  const targets = hostilesNear(p, p.location, 8).filter((e) => {
+  const targets2 = hostilesNear(p, p.location, 8).filter((e) => {
     const to = V.norm(V.sub(e.location, p.location));
     return V.dot({ x: to.x, y: 0, z: to.z }, flat2) > -0.25;
   }).slice(0, 6);
   const bonus = meleeBonus(d, true);
-  if (!targets.length) {
+  if (!targets2.length) {
     [-36, -12, 12, 36].forEach((off, i) => {
       const dir = V.rotY(flat2, off);
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (valid(p)) tendril(p, 6, () => V.add(bodyPoint(p, FROM_CHEST), V.add(V.mul(dir, 5.5), { x: 0, y: 0.5 - i * 0.2, z: 0 })));
       }, i);
     });
     return true;
   }
-  targets.forEach((e, i) => {
-    system19.runTimeout(() => {
+  targets2.forEach((e, i) => {
+    system22.runTimeout(() => {
       if (!valid(p) || !valid(e)) return;
       tendril(p, 7, () => valid(e) ? center2(e) : void 0);
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p) || !valid(e)) return;
         symHit(p, e, 5 + bonus, 1.5, 0.38);
         sound(e.dimension, "spidey.kick_hit", e.location, 0.8, rand(0.7, 0.85));
@@ -11380,7 +14226,7 @@ function tendrilLash(p, d) {
     }, i);
   });
   cmd(p, "camerashake add @s 0.18 0.15 positional");
-  addFocus(p, 4 + targets.length * 2);
+  addFocus(p, 4 + targets2.length * 2);
   return true;
 }
 function skewer(p, d) {
@@ -11391,17 +14237,17 @@ function skewer(p, d) {
   sound(p.dimension, "spidey.tendril", p.location, 1.4, 0.6);
   sound(p.dimension, "spidey.symbiote", p.location, 0.8, 1.3);
   for (const from of [FROM_BACK, FROM_CHEST, FROM_RHAND]) tendril(p, 9, tip, from, 3);
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(p)) return;
-    const at2 = tip();
+    const at3 = tip();
     const dmg = 10 + meleeBonus(d, true) * 2;
-    particle(p.dimension, "spidey:hit_spark_dark", at2);
-    particle(p.dimension, "spidey:fx_dark_flash", at2);
-    particle(p.dimension, "spidey:fx_goo_chunks", at2);
-    sound(p.dimension, "spidey.heavy_impact", at2, 1.2, 0.85);
+    particle(p.dimension, "spidey:hit_spark_dark", at3);
+    particle(p.dimension, "spidey:fx_dark_flash", at3);
+    particle(p.dimension, "spidey:fx_goo_chunks", at3);
+    sound(p.dimension, "spidey.heavy_impact", at3, 1.2, 0.85);
     cmd(p, "camerashake add @s 0.28 0.2 positional");
     if (t && valid(t)) symHit(p, t, dmg, 2.2, 0.5);
-    for (const e of hostilesNear(p, at2, 3)) if (e.id !== t?.id) symHit(p, e, dmg * 0.6, 1.6, 0.4);
+    for (const e of hostilesNear(p, at3, 3)) if (e.id !== t?.id) symHit(p, e, dmg * 0.6, 1.6, 0.4);
     addFocus(p, 10);
   }, 3);
   return true;
@@ -11417,25 +14263,25 @@ function symbioteYank(p, d) {
   tendril(p, 14, () => valid(t) ? center2(t) : void 0, FROM_RHAND, 3);
   const boss = safe(() => t.matches({ families: ["spidey_boss"] }), false) === true || t.typeId === "spidey:venom";
   for (let i = 2; i <= 8; i += 2) {
-    system19.runTimeout(() => {
+    system22.runTimeout(() => {
       if (!valid(t) || !valid(p)) return;
       const to = V.norm({ x: p.location.x - t.location.x, y: 0, z: p.location.z - t.location.z });
       if (V.dist(t.location, p.location) > 2.2) safe(() => t.applyKnockback({ x: to.x * (boss ? 0.5 : 1.6), z: to.z * (boss ? 0.5 : 1.6) }, 0.22));
     }, i);
   }
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(t) || !valid(p)) return;
     safe(() => t.applyKnockback({ x: 0, z: 0 }, boss ? 0.4 : 0.9));
     tendril(p, 8, () => valid(t) ? V.add(t.location, { x: 0, y: 1.6, z: 0 }) : void 0);
     sound(p.dimension, "spidey.whoosh", p.location, 1, 0.6);
   }, 10);
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(t) || !valid(p)) return;
     safe(() => t.applyKnockback({ x: 0, z: 0 }, -1.6));
   }, 15);
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(t) || !valid(p)) return;
-    hurt2(p, t, 8 + meleeBonus(d, true) * 1.2, "\xA75");
+    hurt3(p, t, 8 + meleeBonus(d, true) * 1.2, "\xA75");
     particle(t.dimension, "spidey:hit_spark_dark", center2(t));
     particle(t.dimension, "spidey:shockwave_dark", t.location);
     sound(t.dimension, "spidey.heavy_impact", t.location, 1.2, 0.75);
@@ -11450,7 +14296,7 @@ function symbioteExplosion(p, d) {
   sound(p.dimension, "spidey.surge", p.location, 1.3, 0.9);
   setVelocity(p, { x: 0, y: 0.4, z: 0 });
   particle(p.dimension, "spidey:goo_spiral", p.location);
-  system19.runTimeout(() => {
+  system22.runTimeout(() => {
     if (!valid(p)) return;
     symWear(p, 1, 16);
     const bonus = meleeBonus(d, true);
@@ -11458,7 +14304,7 @@ function symbioteExplosion(p, d) {
     const foes = hostilesNear(p, p.location, reach);
     foes.slice(0, 6).forEach((e) => tendril(p, 8, () => valid(e) ? center2(e) : void 0, FROM_CHEST, 4));
     particle(p.dimension, "spidey:shockwave_dark", p.location);
-    particle(p.dimension, "spidey:shockwave_dark", chest2(p));
+    particle(p.dimension, "spidey:shockwave_dark", chest3(p));
     sound(p.dimension, "spidey.heavy_impact", p.location, 1.6, 0.55);
     sound(p.dimension, "spidey.roar", p.location, 0.7, 1.3);
     cmd(p, "camerashake add @s 0.55 0.5 positional");
@@ -11471,7 +14317,7 @@ function symbioteExplosion(p, d) {
     const mid = { ...p.location };
     const caught = new Set(foes.map((e) => e.id));
     [3.2, 6].forEach((r, ring) => {
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p)) return;
         const many = ring ? 14 : 9;
         for (let i = 0; i < many; i++) {
@@ -11493,7 +14339,7 @@ function symbioteExplosion(p, d) {
   return true;
 }
 function venomRage(p, k) {
-  rageUntil.set(p.id, now2() + 400);
+  rageUntil.set(p.id, now3() + 400);
   effect(p, "strength", 400, 2, false);
   effect(p, "speed", 400, 1, false);
   effect(p, "resistance", 400, 1, false);
@@ -11525,13 +14371,13 @@ function tickRage(p, k) {
     if (raging(p)) rageUntil.delete(p.id);
     return;
   }
-  if (now2() % 15 !== 0) return;
+  if (now3() % 15 !== 0) return;
   const d = data(p);
   hostilesNear(p, p.location, 8).slice(0, 3).forEach((e, i) => {
-    system19.runTimeout(() => {
+    system22.runTimeout(() => {
       if (!valid(p) || !valid(e)) return;
       tendril(p, 6, () => valid(e) ? center2(e) : void 0);
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p) || !valid(e)) return;
         symHit(p, e, 4 + meleeBonus(d, true) * 0.5, 0.9, 0.25);
         sound(p.dimension, "spidey.tendril", e.location, 0.6, rand(0.8, 1.1));
@@ -11569,7 +14415,7 @@ function useSuitPower(p) {
   const k = kit(p);
   const key = "p:" + full;
   const sp = SUIT_POWERS[full];
-  if (!ready3(k, key)) {
+  if (!ready4(k, key)) {
     actionbar(p, `\xA76${sp.name} \xA77recharging: \xA7f${cooldown(p, key).left}s`);
     return;
   }
@@ -11593,19 +14439,19 @@ function useSuitPower(p) {
       act(p, "blossom");
       setVelocity(p, { x: 0, y: 0.6, z: 0 });
       sound(p.dimension, "spidey.blossom", p.location, 1.2, 1);
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p)) return;
         particle(p.dimension, "spidey:web_burst", c);
         for (const e of foes) {
           if (!valid(e)) continue;
           flashPlayerLine(p, 9, LINE_WEB, () => valid(e) ? center2(e) : void 0, 3, FROM_CHEST);
           webEntity(e, 3, p);
-          hurt2(p, e, 4 + bonus * 0.5, "\xA7f");
+          hurt3(p, e, 4 + bonus * 0.5, "\xA7f");
         }
       }, 6);
       break;
     case "bnd":
-      instinctUntil.set(p.id, now2() + 300);
+      instinctUntil.set(p.id, now3() + 300);
       effect(p, "speed", 300, 2, false);
       effect(p, "jump_boost", 300, 2, false);
       effect(p, "night_vision", 320, 0, false);
@@ -11618,21 +14464,21 @@ function useSuitPower(p) {
       for (const e of foes) {
         tendril(p, 10, () => valid(e) ? center2(e) : void 0);
         for (let i = 1; i <= 7; i += 2) {
-          system19.runTimeout(() => {
+          system22.runTimeout(() => {
             if (!valid(e) || !valid(p)) return;
             const to = V.norm({ x: p.location.x - e.location.x, y: 0, z: p.location.z - e.location.z });
             if (V.dist(e.location, p.location) > 2) safe(() => e.applyKnockback({ x: to.x * 1.3, z: to.z * 1.3 }, 0.2));
           }, i);
         }
       }
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p)) return;
         particle(p.dimension, "spidey:shockwave_dark", p.location);
         sound(p.dimension, "spidey.heavy_impact", p.location, 1.5, 0.5);
         cmd(p, "camerashake add @s 0.6 0.5 positional");
         symWear(p, 1, 16);
         for (const e of hostilesNear(p, p.location, 6)) {
-          hurt2(p, e, 10 + bonus, "\xA75");
+          hurt3(p, e, 10 + bonus, "\xA75");
           safe(() => e.applyKnockback({ x: 0, z: 0 }, 0.9));
         }
       }, 11);
@@ -11650,13 +14496,13 @@ function useSuitPower(p) {
       particle(p.dimension, "spidey:web_burst", V.add(ahead, { x: 0, y: 1, z: 0 }));
       for (const e of caught) {
         flashPlayerLine(p, 10, LINE_WEB, () => valid(e) ? center2(e) : void 0, 3, FROM_CHEST);
-        system19.runTimeout(() => {
+        system22.runTimeout(() => {
           if (!valid(e)) return;
           const to = V.sub(ahead, e.location);
           const dd = Math.max(1, V.len(to));
           safe(() => e.applyKnockback({ x: to.x / dd * Math.min(2.2, dd * 0.35), z: to.z / dd * Math.min(2.2, dd * 0.35) }, 0.25));
           webEntity(e, 3, p);
-          hurt2(p, e, 5 + bonus * 0.5, "\xA7f");
+          hurt3(p, e, 5 + bonus * 0.5, "\xA7f");
           particle(e.dimension, "spidey:web_burst", center2(e));
         }, 4);
       }
@@ -11675,7 +14521,7 @@ function useSuitPower(p) {
       }
       for (const e of hostilesNear(p, p.location, 9)) {
         const sym = e.typeId === "spidey:venom" || e.typeId === "spidey:symbiote" || e.typeId.includes("symbiote");
-        hurt2(p, e, (sym ? 3 : 1) * (8 + bonus * 0.6), "\xA7f");
+        hurt3(p, e, (sym ? 3 : 1) * (8 + bonus * 0.6), "\xA7f");
         particle(e.dimension, "spidey:cure_swirl", e.location);
         const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
         safe(() => e.applyKnockback({ x: to.x * 1.6, z: to.z * 1.6 }, 0.45));
@@ -11683,7 +14529,7 @@ function useSuitPower(p) {
       break;
     }
     case "integrated": {
-      overdriveUntil.set(p.id, now2() + 240);
+      overdriveUntil.set(p.id, now3() + 240);
       effect(p, "speed", 240, 2, false);
       effect(p, "strength", 240, 2, false);
       effect(p, "haste", 240, 1, false);
@@ -11691,12 +14537,12 @@ function useSuitPower(p) {
       sound(p.dimension, "spidey.levelup", p.location, 0.8, 0.8);
       particle(p.dimension, "spidey:gold", c);
       for (let k2 = 0; k2 < 4; k2++) {
-        system19.runTimeout(() => {
+        system22.runTimeout(() => {
           if (!valid(p)) return;
           particle(p.dimension, "spidey:electric_ring", p.location);
           sound(p.dimension, "spidey.zap", p.location, 0.7, 1.4);
           for (const e of hostilesNear(p, p.location, 7)) {
-            hurt2(p, e, 4 + bonus * 0.4, "\xA76");
+            hurt3(p, e, 4 + bonus * 0.4, "\xA76");
             particle(e.dimension, "spidey:electric", center2(e));
             effect(e, "slowness", 40, 3, false);
           }
@@ -11709,14 +14555,14 @@ function useSuitPower(p) {
       effect(p, "resistance", 160, 2, false);
       sound(p.dimension, "spidey.electric_hum", p.location, 1.2, 0.7);
       for (let w = 0; w < 3; w++) {
-        system19.runTimeout(() => {
+        system22.runTimeout(() => {
           if (!valid(p)) return;
           particle(p.dimension, "spidey:force_ring", p.location);
           sound(p.dimension, "spidey.zap", p.location, 1, 0.7 + w * 0.15);
           for (const e of hostilesNear(p, p.location, 14).slice(0, 8)) {
             flashPlayerLine(p, 6, LINE_ZAP, () => valid(e) ? center2(e) : void 0, 2, FROM_CHEST);
             particle(e.dimension, "spidey:force_burst", center2(e));
-            hurt2(p, e, 6 + bonus * 0.6, "\xA7a");
+            hurt3(p, e, 6 + bonus * 0.6, "\xA7a");
             const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
             safe(() => e.applyKnockback({ x: to.x * 0.6, z: to.z * 0.6 }, 0.2));
           }
@@ -11731,7 +14577,7 @@ function useSuitPower(p) {
       particle(p.dimension, "spidey:cosmic_gather", c);
       const held = hostilesNear(p, p.location, 13).slice(0, 14);
       for (const e of held) effect(e, "levitation", 26, 2, false);
-      system19.runTimeout(() => {
+      system22.runTimeout(() => {
         if (!valid(p)) return;
         particle(p.dimension, "spidey:cosmic_nova", V.add(p.location, { x: 0, y: 1.4, z: 0 }));
         sound(p.dimension, "spidey.nova", p.location, 1.6, 1);
@@ -11742,7 +14588,7 @@ function useSuitPower(p) {
           if (!valid(e) || V.dist(e.location, p.location) > 20) continue;
           safe(() => e.removeEffect("levitation"));
           particle(e.dimension, "spidey:cosmic_spark", center2(e));
-          hurt2(p, e, 14 + bonus, "\xA7b");
+          hurt3(p, e, 14 + bonus, "\xA7b");
           const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
           safe(() => e.applyKnockback({ x: to.x * 1.8, z: to.z * 1.8 }, 0.4));
         }
@@ -11751,13 +14597,13 @@ function useSuitPower(p) {
     }
     case "multiverse":
       for (let w = 0; w < 3; w++) {
-        system19.runTimeout(() => {
+        system22.runTimeout(() => {
           if (!valid(p)) return;
           sound(p.dimension, "spidey.rift", p.location, 0.7, 1.4 + w * 0.2);
           for (const e of hostilesNear(p, p.location, 14)) {
             particle(e.dimension, "spidey:glitch", center2(e));
             particle(e.dimension, "spidey:gold", center2(e));
-            hurt2(p, e, 6 + bonus * 0.6, "\xA76");
+            hurt3(p, e, 6 + bonus * 0.6, "\xA76");
           }
         }, w * 10);
       }
@@ -11773,11 +14619,11 @@ function tickKit(p) {
     return;
   }
   tickAmmo(p, k, d);
-  if (system19.currentTick % 5 === 0) tickTraps(p, k);
+  if (system22.currentTick % 5 === 0) tickTraps(p, k);
   tickDrones(p, k, d);
   tickShield(p, k);
   tickRage(p, k);
-  if (hasMod(d, "recovery") && system19.currentTick % 60 === 0 && state(p).focus > 0) effect(p, "regeneration", 50, 0, false);
+  if (hasMod(d, "recovery") && system22.currentTick % 60 === 0 && state(p).focus > 0) effect(p, "regeneration", 50, 0, false);
 }
 function resetCooldowns(p) {
   const k = kit(p);
@@ -11848,9 +14694,9 @@ var G = {
   fist: "\uE628",
   crime: "\uE629"
 };
-function segBar(frac, on, n = 10) {
-  const k = Math.round(clamp(frac, 0, 1) * n);
-  return "\xA7f" + on.repeat(k) + G.empty.repeat(n - k);
+function segBar(frac2, on3, n = 10) {
+  const k = Math.round(clamp(frac2, 0, 1) * n);
+  return "\xA7f" + on3.repeat(k) + G.empty.repeat(n - k);
 }
 var preview = /* @__PURE__ */ new Map();
 var lastSlot = /* @__PURE__ */ new Map();
@@ -11865,8 +14711,8 @@ function swingLine(p) {
 \xA78jump at the top: \xA7bPerfect Release`;
   if (s.zip && len !== void 0) return `\xA7f${G.dot} \xA7aWeb Zip \xA77\xB7 \xA7f${len}m ${fast}`;
   let c = preview.get(p.id);
-  if (!c || system20.currentTick - c.at >= 8) {
-    c = { at: system20.currentTick, v: safe(() => swingPreview(p)) };
+  if (!c || system23.currentTick - c.at >= 8) {
+    c = { at: system23.currentTick, v: safe(() => swingPreview(p)) };
     preview.set(p.id, c);
   }
   const v = c.v;
@@ -11908,7 +14754,7 @@ ${segBar(c.frac, G.cyan)}`;
     }
     case "sense": {
       const s = state(p);
-      const left = Math.max(0, Math.ceil((s.pulseReady - system20.currentTick) / 20));
+      const left = Math.max(0, Math.ceil((s.pulseReady - system23.currentTick) / 20));
       return `\xA7f${G.sense} \xA76Spider-Sense \xA7r${cdText(left)}  \xA77sneak: \xA7fFocus Heal
 ${focusLine(p)}`;
     }
@@ -11941,11 +14787,11 @@ function tickHud(p) {
   const slot = p.selectedSlotIndex;
   const ls = lastSlot.get(p.id);
   if (!ls || ls.slot !== slot) {
-    lastSlot.set(p.id, { slot, at: system20.currentTick });
+    lastSlot.set(p.id, { slot, at: system23.currentTick });
     if (ls) hudBar(p, "");
     return;
   }
-  if (system20.currentTick - ls.at < POPUP_TICKS) return;
+  if (system23.currentTick - ls.at < POPUP_TICKS) return;
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   const key = !held ? void 0 : WEB_TOOLS.includes(held) ? "swing" : held === TOGGLE_HIDE ? "toggle_hide" : held === TOGGLE_SHOW ? "toggle_show" : abilityOf(held)?.key;
   let text = d.powers ? panel(p, key) : void 0;
@@ -11964,14 +14810,14 @@ function dropHud(id) {
 }
 
 // src/sidebar.ts
-import { DisplaySlotId, ObjectiveSortOrder, system as system21, world as world8 } from "@minecraft/server";
+import { DisplaySlotId, ObjectiveSortOrder, system as system24, world as world11 } from "@minecraft/server";
 var OBJ = "spidey_os";
 var TITLE = "\xA7c\xA7l\u2726 \xA7fSPIDER\xA7c-\xA7fOS \xA7c\u2726";
 var WIDTH = 24;
 var shown = [];
 var claimed = false;
 function objective() {
-  return safe(() => world8.scoreboard.getObjective(OBJ) ?? world8.scoreboard.addObjective(OBJ, TITLE));
+  return safe(() => world11.scoreboard.getObjective(OBJ) ?? world11.scoreboard.addObjective(OBJ, TITLE));
 }
 function fit(t, max = WIDTH) {
   let out = "";
@@ -12029,8 +14875,8 @@ function hpPct(e) {
 }
 function enemyLines(p, max) {
   const s = state(p);
-  const now3 = system21.currentTick;
-  if (s.threatUntil > now3 && s.threats.length) {
+  const now4 = system24.currentTick;
+  if (s.threatUntil > now4 && s.threats.length) {
     return {
       count: s.threats.length,
       lines: s.threats.slice(0, max).map((t) => fit(` \xA7c\xBB \xA7f${t.name} \xA77${t.dist}m ${arrow(t.dir)}`))
@@ -12056,8 +14902,8 @@ function soloLines(p) {
   const d = data(p);
   const out = [];
   const h = d.hero;
-  const pct = Math.floor(h.xp / xpToNext(h.level) * 100);
-  out.push(`\xA76\xA7lHERO \xA7r\xA7eLv.${h.level} \xA77XP \xA7f${pct}%${h.points ? ` \xA7a+${h.points}` : ""}`);
+  const pct2 = Math.floor(h.xp / xpToNext(h.level) * 100);
+  out.push(`\xA76\xA7lHERO \xA7r\xA7eLv.${h.level} \xA77XP \xA7f${pct2}%${h.points ? ` \xA7a+${h.points}` : ""}`);
   if (d.powers) {
     out.push(swingLine2(p));
     const a = ammo(p);
@@ -12084,7 +14930,8 @@ function soloLines(p) {
     out.push("\xA7e\xA7lMISSION");
     for (const l of wrap2(o.text)) out.push(` \xA7f${l}`);
     if (o.goal > 1) out.push(` \xA77Progress \xA7f${Math.min(d.prog, o.goal)}\xA77/${o.goal}`);
-    const nav = navTarget(p, o.kind);
+    out.push(...heartLines(p));
+    const nav = navTarget(p, o.kind) ?? doomTarget(p, o.kind) ?? battleTarget(p, o.kind);
     if (nav) {
       const dist = Math.round(V.dist(p.location, nav.at));
       out.push(fit(` \xA7b\u27A4 ${nav.name} \xA7f${dist}m ${arrow(direction(p, nav.at))}`));
@@ -12114,21 +14961,21 @@ function wanted(list) {
   return list.some((p) => data(p).settings.sidebar !== false);
 }
 function clearSidebar() {
-  const obj = safe(() => world8.scoreboard.getObjective(OBJ));
+  const obj = safe(() => world11.scoreboard.getObjective(OBJ));
   if (!obj) return;
   for (const n of shown) safe(() => obj.removeParticipant(n));
   shown = [];
-  const cur = safe(() => world8.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
-  if (cur?.objective?.id === OBJ) safe(() => world8.scoreboard.clearObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
+  const cur = safe(() => world11.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
+  if (cur?.objective?.id === OBJ) safe(() => world11.scoreboard.clearObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
   claimed = false;
 }
 function claimSidebar(force = false) {
   const obj = objective();
   if (!obj) return;
-  const cur = safe(() => world8.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
+  const cur = safe(() => world11.scoreboard.getObjectiveAtDisplaySlot(DisplaySlotId.Sidebar));
   if (!force && cur && cur.objective && cur.objective.id !== OBJ) return;
   if (cur?.objective?.id === OBJ && claimed) return;
-  safe(() => world8.scoreboard.setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar, { objective: obj, sortOrder: ObjectiveSortOrder.Descending }));
+  safe(() => world11.scoreboard.setObjectiveAtDisplaySlot(DisplaySlotId.Sidebar, { objective: obj, sortOrder: ObjectiveSortOrder.Descending }));
   claimed = true;
 }
 var forced = false;
@@ -12165,9 +15012,9 @@ function resetSidebarClaim() {
 }
 
 // src/ui.ts
-import { ItemStack as ItemStack10, system as system22 } from "@minecraft/server";
+import { ItemStack as ItemStack11, system as system25 } from "@minecraft/server";
 import { ActionFormData, FormCancelationReason } from "@minecraft/server-ui";
-function at(p, key) {
+function at2(p, key) {
   const d = data(p);
   const n = slotOf(p, d, key);
   if (n !== void 0) return `slot ${n + 1}`;
@@ -12197,20 +15044,20 @@ var Menu = class {
     this.form.show(p).then((r) => {
       if (r.canceled) {
         if (r.cancelationReason === FormCancelationReason.UserBusy && tries < 20) {
-          system22.runTimeout(() => this.show(p, tries + 1), 10);
+          system25.runTimeout(() => this.show(p, tries + 1), 10);
         }
         return;
       }
       const fn = this.actions[r.selection ?? -1];
-      if (fn) system22.run(() => safe(fn));
+      if (fn) system25.run(() => safe(fn));
     }).catch(() => void 0);
   }
 };
 var riftCooldown = /* @__PURE__ */ new Map();
 function brief(text, max = 62) {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max - 1);
-  return cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 12)).replace(/[ ,:;.]+$/, "") + "...";
+  const cut2 = text.slice(0, max - 1);
+  return cut2.slice(0, Math.max(cut2.lastIndexOf(" "), max - 12)).replace(/[ ,:;.]+$/, "") + "...";
 }
 function homeLines(p) {
   const d = data(p);
@@ -12236,7 +15083,7 @@ function badge(p) {
 }
 function riftOpen(p) {
   const d = data(p);
-  return inCity(p) || d.done.includes(4) || d.settings.unlockAll || d.saga === 4 && d.obj >= 1;
+  return inCity(p) || inBattle(p) || d.done.includes(4) || d.settings.unlockAll || d.saga === 4 && d.obj >= 1;
 }
 function openWheel(p) {
   psound(p, "spidey.ui_open", 0.6, 1);
@@ -12336,8 +15183,8 @@ function openBranch(p, branch) {
     const state2 = hasSkill(d, k.id) ? "\xA7aLEARNED" : c.ok ? "\xA7eLEARN \xB7 1 point" : c.why === "No skill points" ? "\xA78NO POINTS" : "\xA78LOCKED";
     m.button(`\xA7l${k.name}\xA7r  ${state2}
 \xA77${brief(k.desc)}`, hasSkill(d, k.id) || c.ok ? MENU + "b_" + branch : ICON + "lock", () => {
-      const now3 = canLearn(data(p), k);
-      if (now3.ok) {
+      const now4 = canLearn(data(p), k);
+      if (now4.ok) {
         data(p).skills.push(k.id);
         save(p);
         psound(p, "spidey.levelup", 0.7, 1.2);
@@ -12363,11 +15210,11 @@ function suitHow(id) {
     case "bnd":
       return "Saga 3 reward, or craft it." + fab;
     case "amazing":
-      return "Saga 5 (Electro), or craft it with an Overcharged Core." + fab;
+      return "Saga 5 reward, or craft it with an Overcharged Core." + fab;
     case "antivenom":
       return "Craft it with an Echo Cure and a Symbiote Sample." + fab;
     case "integrated":
-      return "Saga 5 finale, or craft it with Goblin Tech." + fab;
+      return "Saga 5 reward, or craft it with Goblin Tech." + fab;
     case "doombreaker":
       return "Saga 6 reward, or craft it with Latverian Alloy from Doombots." + fab;
     case "cosmic":
@@ -12428,8 +15275,8 @@ function openSuits(p) {
   m.button("\xA76Suit Powers\n\xA77The special move of each suit", "textures/spidey/items/ab_power", () => openSuitPowers(p));
   for (const s of SUITS) {
     const have = owned2.includes(s.id);
-    const on = w.full === s.id;
-    const state2 = on ? "\xA7aEQUIPPED" : have ? "\xA7fREADY" : parts[s.id] ? `\xA7e${parts[s.id]}/4 PIECES` : "\xA78LOCKED";
+    const on3 = w.full === s.id;
+    const state2 = on3 ? "\xA7aEQUIPPED" : have ? "\xA7fREADY" : parts[s.id] ? `\xA7e${parts[s.id]}/4 PIECES` : "\xA78LOCKED";
     m.button(
       `${have ? s.color : "\xA78"}\xA7l${s.name}\xA7r  ${state2}
 \xA77${have ? s.perks.slice(0, 2).join(", ") : suitHow(s.id)}`,
@@ -12443,10 +15290,10 @@ function openSuits(p) {
 function openSuit(p, id) {
   const s = SUIT_BY_ID[id];
   const have = ownedSuits(p).includes(id);
-  const on = worn(p).full === id;
+  const on3 = worn(p).full === id;
   const sp = SUIT_POWERS[id];
   const m = new Menu(s.name.toUpperCase()).body([
-    `${s.color}\xA7l${s.name}\xA7r  ${on ? "\xA7aEQUIPPED" : have ? "\xA7fREADY" : "\xA78LOCKED"}`,
+    `${s.color}\xA7l${s.name}\xA7r  ${on3 ? "\xA7aEQUIPPED" : have ? "\xA7fREADY" : "\xA78LOCKED"}`,
     `\xA7f${s.blurb}`,
     "",
     `\xA77Perks: \xA7a${s.perks.join("\xA77, \xA7a")}`,
@@ -12464,7 +15311,7 @@ function openSuit(p, id) {
       () => fabricate(p, id)
     );
   }
-  if (have && !on) {
+  if (have && !on3) {
     m.button("\xA7aEquip", ICON + "check", () => {
       const n = equipFromInventory(p, id);
       psound(p, "armor.equip_leather", 1, 1);
@@ -12481,12 +15328,12 @@ function openMods(p) {
   const m = new Menu("SUIT MODS").body(lines.join("\n"));
   for (const mod of MODS) {
     const open = modUnlocked(d, mod) || d.settings.unlockAll;
-    const on = hasMod(d, mod.id);
-    const state2 = on ? "\xA7aEQUIPPED" : open ? "\xA7fREADY" : `\xA78LOCKED \xB7 LV ${mod.level}`;
+    const on3 = hasMod(d, mod.id);
+    const state2 = on3 ? "\xA7aEQUIPPED" : open ? "\xA7fREADY" : `\xA78LOCKED \xB7 LV ${mod.level}`;
     m.button(`\xA7l${mod.name}\xA7r  ${state2}
 \xA77${brief(mod.desc)}`, open ? mod.icon : ICON + "lock", () => {
       const dd = data(p);
-      if (on) {
+      if (on3) {
         dd.mods = dd.mods.filter((x) => x !== mod.id);
         psound(p, "random.click", 0.6, 0.9);
       } else if (open) {
@@ -12529,7 +15376,7 @@ function openGadgets(p) {
     `\xA7eSelected: \xA7f\xA7l${sel.name}\xA7r`,
     `\xA77${sel.desc}`,
     "",
-    `\xA77Use \xA7fWeb Gadgets\xA77 (${at(p, "gadgets")}) to fire the selected gadget. \xA7fSneak + use\xA77 cycles through them.`,
+    `\xA77Use \xA7fWeb Gadgets\xA77 (${at2(p, "gadgets")}) to fire the selected gadget. \xA7fSneak + use\xA77 cycles through them.`,
     "\xA77Web Power stat makes gadgets recharge faster."
   ];
   const m = new Menu("GADGETS").body(lines.join("\n"));
@@ -12542,7 +15389,7 @@ function openGadgets(p) {
       if (open) {
         selectGadget(p, g.id);
         psound(p, "random.click", 0.7, 1.4);
-        tell(p, `\xA7eGadget: \xA7f${g.name}\xA77 - fire it with Web Gadgets (${at(p, "gadgets")}).`);
+        tell(p, `\xA7eGadget: \xA7f${g.name}\xA77 - fire it with Web Gadgets (${at2(p, "gadgets")}).`);
       } else {
         psound(p, "note.bass", 0.6, 0.8);
       }
@@ -12562,7 +15409,7 @@ function openSymbiote(p) {
       `\xA75Symbiote power: \xA7f\xA7l${sel.name}\xA7r`,
       `\xA77${sel.desc}`,
       "",
-      `\xA77Use \xA7fSymbiote\xA77 (${at(p, "symbiote")}). \xA7fSneak + use\xA77 cycles powers.`,
+      `\xA77Use \xA7fSymbiote\xA77 (${at2(p, "symbiote")}). \xA7fSneak + use\xA77 cycles powers.`,
       d.corruption >= 100 ? "\xA75\xA7lFULLY BONDED\xA7r\xA77 - no more darkness. A ringing bell still tears it off." : `\xA75Bond ${segBar(d.corruption / 100, G.purple, 14)} \xA7f${Math.floor(d.corruption)}%\xA77 - darkness comes and goes until it is complete.`
     );
   } else {
@@ -12636,19 +15483,19 @@ function openAbilities(p) {
   for (const a of ABILITIES) {
     if (a.key === "wheel") continue;
     const have = a.owned(d, p);
-    const on = abilityShown(d, a.key);
-    const state2 = !have ? "\xA78LOCKED" : on ? "\xA7aIN HOTBAR" : "\xA77HIDDEN";
+    const on3 = abilityShown(d, a.key);
+    const state2 = !have ? "\xA78LOCKED" : on3 ? "\xA7aIN HOTBAR" : "\xA77HIDDEN";
     m.button(`${a.color}\xA7l${a.name}\xA7r  ${state2}
 \xA77${a.short}`, `textures/spidey/items/${a.ids[0].slice(7)}`, () => {
       const page = new Menu(a.name.toUpperCase()).body([
         `${a.color}\xA7l${a.name}\xA7r`,
         ...a.lore.slice(1),
         "",
-        have ? on ? `\xA7aIn your hotbar: ${at(p, a.key)}.` : "\xA77Hidden from your hotbar." : a.key === "symbiote" ? "\xA78Unlocks when you bond with the symbiote (Saga 2)." : "\xA78Unlocks with your powers."
+        have ? on3 ? `\xA7aIn your hotbar: ${at2(p, a.key)}.` : "\xA77Hidden from your hotbar." : a.key === "symbiote" ? "\xA78Unlocks when you bond with the symbiote (Saga 2)." : "\xA78Unlocks with your powers."
       ].join("\n"));
       if (have && a.optional) {
-        page.button(on ? "Take it off my hotbar" : "Put it back in my hotbar", ICON + (on ? "close" : "check"), () => {
-          setAbilityShown(p, a.key, !on);
+        page.button(on3 ? "Take it off my hotbar" : "Put it back in my hotbar", ICON + (on3 ? "close" : "check"), () => {
+          setAbilityShown(p, a.key, !on3);
           openAbilities(p);
         });
       }
@@ -12661,14 +15508,14 @@ function openAbilities(p) {
 function quickStart(p) {
   grantPowers(p, "skip");
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  const left = inv?.addItem(new ItemStack10("spidey:web_shooter", 1));
+  const left = inv?.addItem(new ItemStack11("spidey:web_shooter", 1));
   if (left) safe(() => p.dimension.spawnItem(left, p.location));
   ensureAbilities(p);
   const d = data(p);
   if (!d.done.includes(1)) d.done.push(1);
   if (d.saga === 1) abandonSaga(p);
   save(p);
-  tell(p, "\xA7fOrigin skipped: powers, every ability, Web Shooters and the Homemade Suit are yours. Sagas 2-4 are unlocked.");
+  tell(p, "\xA7fOrigin skipped: powers, every ability, Web Shooters and the Homemade Suit are yours. \xA7eSagas 2, 3 and 4\xA7f are open; each later one opens when the one before it is done.");
 }
 function sagaState(p, s) {
   const d = data(p);
@@ -12678,7 +15525,7 @@ function sagaState(p, s) {
   return { label: "\xA77Available", icon: s.icon };
 }
 function openSagas(p) {
-  const m = new Menu("SAGAS").body("\xA77Four stories across the multiverse. Finish \xA7fWith Great Power\xA77 to unlock the rest.");
+  const m = new Menu("SAGAS").body("\xA77Seven stories, one Spider-Man. They tell one long tale: play them in order the first time.");
   for (const s of SAGAS) {
     const st2 = sagaState(p, s);
     m.button(`\xA7l${s.id}. ${s.title}\xA7r
@@ -12702,7 +15549,9 @@ function openSaga(p, s) {
   lines.push("", `\xA76Reward: \xA7f${s.reward}`);
   const m = new Menu(s.title.toUpperCase()).body(lines.join("\n"));
   if (!unlocked(d, s)) {
-    m.button('\xA78Locked\n\xA77Complete "With Great Power" first', ICON + "lock", () => openSaga(p, s));
+    const need = SAGAS.find((x) => s.requires.includes(x.id) && !d.done.includes(x.id));
+    m.button(`\xA78Locked
+\xA77Finish "${need?.title ?? "With Great Power"}" first`, ICON + "lock", () => openSaga(p, s));
   } else if (active2) {
     const o = s.objectives[d.obj];
     m.button(`Current objective
@@ -12745,7 +15594,7 @@ function openPowers(p) {
   ].join("\n"));
   const page = (title2, lines) => () => new Menu(title2).body(lines.join("\n")).button("Back", ICON + "back", () => openPowers(p)).show(p);
   m.button("Traversal\n\xA77Swing, chain, launch, glide, crawl, dive", "textures/spidey/items/ab_swing", page("TRAVERSAL", [
-    `\xA7bWEB SWING \xA77(${at(p, "swing")})`,
+    `\xA7bWEB SWING \xA77(${at2(p, "swing")})`,
     "\xA7f\u2022 \xA7eHold use\xA7f: a web line shoots from your hand to the best building ahead and you swing.",
     "\xA7f  The HUD shows \xA7aSwing Point\xA7f and its distance before you fire.",
     "\xA7f\u2022 Keep holding: at the bottom of the arc you speed up; at the end you let go with a flip and",
@@ -12763,7 +15612,7 @@ function openPowers(p) {
     "\xA76LANDING: \xA7fno fall damage. Land hard for a superhero landing, fast for a roll."
   ]));
   m.button("Combat\n\xA77Combos, launcher, air combo, takedowns", "textures/spidey/items/ab_strike", page("COMBAT", [
-    `\xA7cSPIDER STRIKE \xA77(${at(p, "strike")})`,
+    `\xA7cSPIDER STRIKE \xA77(${at2(p, "strike")})`,
     "\xA7f\u2022 \xA7eattack\xA7f a mob while holding it: a \xA7cStrike\xA7f hit at \xA7edouble damage\xA7f. Keep attacking",
     "\xA7f  for the combo: jab, hook, kick, jab, spin kick, uppercut (plain punches build the combo too).",
     "\xA7f\u2022 \xA7euse\xA7f: dash to the enemy nearest to where you look and hit.",
@@ -12772,19 +15621,19 @@ function openPowers(p) {
     "\xA7f\u2022 Hits fill your \xA76FOCUS\xA7f bar. Full Focus + \xA7esneak + use\xA7f on a weakened enemy: \xA76TAKEDOWN\xA7f.",
     "\xA7f\u2022 Focus Heal: \xA7esneak + use Spider-Sense\xA7f spends half a Focus bar for +8 health.",
     "",
-    `\xA7fWEB SHOT \xA77(${at(p, "webs")}): \xA7euse\xA7f = web shot (3 shots = webbed up), \xA7esneak + use\xA7f = Web Strike`,
+    `\xA7fWEB SHOT \xA77(${at2(p, "webs")}): \xA7euse\xA7f = web shot (3 shots = webbed up), \xA7esneak + use\xA7f = Web Strike`,
     "\xA7f(zip in with a flying kick). Shots use ammo: \xA7a20+\xA7f webs that reload by themselves.",
     "\xA76PERFECT DODGE: \xA7fwhen Spider-Sense flashes \xA7c\u26A0\xA7f, press \xA7ejump\xA7f. Hit back within 2 seconds",
     "\xA7ffor a \xA76COUNTER\xA7f (heavier, always staggers). \xA7eDouble-tap sneak\xA7f on the ground: quick dodge.",
     "\xA7fEvery hit adds your \xA7cStrength\xA7f bonus. Upgrade it in \xA7eStats\xA7f."
   ]));
   m.button("Gadgets\n\xA77Nine web gadgets", MENU + "g_bomb", page("GADGETS", [
-    `\xA7eWEB GADGETS \xA77(${at(p, "gadgets")}): \xA7euse\xA7f fires the selected gadget, \xA7esneak + use\xA7f switches gadget.`,
+    `\xA7eWEB GADGETS \xA77(${at2(p, "gadgets")}): \xA7euse\xA7f fires the selected gadget, \xA7esneak + use\xA7f switches gadget.`,
     "\xA7fPick one in \xA7eSpider Wheel > Gadgets\xA7f. New gadgets unlock as you level up:",
     ...GADGETS.map((g) => `\xA7e${g.name} \xA78(LV ${g.level})\xA77 - ${g.desc}`)
   ]));
   m.button("Spider-Sense\n\xA77Warnings, pulse, Focus Heal", "textures/spidey/items/ab_sense", page("SPIDER-SENSE", [
-    `\xA76SPIDER-SENSE \xA77(${at(p, "sense")})`,
+    `\xA76SPIDER-SENSE \xA77(${at2(p, "sense")})`,
     "\xA7f\u2022 Always on: your head tingles \xA7c\u26A0\xA7f before a hit lands - press \xA7ejump\xA7f to dodge.",
     "\xA7f\u2022 \xA7euse\xA7f: sense pulse. Every enemy around you glows through walls and slows down.",
     "\xA7f\u2022 \xA7esneak + use\xA7f: Focus Heal.",
@@ -12868,7 +15717,7 @@ function openStat(p, key) {
   const st2 = STATS.find((x) => x.key === key);
   const sym = symActive(p, d);
   const r = h.ranks[key];
-  const now3 = statEffect(d, key, sym);
+  const now4 = statEffect(d, key, sym);
   const preview2 = { ...d, hero: { ...h, ranks: { ...h.ranks, [key]: Math.min(MAX_RANK, r + 1) } } };
   const after = statEffect(preview2, key, sym);
   const m = new Menu(st2.name.toUpperCase()).body([
@@ -12876,7 +15725,7 @@ function openStat(p, key) {
     segBar(r / MAX_RANK, STAT_SEG[st2.key], 20),
     `\xA77${st2.desc}.`,
     "",
-    `\xA7fNow: ${st2.color}${now3}`,
+    `\xA7fNow: ${st2.color}${now4}`,
     r < MAX_RANK ? `\xA7fWith one more point: \xA7a${after}` : "\xA7a\xA7lMAXED OUT",
     "",
     `\xA77Points to spend: \xA7e${h.points}`
@@ -12900,20 +15749,33 @@ function openStat(p, key) {
 function openRift(p) {
   const m = new Menu("MULTIVERSE RIFT");
   const here = inCity(p);
-  m.body(here ? "\xA7fYou are on \xA7cEarth-96283\xA7f. The rift on the broken bridge leads home, or jump now." : `\xA7fRift travel to \xA7cEarth-96283\xA7f (ruined New York).
+  m.body(inBattle(p) ? "\xA7fYou are on \xA7aBattleworld\xA7f. The rift on the street where you arrived leads home, or jump now." : here ? "\xA7fYou are on \xA7cEarth-96283\xA7f. The rift on the broken bridge leads home, or jump now." : `\xA7fRift travel to \xA7cEarth-96283\xA7f (ruined New York).
 \xA77City status: \xA7f${cityStatus()}`);
-  if (here) {
+  const bw = data(p).done.includes(7) || data(p).settings.unlockAll || data(p).saga === 7 && data(p).obj >= 1;
+  if (here || inBattle(p)) {
     m.button("Return home", ICON + "home", () => exitCity(p));
   } else {
     m.button("Open a rift here", ICON + "rift", () => {
       const until = riftCooldown.get(p.id) ?? 0;
-      if (system22.currentTick < until) {
-        tell(p, `\xA77The rift is recharging (${Math.ceil((until - system22.currentTick) / 20)}s).`);
+      if (system25.currentTick < until) {
+        tell(p, `\xA77The rift is recharging (${Math.ceil((until - system25.currentTick) / 20)}s).`);
         return;
       }
-      riftCooldown.set(p.id, system22.currentTick + 600);
+      riftCooldown.set(p.id, system25.currentTick + 600);
       buildCity(() => openRiftNear(p));
     });
+    if (bw) {
+      m.button(`Rift to Battleworld
+\xA77${battleStatus()}`, "textures/spidey/items/cosmic_shard", () => {
+        const until = riftCooldown.get(p.id) ?? 0;
+        if (system25.currentTick < until) {
+          tell(p, `\xA77The rift is recharging (${Math.ceil((until - system25.currentTick) / 20)}s).`);
+          return;
+        }
+        riftCooldown.set(p.id, system25.currentTick + 600);
+        beginBattle(p);
+      });
+    }
   }
   m.button("Back", ICON + "back", () => openWheel(p));
   m.show(p);
@@ -12954,9 +15816,9 @@ function openSettings(p) {
   const d = data(p);
   const m = new Menu("SETTINGS").body("\xA77Tap a setting to toggle it.");
   for (const [k, name, desc] of SETTINGS) {
-    const on = d.settings[k];
-    m.button(`${name}: ${on ? "\xA7aON" : "\xA7cOFF"}
-\xA77${desc}`, ICON + (on ? "check" : "close"), () => {
+    const on3 = d.settings[k];
+    m.button(`${name}: ${on3 ? "\xA7aON" : "\xA7cOFF"}
+\xA77${desc}`, ICON + (on3 ? "check" : "close"), () => {
       d.settings[k] = !d.settings[k];
       if (k === "sidebar" && d.settings.sidebar) resetSidebarClaim();
       save(p);
@@ -12973,7 +15835,7 @@ function openSettings(p) {
   m.show(p);
 }
 function confirmCompleteAll(p) {
-  new Menu("COMPLETE ALL?").body("\xA7fMarks all four sagas complete and gives you everything they reward: powers, organic webs, the Classic, Symbiote, Brand New Day and Multiverse suits, the symbiote and its powers, echoes, items, stat points, skill points and Hero XP. Rift travel unlocks. \xA77You can still replay every saga.").button("\xA76Yes, complete everything", ICON + "trophy", () => {
+  new Menu("COMPLETE ALL?").body("\xA7fMarks all seven sagas complete and gives you everything they reward: powers, organic webs, the Classic, Symbiote, Brand New Day, Multiverse, Amazing, Black & Gold, Doombreaker and Cosmic suits, the symbiote and its powers, echoes, items, stat points, skill points and Hero XP. Rift travel unlocks. \xA77You can still replay every saga.").button("\xA76Yes, complete everything", ICON + "trophy", () => {
     completeAll(p);
     resetCooldowns(p);
   }).button("No, go back", ICON + "back", () => openSettings(p)).show(p);
@@ -12990,7 +15852,7 @@ setFightCheck(onFightStep);
 var NOT_ENEMIES = NOT_TARGETS;
 var HOSTILE_EXTRA = /* @__PURE__ */ new Set(["minecraft:slime", "minecraft:magma_cube", "minecraft:ghast", "minecraft:phantom", "minecraft:shulker"]);
 var lastUse = /* @__PURE__ */ new Map();
-var ADDON_VERSION = "2.3.0";
+var ADDON_VERSION = "3.0.0";
 var HUD_ITEMS = [.../* @__PURE__ */ new Set([...WEB_TOOLS, ...ABILITY_ITEMS, ...TOGGLES])];
 function handleUse(p, item, source = "use") {
   if (!item) return;
@@ -12999,7 +15861,7 @@ function handleUse(p, item, source = "use") {
     webPress(p, item, source);
     return;
   }
-  const t = system23.currentTick;
+  const t = system26.currentTick;
   const key = p.id + item.typeId;
   if ((lastUse.get(key) ?? -9) >= t - 2) return;
   lastUse.set(key, t);
@@ -13041,15 +15903,15 @@ function handleUse(p, item, source = "use") {
       return p.isSneaking ? openHome(p) : openWheel(p);
   }
 }
-world9.afterEvents.itemUse.subscribe((ev) => handleUse(ev.source, ev.itemStack));
-world9.afterEvents.itemStartUse.subscribe((ev) => {
+world12.afterEvents.itemUse.subscribe((ev) => handleUse(ev.source, ev.itemStack));
+world12.afterEvents.itemStartUse.subscribe((ev) => {
   if (!WEB_TOOLS.includes(ev.itemStack.typeId) || inCinematic(ev.source)) return;
   webPress(ev.source, ev.itemStack, "start");
 });
-world9.afterEvents.itemStopUse.subscribe((ev) => {
+world12.afterEvents.itemStopUse.subscribe((ev) => {
   if (ev.itemStack && WEB_TOOLS.includes(ev.itemStack.typeId)) webRelease(ev.source);
 });
-world9.afterEvents.itemReleaseUse.subscribe((ev) => {
+world12.afterEvents.itemReleaseUse.subscribe((ev) => {
   if (ev.itemStack && WEB_TOOLS.includes(ev.itemStack.typeId)) webRelease(ev.source);
 });
 function buttonInput(p, button, st2) {
@@ -13059,15 +15921,15 @@ function buttonInput(p, button, st2) {
   }
   onButton(p, button, st2);
 }
-world9.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev.button, ev.newButtonState));
-world9.afterEvents.entityHitEntity.subscribe((ev) => {
+world12.afterEvents.playerButtonInput.subscribe((ev) => buttonInput(ev.player, ev.button, ev.newButtonState));
+world12.afterEvents.entityHitEntity.subscribe((ev) => {
   const a = ev.damagingEntity;
   if (a?.typeId !== "minecraft:player") return;
   const p = a;
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   onMeleeHit(p, ev.hitEntity, { strike: held === "spidey:ab_strike" });
 });
-world9.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+world12.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   const p = ev.player;
   if (ev.block.typeId === "minecraft:bell") {
     const d = data(p);
@@ -13086,8 +15948,10 @@ world9.afterEvents.playerInteractWithBlock.subscribe((ev) => {
     handleUse(p, ev.itemStack, "block");
   }
 });
-world9.afterEvents.playerInteractWithEntity.subscribe((ev) => {
+world12.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
+  if (ev.target.typeId === "spidey:loom") return onLoomUse(p);
+  if (ev.target.typeId === "spidey:source") return onSourceUse(p);
   if (ev.target.typeId === "spidey:altered_spider" && ev.beforeItemStack?.typeId === "minecraft:glass_bottle") {
     const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
     const it = inv?.getItem(p.selectedSlotIndex);
@@ -13095,10 +15959,10 @@ world9.afterEvents.playerInteractWithEntity.subscribe((ev) => {
     if (it.amount > 1) {
       it.amount--;
       inv.setItem(p.selectedSlotIndex, it);
-      const left = inv.addItem(new ItemStack11("spidey:altered_spider_jar", 1));
+      const left = inv.addItem(new ItemStack12("spidey:altered_spider_jar", 1));
       if (left) safe(() => p.dimension.spawnItem(left, p.location));
     } else {
-      inv.setItem(p.selectedSlotIndex, new ItemStack11("spidey:altered_spider_jar", 1));
+      inv.setItem(p.selectedSlotIndex, new ItemStack12("spidey:altered_spider_jar", 1));
     }
     particle(p.dimension, "spidey:glitch", ev.target.location);
     safe(() => ev.target.remove());
@@ -13108,7 +15972,7 @@ world9.afterEvents.playerInteractWithEntity.subscribe((ev) => {
 function useJar(p) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   if (!inv) return;
-  inv.setItem(p.selectedSlotIndex, new ItemStack11("minecraft:glass_bottle", 1));
+  inv.setItem(p.selectedSlotIndex, new ItemStack12("minecraft:glass_bottle", 1));
   sound(p.dimension, "spidey.bite", p.location, 1, 1);
   if (data(p).powers) {
     actionbar(p, "\xA77The spider bites, but you already have its powers. It scuttles off.");
@@ -13116,7 +15980,7 @@ function useJar(p) {
   }
   grantPowers(p, "bite");
 }
-world9.afterEvents.itemCompleteUse.subscribe((ev) => {
+world12.afterEvents.itemCompleteUse.subscribe((ev) => {
   const p = ev.source;
   if (ev.itemStack.typeId === "spidey:arachnid_hormone") drinkHormone(p);
   else if (ev.itemStack.typeId === "spidey:hormone_suppressant") drinkSuppressant(p);
@@ -13126,7 +15990,7 @@ world9.afterEvents.itemCompleteUse.subscribe((ev) => {
   }
 });
 var ALWAYS_HURTS = /* @__PURE__ */ new Set(["void", "override", "selfDestruct", "suicide"]);
-world9.beforeEvents.entityHurt.subscribe((ev) => {
+world12.beforeEvents.entityHurt.subscribe((ev) => {
   const e = ev.hurtEntity;
   if (e?.typeId !== "minecraft:player") return;
   const cause = ev.damageSource.cause;
@@ -13150,7 +16014,7 @@ world9.beforeEvents.entityHurt.subscribe((ev) => {
     console.warn(`[spidey] hurt filter: ${err}`);
   }
 });
-world9.afterEvents.entityHurt.subscribe((ev) => {
+world12.afterEvents.entityHurt.subscribe((ev) => {
   const e = ev.hurtEntity;
   if (!valid(e)) return;
   const src = ev.damageSource;
@@ -13162,7 +16026,7 @@ world9.afterEvents.entityHurt.subscribe((ev) => {
       if (!data(p).powers) {
         grantPowers(p, "bite");
         const spider = attacker;
-        system23.runTimeout(() => {
+        system26.runTimeout(() => {
           if (!valid(spider)) return;
           particle(spider.dimension, "spidey:glitch", spider.location);
           safe(() => spider.remove());
@@ -13180,20 +16044,24 @@ world9.afterEvents.entityHurt.subscribe((ev) => {
   }
   if (e.typeId === "spidey:thug") onHenchHurt(e, attacker, ev.damage);
   if (isVillain(e)) onVillainHurt(e, attacker);
-  if (safe(() => e.matches({ families: ["spidey_boss"] }), false) || e.typeId === "spidey:venom") onBossHurt(e, attacker, ev.damage);
+  if (isCourt(e)) {
+    onCourtHurt(e, attacker, ev.damage);
+    if (e.typeId === "spidey:doom") onDoomHurt(e);
+  } else if (safe(() => e.matches({ families: ["spidey_boss"] }), false) || e.typeId === "spidey:venom") onBossHurt(e, attacker, ev.damage);
 });
 function killer(src) {
   const k = src.damagingEntity;
   if (k?.typeId === "minecraft:player") return k;
   return void 0;
 }
-world9.afterEvents.entityDie.subscribe((ev) => {
+world12.afterEvents.entityDie.subscribe((ev) => {
   const dead = ev.deadEntity;
   const type = safe(() => dead.typeId) ?? "";
   const where = safe(() => dead.location) ?? V.zero();
   const dim = safe(() => dead.dimension);
   forgetBrain(safe(() => dead.id) ?? "");
   forgetVillain(safe(() => dead.id) ?? "");
+  forgetCourt(safe(() => dead.id) ?? "");
   if (type === "minecraft:player") {
     onKitDeath(safe(() => dead.id) ?? "");
     dropAttach(safe(() => dead.id) ?? "");
@@ -13201,6 +16069,8 @@ world9.afterEvents.entityDie.subscribe((ev) => {
   if (dim) {
     if (type === "spidey:venom" || type === "spidey:wolverine" || type === "spidey:deadpool") onBossDeath(type, where, dim);
     onVillainDeath(type, where, dim);
+    onDoomDeath(type, where, dim);
+    onBattleDeath(type, where, dim);
     if (type === "spidey:venom") {
       for (const p2 of safe(() => dim.getPlayers({ location: where, maxDistance: 64 }), []) ?? []) progress(p2, "venom_dead");
     }
@@ -13214,7 +16084,7 @@ world9.afterEvents.entityDie.subscribe((ev) => {
   if (!hostile) return;
   d.stats.kills++;
   save(p);
-  const boss = type === "spidey:venom" || type === "spidey:wolverine" || type === "spidey:deadpool" || type === "spidey:incursion_core";
+  const boss = type === "spidey:venom" || type === "spidey:wolverine" || type === "spidey:deadpool" || type === "spidey:incursion_core" || !!COURT_BOSS[type];
   killXp(p, dead, safe(() => dead.getComponent("minecraft:health")?.effectiveMax) ?? 20, boss);
   progress(p, "kill");
   if (type === "spidey:thug") progress(p, "thug");
@@ -13225,10 +16095,14 @@ world9.afterEvents.entityDie.subscribe((ev) => {
   }
   if (w.full === "multiverse") effect(p, "regeneration", 60, 1);
 });
-world9.afterEvents.entitySpawn.subscribe((ev) => {
+world12.afterEvents.entitySpawn.subscribe((ev) => {
   const e = ev.entity;
   const type = safe(() => e.typeId);
   if (safe(() => e.dimension.id) === CITY_DIM && unwelcomeInCity(e)) {
+    safe(() => e.remove());
+    return;
+  }
+  if (safe(() => e.dimension.id) === BATTLE_DIM && unwelcomeInBattle(e)) {
     safe(() => e.remove());
     return;
   }
@@ -13237,7 +16111,7 @@ world9.afterEvents.entitySpawn.subscribe((ev) => {
   } else if (type === "spidey:rocket" || type === "spidey:hench_bullet") onAmmoSpawn(e);
 });
 var HENCH_AMMO = /* @__PURE__ */ new Set(["spidey:hench_bullet", "spidey:rocket"]);
-world9.afterEvents.projectileHitEntity.subscribe((ev) => {
+world12.afterEvents.projectileHitEntity.subscribe((ev) => {
   const type = safe(() => ev.projectile.typeId) ?? "";
   if (HENCH_AMMO.has(type)) {
     onHenchAmmo(type, ev.source, ev.dimension, safe(() => ev.getEntityHit().entity), ev.location);
@@ -13247,7 +16121,7 @@ world9.afterEvents.projectileHitEntity.subscribe((ev) => {
   const hit = safe(() => ev.getEntityHit().entity);
   onWebBallHit(safe(() => ev.projectile.id) ?? "", ev.source, ev.dimension, hit, ev.location);
 });
-world9.afterEvents.projectileHitBlock.subscribe((ev) => {
+world12.afterEvents.projectileHitBlock.subscribe((ev) => {
   const type = safe(() => ev.projectile.typeId) ?? "";
   if (HENCH_AMMO.has(type)) {
     onHenchAmmo(type, ev.source, ev.dimension, void 0, ev.location);
@@ -13259,10 +16133,10 @@ world9.afterEvents.projectileHitBlock.subscribe((ev) => {
 function freshBody(p) {
   const id = p.id;
   dropPose(id);
-  for (const wait of [30, 80]) system23.runTimeout(() => valid(p) && p.isOnGround && dropPose(id), wait);
+  for (const wait of [30, 80]) system26.runTimeout(() => valid(p) && p.isOnGround && dropPose(id), wait);
 }
-world9.afterEvents.playerDimensionChange.subscribe((ev) => freshBody(ev.player));
-world9.afterEvents.playerSpawn.subscribe((ev) => {
+world12.afterEvents.playerDimensionChange.subscribe((ev) => freshBody(ev.player));
+world12.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
   freshBody(p);
   restoreIfStuck(p);
@@ -13271,7 +16145,7 @@ world9.afterEvents.playerSpawn.subscribe((ev) => {
   if (ev.initialSpawn && !d.welcomed) {
     d.welcomed = true;
     save(p);
-    system23.runTimeout(() => {
+    system26.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p);
       title(p, "\xA7c\xA7lSPIDER-MAN", `\xA76\xA7lINCURSION\xA7r \xA77v${ADDON_VERSION}`, 90);
@@ -13279,20 +16153,20 @@ world9.afterEvents.playerSpawn.subscribe((ev) => {
     }, 60);
   }
   if (ev.initialSpawn) {
-    system23.runTimeout(() => {
+    system26.runTimeout(() => {
       if (!valid(p)) return;
       ensureAbilities(p, false);
       sweepProps(p.dimension, p.location);
       p.sendMessage(`\xA7c\xA7lSpider-Man: Incursion \xA7r\xA7ev${ADDON_VERSION}\xA7a loaded.\xA77 Abilities: hotbar from slot 1 \xB7 slot 9: put away / bring back (sneak: Spider Wheel).`);
     }, 40);
   } else {
-    system23.runTimeout(() => valid(p) && ensureAbilities(p, false), 5);
+    system26.runTimeout(() => valid(p) && ensureAbilities(p, false), 5);
   }
 });
-world9.beforeEvents.playerLeave.subscribe((ev) => {
+world12.beforeEvents.playerLeave.subscribe((ev) => {
   const id = ev.player.id;
   flush(ev.player);
-  system23.run(() => {
+  system26.run(() => {
     abort(id);
     dropState(id);
     dropPose(id);
@@ -13302,6 +16176,8 @@ world9.beforeEvents.playerLeave.subscribe((ev) => {
     dropHud(id);
     dropCrime(id);
     dropSaga(id);
+    dropDoomsday(id);
+    dropBattle(id);
     dropAttach(id);
     lastSuit.delete(id);
     dropMusic(id);
@@ -13310,14 +16186,15 @@ world9.beforeEvents.playerLeave.subscribe((ev) => {
   });
 });
 var lastSuit = /* @__PURE__ */ new Map();
-system23.runInterval(() => {
-  const t = system23.currentTick;
+system26.runInterval(() => {
+  const t = system26.currentTick;
   for (const p of players()) {
     try {
       tickPowers(p);
       tickKit(p);
       if (state(p).swing) noteSwing(p);
       tickCityPlayer(p);
+      tickBattlePlayer(p);
       if (t % 20 === 0) {
         tickMutation(p);
         if (worn(p).full === "antivenom") {
@@ -13344,7 +16221,18 @@ system23.runInterval(() => {
       console.warn(`[spidey] player tick: ${e}`);
     }
   }
-  if (t % 2 === 0) tickBosses();
+  if (t % 2 === 0) {
+    tickBosses();
+    tickCourt();
+  }
+  if (t % 10 === 0) {
+    try {
+      tickDoomsday();
+      tickBattleworld();
+    } catch (e) {
+      console.warn(`[spidey] story tick: ${e}`);
+    }
+  }
   try {
     tickVillains();
   } catch (e) {
@@ -13368,16 +16256,17 @@ system23.runInterval(() => {
   tickMeteors();
   tickRockets();
   if (t % 1200 === 0) randomThugNight();
-  if (t % 200 === 0) safe(() => releaseStrays(world9.getDimension("overworld")));
+  if (t % 200 === 0) safe(() => releaseStrays(world12.getDimension("overworld")));
 }, 1);
 function music(p) {
   const d = data(p);
   const near2 = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 48, families: ["spidey_boss"] }), []) ?? [];
   const venom = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 48, type: "spidey:venom" }), []) ?? [];
   const boss = [...near2, ...venom].some((e) => e.typeId !== "spidey:incursion_core" || safe(() => e.getProperty("spidey:shield")) === false);
-  tickMusic(p, { boss, city: inCity(p), symbiote: symActive(p, d), saga: d.saga });
+  const doom = near2.some((e) => e.typeId === "spidey:doom" || e.typeId === "spidey:god_doom");
+  tickMusic(p, { boss, doom, city: inCity(p), battle: inBattle(p), symbiote: symActive(p, d), saga: d.saga });
 }
-system23.afterEvents.scriptEventReceive.subscribe((ev) => {
+system26.afterEvents.scriptEventReceive.subscribe((ev) => {
   if (!ev.id.startsWith("spidey:")) return;
   const cmd2 = ev.id.slice(7);
   const args = ev.message.trim().split(/\s+/).filter(Boolean);
@@ -13400,7 +16289,7 @@ function runDebug(cmd2, args, p, log) {
       const f = yawDir(p.getRotation().y);
       const e = p.dimension.spawnEntity("spidey:thug", V.add(p.location, { x: f.x * dist, y: 0.2, z: f.z * dist }));
       setupHench(e, { variant: v, tier: t });
-      system23.runTimeout(() => {
+      system26.runTimeout(() => {
         if (!valid(e)) return log("hench gone");
         const hp = e.getComponent("minecraft:health");
         log(`hench v=${e.getProperty("spidey:variant")} t=${e.getProperty("spidey:tier")} hp=${hp?.currentValue}/${hp?.effectiveMax} name=${e.nameTag} speed=${e.getComponent("minecraft:movement")?.defaultValue} id=${e.id}`);
@@ -13424,6 +16313,51 @@ function runDebug(cmd2, args, p, log) {
       log("city build requested");
       return;
     }
+    case "battle": {
+      const t0 = Date.now();
+      buildBattle(() => log(`battleworld ready after ${Date.now() - t0} ms`));
+      return log(`battleworld build requested (${battleStatus()})`);
+    }
+    case "battlego":
+      if (p) enterBattle(p);
+      return log("enter battleworld");
+    case "battlecheck": {
+      const dim = world12.getDimension(BATTLE_DIM);
+      for (const [name, v] of Object.entries(BINFO)) {
+        if (typeof v !== "object") continue;
+        const q = { x: Math.floor(v.x), y: 100 + Math.floor(v.y), z: Math.floor(v.z) };
+        const b = (dy) => safe(() => dim.getBlock({ ...q, y: q.y + dy })?.typeId.replace("minecraft:", "")) ?? "unloaded";
+        log(`${name} ${JSON.stringify(q)}: under=${b(-1)} feet=${b(0)} head=${b(1)}`);
+      }
+      const types = {};
+      for (const e of safe(() => dim.getEntities({}), []) ?? []) types[e.typeId] = (types[e.typeId] ?? 0) + 1;
+      const drops = {};
+      for (const e of safe(() => dim.getEntities({ type: "minecraft:item" }), []) ?? []) {
+        const id = safe(() => e.getComponent("minecraft:item")?.itemStack.typeId) ?? "?";
+        drops[id] = (drops[id] ?? 0) + 1;
+      }
+      log(`drops ${JSON.stringify(drops)}`);
+      return log(`entities ${JSON.stringify(types)} gate=${wdata().gateOpen}`);
+    }
+    case "court": {
+      if (!p) return;
+      const f = yawDir(p.getRotation().y);
+      const dist = Number(args[1] ?? 9);
+      const e = p.dimension.spawnEntity(`spidey:${args[0] ?? "doombot"}`, V.add(p.location, { x: f.x * dist, y: 0.2, z: f.z * dist }));
+      if (args[2] === "hold") holdCourt(e, 100);
+      return log(`court ${e.typeId} hp=${e.getComponent("minecraft:health")?.currentValue}`);
+    }
+    case "where6":
+    case "goto6": {
+      if (!p) return;
+      const target = doomTarget(p, currentObjective(data(p))?.kind);
+      log(`doom target ${target ? `${target.name} ${JSON.stringify(target.at)} dist=${V.dist(target.at, p.location).toFixed(0)}` : "none"}`);
+      if (cmd2 === "goto6" && target) p.teleport(V.add(target.at, { x: 12, y: 0.5, z: 7 }));
+      return;
+    }
+    case "heart":
+      if (p) log(`heart ${heartLines(p).join(" ") || "-"} obj=${data(p).obj} prog=${data(p).prog}`);
+      return;
     case "cityreset": {
       const w = wdata();
       w.cityBuilt = false;
@@ -13461,7 +16395,7 @@ function runDebug(cmd2, args, p, log) {
       return;
     }
     case "entities": {
-      const dim = p?.dimension ?? world9.getDimension("overworld");
+      const dim = p?.dimension ?? world12.getDimension("overworld");
       const base = p?.location ?? { x: 0, y: 100, z: 0 };
       const types = [
         "spidey:altered_spider",
@@ -13476,7 +16410,24 @@ function runDebug(cmd2, args, p, log) {
         "spidey:incursion_core",
         "spidey:incursion_planet",
         "spidey:echo_fragment",
-        "spidey:meteor"
+        "spidey:meteor",
+        "spidey:doombot",
+        "spidey:witch",
+        "spidey:doom",
+        "spidey:god_doom",
+        "spidey:thunder_guard",
+        "spidey:gamma_baron",
+        "spidey:pharaoh",
+        "spidey:siphon",
+        "spidey:world_heart",
+        "spidey:loom",
+        "spidey:source",
+        "spidey:doc_ock",
+        "spidey:sandman",
+        "spidey:electro",
+        "spidey:lizard",
+        "spidey:goblin",
+        "spidey:echo_spider"
       ];
       for (const type of types) {
         try {
@@ -13513,11 +16464,11 @@ function runDebug(cmd2, args, p, log) {
         ...ABILITY_ITEMS.map((i) => i.slice(7))
       ];
       for (const s of ["homemade", "classic", "bnd", "black", "multiverse", "amazing", "antivenom", "integrated", "doombreaker", "cosmic"]) for (const k of ["mask", "chest", "legs", "boots"]) ids.push(`${s}_${k}`);
-      ids.push("suit_token", "cure_kit", "electro_core", "goblin_tech", "backpack");
+      ids.push("suit_token", "cure_kit", "electro_core", "goblin_tech", "backpack", "doom_alloy", "cosmic_shard");
       let ok = 0;
       for (const id of ids) {
         try {
-          const it = new ItemStack11("spidey:" + id, 1);
+          const it = new ItemStack12("spidey:" + id, 1);
           void it;
           ok++;
         } catch (err) {
@@ -13528,18 +16479,18 @@ function runDebug(cmd2, args, p, log) {
       return;
     }
     case "blocks": {
-      const dim = world9.getDimension("overworld");
-      const at2 = { x: 0, y: 200, z: 0 };
+      const dim = world12.getDimension("overworld");
+      const at3 = { x: 0, y: 200, z: 0 };
       const ids = (args[0] ?? "").split(",").filter(Boolean);
       for (const id of ids) {
         try {
-          dim.setBlockType(at2, id);
+          dim.setBlockType(at3, id);
           log(`block ${id}: ok`);
         } catch (err) {
           log(`block ${id}: FAILED ${err}`);
         }
       }
-      safe(() => dim.setBlockType(at2, "minecraft:air"));
+      safe(() => dim.setBlockType(at3, "minecraft:air"));
       return;
     }
     case "kb": {
@@ -13547,7 +16498,7 @@ function runDebug(cmd2, args, p, log) {
       const v0 = p.getVelocity();
       setVelocity(p, { x: 0.5, y: 0.4, z: 0 });
       log(`kb mode=${wdata().kbMode || "set"} v0=${JSON.stringify(v0)}`);
-      system23.runTimeout(() => log(`kb v1=${JSON.stringify(p.getVelocity())}`), 1);
+      system26.runTimeout(() => log(`kb v1=${JSON.stringify(p.getVelocity())}`), 1);
       return;
     }
     case "kbraw": {
@@ -13615,7 +16566,7 @@ function runDebug(cmd2, args, p, log) {
       if (p && SITE_KINDS.includes(args[0])) buildHere(p, args[0]);
       return log(`building ${args[0]}`);
     case "sitecheck": {
-      const ow2 = world9.getDimension("overworld");
+      const ow2 = world12.getDimension("overworld");
       for (const st2 of allSites()) {
         const info = siteInfo(st2.k);
         const chests = info.chests.map((c) => {
@@ -13637,14 +16588,15 @@ function runDebug(cmd2, args, p, log) {
     case "vdebug":
       vdebug.on = args[0] !== "off";
       bdebug.on = vdebug.on;
+      cdebug.on = vdebug.on;
       return log(`villain move log ${vdebug.on ? "on" : "off"}`);
     case "villain": {
       if (!p) return;
       const type = "spidey:" + (args[0] ?? "doc_ock");
       if (!VILLAIN_IDS.includes(type)) return log(`no villain ${type}`);
       const near2 = allSites().find((x) => V.dist(siteArena(x), p.location) < 80);
-      const at2 = near2 ? siteArena(near2) : V.add(p.location, V.mul(p.getViewDirection(), 8));
-      spawnVillainFor(p, type, at2, near2 ? near2.k : "here");
+      const at3 = near2 ? siteArena(near2) : V.add(p.location, V.mul(p.getViewDirection(), 8));
+      spawnVillainFor(p, type, at3, near2 ? near2.k : "here");
       return log(`spawned ${type}`);
     }
     case "complete_all":
@@ -13662,7 +16614,7 @@ function runDebug(cmd2, args, p, log) {
       if (!a) return log(`no ability ${args[0]}`);
       const id = a.variant(data(p));
       lastUse.delete(p.id + id);
-      handleUse(p, new ItemStack11(id, 1));
+      handleUse(p, new ItemStack12(id, 1));
       return log(`used ${a.key} (${id})`);
     }
     case "gadget":
@@ -13715,7 +16667,7 @@ function runDebug(cmd2, args, p, log) {
       }
       if (p && args[0] === "farewell") {
         spawnAllies(p, p.location);
-        system23.runTimeout(() => valid(p) && echoFarewell(p, () => {
+        system26.runTimeout(() => valid(p) && echoFarewell(p, () => {
           removeAllies(p.dimension, p.location);
           log("farewell scene done");
         }), 10);
@@ -13724,7 +16676,7 @@ function runDebug(cmd2, args, p, log) {
       return log(`cine ${args[0]}`);
     case "press":
       if (p) {
-        const it = new ItemStack11("spidey:ab_swing", 1);
+        const it = new ItemStack12("spidey:ab_swing", 1);
         if (args[0] === "let") webRelease(p);
         else webPress(p, it, args[0] === "hold" ? "start" : "use");
         log(`swinging=${!!state(p).swing} held=${state(p).swing?.held} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
@@ -13784,8 +16736,8 @@ function runDebug(cmd2, args, p, log) {
         const dz = e.location.z - p.location.z;
         const right = -(dx * Math.cos(yr) + dz * Math.sin(yr));
         const fwd = -dx * Math.sin(yr) + dz * Math.cos(yr);
-        const on = e.getComponent("minecraft:riding")?.entityRidingOn;
-        log(`${e.typeId} right=${right.toFixed(2)} up=${(e.location.y - p.location.y).toFixed(2)} fwd=${fwd.toFixed(2)} yaw=${e.getRotation().y.toFixed(0)} (player ${yaw.toFixed(0)}) on=${on?.typeId ?? "none"}`);
+        const on3 = e.getComponent("minecraft:riding")?.entityRidingOn;
+        log(`${e.typeId} right=${right.toFixed(2)} up=${(e.location.y - p.location.y).toFixed(2)} fwd=${fwd.toFixed(2)} yaw=${e.getRotation().y.toFixed(0)} (player ${yaw.toFixed(0)}) on=${on3?.typeId ?? "none"}`);
       }
       if (!list.length) log("no effects near the player");
       return;
@@ -13823,7 +16775,7 @@ function runDebug(cmd2, args, p, log) {
       return log("exit city");
     case "swing":
       if (p) {
-        const it = new ItemStack11("spidey:ab_swing", 1);
+        const it = new ItemStack12("spidey:ab_swing", 1);
         useWebTool(p, it);
         log(`swinging=${!!state(p).swing} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
       }

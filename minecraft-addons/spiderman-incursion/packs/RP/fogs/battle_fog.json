@@ -1,0 +1,28 @@
+{
+  "format_version": "1.16.100",
+  "minecraft:fog_settings": {
+    "description": {
+      "identifier": "spidey:battle_fog"
+    },
+    "distance": {
+      "air": {
+        "fog_start": 48,
+        "fog_end": 190,
+        "fog_color": "#3f4f45",
+        "render_distance_type": "fixed"
+      },
+      "weather": {
+        "fog_start": 30,
+        "fog_end": 130,
+        "fog_color": "#2e3b35",
+        "render_distance_type": "fixed"
+      },
+      "water": {
+        "fog_start": 0,
+        "fog_end": 18,
+        "fog_color": "#12301f",
+        "render_distance_type": "fixed"
+      }
+    }
+  }
+}

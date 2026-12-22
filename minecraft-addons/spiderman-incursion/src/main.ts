@@ -3,6 +3,10 @@ import {
 } from '@minecraft/server';
 import { abilityOf, ABILITIES, ABILITY_ITEMS, ensureAbilities, setAbilitiesOpen, TOGGLE_HIDE, TOGGLES } from './abilities';
 import { bdebug, onBossDeath, onBossHurt, forgetBrain, tickBosses } from './bosses';
+import { dropBattle, enterBattle, onBattleDeath, onLoomUse, onSourceUse, tickBattleworld, tickBattlePlayer, unwelcomeInBattle, inBattle, buildBattle, battleStatus, BINFO } from './battleworld';
+import { cdebug, COURT_BOSS, forgetCourt, holdCourt, isCourt, onCourtHurt, tickCourt } from './court';
+import { BATTLE_DIM } from './dims';
+import { doomTarget, dropDoomsday, heartLines, onDoomDeath, onDoomHurt, tickDoomsday } from './doomsday';
 import { forgetVillain, isVillain, onVillainDeath, onVillainHurt, removeAllies, spawnAllies, spawnVillainFor, tickVillains, useCure, vdebug, VILLAIN_IDS } from './villains';
 import { allSites, buildHere, clearSites, openBackpack, siteArena, tickLandmarks } from './landmarks';
 import { siteInfo, SITE_KINDS, SiteKind } from './structgen';
@@ -53,7 +57,7 @@ const HOSTILE_EXTRA = new Set(['minecraft:slime', 'minecraft:magma_cube', 'minec
 const lastUse = new Map<string, number>();
 
 /** Shown in chat when you join: if you don't see it, the world is running an older copy of the add-on. */
-export const ADDON_VERSION = '2.3.0';
+export const ADDON_VERSION = '3.0.0';
 
 const HUD_ITEMS = [...new Set([...WEB_TOOLS, ...ABILITY_ITEMS, ...TOGGLES])];
 
@@ -155,6 +159,8 @@ world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
 
 world.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
+  if (ev.target.typeId === 'spidey:loom') return onLoomUse(p);
+  if (ev.target.typeId === 'spidey:source') return onSourceUse(p);
   if (ev.target.typeId === 'spidey:altered_spider' && ev.beforeItemStack?.typeId === 'minecraft:glass_bottle') {
     const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
     const it = inv?.getItem(p.selectedSlotIndex);
@@ -256,7 +262,10 @@ world.afterEvents.entityHurt.subscribe((ev) => {
   }
   if (e.typeId === 'spidey:thug') onHenchHurt(e, attacker, ev.damage);
   if (isVillain(e)) onVillainHurt(e, attacker);
-  if (safe(() => e.matches({ families: ['spidey_boss'] }), false) || e.typeId === 'spidey:venom') onBossHurt(e, attacker, ev.damage);
+  if (isCourt(e)) {
+    onCourtHurt(e, attacker, ev.damage);
+    if (e.typeId === 'spidey:doom') onDoomHurt(e);
+  } else if (safe(() => e.matches({ families: ['spidey_boss'] }), false) || e.typeId === 'spidey:venom') onBossHurt(e, attacker, ev.damage);
 });
 
 function killer(src: { damagingEntity?: Entity; damagingProjectile?: Entity }): Player | undefined {
@@ -272,6 +281,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const dim = safe(() => dead.dimension);
   forgetBrain(safe(() => dead.id) ?? '');
   forgetVillain(safe(() => dead.id) ?? '');
+  forgetCourt(safe(() => dead.id) ?? '');
   if (type === 'minecraft:player') {
     onKitDeath(safe(() => dead.id) ?? '');
     dropAttach(safe(() => dead.id) ?? '');
@@ -279,6 +289,8 @@ world.afterEvents.entityDie.subscribe((ev) => {
   if (dim) {
     if (type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool') onBossDeath(type, where, dim);
     onVillainDeath(type, where, dim);
+    onDoomDeath(type, where, dim);
+    onBattleDeath(type, where, dim);
     if (type === 'spidey:venom') {
       for (const p of safe(() => dim.getPlayers({ location: where, maxDistance: 64 }), []) ?? []) progress(p, 'venom_dead');
     }
@@ -293,7 +305,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
   if (!hostile) return;
   d.stats.kills++;
   save(p);
-  const boss = type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool' || type === 'spidey:incursion_core';
+  const boss = type === 'spidey:venom' || type === 'spidey:wolverine' || type === 'spidey:deadpool' || type === 'spidey:incursion_core' || !!COURT_BOSS[type];
   killXp(p, dead, safe(() => dead.getComponent('minecraft:health')?.effectiveMax) ?? 20, boss);
   progress(p, 'kill');
   if (type === 'spidey:thug') progress(p, 'thug');
@@ -312,6 +324,10 @@ world.afterEvents.entitySpawn.subscribe((ev) => {
   const type = safe(() => e.typeId);
   // the ruined city belongs to Deadpool and Wolverine: no other mobs, henchmen or monsters spawn there
   if (safe(() => e.dimension.id) === CITY_DIM && unwelcomeInCity(e)) {
+    safe(() => e.remove());
+    return;
+  }
+  if (safe(() => e.dimension.id) === BATTLE_DIM && unwelcomeInBattle(e)) {
     safe(() => e.remove());
     return;
   }
@@ -395,6 +411,8 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
     dropHud(id);
     dropCrime(id);
     dropSaga(id);
+    dropDoomsday(id);
+    dropBattle(id);
     dropAttach(id);
     lastSuit.delete(id);
     dropMusic(id);
@@ -413,6 +431,7 @@ system.runInterval(() => {
       tickKit(p);
       if (state(p).swing) noteSwing(p);
       tickCityPlayer(p);
+      tickBattlePlayer(p);
       if (t % 20 === 0) {
         tickMutation(p);
         // the Anti-Venom suit burns poison away
@@ -441,7 +460,18 @@ system.runInterval(() => {
       console.warn(`[spidey] player tick: ${e}`);
     }
   }
-  if (t % 2 === 0) tickBosses();
+  if (t % 2 === 0) {
+    tickBosses();
+    tickCourt();
+  }
+  if (t % 10 === 0) {
+    try {
+      tickDoomsday();
+      tickBattleworld();
+    } catch (e) {
+      console.warn(`[spidey] story tick: ${e}`);
+    }
+  }
   try {
     tickVillains();
   } catch (e) {
@@ -474,7 +504,8 @@ function music(p: Player) {
   const venom = safe(() => p.dimension.getEntities({ location: p.location, maxDistance: 48, type: 'spidey:venom' }), []) ?? [];
   const boss = [...near, ...venom].some((e) => e.typeId !== 'spidey:incursion_core' ||
     safe(() => e.getProperty('spidey:shield')) === false);
-  tickMusic(p, { boss, city: inCity(p), symbiote: symActive(p, d), saga: d.saga });
+  const doom = near.some((e) => e.typeId === 'spidey:doom' || e.typeId === 'spidey:god_doom');
+  tickMusic(p, { boss, doom, city: inCity(p), battle: inBattle(p), symbiote: symActive(p, d), saga: d.saga });
 }
 
 // ------------------------------------------------------------------ debug / test commands
@@ -530,6 +561,53 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       log('city build requested');
       return;
     }
+    case 'battle': {
+      const t0 = Date.now();
+      buildBattle(() => log(`battleworld ready after ${Date.now() - t0} ms`));
+      return log(`battleworld build requested (${battleStatus()})`);
+    }
+    case 'battlego':
+      if (p) enterBattle(p);
+      return log('enter battleworld');
+    case 'battlecheck': {
+      const dim = world.getDimension(BATTLE_DIM);
+      for (const [name, v] of Object.entries(BINFO)) {
+        if (typeof v !== 'object') continue;
+        const q = { x: Math.floor(v.x), y: 100 + Math.floor(v.y), z: Math.floor(v.z) };
+        const b = (dy: number) => safe(() => dim.getBlock({ ...q, y: q.y + dy })?.typeId.replace('minecraft:', '')) ?? 'unloaded';
+        log(`${name} ${JSON.stringify(q)}: under=${b(-1)} feet=${b(0)} head=${b(1)}`);
+      }
+      const types: Record<string, number> = {};
+      for (const e of safe(() => dim.getEntities({}), []) ?? []) types[e.typeId] = (types[e.typeId] ?? 0) + 1;
+      const drops: Record<string, number> = {};
+      for (const e of safe(() => dim.getEntities({ type: 'minecraft:item' }), []) ?? []) {
+        const id = safe(() => e.getComponent('minecraft:item')?.itemStack.typeId) ?? '?';
+        drops[id] = (drops[id] ?? 0) + 1;
+      }
+      log(`drops ${JSON.stringify(drops)}`);
+      return log(`entities ${JSON.stringify(types)} gate=${wdata().gateOpen}`);
+    }
+    case 'court': {
+      // spawn one of Doom's court: court <doombot|witch|doom|god_doom|thunder_guard|gamma_baron|pharaoh> [distance]
+      if (!p) return;
+      const f = yawDir(p.getRotation().y);
+      const dist = Number(args[1] ?? 9);
+      const e = p.dimension.spawnEntity(`spidey:${args[0] ?? 'doombot'}`, V.add(p.location, { x: f.x * dist, y: 0.2, z: f.z * dist }));
+      if (args[2] === 'hold') holdCourt(e, 100);
+      return log(`court ${e.typeId} hp=${e.getComponent('minecraft:health')?.currentValue}`);
+    }
+    case 'where6':
+    case 'goto6': {
+      // where the Doomsday step is (goto6: stand 14 blocks from it)
+      if (!p) return;
+      const target = doomTarget(p, currentObjective(data(p))?.kind);
+      log(`doom target ${target ? `${target.name} ${JSON.stringify(target.at)} dist=${V.dist(target.at, p.location).toFixed(0)}` : 'none'}`);
+      if (cmd === 'goto6' && target) p.teleport(V.add(target.at, { x: 12, y: 0.5, z: 7 }));
+      return;
+    }
+    case 'heart':
+      if (p) log(`heart ${heartLines(p).join(' ') || '-'} obj=${data(p).obj} prog=${data(p).prog}`);
+      return;
     case 'cityreset': {
       const w = wdata();
       w.cityBuilt = false;
@@ -568,7 +646,9 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       const base = p?.location ?? { x: 0, y: 100, z: 0 };
       const types = ['spidey:altered_spider', 'spidey:thug', 'spidey:symbiote', 'spidey:venom', 'spidey:wolverine',
         'spidey:deadpool', 'spidey:web_ball', 'spidey:bullet', 'spidey:incursion_rift', 'spidey:incursion_core',
-        'spidey:incursion_planet', 'spidey:echo_fragment', 'spidey:meteor'];
+        'spidey:incursion_planet', 'spidey:echo_fragment', 'spidey:meteor', 'spidey:doombot', 'spidey:witch', 'spidey:doom',
+        'spidey:god_doom', 'spidey:thunder_guard', 'spidey:gamma_baron', 'spidey:pharaoh', 'spidey:siphon', 'spidey:world_heart',
+        'spidey:loom', 'spidey:source', 'spidey:doc_ock', 'spidey:sandman', 'spidey:electro', 'spidey:lizard', 'spidey:goblin', 'spidey:echo_spider'];
       for (const type of types) {
         try {
           const e = dim.spawnEntity(type, V.add(base, { x: 3, y: 1, z: 3 }));
@@ -592,7 +672,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
         'spider_dna', 'wheat_cakes', 'symbiote_sample', 'adamantium_claws', 'katana', 'incursion_shard', 'echo_fragment',
         'altered_spider_jar', ...ABILITY_ITEMS.map((i) => i.slice(7))];
       for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse', 'amazing', 'antivenom', 'integrated', 'doombreaker', 'cosmic']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
-      ids.push('suit_token', 'cure_kit', 'electro_core', 'goblin_tech', 'backpack');
+      ids.push('suit_token', 'cure_kit', 'electro_core', 'goblin_tech', 'backpack', 'doom_alloy', 'cosmic_shard');
       let ok = 0;
       for (const id of ids) {
         try {
@@ -721,6 +801,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     case 'vdebug':
       vdebug.on = args[0] !== 'off';
       bdebug.on = vdebug.on;
+      cdebug.on = vdebug.on;
       return log(`villain move log ${vdebug.on ? 'on' : 'off'}`);
     case 'villain': {
       // villain <id>: spawn a saga 5 villain (with its entrance) at the nearest site arena, or in front of you

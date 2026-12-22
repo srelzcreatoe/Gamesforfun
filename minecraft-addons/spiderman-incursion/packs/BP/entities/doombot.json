@@ -96,6 +96,14 @@
               "value": "player"
             },
             "max_dist": 48
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "value": "world_heart"
+            },
+            "max_dist": 40
           }
         ]
       },
