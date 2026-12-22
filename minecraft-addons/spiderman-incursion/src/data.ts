@@ -160,8 +160,10 @@ export function flush(p: Player) {
   }
 }
 
+/** Starts the story over. Items in the locker stay, like the ones in the inventory. */
 export function reset(p: Player) {
-  cache.set(p.id, defaults());
+  const { locker } = data(p);
+  cache.set(p.id, { ...defaults(), locker });
   flush(p);
 }
 

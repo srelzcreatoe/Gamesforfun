@@ -8,8 +8,9 @@ import { data, save, wdata, wsave } from './data';
 import { BATTLE_DIM } from './dims';
 import { areaLoaded, exitCity, holdTravel, inCity, onRiftTo, openRiftNear, riftNear, WorldSink } from './incursion';
 import {
-  actionbar, cmd, effect, giveItems, particle, players, psound, rand, safe, sound, tell, title, V, valid,
+  actionbar, cmd, effect, particle, players, psound, rand, safe, sound, tell, title, V, valid,
 } from './util';
+import { giveReward, haveItem, spendItem } from './suits';
 
 /**
  * Saga 7, Secret Wars: Battleworld, the planet Doom stitched together from what was left. A city, a
@@ -401,6 +402,8 @@ function isFood(it: ItemStack | undefined): boolean {
   return !!safe(() => it.getComponent('minecraft:food')) || FOOD.test(it.typeId);
 }
 
+const CAKES = 'spidey:wheat_cakes';
+
 function holdsFood(p: Player): boolean {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   for (let i = 0; inv && i < inv.size; i++) if (isFood(safe(() => inv.getItem(i)))) return true;
@@ -409,8 +412,8 @@ function holdsFood(p: Player): boolean {
 
 /** The Source asks for something to eat; nobody should be stuck because their pockets are empty. */
 export function ensureFood(p: Player) {
-  if (holdsFood(p)) return;
-  giveItems(p, 'spidey:wheat_cakes', 1);
+  if (holdsFood(p) || haveItem(p, CAKES)) return;
+  giveReward(p, CAKES, 1);
   tell(p, '§7You find a wrapped stack of §eWheat Cakes§7 at the bottom of your bag. Of course you do.');
 }
 
@@ -428,15 +431,18 @@ export function onSourceUse(p: Player) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const slot = p.selectedSlotIndex;
   const it = safe(() => inv?.getItem(slot));
-  if (!inv || !isFood(it)) {
+  // no room to carry the cakes: they come straight out of the locker
+  const packed = !isFood(it) && !holdsFood(p) && haveItem(p, CAKES) > 0;
+  if (!inv || (!isFood(it) && !packed)) {
     talk('He asks me for suns and oceans. Nobody ever asks if I\'ve eaten.');
     actionbar(p, '§7Hold any §efood§7 and use it on the Source.');
     return;
   }
   srcBusy.set(p.id, t + 400);
-  const left = it!.amount - 1;
+  const left = packed ? 0 : it!.amount - 1;
   safe(() => {
-    if (left > 0) {
+    if (packed) spendItem(p, CAKES, 1);
+    else if (left > 0) {
       it!.amount = left;
       inv.setItem(slot, it!);
     } else inv.setItem(slot, undefined);

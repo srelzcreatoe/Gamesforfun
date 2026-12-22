@@ -372,7 +372,9 @@ SCENES.swing = async () => {
     // third-person camera with a little lag
     const want = pos.clone().add(new THREE.Vector3(-Math.sin(yaw) * 4.4, 2.1, -Math.cos(yaw) * 4.4));
     if (shown < 0 || t < shown) eye.copy(want);
-    else eye.lerp(want, 1 - Math.pow(0.0018, t - shown));
+    else eye.lerp(want, 1 - Math.pow(0.00002, t - shown));
+    const gap = eye.distanceTo(want); // never more than a little behind, however fast the swing
+    if (gap > 1.1) eye.lerp(want, 1 - 1.1 / gap);
     shown = t;
     cam.position.copy(eye);
     cam.lookAt(pos.clone().add(new THREE.Vector3(Math.sin(yaw) * 3, 1.2, Math.cos(yaw) * 3)));

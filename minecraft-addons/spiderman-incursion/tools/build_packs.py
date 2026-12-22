@@ -589,6 +589,12 @@ def entities():
             'minecraft:navigation.climb': {'can_path_over_water': True},
             'minecraft:behavior.nearest_attackable_target': target_players(8, True),
             'minecraft:mark_variant': {'value': 0},
+            # a glass bottle in hand shows the "Catch it" button (without this, using a bottle on it does nothing)
+            'minecraft:interact': {'interactions': [{
+                'on_interact': {'filters': {'all_of': [
+                    {'test': 'is_family', 'subject': 'other', 'value': 'player'},
+                    {'test': 'has_equipment', 'domain': 'hand', 'subject': 'other', 'value': 'glass_bottle'}]}},
+                'interact_text': 'action.interact.spidey_jar', 'swing': True}]},
         }), spawn_category='monster')
     del E['altered_spider']['minecraft:entity']['components']['minecraft:navigation.walk']
 
@@ -1974,7 +1980,8 @@ def lang(E):
     for k, v in names.items():
         lines.append(f'entity.spidey:{k}.name={v}')
         lines.append(f'item.spawn_egg.entity.spidey:{k}.name=Spawn {v}')
-    lines += ['action.interact.spidey_source=Talk', 'action.interact.spidey_loom=Use the loom']
+    lines += ['action.interact.spidey_source=Talk', 'action.interact.spidey_loom=Use the loom',
+              'action.interact.spidey_jar=Catch it']
     for base in (BP, RP):
         write(base, 'texts/en_US.lang', '\n'.join(lines) + '\n')
         write(base, 'texts/languages.json', ['en_US'])

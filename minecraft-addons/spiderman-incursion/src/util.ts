@@ -1,4 +1,4 @@
-import { Dimension, Entity, ItemStack, MolangVariableMap, Player, system, Vector3, world } from '@minecraft/server';
+import { Dimension, Entity, MolangVariableMap, Player, system, Vector3, world } from '@minecraft/server';
 import { GROUND_LAYERS, LAYERS } from './fx';
 
 export const V = {
@@ -228,16 +228,4 @@ export function takeItem(p: Player, id: string, n: number): number {
     }
   }
   return n - left;
-}
-
-/** Gives items, dropping what does not fit at the player's feet. */
-export function giveItems(p: Player, id: string, n: number) {
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-  let left = n;
-  while (left > 0) {
-    const stack = new ItemStack(id, Math.min(left, 64));
-    left -= stack.amount;
-    const rest = inv ? safe(() => inv.addItem(stack)) : stack;
-    if (rest) safe(() => p.dimension.spawnItem(rest, p.location));
-  }
 }

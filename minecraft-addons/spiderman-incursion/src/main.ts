@@ -7,7 +7,7 @@ import { dropBattle, enterBattle, onBattleDeath, onLoomUse, onSourceUse, tickBat
 import { cdebug, COURT_BOSS, forgetCourt, holdCourt, isCourt, onCourtHurt, tickCourt } from './court';
 import { BATTLE_DIM } from './dims';
 import { doomTarget, dropDoomsday, heartLines, onDoomDeath, onDoomHurt, tickDoomsday } from './doomsday';
-import { forgetVillain, isVillain, onVillainDeath, onVillainHurt, removeAllies, spawnAllies, spawnVillainFor, tickVillains, useCure, vdebug, VILLAIN_IDS } from './villains';
+import { cureByHit, forgetVillain, isVillain, onVillainDeath, onVillainHurt, removeAllies, spawnAllies, spawnVillainFor, tickVillains, useCure, vdebug, VILLAIN_IDS } from './villains';
 import { allSites, buildHere, clearSites, openBackpack, siteArena, tickLandmarks } from './landmarks';
 import { siteInfo, SITE_KINDS, SiteKind } from './structgen';
 import { progress } from './bus';
@@ -43,7 +43,7 @@ import {
 } from './story';
 import { onSymbioteLost } from './story';
 import { tickSidebar } from './sidebar';
-import { emptyLocker, equipFromInventory, forceWear, giveSuit, lockerCount, stripSuit, SuitId, symActive, worn } from './suits';
+import { emptyLocker, equipFromInventory, forceWear, giveReward, giveSuit, lockerCount, stripSuit, SuitId, symActive, worn } from './suits';
 import { openHome, openWheel } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid, yawDir } from './util';
 
@@ -135,6 +135,8 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
   // tapping the loom or the Source works like touching them
   if (ev.hitEntity.typeId === 'spidey:loom') return onLoomUse(p);
   if (ev.hitEntity.typeId === 'spidey:source') return onSourceUse(p);
+  if (ev.hitEntity.typeId === 'spidey:altered_spider' && catchSpider(p, ev.hitEntity)) return;
+  cureByHit(p, ev.hitEntity);
   // attacking with Spider Strike in hand is a Strike hit: the combo moves at double damage
   const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
   onMeleeHit(p, ev.hitEntity, { strike: held === 'spidey:ab_strike' });
@@ -160,26 +162,29 @@ world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
   }
 });
 
+/** Traps the Altered Spider in the glass bottle the player is holding. */
+function catchSpider(p: Player, spider: Entity): boolean {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const it = inv?.getItem(p.selectedSlotIndex);
+  if (!inv || it?.typeId !== 'minecraft:glass_bottle' || !valid(spider)) return false;
+  if (it.amount > 1) {
+    it.amount--;
+    inv.setItem(p.selectedSlotIndex, it);
+    giveReward(p, 'spidey:altered_spider_jar');
+  } else {
+    inv.setItem(p.selectedSlotIndex, new ItemStack('spidey:altered_spider_jar', 1));
+  }
+  particle(p.dimension, 'spidey:glitch', spider.location);
+  safe(() => spider.remove());
+  actionbar(p, '§fYou trapped the §cAltered Spider§f in a jar. Use it to... let it bite you?');
+  return true;
+}
+
 world.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
   if (ev.target.typeId === 'spidey:loom') return onLoomUse(p);
   if (ev.target.typeId === 'spidey:source') return onSourceUse(p);
-  if (ev.target.typeId === 'spidey:altered_spider' && ev.beforeItemStack?.typeId === 'minecraft:glass_bottle') {
-    const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-    const it = inv?.getItem(p.selectedSlotIndex);
-    if (!inv || it?.typeId !== 'minecraft:glass_bottle') return;
-    if (it.amount > 1) {
-      it.amount--;
-      inv.setItem(p.selectedSlotIndex, it);
-      const left = inv.addItem(new ItemStack('spidey:altered_spider_jar', 1));
-      if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    } else {
-      inv.setItem(p.selectedSlotIndex, new ItemStack('spidey:altered_spider_jar', 1));
-    }
-    particle(p.dimension, 'spidey:glitch', ev.target.location);
-    safe(() => ev.target.remove());
-    actionbar(p, '§fYou trapped the §cAltered Spider§f in a jar. Use it to... let it bite you?');
-  }
+  if (ev.target.typeId === 'spidey:altered_spider') catchSpider(p, ev.target);
 });
 
 function useJar(p: Player) {

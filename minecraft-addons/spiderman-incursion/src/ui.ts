@@ -16,9 +16,9 @@ import { grantPowers, STAGE_NAMES } from './mutation';
 import { resetCalibration } from './powers';
 import { MAX_LEVEL, MAX_RANK, rank, respec, spend, statEffect, STATS, totalSpent, xpToNext } from './stats';
 import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, skipObjective, startSaga, unlocked } from './story';
-import { emptyLocker, equipFromInventory, giveReward, giveSuit, lockerCount, ownedSuits, SUIT_BY_ID, SuitId, SUITS, suitPieces, symActive, worn } from './suits';
+import { emptyLocker, equipFromInventory, giveReward, giveSuit, haveItem, lockerCount, ownedSuits, spendItem, SUIT_BY_ID, SuitId, SUITS, suitPieces, symActive, worn } from './suits';
 import { G, segBar } from './hud';
-import { countItem, psound, safe, takeItem, tell } from './util';
+import { psound, safe, tell } from './util';
 import { resetSidebarClaim } from './sidebar';
 
 /** Where an ability sits right now, for menu text: "slot 4", "put away" or "not in your hotbar". */
@@ -233,12 +233,12 @@ const TOKEN = 'spidey:suit_token';
 function fabricate(p: Player, id: SuitId) {
   const cost = FAB_COST[id];
   if (!cost) return;
-  const have = countItem(p, TOKEN);
+  const have = haveItem(p, TOKEN);
   if (have < cost) {
     tell(p, `§7You need §e${cost} Suit Tokens§7 (you have ${have}). Stop crimes, open backpacks and finish sagas to earn them.`);
     return;
   }
-  takeItem(p, TOKEN, cost);
+  spendItem(p, TOKEN, cost);
   giveSuit(p, id);
   psound(p, 'spidey.levelup', 1, 1.1);
   psound(p, 'spidey.servo', 0.8, 1.2);
@@ -295,7 +295,7 @@ function openSuit(p: Player, id: SuitId) {
   ].join('\n'));
   const cost = FAB_COST[id];
   if (cost) {
-    const tokens = countItem(p, TOKEN);
+    const tokens = haveItem(p, TOKEN);
     m.button(`§eFabricate§r  §f${tokens}§7/${cost} tokens\n§7Build a new set from Suit Tokens`,
       'textures/spidey/items/suit_token', () => fabricate(p, id));
   }

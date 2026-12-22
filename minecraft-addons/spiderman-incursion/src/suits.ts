@@ -1,6 +1,6 @@
 import { EquipmentSlot, ItemStack, Player, system } from '@minecraft/server';
 import { data, save } from './data';
-import { safe, valid } from './util';
+import { countItem, safe, takeItem, valid } from './util';
 
 export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse' | 'amazing' | 'antivenom' | 'integrated'
   | 'doombreaker' | 'cosmic';
@@ -178,6 +178,34 @@ export function giveReward(p: Player, id: string, n = 1) {
   else if (left) store(p, id, left.amount);
 }
 
+/** How many of an item the player has, carried or in the locker. */
+export function haveItem(p: Player, id: string): number {
+  return countItem(p, id) + (data(p).locker[id] ?? 0);
+}
+
+/** Uses up `n` of an item, from the inventory first and then from the locker. */
+export function spendItem(p: Player, id: string, n: number): number {
+  const got = takeItem(p, id, n);
+  const d = data(p);
+  const more = Math.min(n - got, d.locker[id] ?? 0);
+  if (more > 0) {
+    d.locker[id] -= more;
+    if (d.locker[id] <= 0) delete d.locker[id];
+    save(p);
+  }
+  return got + more;
+}
+
+/** Puts something the player was wearing away. Suits go to the locker when there's no room; other armour
+ *  can have enchantments the locker can't keep, so it lands at the player's feet as usual. */
+function putAway(p: Player, it: ItemStack) {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const left = inv ? inv.addItem(it) : it;
+  if (!left) return;
+  if (suitOfItem(left.typeId)) store(p, left.typeId, left.amount);
+  else safe(() => p.dimension.spawnItem(left, p.location));
+}
+
 /** Takes everything that fits out of the locker; returns how many items came out. */
 export function emptyLocker(p: Player): number {
   const d = data(p);
@@ -252,23 +280,18 @@ export function giveSuit(p: Player, suit: SuitId) {
 
 /** Put a suit on directly (used by the symbiote bond); returns replaced armour to the inventory. */
 export function forceWear(p: Player, suit: SuitId) {
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const eq = safe(() => p.getComponent('minecraft:equippable'));
   if (!eq) return;
   SLOTS.forEach((slot, k) => {
     const old = eq.getEquipment(slot);
     if (old && suitOfItem(old.typeId) === suit) return;
     eq.setEquipment(slot, new ItemStack(suitPieceId(suit, k), 1));
-    if (old) {
-      const left = inv?.addItem(old);
-      if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    }
+    if (old) putAway(p, old);
   });
 }
 
 /** Strip every worn piece of `suit`; returns how many were removed. */
 export function stripSuit(p: Player, suit: SuitId, keep: boolean): number {
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const eq = safe(() => p.getComponent('minecraft:equippable'));
   if (!eq) return 0;
   let n = 0;
@@ -277,10 +300,7 @@ export function stripSuit(p: Player, suit: SuitId, keep: boolean): number {
     if (!it || suitOfItem(it.typeId) !== suit) continue;
     eq.setEquipment(slot, undefined);
     n++;
-    if (keep) {
-      const left = inv?.addItem(it);
-      if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    }
+    if (keep) putAway(p, it);
   }
   return n;
 }

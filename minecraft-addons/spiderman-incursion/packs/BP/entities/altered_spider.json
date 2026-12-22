@@ -110,6 +110,31 @@
       },
       "minecraft:mark_variant": {
         "value": 0
+      },
+      "minecraft:interact": {
+        "interactions": [
+          {
+            "on_interact": {
+              "filters": {
+                "all_of": [
+                  {
+                    "test": "is_family",
+                    "subject": "other",
+                    "value": "player"
+                  },
+                  {
+                    "test": "has_equipment",
+                    "domain": "hand",
+                    "subject": "other",
+                    "value": "glass_bottle"
+                  }
+                ]
+              }
+            },
+            "interact_text": "action.interact.spidey_jar",
+            "swing": true
+          }
+        ]
       }
     }
   }

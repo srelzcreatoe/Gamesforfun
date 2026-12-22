@@ -228,8 +228,8 @@ one at a time.
   **sneak + tap** opens the full **SPIDER-OS** list. Once you have powers, slot 9 becomes the
   **ability toggle** and the Spider Wheel joins your abilities.
 - To play the origin story, start **Saga 1: With Great Power**. Find an **Altered Spider**
-  (a small red-and-blue spider on the surface) and let it bite you, or catch it in a glass
-  bottle and use the jar. A cutscene plays and your abilities appear in the hotbar from slot 1.
+  (a small red-and-blue spider on the surface) and let it bite you, or tap it with a glass
+  bottle in your hand to catch it, then use the jar. A cutscene plays and your abilities appear in the hotbar from slot 1.
 - To skip the story, pick **Quick Start** in the menu: powers and the Homemade Suit right away.
 - To unlock everything at once: **SPIDER-OS → Settings → Complete all sagas** (no cheats
   needed), or `/function spidey/complete_all`. You get every saga reward, and every saga can
@@ -435,7 +435,8 @@ Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing spe
 Anti-Venom 8, Multiverse 10, Black & Gold 10, Doombreaker 14, Cosmic 18.
 
 **Locker:** rewards that don't fit in your inventory are kept in **Spider Wheel → Suits → Locker**. You
-can equip a suit straight from it.
+can equip a suit straight from it, and suit tokens, Echo Cures and quest food are used from it
+automatically when your pockets are full.
 
 Change suits and mods in **Spider Wheel → Suits**. Suits can be repaired with Web Fluid in an
 anvil.

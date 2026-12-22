@@ -1,13 +1,13 @@
 import { Dimension, Entity, EntityDamageCause, Player, system, Vector3, world } from '@minecraft/server';
 import { progress } from './bus';
 import { data, save } from './data';
-import { giveReward } from './suits';
+import { giveReward, haveItem, spendItem } from './suits';
 import { echoFarewell, villainIntro } from './cinema';
 import { flashLine, LINE_WEB, LINE_ZAP } from './lines';
 import { setVelocity } from './powers';
 import { addXp } from './stats';
 import {
-  cmd, effect, giveItems, healthOf, isSolid, line, particle, pick, rand, safe, sound, takeItem, tell, title, V, valid,
+  cmd, countItem, effect, healthOf, isSolid, line, particle, pick, rand, safe, sound, tell, title, V, valid,
 } from './util';
 
 /**
@@ -75,7 +75,7 @@ function brain(e: Entity): VBrain {
       b.animUntil = b.subduedUntil;
       if (e.typeId === 'spidey:goblin') b.phase = 2;
       safe(() => e.setProperty('spidey:anim', A_STUN));
-      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveItems(p, 'spidey:cure_kit', 1);
+      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveReward(p, 'spidey:cure_kit', 1);
     }
     b.home = safe(() => e.getDynamicProperty('spidey:home')) as Vector3 | undefined;
     brains.set(e.id, b);
@@ -267,17 +267,21 @@ function subdue(e: Entity, b: VBrain) {
       '§7(You have 30 seconds.)');
     // never stuck without a cure
     if (!hasCure(p)) {
-      giveItems(p, 'spidey:cure_kit', 1);
-      tell(p, '§7An Echo Cure was added to your inventory.');
+      giveReward(p, 'spidey:cure_kit', 1);
+      if (countItem(p, 'spidey:cure_kit')) tell(p, '§7An Echo Cure was added to your inventory.');
     }
+    if (!countItem(p, 'spidey:cure_kit')) tell(p, `§eYour inventory is full: §fhit ${name} to use the Echo Cure from your locker.`);
   }
 }
 
 function hasCure(p: Player): boolean {
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-  if (!inv) return false;
-  for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === 'spidey:cure_kit') return true;
-  return false;
+  return haveItem(p, 'spidey:cure_kit') > 0;
+}
+
+/** Hitting a subdued villain uses a cure from the locker, for players with no room to hold one. */
+export function cureByHit(p: Player, e: Entity) {
+  if (!isVillain(e) || !safe(() => e.hasTag(SUBDUED), false)) return;
+  if (!countItem(p, 'spidey:cure_kit') && hasCure(p)) useCure(p);
 }
 
 function recover(e: Entity, b: VBrain) {
@@ -326,7 +330,7 @@ function cureSequence(p: Player, e: Entity, b: VBrain) {
     sound(dim, 'spidey.rift', at, 1.2, 1.4);
     sound(dim, 'spidey.echo', at, 1.2, 0.9);
     // the cure is used up only once it has worked
-    if (valid(p)) takeItem(p, 'spidey:cure_kit', 1);
+    if (valid(p)) spendItem(p, 'spidey:cure_kit', 1);
     const id = safe(() => e.id);
     if (valid(e)) safe(() => e.remove());
     if (id) brains.delete(id);

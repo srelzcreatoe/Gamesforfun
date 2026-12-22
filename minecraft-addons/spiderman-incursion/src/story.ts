@@ -64,6 +64,7 @@ function countItem(p: Player, ids: string[]): number {
     const it = inv.getItem(i);
     if (it && ids.includes(it.typeId)) n += it.amount;
   }
+  for (const id of ids) n += data(p).locker[id] ?? 0; // waiting in the locker still counts
   return n;
 }
 

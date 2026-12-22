@@ -4,14 +4,14 @@
 import {
   ButtonState as ButtonState2,
   InputButton as InputButton2,
-  ItemStack as ItemStack8,
+  ItemStack as ItemStack7,
   ScriptEventSource,
   system as system27,
   world as world12
 } from "@minecraft/server";
 
 // src/abilities.ts
-import { ItemLockMode, ItemStack as ItemStack3 } from "@minecraft/server";
+import { ItemLockMode, ItemStack as ItemStack2 } from "@minecraft/server";
 
 // src/data.ts
 import { system, world } from "@minecraft/server";
@@ -108,7 +108,8 @@ function flush(p) {
   }
 }
 function reset(p) {
-  cache.set(p.id, defaults());
+  const { locker } = data(p);
+  cache.set(p.id, { ...defaults(), locker });
   flush(p);
 }
 function forget(id) {
@@ -151,10 +152,10 @@ function wsave() {
 }
 
 // src/suits.ts
-import { EquipmentSlot, ItemStack as ItemStack2, system as system3 } from "@minecraft/server";
+import { EquipmentSlot, ItemStack, system as system3 } from "@minecraft/server";
 
 // src/util.ts
-import { ItemStack, MolangVariableMap, system as system2, world as world2 } from "@minecraft/server";
+import { MolangVariableMap, system as system2, world as world2 } from "@minecraft/server";
 
 // src/fx.ts
 var LAYERS = {
@@ -337,16 +338,6 @@ function takeItem(p, id, n) {
     }
   }
   return n - left;
-}
-function giveItems(p, id, n) {
-  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  let left = n;
-  while (left > 0) {
-    const stack = new ItemStack(id, Math.min(left, 64));
-    left -= stack.amount;
-    const rest2 = inv ? safe(() => inv.addItem(stack)) : stack;
-    if (rest2) safe(() => p.dimension.spawnItem(rest2, p.location));
-  }
 }
 
 // src/suits.ts
@@ -573,9 +564,30 @@ function store(p, id, n) {
 }
 function giveReward(p, id, n = 1) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  const left = inv ? inv.addItem(new ItemStack2(id, n)) : void 0;
+  const left = inv ? inv.addItem(new ItemStack(id, n)) : void 0;
   if (!inv) store(p, id, n);
   else if (left) store(p, id, left.amount);
+}
+function haveItem(p, id) {
+  return countItem(p, id) + (data(p).locker[id] ?? 0);
+}
+function spendItem(p, id, n) {
+  const got = takeItem(p, id, n);
+  const d = data(p);
+  const more = Math.min(n - got, d.locker[id] ?? 0);
+  if (more > 0) {
+    d.locker[id] -= more;
+    if (d.locker[id] <= 0) delete d.locker[id];
+    save(p);
+  }
+  return got + more;
+}
+function putAway(p, it) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  const left = inv ? inv.addItem(it) : it;
+  if (!left) return;
+  if (suitOfItem(left.typeId)) store(p, left.typeId, left.amount);
+  else safe(() => p.dimension.spawnItem(left, p.location));
 }
 function emptyLocker(p) {
   const d = data(p);
@@ -585,7 +597,7 @@ function emptyLocker(p) {
   for (const [id, n] of Object.entries(d.locker)) {
     let left = n;
     while (left > 0) {
-      const one2 = safe(() => new ItemStack2(id, 1));
+      const one2 = safe(() => new ItemStack(id, 1));
       if (!one2) {
         left = 0;
         break;
@@ -627,7 +639,7 @@ function equipFromInventory(p, suit) {
     if (!d.locker[want]) return;
     const old = eq.getEquipment(slot);
     if (old && inv.emptySlotsCount < 1) return;
-    eq.setEquipment(slot, new ItemStack2(want, 1));
+    eq.setEquipment(slot, new ItemStack(want, 1));
     if (old) inv.addItem(old);
     if (--d.locker[want] <= 0) delete d.locker[want];
     moved++;
@@ -644,21 +656,16 @@ function giveSuit(p, suit) {
   }
 }
 function forceWear(p, suit) {
-  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   const eq = safe(() => p.getComponent("minecraft:equippable"));
   if (!eq) return;
   SLOTS.forEach((slot, k) => {
     const old = eq.getEquipment(slot);
     if (old && suitOfItem(old.typeId) === suit) return;
-    eq.setEquipment(slot, new ItemStack2(suitPieceId(suit, k), 1));
-    if (old) {
-      const left = inv?.addItem(old);
-      if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    }
+    eq.setEquipment(slot, new ItemStack(suitPieceId(suit, k), 1));
+    if (old) putAway(p, old);
   });
 }
 function stripSuit(p, suit, keep) {
-  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   const eq = safe(() => p.getComponent("minecraft:equippable"));
   if (!eq) return 0;
   let n = 0;
@@ -667,10 +674,7 @@ function stripSuit(p, suit, keep) {
     if (!it || suitOfItem(it.typeId) !== suit) continue;
     eq.setEquipment(slot, void 0);
     n++;
-    if (keep) {
-      const left = inv?.addItem(it);
-      if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    }
+    if (keep) putAway(p, it);
   }
   return n;
 }
@@ -845,7 +849,7 @@ function abilityOf(typeId) {
 }
 var ABILITY_ITEMS = [...BY_ITEM.keys()];
 function styled(a, id) {
-  const it = new ItemStack3(id, 1);
+  const it = new ItemStack2(id, 1);
   it.lockMode = a.lock;
   it.keepOnDeath = true;
   safe(() => it.setLore(a.lore));
@@ -863,7 +867,7 @@ var TOGGLE_HIDE = "spidey:abilities_hide";
 var TOGGLE_SHOW = "spidey:abilities_show";
 var TOGGLES = [TOGGLE_HIDE, TOGGLE_SHOW];
 function toggleItem(open) {
-  const it = new ItemStack3(open ? TOGGLE_HIDE : TOGGLE_SHOW, 1);
+  const it = new ItemStack2(open ? TOGGLE_HIDE : TOGGLE_SHOW, 1);
   it.lockMode = ItemLockMode.slot;
   it.keepOnDeath = true;
   safe(() => it.setLore(open ? ["\xA7cPut your abilities away", "\xA77Tap: your own items come back", "\xA77to the hotbar", "\xA78Sneak + tap: Spider Wheel"] : [
@@ -9100,14 +9104,15 @@ function isFood(it) {
   if (!it) return false;
   return !!safe(() => it.getComponent("minecraft:food")) || FOOD.test(it.typeId);
 }
+var CAKES = "spidey:wheat_cakes";
 function holdsFood(p) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   for (let i = 0; inv && i < inv.size; i++) if (isFood(safe(() => inv.getItem(i)))) return true;
   return false;
 }
 function ensureFood(p) {
-  if (holdsFood(p)) return;
-  giveItems(p, "spidey:wheat_cakes", 1);
+  if (holdsFood(p) || haveItem(p, CAKES)) return;
+  giveReward(p, CAKES, 1);
   tell(p, "\xA77You find a wrapped stack of \xA7eWheat Cakes\xA77 at the bottom of your bag. Of course you do.");
 }
 var srcBusy = /* @__PURE__ */ new Map();
@@ -9124,15 +9129,17 @@ function onSourceUse(p) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   const slot = p.selectedSlotIndex;
   const it = safe(() => inv?.getItem(slot));
-  if (!inv || !isFood(it)) {
+  const packed = !isFood(it) && !holdsFood(p) && haveItem(p, CAKES) > 0;
+  if (!inv || !isFood(it) && !packed) {
     talk("He asks me for suns and oceans. Nobody ever asks if I've eaten.");
     actionbar(p, "\xA77Hold any \xA7efood\xA77 and use it on the Source.");
     return;
   }
   srcBusy.set(p.id, t + 400);
-  const left = it.amount - 1;
+  const left = packed ? 0 : it.amount - 1;
   safe(() => {
-    if (left > 0) {
+    if (packed) spendItem(p, CAKES, 1);
+    else if (left > 0) {
       it.amount = left;
       inv.setItem(slot, it);
     } else inv.setItem(slot, void 0);
@@ -9882,7 +9889,7 @@ function brain4(e) {
       b.animUntil = b.subduedUntil;
       if (e.typeId === "spidey:goblin") b.phase = 2;
       safe(() => e.setProperty("spidey:anim", A_STUN3));
-      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveItems(p, "spidey:cure_kit", 1);
+      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveReward(p, "spidey:cure_kit", 1);
     }
     b.home = safe(() => e.getDynamicProperty("spidey:home"));
     brains4.set(e.id, b);
@@ -10052,16 +10059,18 @@ function subdue(e, b) {
     title(p, "\xA7e\xA7lSUBDUED!", `\xA7fUse an \xA7bEcho Cure\xA7f on ${name}`, 70);
     tell(p, `\xA7e${name} is down! \xA7fHold an \xA7bEcho Cure\xA7f and press use within 8 blocks to send them home. \xA77(You have 30 seconds.)`);
     if (!hasCure(p)) {
-      giveItems(p, "spidey:cure_kit", 1);
-      tell(p, "\xA77An Echo Cure was added to your inventory.");
+      giveReward(p, "spidey:cure_kit", 1);
+      if (countItem(p, "spidey:cure_kit")) tell(p, "\xA77An Echo Cure was added to your inventory.");
     }
+    if (!countItem(p, "spidey:cure_kit")) tell(p, `\xA7eYour inventory is full: \xA7fhit ${name} to use the Echo Cure from your locker.`);
   }
 }
 function hasCure(p) {
-  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  if (!inv) return false;
-  for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === "spidey:cure_kit") return true;
-  return false;
+  return haveItem(p, "spidey:cure_kit") > 0;
+}
+function cureByHit(p, e) {
+  if (!isVillain(e) || !safe(() => e.hasTag(SUBDUED2), false)) return;
+  if (!countItem(p, "spidey:cure_kit") && hasCure(p)) useCure(p);
 }
 function recover(e, b) {
   safe(() => e.removeTag(SUBDUED2));
@@ -10104,7 +10113,7 @@ function cureSequence(p, e, b) {
     particle(dim, "spidey:echo_arrive", V.add(at3, { x: 0, y: 1, z: 0 }));
     sound(dim, "spidey.rift", at3, 1.2, 1.4);
     sound(dim, "spidey.echo", at3, 1.2, 0.9);
-    if (valid(p)) takeItem(p, "spidey:cure_kit", 1);
+    if (valid(p)) spendItem(p, "spidey:cure_kit", 1);
     const id = safe(() => e.id);
     if (valid(e)) safe(() => e.remove());
     if (id) brains4.delete(id);
@@ -10914,7 +10923,7 @@ function spawnVillainFor(p, type, at3, place) {
 import {
   BlockPermutation as BlockPermutation2,
   BlockVolume as BlockVolume2,
-  ItemStack as ItemStack6,
+  ItemStack as ItemStack5,
   system as system17,
   world as world9
 } from "@minecraft/server";
@@ -11927,7 +11936,7 @@ function fillChest(dim, at3, table) {
   for (const [id, a, b] of LOOT[table] ?? LOOT.site) {
     const n = rint(a, b);
     if (n <= 0) continue;
-    safe(() => inv.setItem(slot, new ItemStack6(id, n)));
+    safe(() => inv.setItem(slot, new ItemStack5(id, n)));
     slot += rint(1, 3);
     if (slot >= inv.size) break;
   }
@@ -11942,7 +11951,7 @@ function stock(dim, s, info) {
     const inv = safe(() => dim.getBlock(at3)?.getComponent("minecraft:inventory"))?.container;
     try {
       if (inv) {
-        inv.setItem(4, new ItemStack6("spidey:backpack", 1));
+        inv.setItem(4, new ItemStack5("spidey:backpack", 1));
         packs++;
       }
     } catch {
@@ -12791,6 +12800,7 @@ function countItem2(p, ids) {
     const it = inv.getItem(i);
     if (it && ids.includes(it.typeId)) n += it.amount;
   }
+  for (const id of ids) n += data(p).locker[id] ?? 0;
   return n;
 }
 var HORMONE = "spidey:arachnid_hormone";
@@ -15545,12 +15555,12 @@ var TOKEN = "spidey:suit_token";
 function fabricate(p, id) {
   const cost = FAB_COST[id];
   if (!cost) return;
-  const have = countItem(p, TOKEN);
+  const have = haveItem(p, TOKEN);
   if (have < cost) {
     tell(p, `\xA77You need \xA7e${cost} Suit Tokens\xA77 (you have ${have}). Stop crimes, open backpacks and finish sagas to earn them.`);
     return;
   }
-  takeItem(p, TOKEN, cost);
+  spendItem(p, TOKEN, cost);
   giveSuit(p, id);
   psound(p, "spidey.levelup", 1, 1.1);
   psound(p, "spidey.servo", 0.8, 1.2);
@@ -15618,7 +15628,7 @@ function openSuit(p, id) {
   ].join("\n"));
   const cost = FAB_COST[id];
   if (cost) {
-    const tokens = countItem(p, TOKEN);
+    const tokens = haveItem(p, TOKEN);
     m.button(
       `\xA7eFabricate\xA7r  \xA7f${tokens}\xA77/${cost} tokens
 \xA77Build a new set from Suit Tokens`,
@@ -16241,6 +16251,8 @@ world12.afterEvents.entityHitEntity.subscribe((ev) => {
   const p = a;
   if (ev.hitEntity.typeId === "spidey:loom") return onLoomUse(p);
   if (ev.hitEntity.typeId === "spidey:source") return onSourceUse(p);
+  if (ev.hitEntity.typeId === "spidey:altered_spider" && catchSpider(p, ev.hitEntity)) return;
+  cureByHit(p, ev.hitEntity);
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   onMeleeHit(p, ev.hitEntity, { strike: held === "spidey:ab_strike" });
 });
@@ -16263,31 +16275,32 @@ world12.afterEvents.playerInteractWithBlock.subscribe((ev) => {
     handleUse(p, ev.itemStack, "block");
   }
 });
+function catchSpider(p, spider) {
+  const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
+  const it = inv?.getItem(p.selectedSlotIndex);
+  if (!inv || it?.typeId !== "minecraft:glass_bottle" || !valid(spider)) return false;
+  if (it.amount > 1) {
+    it.amount--;
+    inv.setItem(p.selectedSlotIndex, it);
+    giveReward(p, "spidey:altered_spider_jar");
+  } else {
+    inv.setItem(p.selectedSlotIndex, new ItemStack7("spidey:altered_spider_jar", 1));
+  }
+  particle(p.dimension, "spidey:glitch", spider.location);
+  safe(() => spider.remove());
+  actionbar(p, "\xA7fYou trapped the \xA7cAltered Spider\xA7f in a jar. Use it to... let it bite you?");
+  return true;
+}
 world12.afterEvents.playerInteractWithEntity.subscribe((ev) => {
   const p = ev.player;
   if (ev.target.typeId === "spidey:loom") return onLoomUse(p);
   if (ev.target.typeId === "spidey:source") return onSourceUse(p);
-  if (ev.target.typeId === "spidey:altered_spider" && ev.beforeItemStack?.typeId === "minecraft:glass_bottle") {
-    const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-    const it = inv?.getItem(p.selectedSlotIndex);
-    if (!inv || it?.typeId !== "minecraft:glass_bottle") return;
-    if (it.amount > 1) {
-      it.amount--;
-      inv.setItem(p.selectedSlotIndex, it);
-      const left = inv.addItem(new ItemStack8("spidey:altered_spider_jar", 1));
-      if (left) safe(() => p.dimension.spawnItem(left, p.location));
-    } else {
-      inv.setItem(p.selectedSlotIndex, new ItemStack8("spidey:altered_spider_jar", 1));
-    }
-    particle(p.dimension, "spidey:glitch", ev.target.location);
-    safe(() => ev.target.remove());
-    actionbar(p, "\xA7fYou trapped the \xA7cAltered Spider\xA7f in a jar. Use it to... let it bite you?");
-  }
+  if (ev.target.typeId === "spidey:altered_spider") catchSpider(p, ev.target);
 });
 function useJar(p) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
   if (!inv) return;
-  inv.setItem(p.selectedSlotIndex, new ItemStack8("minecraft:glass_bottle", 1));
+  inv.setItem(p.selectedSlotIndex, new ItemStack7("minecraft:glass_bottle", 1));
   sound(p.dimension, "spidey.bite", p.location, 1, 1);
   if (data(p).powers) {
     actionbar(p, "\xA77The spider bites, but you already have its powers. It scuttles off.");
@@ -16787,7 +16800,7 @@ function runDebug(cmd2, args, p, log) {
       let ok = 0;
       for (const id of ids) {
         try {
-          const it = new ItemStack8("spidey:" + id, 1);
+          const it = new ItemStack7("spidey:" + id, 1);
           void it;
           ok++;
         } catch (err) {
@@ -16943,7 +16956,7 @@ function runDebug(cmd2, args, p, log) {
       if (!a) return log(`no ability ${args[0]}`);
       const id = a.variant(data(p));
       lastUse.delete(p.id + id);
-      handleUse(p, new ItemStack8(id, 1));
+      handleUse(p, new ItemStack7(id, 1));
       return log(`used ${a.key} (${id})`);
     }
     case "gadget":
@@ -17005,7 +17018,7 @@ function runDebug(cmd2, args, p, log) {
       return log(`cine ${args[0]}`);
     case "press":
       if (p) {
-        const it = new ItemStack8("spidey:ab_swing", 1);
+        const it = new ItemStack7("spidey:ab_swing", 1);
         if (args[0] === "let") webRelease(p);
         else webPress(p, it, args[0] === "hold" ? "start" : "use");
         log(`swinging=${!!state(p).swing} held=${state(p).swing?.held} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
@@ -17104,7 +17117,7 @@ function runDebug(cmd2, args, p, log) {
       return log("exit city");
     case "swing":
       if (p) {
-        const it = new ItemStack8("spidey:ab_swing", 1);
+        const it = new ItemStack7("spidey:ab_swing", 1);
         useWebTool(p, it);
         log(`swinging=${!!state(p).swing} anchor=${JSON.stringify(state(p).swing?.anchor)}`);
       }
