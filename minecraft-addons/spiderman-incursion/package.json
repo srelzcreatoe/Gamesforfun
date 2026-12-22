@@ -13,6 +13,7 @@
     "@minecraft/server-ui": "2.0.0",
     "esbuild": "^0.25.0",
     "three": "^0.170.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "wintersky": "^1.4.0"
   }
 }

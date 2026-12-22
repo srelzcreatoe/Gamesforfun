@@ -216,6 +216,8 @@ function suitHow(id: string): string {
     case 'amazing': return 'Saga 5 (Electro), or craft it with an Overcharged Core.' + fab;
     case 'antivenom': return 'Craft it with an Echo Cure and a Symbiote Sample.' + fab;
     case 'integrated': return 'Saga 5 finale, or craft it with Goblin Tech.' + fab;
+    case 'doombreaker': return 'Saga 6 reward, or craft it with Latverian Alloy from Doombots.' + fab;
+    case 'cosmic': return 'Saga 7 reward, or craft it with Cosmic Shards from Battleworld.' + fab;
     default: return 'Saga 4 reward, or craft it.' + fab;
   }
 }
@@ -223,6 +225,7 @@ function suitHow(id: string): string {
 /** Suit Fabricator: every suit but the living symbiote can be built from Suit Tokens. */
 const FAB_COST: Record<string, number> = {
   homemade: 2, classic: 4, bnd: 6, amazing: 6, antivenom: 8, multiverse: 10, integrated: 10,
+  doombreaker: 14, cosmic: 18,
 };
 const TOKEN = 'spidey:suit_token';
 
@@ -765,11 +768,12 @@ function openStats(p: Player) {
   new Menu('RECORDS').body(text.join('\n')).button('Back', ICON + 'back', () => openWheel(p)).show(p);
 }
 
-type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks' | 'crimes' | 'sidebar' | 'landmarks';
+type Key = 'sense' | 'skyAnchor' | 'music' | 'cling' | 'unlockAll' | 'hud' | 'cinematics' | 'tricks' | 'moves' | 'crimes' | 'sidebar' | 'landmarks';
 const SETTINGS: [Key, string, string][] = [
   ['music', 'Soundtrack', 'Original score while swinging, in the city and in boss fights'],
   ['cinematics', 'Cutscenes', 'Camera scenes for the bite, meteor, symbiote and rift'],
   ['tricks', 'Flips & tricks', 'Flips and spins when you let go of a web'],
+  ['moves', 'Spider moves', 'Your own way of walking, running and jumping'],
   ['sense', 'Spider-sense alerts', 'Warnings + sound when danger is near'],
   ['skyAnchor', 'Sky webs', 'Swing even when no building is in reach'],
   ['cling', 'Auto wall-cling', 'Grab walls when you fall against them'],

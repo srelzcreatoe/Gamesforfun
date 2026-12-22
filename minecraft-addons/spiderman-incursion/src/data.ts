@@ -9,6 +9,7 @@ export interface Settings {
   hud: boolean;        // status action bar
   cinematics: boolean; // story cutscenes
   tricks: boolean;     // flips when letting go of a web
+  moves: boolean;      // the spider's own walk, run and jump
   crimes: boolean;     // random street crimes near you
   sidebar: boolean;    // SPIDER-OS scoreboard on the right
   landmarks: boolean;  // new landmarks (apartments, saga sites) appear as you explore
@@ -83,7 +84,7 @@ export function defaults(): PData {
     echoes: [],
     stats: { swing: 0, webs: 0, zips: 0, kills: 0, bosses: 0, dodges: 0, episodes: 0, crimes: 0 },
     settings: {
-      sense: true, skyAnchor: true, music: true, cling: true, unlockAll: false, hud: true, cinematics: true, tricks: true,
+      sense: true, skyAnchor: true, music: true, cling: true, unlockAll: false, hud: true, cinematics: true, tricks: true, moves: true,
       crimes: true, sidebar: true, landmarks: true,
     },
     welcomed: false,

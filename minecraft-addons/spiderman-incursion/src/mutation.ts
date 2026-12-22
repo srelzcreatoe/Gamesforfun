@@ -270,7 +270,11 @@ export function wantedEffects(d: PData, full: string | undefined): Record<string
   want.regeneration = Math.max(regenLevel(d, sym), sym ? 0 : -1);
   want.night_vision = (d.powers && d.hormone >= 3) || full === 'multiverse' || sym ? 0 : -1;
   if (full === 'antivenom') want.regeneration = Math.max(want.regeneration ?? -1, 0);
-  if (full === 'integrated') want.fire_resistance = 0;
+  if (full === 'integrated' || full === 'doombreaker') want.fire_resistance = 0;
+  if (full === 'cosmic') {
+    want.regeneration = Math.max(want.regeneration ?? -1, 0);
+    want.night_vision = 0;
+  }
   for (const k of Object.keys(want)) if (want[k] < 0) delete want[k];
   return want;
 }

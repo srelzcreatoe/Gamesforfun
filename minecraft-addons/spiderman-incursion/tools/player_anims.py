@@ -136,6 +136,103 @@ def ease(t0, t1):
     return f'(0.5 - 0.5 * math.cos(math.clamp((q.anim_time - {t0}) / {t1 - t0}, 0.0, 1.0) * 180.0))'
 
 
+def locomotion(A):
+    """A spider's own way of moving on the ground: an easy stroll, a low sprint and two jumps.
+
+    The step cycle uses the same clock as the vanilla walk (distance moved), so the feet keep pace with
+    the ground at any speed, and changing between walk and run never skips a beat. The hips sink by
+    exactly as much as the spread legs lose in height, so the feet stay planted. Sneaking and
+    using an item (bow, shield, food) hand the body back to the vanilla animations.
+    """
+    fade = 'math.min(q.anim_time / 0.2, 1.0)'
+    w = f'({FP} * {fade} * (1.0 - q.is_sneaking))'
+    arms = f'({w} * (1.0 - q.is_using_item))'
+    ph = 'q.modified_distance_moved * 38.17'
+    m = 'math.clamp(q.modified_move_speed, 0.0, 1.0)'
+    c, s = f'math.cos({ph})', f'math.sin({ph})'
+    lag = f'math.cos({ph} - 24.0)'       # the arms trail the legs a little
+    calm = f'(1.0 - {m})'
+    breath = 'math.sin(q.life_time * 95.0)'
+
+    def mul(v, k):
+        return v if v in (0, 0.0) else f'({v}) * {k}'
+
+    def loop(bones):
+        out = {}
+        for name, b in bones.items():
+            k = arms if name.endswith('Arm') else w
+            nb = {}
+            for ch, vals in b.items():
+                vals = list(vals)
+                nb[ch] = [mul(v, k) for v in vals]
+            if name in CANCEL:
+                nb['rotation'][0] += f' + ({CANCEL[name]}) * {k}'
+            out[name] = nb
+        return {'loop': True, 'animation_length': 600, 'bones': out}
+
+    # ---- walk (and standing still): loose shoulders, a slight sway of the hips, chin level
+    leg = f'(34.0 * {c} * {m})'
+    drop = f'-12.0 * (1.0 - math.cos({leg}))'
+    A['walk'] = loop({
+        'root': {'rotation': [0, f'3.5 * {c} * {m}', f'1.8 * {s} * {m}'],
+                 'position': [f'-0.4 * {s} * {m}', drop, 0]},
+        'body': {'rotation': [f'2.0 * {m} + 0.8 * {breath} * {calm}', f'-8.0 * {c} * {m}', f'-1.6 * {s} * {m}']},
+        'head': {'rotation': [f'-2.0 * {m}', f'4.5 * {c} * {m}', 0]},
+        'rightArm': {'rotation': [f'-28.0 * {lag} * {m} + 3.0', 0, f'4.0 + 2.5 * {m} + 1.6 * {breath} * {calm}']},
+        'leftArm': {'rotation': [f'28.0 * {lag} * {m} + 3.0', 0, f'-4.0 - 2.5 * {m} - 1.6 * {breath} * {calm}']},
+        'rightLeg': {'rotation': [leg, 0, 1.5]},
+        'leftLeg': {'rotation': [f'-{leg}', 0, -1.5]},
+    })
+
+    # ---- run: low and forward, long strides, a twist through the shoulders; flat out, the arms sweep back
+    flat = f'(math.clamp(({GS} - 8.5) * 0.3, 0.0, 1.0) * {m})'
+    lean = f'((20.0 + 9.0 * {flat}) * {m})'
+    leg = f'(58.0 * {c} * {m})'
+    # half of the height the open legs lose: the other half is the moment both feet leave the ground
+    drop = f'-7.0 * (1.0 - math.cos({leg}))'
+    t = f'({lean})'
+    A['run'] = loop({
+        'root': {'rotation': [t, f'5.0 * {c} * {m}', f'{BANK} * 0.45 * {m}'],
+                 'position': [0, f'{HIP} * (1.0 - math.cos({t})) + {drop}', f'{HIP} * math.sin({t})']},
+        'body': {'rotation': [f'4.0 * {m}', f'-13.0 * {c} * {m}', 0]},
+        'head': {'rotation': [f'-{lean} * 0.85', f'8.0 * {c} * {m}', 0]},
+        'rightArm': {'rotation': [f'-58.0 * {lag} * {m} * (1.0 - 0.72 * {flat}) + 46.0 * {flat} - 8.0 * {m}', 0,
+                                  f'9.0 * {m} + 12.0 * {flat}']},
+        'leftArm': {'rotation': [f'58.0 * {lag} * {m} * (1.0 - 0.72 * {flat}) + 46.0 * {flat} - 8.0 * {m}', 0,
+                                 f'-9.0 * {m} - 12.0 * {flat}']},
+        'rightLeg': {'rotation': [f'{leg} - {lean} * 1.1', 0, 1.5]},
+        'leftLeg': {'rotation': [f'-{leg} - {lean} * 1.1', 0, -1.5]},
+    })
+
+    # ---- jumps: the pose follows the arc (rising, hanging, coming down), so it fits any jump height
+    up = f'math.clamp({VS} * 0.15, 0.0, 1.0)'
+    dn = f'math.clamp(-{VS} * 0.13, 0.0, 1.0)'
+    hang = f'(1.0 - {up} - {dn})'
+    jump = {
+        'root': body_turn(f'8.0 * {up} - 4.0 * {hang} + 10.0 * {dn}'),
+        'rightArm': {'rotation': rot(f'-158.0 * {up} - 62.0 * {hang} - 20.0 * {dn}', 0, f'10.0 * {up} + 38.0 * {hang} + 64.0 * {dn}')},
+        'leftArm': {'rotation': rot(f'36.0 * {up} - 30.0 * {hang} - 20.0 * {dn}', 0, f'-22.0 * {up} - 48.0 * {hang} - 64.0 * {dn}')},
+        'body': {'rotation': rot(f'-4.0 * {up} + 8.0 * {hang}', f'-10.0 * {up}', 0)},
+        'rightLeg': {'rotation': rot(f'-64.0 * {up} - 58.0 * {hang} - 22.0 * {dn}', 0, f'4.0 + 6.0 * {hang}')},
+        'leftLeg': {'rotation': rot(f'24.0 * {up} - 26.0 * {hang} + 6.0 * {dn}', 0, f'-4.0 - 6.0 * {hang}')},
+        'head': {'rotation': rot(f'-14.0 * {up} + 10.0 * {dn}', 0, 0)},
+    }
+    A['jump_r'] = pose(jump)
+    A['jump_l'] = pose(mirror(jump))
+    # a running leap: one leg thrown forward, the other trailing, then both reach for the ground
+    leap = {
+        'root': body_bank(f'20.0 * {up} + 12.0 * {hang} + 4.0 * {dn}', f'{BANK} * 0.5'),
+        'rightArm': {'rotation': rot(f'54.0 * {up} + 46.0 * {hang} - 10.0 * {dn}', 0, f'16.0 * {up} + 24.0 * {hang} + 58.0 * {dn}')},
+        'leftArm': {'rotation': rot(f'-128.0 * {up} - 96.0 * {hang} - 30.0 * {dn}', 0, f'-8.0 * {up} - 14.0 * {hang} - 58.0 * {dn}')},
+        'body': {'rotation': rot(4, f'14.0 * {up} + 12.0 * {hang}', 0)},
+        'rightLeg': {'rotation': rot(f'-98.0 * {up} - 86.0 * {hang} - 34.0 * {dn}', 0, 3)},
+        'leftLeg': {'rotation': rot(f'34.0 * {up} + 36.0 * {hang} - 8.0 * {dn}', 0, -3)},
+        'head': {'rotation': rot(f'-16.0 * {up} - 10.0 * {hang}', 0, 0)},
+    }
+    A['leap_r'] = pose(leap)
+    A['leap_l'] = pose(mirror(leap))
+
+
 def build():
     A = {}
 
@@ -406,6 +503,12 @@ def build():
         st.pop(leg, None)
     A['stance'] = {'loop': True, 'animation_length': 600, 'bones': st}
 
+    locomotion(A)
+    # the guard keeps the same legs as the walk, so stepping in and out of it never breaks the stride
+    for bone in ('rightLeg', 'leftLeg'):
+        A['stance']['bones'][bone] = A['walk']['bones'][bone]
+    A['stance']['bones']['root'] = A['walk']['bones']['root']
+
     # focus heal: hands pull in to the chest, then a deep breath with the chest out and arms open
     a = env(0.12, 0.45, 0.6)
     b = f'({FP} * math.clamp((q.anim_time - 0.45) / 0.25, 0.0, 1.0) * math.clamp((1.3 - q.anim_time) / 0.4, 0.0, 1.0))'
@@ -470,7 +573,7 @@ def build():
 
 
 POSES = ['swing_r', 'swing_l', 'reach_r', 'reach_l', 'dive', 'release_front', 'release_back', 'release_spin', 'release_side', 'fall', 'glide',
-         'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll', 'stance']
+         'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll', 'stance', 'walk', 'run', 'jump_r', 'jump_l', 'leap_r', 'leap_l']
 ACTS = ['thwip_r', 'thwip_l', 'thwip_both', 'jab', 'hook', 'kick', 'uppercut', 'spin_kick', 'slam', 'web_strike',
         'yank', 'dodge_l', 'dodge_r', 'dodge_back', 'dodge_roll', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop',
         'breathe', 'roar']

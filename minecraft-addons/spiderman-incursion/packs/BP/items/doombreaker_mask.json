@@ -1,0 +1,47 @@
+{
+  "format_version": "1.21.60",
+  "minecraft:item": {
+    "description": {
+      "identifier": "spidey:doombreaker_mask",
+      "menu_category": {
+        "category": "equipment",
+        "group": "minecraft:itemGroup.name.helmet"
+      }
+    },
+    "components": {
+      "minecraft:icon": "spidey_doombreaker_mask",
+      "minecraft:display_name": {
+        "value": "Doombreaker Suit Mask"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:wearable": {
+        "slot": "slot.armor.head",
+        "protection": 4
+      },
+      "minecraft:durability": {
+        "max_durability": 2200
+      },
+      "minecraft:enchantable": {
+        "slot": "armor_head",
+        "value": 15
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "spidey:web_fluid"
+            ],
+            "repair_amount": 550
+          }
+        ]
+      },
+      "minecraft:rarity": "epic",
+      "minecraft:tags": {
+        "tags": [
+          "spidey:suit",
+          "spidey:suit_doombreaker"
+        ]
+      }
+    }
+  }
+}

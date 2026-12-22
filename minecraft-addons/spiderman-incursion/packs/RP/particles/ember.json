@@ -5,7 +5,7 @@
       "identifier": "spidey:ember",
       "basic_render_parameters": {
         "material": "particles_add",
-        "texture": "textures/spidey/particles"
+        "texture": "textures/spidey/fx"
       }
     },
     "components": {
@@ -46,15 +46,15 @@
         ],
         "facing_camera_mode": "rotate_xyz",
         "uv": {
-          "texture_width": 64,
-          "texture_height": 64,
+          "texture_width": 512,
+          "texture_height": 512,
           "uv": [
-            24,
+            192,
             0
           ],
           "uv_size": [
-            8,
-            8
+            64,
+            64
           ]
         }
       },

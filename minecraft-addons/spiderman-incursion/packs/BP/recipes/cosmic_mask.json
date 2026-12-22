@@ -1,0 +1,32 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "spidey:cosmic_mask"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "spidey:multiverse_mask"
+      },
+      {
+        "item": "spidey:cosmic_shard"
+      },
+      {
+        "item": "spidey:cosmic_shard"
+      },
+      {
+        "item": "spidey:echo_fragment"
+      }
+    ],
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:cosmic_mask",
+      "count": 1
+    }
+  }
+}

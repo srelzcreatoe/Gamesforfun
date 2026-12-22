@@ -1,6 +1,7 @@
 // Preview renderer: loads the add-on's real models + textures and renders
 // scenes for screenshots / videos. Driven by preview/capture.mjs.
 import * as THREE from 'three';
+import { Fx } from './fx.js';
 import { buildModel, loadTexture, fetchJSON, poseBone } from './bedrock.js';
 import { buildCity } from './city.js';
 import { generateSite, siteInfo } from '../../src/structgen.ts';
@@ -68,7 +69,7 @@ function webLine(a, b, width = 0.035) {
 }
 
 async function particles(scene, count, box, cell, color, size, seed = 3) {
-  const atlas = await tex('textures/spidey/particles.png');
+  const atlas = await tex('textures/spidey/fx.png');
   const t = atlas.tex.clone();
   t.needsUpdate = true;
   t.repeat.set(1 / 8, 1 / 8);
@@ -1254,6 +1255,35 @@ SCENES.henchmen = async () => {
 
 
 // A studio lineup of anything in the pack, posed with its real animations.
+// one or more particle effects on a floor: ?fx=shockwave,impact_flash&at=0.15 (played once at t = 0)
+SCENES.fx = async () => {
+  const qs = new URLSearchParams(location.search);
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#223049', '#50607c', false);
+  const cam = new THREE.PerspectiveCamera(45, W / H, 0.1, 200);
+  const ids = (qs.get('fx') || 'shockwave').split(',');
+  const fx = new Fx(scene);
+  await fx.preload(ids.map((i) => 'spidey:' + i));
+  const gap = Number(qs.get('gap') || 7);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), new THREE.MeshBasicMaterial({ color: 0x3f4b5e }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  const grid = new THREE.GridHelper(60, 60, 0x55637a, 0x4a576c);
+  grid.position.y = 0.01;
+  scene.add(grid);
+  const y = Number(qs.get('fy') || 0);
+  ids.forEach((id, k) => {
+    const x = (k - (ids.length - 1) / 2) * gap;
+    label(id, (0.5 + (k - (ids.length - 1) / 2) / ids.length) * W, H - 34, 17);
+    fx.play('spidey:' + id, new THREE.Vector3(-x, y, 0), { vars: { 'd.x': 1, 'd.y': 0, 'd.z': 0 } });
+  });
+  await new Promise((r) => setTimeout(r, 400));
+  const dist = Number(qs.get('dist') || 12);
+  cam.position.set(0, dist * 0.42, -dist);
+  cam.lookAt(0, 0.8, 0);
+  return (t) => { fx.update(t, cam); renderer.render(scene, cam); };
+};
+
 // ?list=suit:classic,mob:doom&names=A,B&yaw=&dist=&ly=&y=&gap=&anim=<mob anims, comma+>&back=1&turn=1&bg=dark|warm|cold&title=
 const MOB_SPEC = {
   wolverine: { anims: ['humanoid.idle', 'humanoid.stance'] }, deadpool: { anims: ['humanoid.idle', 'humanoid.stance', 'deadpool.sheathed'] },
@@ -1299,7 +1329,7 @@ SCENES.lineup = async () => {
       e.m.root.scale.setScalar((spec.scale || 1) / 16);
       e.root = e.m.root; e.top = Number(qs.get('top') || spec.top || 2.15 * (spec.scale || 1));
     }
-    e.root.rotation.y = (e.kind === 'suit' ? 0 : 0) + Math.PI * (back ? 1 : 0) - x * 0.09;
+    e.root.rotation.y = Number(qs.get('face') || 0) + Math.PI * (back ? 1 : 0) - x * 0.09;
     e.base = e.root.rotation.y;
     scene.add(e.root);
     list.push(e);
@@ -1314,9 +1344,11 @@ SCENES.lineup = async () => {
     cam.updateMatrixWorld();
     list.forEach((e, k) => {
       if (qs.get('turn') === '1') e.root.rotation.y = e.base + t * 0.8;
-      const q = { life_time: t + k, anim_time: t, modified_distance_moved: Number(qs.get('walk') || 0) * t * 4, modified_move_speed: Number(qs.get('walk') || 0),
-        vertical_speed: Number(qs.get('vs') || 0), ground_speed: Number(qs.get('gs') || 0), yaw_speed: Number(qs.get('ys') || 0) };
-      if (e.kind === 'suit') e.h.pose([[vanillaBase(t + k, 0), t], ...(extra.length ? extra : ['player.stance']).map((n) => [A[n], A[n]?.length ? t % A[n].length : t])], q);
+      const vs = (qs.get('vs') || '0').split(',').map(Number);
+      // ph: how far apart (in steps) the characters are, so one picture shows the whole cycle
+      const q = { life_time: t + k, anim_time: t, modified_distance_moved: Number(qs.get('walk') || 0) * t * 20 + k * Number(qs.get('ph') || 0) * 9.4315, modified_move_speed: Number(qs.get('walk') || 0),
+        vertical_speed: vs[k % vs.length], ground_speed: Number(qs.get('gs') || 0), yaw_speed: Number(qs.get('ys') || 0) };
+      if (e.kind === 'suit') e.h.pose([[vanillaBase(t + k, 0), t], [VANILLA_WALK, t], ...(extra.length ? extra : ['player.stance']).map((n) => [A[n], A[n]?.length ? t % A[n].length : t])], q);
       else mobPoseScaled(e.m, [...e.spec.anims.filter((n) => !(extra.length && n === 'humanoid.stance')), ...extra].map((n) => [A[n], A[n]?.length ? (t + k * 0.2) % A[n].length : t]), q);
       const v = new THREE.Vector3(e.root.position.x, e.top + (e.spec?.y || 0), e.root.position.z).project(cam);
       labels[k].style.left = ((v.x + 1) / 2 * W) + 'px';
@@ -1325,6 +1357,11 @@ SCENES.lineup = async () => {
     renderer.render(scene, cam);
   };
 };
+
+// the game's own walk cycle (move.arms / move.legs), which the add-on's poses cancel
+const VANILLA_WALK = { loop: true, length: 0, bones: {
+  leftArm: { rotation: [(Q, V) => V.tcos0, () => 0, () => 0] }, rightArm: { rotation: [(Q, V) => -V.tcos0, () => 0, () => 0] },
+  leftLeg: { rotation: [(Q, V) => V.tcos0 * -1.4, () => 0, () => 0] }, rightLeg: { rotation: [(Q, V) => V.tcos0 * 1.4, () => 0, () => 0] } } };
 
 // Saga 5: the five villains and the two allied Spider-Men, posed with their real animations
 function mobPoseScaled(m, list, queries) {

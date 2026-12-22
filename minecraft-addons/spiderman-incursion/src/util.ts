@@ -1,4 +1,5 @@
-import { Dimension, Entity, ItemStack, Player, system, Vector3, world } from '@minecraft/server';
+import { Dimension, Entity, ItemStack, MolangVariableMap, Player, system, Vector3, world } from '@minecraft/server';
+import { GROUND_LAYERS, LAYERS } from './fx';
 
 export const V = {
   add: (a: Vector3, b: Vector3): Vector3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
@@ -59,6 +60,26 @@ export function valid(e: Entity | undefined): e is Entity {
 export function particle(dim: Dimension, id: string, loc: Vector3) {
   try {
     dim.spawnParticle(id, loc);
+    const more = LAYERS[id];
+    if (!more) return;
+    // cracks, dust and chips need ground under the hit
+    const ground = more.some((m) => GROUND_LAYERS.has(m)) && !!dim.getBlock({ x: loc.x, y: loc.y - 0.7, z: loc.z })?.isValid &&
+      !dim.getBlock({ x: loc.x, y: loc.y - 0.7, z: loc.z })?.isAir;
+    for (const extra of more) if (ground || !GROUND_LAYERS.has(extra)) dim.spawnParticle(extra, loc);
+  } catch {
+    /* chunk not loaded */
+  }
+}
+
+/** A particle with numbers or directions handed to it (v.name in the effect). */
+export function particleVars(dim: Dimension, id: string, loc: Vector3, vars: Record<string, number | Vector3>) {
+  try {
+    const m = new MolangVariableMap();
+    for (const [k, v] of Object.entries(vars)) {
+      if (typeof v === 'number') m.setFloat('variable.' + k, v);
+      else m.setVector3('variable.' + k, v);
+    }
+    dim.spawnParticle(id, loc, m);
   } catch {
     /* chunk not loaded */
   }

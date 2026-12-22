@@ -216,6 +216,7 @@ export function onMeleeHit(p: Player, target: Entity, o: HitOptions = {}) {
   } else if (move === 'spin_kick') {
     knock(target, dir, 1.0 * kbScale, 0.3);
     deal(1.3);
+    particle(p.dimension, 'spidey:fx_slash_white', hitAt);
     particle(p.dimension, 'spidey:impact_flash', hitAt);
     particle(p.dimension, spark, hitAt);
     sound(p.dimension, 'spidey.kick_hit', hitAt, 1, 0.85);

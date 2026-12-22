@@ -158,7 +158,7 @@
         ]
       },
       "minecraft:loot": {
-        "table": "loot_tables/spidey/villain.json"
+        "table": "loot_tables/spidey/doom.json"
       },
       "minecraft:boss": {
         "should_darken_sky": false,

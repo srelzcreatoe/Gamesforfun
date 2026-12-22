@@ -39,6 +39,7 @@ function defaults() {
       hud: true,
       cinematics: true,
       tricks: true,
+      moves: true,
       crimes: true,
       sidebar: true,
       landmarks: true
@@ -149,7 +150,28 @@ function wsave() {
 import { EquipmentSlot, ItemStack as ItemStack2 } from "@minecraft/server";
 
 // src/util.ts
-import { ItemStack, system as system2, world as world2 } from "@minecraft/server";
+import { ItemStack, MolangVariableMap, system as system2, world as world2 } from "@minecraft/server";
+
+// src/fx.ts
+var LAYERS = {
+  "spidey:impact_flash": ["spidey:fx_hit_ring"],
+  "spidey:hit_spark": ["spidey:fx_star"],
+  "spidey:hit_spark_dark": ["spidey:fx_goo_flash"],
+  "spidey:shockwave": ["spidey:fx_dust_ring", "spidey:fx_chips", "spidey:fx_crack"],
+  "spidey:shockwave_dark": ["spidey:fx_ring_violet", "spidey:fx_goo_chunks"],
+  "spidey:claw_slash": ["spidey:fx_metal"],
+  "spidey:katana_slash": ["spidey:fx_metal"],
+  "spidey:web_burst": ["spidey:fx_web_net"],
+  "spidey:web_splat": ["spidey:fx_splat_big"],
+  "spidey:electric": ["spidey:fx_bolt2"],
+  "spidey:pumpkin_flash": ["spidey:fx_boom_flash", "spidey:fx_fireball"],
+  "spidey:cosmic_nova": ["spidey:fx_ring_cosmic", "spidey:cosmic_spark"],
+  // a full explosion (not a particle of its own: the first layer is what plays)
+  "spidey:fx_fireball": ["spidey:fx_boom_flash", "spidey:fx_embers"]
+};
+var GROUND_LAYERS = /* @__PURE__ */ new Set(["spidey:fx_dust_ring", "spidey:fx_chips", "spidey:fx_crack"]);
+
+// src/util.ts
 var V = {
   add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
   sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }),
@@ -203,6 +225,21 @@ function valid(e) {
 function particle(dim, id, loc) {
   try {
     dim.spawnParticle(id, loc);
+    const more = LAYERS[id];
+    if (!more) return;
+    const ground = more.some((m) => GROUND_LAYERS.has(m)) && !!dim.getBlock({ x: loc.x, y: loc.y - 0.7, z: loc.z })?.isValid && !dim.getBlock({ x: loc.x, y: loc.y - 0.7, z: loc.z })?.isAir;
+    for (const extra of more) if (ground || !GROUND_LAYERS.has(extra)) dim.spawnParticle(extra, loc);
+  } catch {
+  }
+}
+function particleVars(dim, id, loc, vars) {
+  try {
+    const m = new MolangVariableMap();
+    for (const [k, v] of Object.entries(vars)) {
+      if (typeof v === "number") m.setFloat("variable." + k, v);
+      else m.setVector3("variable." + k, v);
+    }
+    dim.spawnParticle(id, loc, m);
   } catch {
   }
 }
@@ -429,6 +466,49 @@ var SUITS = [
     resist: 1,
     swing: 1.3,
     dodge: 0.7
+  },
+  {
+    id: "doombreaker",
+    name: "Doombreaker Suit",
+    color: "\xA72",
+    blurb: "A spider wearing the tyrant's own armour: Latverian steel over green weave, bolted together out of broken Doombots. Blasts wash over it.",
+    perks: [
+      "Strength II",
+      "Resistance II",
+      "Speed II",
+      "Jump Boost II",
+      "Fire resistance",
+      "Half damage from explosions",
+      "+20% swing speed"
+    ],
+    speed: 1,
+    jump: 1,
+    strength: 1,
+    resist: 1,
+    swing: 1.2,
+    dodge: 0.6
+  },
+  {
+    id: "cosmic",
+    name: "Cosmic Suit",
+    color: "\xA7b",
+    blurb: "Woven by the Loom out of the light between universes. It remembers every world that was saved.",
+    perks: [
+      "Strength III",
+      "Resistance II",
+      "Speed II",
+      "Jump Boost III",
+      "Regeneration",
+      "Night vision",
+      "+35% swing speed",
+      "Best dodge"
+    ],
+    speed: 1,
+    jump: 2,
+    strength: 2,
+    resist: 1,
+    swing: 1.35,
+    dodge: 0.8
   }
 ];
 var SUIT_BY_ID = Object.fromEntries(SUITS.map((s) => [s.id, s]));
@@ -439,7 +519,7 @@ function suitPieceId(suit, k) {
 }
 function suitOfItem(typeId) {
   if (!typeId?.startsWith("spidey:")) return void 0;
-  const m = /^spidey:(homemade|classic|bnd|black|multiverse|amazing|antivenom|integrated)_(mask|chest|legs|boots)$/.exec(typeId);
+  const m = /^spidey:(homemade|classic|bnd|black|multiverse|amazing|antivenom|integrated|doombreaker|cosmic)_(mask|chest|legs|boots)$/.exec(typeId);
   return m ? m[1] : void 0;
 }
 function symActive(p, d) {
@@ -1226,6 +1306,10 @@ function pose(p, name, stop = AIR_STOP, blendOut = 0.25) {
     stopExpression: stop
   }));
 }
+var MOVES = /* @__PURE__ */ new Set(["walk", "run", "jump_r", "jump_l", "leap_r", "leap_l"]);
+function isMove(name) {
+  return !!name && MOVES.has(name);
+}
 function repose(p, name, stop = AIR_STOP, blendOut = 0.25) {
   current.delete(p.id);
   pose(p, name, stop, blendOut);
@@ -1445,6 +1529,8 @@ function state(p) {
       counterUntil: 0,
       chain: 0,
       windAt: 0,
+      gait: -5,
+      lead: "r",
       threats: [],
       threatUntil: 0
     };
@@ -2886,6 +2972,7 @@ function filterHurt(p, cause, amount, attacker) {
   }
   let cut = damageReduction(d, sym);
   if (hasMod(d, "shock") && (cause === "projectile" || cause.includes("xplosion"))) cut = Math.min(0.85, cut + 0.4);
+  if (cause.includes("xplosion") && worn(p).full === "doombreaker") cut = Math.min(0.9, cut + (1 - cut) * 0.5);
   return amount * (1 - cut);
 }
 function tickLanding(p, s, d) {
@@ -2940,7 +3027,7 @@ function tickSpeedFx(p, s) {
     const r = rand(1, 2);
     const off = V.add(V.mul(right, Math.cos(ang) * r), V.mul(upv, Math.sin(ang) * r * 0.75));
     const a = V.add(head2, V.add(off, V.mul(dir, rand(1.5, 3.5))));
-    line(p.dimension, "spidey:wind_dot", a, V.add(a, V.mul(dir, -(1.2 + speed * 0.7))), 0.2, 12);
+    particleVars(p.dimension, "spidey:wind", a, { d: V.mul(dir, -1), speed: 6 + speed * 8 });
   }
   const now3 = system6.currentTick;
   if (now3 >= s.windAt) {
@@ -2952,7 +3039,35 @@ function moveInfo(p) {
   const s = state(p);
   return { speed: Math.round(V.len(s.lastVel) * 20), chain: s.chain };
 }
-function updatePose(p, s) {
+var MOVE_STOP = "q.is_in_water || q.is_riding || q.is_gliding || q.is_sleeping";
+function canMove(p, d) {
+  return d.settings.moves && !p.isInWater && !p.isSwimming && !p.isGliding && !p.isSleeping && !p.isFlying && !p.isClimbing && !safe(() => p.getComponent("minecraft:riding")?.entityRidingOn);
+}
+function updateGait(p, s, d) {
+  const name = poseName(p);
+  if (!canMove(p, d)) {
+    if (name) clearPose(p);
+    return;
+  }
+  s.gait = p.isSprinting ? Math.min(5, Math.max(0, s.gait) + 1) : Math.max(-5, Math.min(0, s.gait) - 1);
+  let want = isMove(name) && (name === "run" || name === "walk") ? name : p.isSprinting ? "run" : "walk";
+  if (s.gait >= 2) want = "run";
+  else if (s.gait <= -4) want = "walk";
+  if (name !== want) pose(p, want, MOVE_STOP, 0.2);
+  else if (poseAge(p) > 300 && Math.hypot(s.lastVel.x, s.lastVel.z) < 0.01) repose(p, want, MOVE_STOP, 0.2);
+}
+function updateJump(p, s, d) {
+  const name = poseName(p);
+  const landing = name?.startsWith("land_") && poseAge(p) > 8;
+  if (name && name !== "walk" && name !== "run" && name !== "stance" && !landing) return;
+  if (s.airborne > 6 || s.lastVel.y < 0.2 || !canMove(p, d)) return;
+  const fast = p.isSprinting && Math.hypot(s.lastVel.x, s.lastVel.z) > 0.18;
+  if (s.lead === "r") pose(p, fast ? "leap_r" : "jump_r", AIR_ONLY, 0.2);
+  else pose(p, fast ? "leap_l" : "jump_l", AIR_ONLY, 0.2);
+  s.lead = s.lead === "r" ? "l" : "r";
+}
+var AIR_ONLY = "q.is_on_ground || q.is_in_water || q.is_riding || q.is_gliding";
+function updatePose(p, s, d) {
   if (s.swing || s.zip) return;
   if (s.glide) {
     pose(p, "glide");
@@ -2971,7 +3086,8 @@ function updatePose(p, s) {
       return;
     }
     const vy = s.lastVel.y;
-    if (s.airborne > 8 && vy < -0.45 && name !== "fall") pose(p, "fall");
+    if (s.airborne > 8 && vy < -0.45 && name !== "fall" && !p.isFlying && !p.isGliding) pose(p, "fall");
+    else updateJump(p, s, d);
     return;
   }
   if (name?.startsWith("land_")) {
@@ -2982,10 +3098,7 @@ function updatePose(p, s) {
     if (name !== "stance") pose(p, "stance", "!q.is_on_ground || q.is_in_water", 0.3);
     return;
   }
-  if (name) {
-    clearPose(p);
-    landed(p);
-  }
+  updateGait(p, s, d);
 }
 function wantsStance(p, s) {
   if (system6.currentTick % 10 !== 0) return poseName(p) === "stance";
@@ -3000,7 +3113,10 @@ function tickPowers(p) {
   else if (s.zip) tickZip(p, s, d);
   else if (s.flight) tickFlight(p, s);
   if (!s.swing && !s.zip && ropes.has(p.id)) clearRope(p);
-  if (!d.powers) return;
+  if (!d.powers) {
+    if (isMove(poseName(p))) clearPose(p);
+    return;
+  }
   if (s.chainAt && system6.currentTick >= s.chainAt) {
     s.chainAt = 0;
     const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
@@ -3011,7 +3127,7 @@ function tickPowers(p) {
   if (s.glide) tickGlide(p, s, d);
   tickLanding(p, s, d);
   tickSpeedFx(p, s);
-  updatePose(p, s);
+  updatePose(p, s, d);
   if (system6.currentTick % 4 === 0) tickSense(p, s, d);
   if (s.focus > 0 && system6.currentTick % 40 === 0) s.focus = Math.max(0, s.focus - 1);
 }
@@ -7748,6 +7864,7 @@ function onMeleeHit(p, target, o = {}) {
   } else if (move === "spin_kick") {
     knock2(target, dir, 1 * kbScale, 0.3);
     deal(1.3);
+    particle(p.dimension, "spidey:fx_slash_white", hitAt);
     particle(p.dimension, "spidey:impact_flash", hitAt);
     particle(p.dimension, spark, hitAt);
     sound(p.dimension, "spidey.kick_hit", hitAt, 1, 0.85);
@@ -9642,7 +9759,11 @@ function wantedEffects(d, full) {
   want.regeneration = Math.max(regenLevel(d, sym), sym ? 0 : -1);
   want.night_vision = d.powers && d.hormone >= 3 || full === "multiverse" || sym ? 0 : -1;
   if (full === "antivenom") want.regeneration = Math.max(want.regeneration ?? -1, 0);
-  if (full === "integrated") want.fire_resistance = 0;
+  if (full === "integrated" || full === "doombreaker") want.fire_resistance = 0;
+  if (full === "cosmic") {
+    want.regeneration = Math.max(want.regeneration ?? -1, 0);
+    want.night_vision = 0;
+  }
   for (const k of Object.keys(want)) if (want[k] < 0) delete want[k];
   return want;
 }
@@ -11107,8 +11228,9 @@ function airBlast(p, d) {
   return true;
 }
 var SYM_POWERS = [
-  { id: "lash", name: "Tendril Lash", cd: 24, desc: "Tendrils whip out of your back at every enemy in front of you." },
+  { id: "lash", name: "Tendril Lash", cd: 20, desc: "Keep pressing for a chain: whip, cross-cut, then a skewer that hits twice as hard." },
   { id: "yank", name: "Symbiote Yank", cd: 100, desc: "A tendril grabs an enemy, drags them to you and slams them." },
+  { id: "spikes", name: "Abyss Spikes", cd: 170, desc: "Black spikes tear up through the ground in a line ahead of you and throw enemies into the air." },
   { id: "explosion", name: "Symbiote Explosion", cd: 500, desc: "The symbiote bursts out in every direction and throws everything back." },
   { id: "rage", name: "Venom Rage", cd: 2400, desc: "20 seconds of fury: +50% damage, faster, tougher, healing, and tendrils that strike everyone close by." }
 ];
@@ -11142,6 +11264,7 @@ function useSymbiote(p) {
   let ok = false;
   if (pw.id === "lash") ok = tendrilLash(p, d);
   else if (pw.id === "yank") ok = symbioteYank(p, d);
+  else if (pw.id === "spikes") ok = abyssSpikes(p, d);
   else if (pw.id === "explosion") ok = symbioteExplosion(p, d);
   else if (pw.id === "rage") ok = venomRage(p, k);
   if (ok) {
@@ -11176,8 +11299,57 @@ function symHit(p, e, dmg, push2, lift) {
   const out = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
   if (push2 || lift) safe(() => e.applyKnockback({ x: out.x * push2, z: out.z * push2 }, lift));
 }
+function groundAt2(p, x, y, z) {
+  const hit = safe(() => p.dimension.getBlockFromRay({ x, y: y + 2.5, z }, { x: 0, y: -1, z: 0 }, { maxDistance: 7, includePassableBlocks: false }));
+  return hit ? hit.block.location.y + 1 : void 0;
+}
+function abyssSpikes(p, d) {
+  if (!p.isOnGround) {
+    setVelocity(p, { x: 0, y: -1.4, z: 0 });
+  }
+  act(p, "slam");
+  sound(p.dimension, "spidey.surge", p.location, 1.1, 1.2);
+  const look = p.getViewDirection();
+  const flat2 = V.norm({ x: look.x, y: 0, z: look.z });
+  const bonus = meleeBonus(d, true);
+  const hit = /* @__PURE__ */ new Set();
+  system19.runTimeout(() => {
+    if (!valid(p)) return;
+    let y = p.location.y;
+    const from = { ...p.location };
+    particle(p.dimension, "spidey:shockwave_dark", from);
+    cmd(p, "camerashake add @s 0.35 0.45 positional");
+    for (let i = 1; i <= 10; i++) {
+      system19.runTimeout(() => {
+        if (!valid(p)) return;
+        const at2 = V.add(from, V.mul(flat2, i * 1.35));
+        const g = groundAt2(p, at2.x, y, at2.z);
+        if (g === void 0) return;
+        y = g;
+        at2.y = g;
+        particle(p.dimension, "spidey:fx_spikes", at2);
+        particle(p.dimension, "spidey:fx_goo_chunks", at2);
+        if (i % 2) sound(p.dimension, "spidey.tendril", at2, 1, 0.55 + i * 0.05);
+        for (const e of hostilesNear(p, at2, 2)) {
+          if (hit.has(e.id)) continue;
+          hit.add(e.id);
+          symHit(p, e, 9 + bonus * 1.4, 0.35, 0.85);
+          effect(e, "slowness", 40, 2, false);
+          sound(e.dimension, "spidey.kick_hit", e.location, 0.9, 0.7);
+        }
+      }, i);
+    }
+    system19.runTimeout(() => valid(p) && addFocus(p, 4 + hit.size * 3), 12);
+  }, 6);
+  return true;
+}
+var lashChain = /* @__PURE__ */ new Map();
 function tendrilLash(p, d) {
-  act(p, "tendril_lash");
+  const c = lashChain.get(p.id);
+  const n = c && now2() - c.at < 45 ? (c.n + 1) % 3 : 0;
+  lashChain.set(p.id, { n, at: now2() });
+  if (n === 2) return skewer(p, d);
+  act(p, n ? "throw" : "tendril_lash");
   sound(p.dimension, "spidey.tendril", p.location, 1.2, rand(0.85, 1));
   sound(p.dimension, "spidey.whoosh", p.location, 0.8, 0.7);
   const look = p.getViewDirection();
@@ -11209,6 +11381,29 @@ function tendrilLash(p, d) {
   });
   cmd(p, "camerashake add @s 0.18 0.15 positional");
   addFocus(p, 4 + targets.length * 2);
+  return true;
+}
+function skewer(p, d) {
+  act(p, "yank");
+  const t = aimTarget(p, 11, 0.5);
+  const look = p.getViewDirection();
+  const tip = () => t && valid(t) ? center2(t) : V.add(bodyPoint(p, FROM_CHEST), V.mul(look, 7));
+  sound(p.dimension, "spidey.tendril", p.location, 1.4, 0.6);
+  sound(p.dimension, "spidey.symbiote", p.location, 0.8, 1.3);
+  for (const from of [FROM_BACK, FROM_CHEST, FROM_RHAND]) tendril(p, 9, tip, from, 3);
+  system19.runTimeout(() => {
+    if (!valid(p)) return;
+    const at2 = tip();
+    const dmg = 10 + meleeBonus(d, true) * 2;
+    particle(p.dimension, "spidey:hit_spark_dark", at2);
+    particle(p.dimension, "spidey:fx_dark_flash", at2);
+    particle(p.dimension, "spidey:fx_goo_chunks", at2);
+    sound(p.dimension, "spidey.heavy_impact", at2, 1.2, 0.85);
+    cmd(p, "camerashake add @s 0.28 0.2 positional");
+    if (t && valid(t)) symHit(p, t, dmg, 2.2, 0.5);
+    for (const e of hostilesNear(p, at2, 3)) if (e.id !== t?.id) symHit(p, e, dmg * 0.6, 1.6, 0.4);
+    addFocus(p, 10);
+  }, 3);
   return true;
 }
 function symbioteYank(p, d) {
@@ -11272,6 +11467,27 @@ function symbioteExplosion(p, d) {
       symHit(p, e, 12 + bonus * 2, 2.6, 0.9);
       effect(e, "weakness", 100, 1, false);
     }
+    particle(p.dimension, "spidey:fx_dark_flash", p.location);
+    const mid = { ...p.location };
+    const caught = new Set(foes.map((e) => e.id));
+    [3.2, 6].forEach((r, ring) => {
+      system19.runTimeout(() => {
+        if (!valid(p)) return;
+        const many = ring ? 14 : 9;
+        for (let i = 0; i < many; i++) {
+          const a = i / many * Math.PI * 2;
+          const x = mid.x + Math.cos(a) * r, z = mid.z + Math.sin(a) * r;
+          const g = groundAt2(p, x, mid.y, z);
+          if (g !== void 0) particle(p.dimension, "spidey:fx_spikes", { x, y: g, z });
+        }
+        sound(p.dimension, "spidey.tendril", mid, 1.2, 0.6 + ring * 0.15);
+        for (const e of hostilesNear(p, mid, r + 1.6)) {
+          if (caught.has(e.id)) continue;
+          caught.add(e.id);
+          symHit(p, e, 8 + bonus, 1.2, 0.8);
+        }
+      }, 3 + ring * 4);
+    });
     addXp(p, 4);
   }, 8);
   return true;
@@ -11331,7 +11547,9 @@ var SUIT_POWERS = {
   multiverse: { name: "Echo Strike", cd: 1400, desc: "Echoes from other universes strike every enemy around you three times." },
   amazing: { name: "Web Lattice", cd: 1100, desc: "A huge web net fires ahead of you: every enemy in front is pulled together and stuck." },
   antivenom: { name: "Purge", cd: 1300, desc: "A white shockwave: heals you, clears bad effects and burns enemies (triple damage to symbiotes)." },
-  integrated: { name: "Golden Overdrive", cd: 1500, desc: "12 seconds of golden tech: faster, harder hits, and a golden web shock around you." }
+  integrated: { name: "Golden Overdrive", cd: 1500, desc: "12 seconds of golden tech: faster, harder hits, and a golden web shock around you." },
+  doombreaker: { name: "Tyrant's Volley", cd: 1400, desc: "A force field goes up and green beams lash out at every enemy around you, three times over." },
+  cosmic: { name: "Supernova", cd: 1700, desc: "Gravity lets go of every enemy around you, holds them in the air, then a star goes off." }
 };
 function suitPowerKey(p) {
   const full = worn(p).full;
@@ -11486,6 +11704,51 @@ function useSuitPower(p) {
       }
       break;
     }
+    case "doombreaker": {
+      act(p, "surge");
+      effect(p, "resistance", 160, 2, false);
+      sound(p.dimension, "spidey.electric_hum", p.location, 1.2, 0.7);
+      for (let w = 0; w < 3; w++) {
+        system19.runTimeout(() => {
+          if (!valid(p)) return;
+          particle(p.dimension, "spidey:force_ring", p.location);
+          sound(p.dimension, "spidey.zap", p.location, 1, 0.7 + w * 0.15);
+          for (const e of hostilesNear(p, p.location, 14).slice(0, 8)) {
+            flashPlayerLine(p, 6, LINE_ZAP, () => valid(e) ? center2(e) : void 0, 2, FROM_CHEST);
+            particle(e.dimension, "spidey:force_burst", center2(e));
+            hurt2(p, e, 6 + bonus * 0.6, "\xA7a");
+            const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+            safe(() => e.applyKnockback({ x: to.x * 0.6, z: to.z * 0.6 }, 0.2));
+          }
+        }, 4 + w * 12);
+      }
+      break;
+    }
+    case "cosmic": {
+      act(p, "blossom");
+      sound(p.dimension, "spidey.rift", p.location, 1, 0.6);
+      sound(p.dimension, "spidey.echo", p.location, 1, 0.6);
+      particle(p.dimension, "spidey:cosmic_gather", c);
+      const held = hostilesNear(p, p.location, 13).slice(0, 14);
+      for (const e of held) effect(e, "levitation", 26, 2, false);
+      system19.runTimeout(() => {
+        if (!valid(p)) return;
+        particle(p.dimension, "spidey:cosmic_nova", V.add(p.location, { x: 0, y: 1.4, z: 0 }));
+        sound(p.dimension, "spidey.nova", p.location, 1.6, 1);
+        cmd(p, "camerashake add @s 0.6 0.5 positional");
+        const hp = safe(() => p.getComponent("minecraft:health"));
+        if (hp) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + 6)));
+        for (const e of held) {
+          if (!valid(e) || V.dist(e.location, p.location) > 20) continue;
+          safe(() => e.removeEffect("levitation"));
+          particle(e.dimension, "spidey:cosmic_spark", center2(e));
+          hurt2(p, e, 14 + bonus, "\xA7b");
+          const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+          safe(() => e.applyKnockback({ x: to.x * 1.8, z: to.z * 1.8 }, 0.4));
+        }
+      }, 26);
+      break;
+    }
     case "multiverse":
       for (let w = 0; w < 3; w++) {
         system19.runTimeout(() => {
@@ -11530,6 +11793,7 @@ function onKitDeath(id) {
   dropShield(k, false);
 }
 function dropKit(id) {
+  lashChain.delete(id);
   const k = kits.get(id);
   if (!k) return;
   clearDrones(k);
@@ -12104,6 +12368,10 @@ function suitHow(id) {
       return "Craft it with an Echo Cure and a Symbiote Sample." + fab;
     case "integrated":
       return "Saga 5 finale, or craft it with Goblin Tech." + fab;
+    case "doombreaker":
+      return "Saga 6 reward, or craft it with Latverian Alloy from Doombots." + fab;
+    case "cosmic":
+      return "Saga 7 reward, or craft it with Cosmic Shards from Battleworld." + fab;
     default:
       return "Saga 4 reward, or craft it." + fab;
   }
@@ -12115,7 +12383,9 @@ var FAB_COST = {
   amazing: 6,
   antivenom: 8,
   multiverse: 10,
-  integrated: 10
+  integrated: 10,
+  doombreaker: 14,
+  cosmic: 18
 };
 var TOKEN = "spidey:suit_token";
 function fabricate(p, id) {
@@ -12670,6 +12940,7 @@ var SETTINGS = [
   ["music", "Soundtrack", "Original score while swinging, in the city and in boss fights"],
   ["cinematics", "Cutscenes", "Camera scenes for the bite, meteor, symbiote and rift"],
   ["tricks", "Flips & tricks", "Flips and spins when you let go of a web"],
+  ["moves", "Spider moves", "Your own way of walking, running and jumping"],
   ["sense", "Spider-sense alerts", "Warnings + sound when danger is near"],
   ["skyAnchor", "Sky webs", "Swing even when no building is in reach"],
   ["cling", "Auto wall-cling", "Grab walls when you fall against them"],
@@ -12985,8 +13256,15 @@ world9.afterEvents.projectileHitBlock.subscribe((ev) => {
   if (type !== "spidey:web_ball") return;
   onWebBallHit(safe(() => ev.projectile.id) ?? "", ev.source, ev.dimension, void 0, ev.location);
 });
+function freshBody(p) {
+  const id = p.id;
+  dropPose(id);
+  for (const wait of [30, 80]) system23.runTimeout(() => valid(p) && p.isOnGround && dropPose(id), wait);
+}
+world9.afterEvents.playerDimensionChange.subscribe((ev) => freshBody(ev.player));
 world9.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
+  freshBody(p);
   restoreIfStuck(p);
   if (!inCity(p)) removeFog(p);
   const d = data(p);
@@ -13234,7 +13512,7 @@ function runDebug(cmd2, args, p, log) {
         "altered_spider_jar",
         ...ABILITY_ITEMS.map((i) => i.slice(7))
       ];
-      for (const s of ["homemade", "classic", "bnd", "black", "multiverse", "amazing", "antivenom", "integrated"]) for (const k of ["mask", "chest", "legs", "boots"]) ids.push(`${s}_${k}`);
+      for (const s of ["homemade", "classic", "bnd", "black", "multiverse", "amazing", "antivenom", "integrated", "doombreaker", "cosmic"]) for (const k of ["mask", "chest", "legs", "boots"]) ids.push(`${s}_${k}`);
       ids.push("suit_token", "cure_kit", "electro_core", "goblin_tech", "backpack");
       let ok = 0;
       for (const id of ids) {

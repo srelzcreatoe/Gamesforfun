@@ -5,12 +5,12 @@
       "identifier": "spidey:glitch",
       "basic_render_parameters": {
         "material": "particles_add",
-        "texture": "textures/spidey/particles"
+        "texture": "textures/spidey/fx"
       }
     },
     "components": {
       "minecraft:emitter_rate_instant": {
-        "num_particles": 12
+        "num_particles": 5
       },
       "minecraft:emitter_lifetime_once": {
         "active_time": 0.05
@@ -28,26 +28,26 @@
         ],
         "direction": "outwards"
       },
-      "minecraft:particle_initial_speed": 0.4,
+      "minecraft:particle_initial_speed": 0.3,
       "minecraft:particle_lifetime_expression": {
-        "max_lifetime": "math.random(0.15, 0.4)"
+        "max_lifetime": "math.random(0.06, 0.3)"
       },
       "minecraft:particle_appearance_billboard": {
         "size": [
-          "math.random(0.06, 0.2)",
-          "math.random(0.04, 0.1)"
+          "0.3 + v.particle_random_1 * 0.4",
+          "0.25 + v.particle_random_2 * 0.3"
         ],
         "facing_camera_mode": "rotate_xyz",
         "uv": {
-          "texture_width": 64,
-          "texture_height": 64,
+          "texture_width": 512,
+          "texture_height": 512,
           "uv": [
-            56,
+            448,
             0
           ],
           "uv_size": [
-            8,
-            8
+            64,
+            64
           ]
         }
       }

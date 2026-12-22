@@ -98,6 +98,30 @@
     "spidey_integrated_boots": {
       "textures": "textures/spidey/items/integrated_boots"
     },
+    "spidey_doombreaker_mask": {
+      "textures": "textures/spidey/items/doombreaker_mask"
+    },
+    "spidey_doombreaker_chest": {
+      "textures": "textures/spidey/items/doombreaker_chest"
+    },
+    "spidey_doombreaker_legs": {
+      "textures": "textures/spidey/items/doombreaker_legs"
+    },
+    "spidey_doombreaker_boots": {
+      "textures": "textures/spidey/items/doombreaker_boots"
+    },
+    "spidey_cosmic_mask": {
+      "textures": "textures/spidey/items/cosmic_mask"
+    },
+    "spidey_cosmic_chest": {
+      "textures": "textures/spidey/items/cosmic_chest"
+    },
+    "spidey_cosmic_legs": {
+      "textures": "textures/spidey/items/cosmic_legs"
+    },
+    "spidey_cosmic_boots": {
+      "textures": "textures/spidey/items/cosmic_boots"
+    },
     "spidey_web_shooter": {
       "textures": "textures/spidey/items/web_shooter"
     },
@@ -181,6 +205,21 @@
     },
     "spidey_goblin_tech": {
       "textures": "textures/spidey/items/goblin_tech"
+    },
+    "spidey_doom_alloy": {
+      "textures": "textures/spidey/items/doom_alloy"
+    },
+    "spidey_cosmic_shard": {
+      "textures": "textures/spidey/items/cosmic_shard"
+    },
+    "spidey_sigil_gamma": {
+      "textures": "textures/spidey/items/sigil_gamma"
+    },
+    "spidey_sigil_time": {
+      "textures": "textures/spidey/items/sigil_time"
+    },
+    "spidey_sigil_night": {
+      "textures": "textures/spidey/items/sigil_night"
     },
     "spidey_backpack": {
       "textures": "textures/spidey/items/backpack"

@@ -27,6 +27,13 @@ export function pose(p: Player, name: string, stop = AIR_STOP, blendOut = 0.25) 
   }));
 }
 
+/** Walking, running and jumping: poses that never get in the way of another one. */
+const MOVES = new Set(['walk', 'run', 'jump_r', 'jump_l', 'leap_r', 'leap_l']);
+
+export function isMove(name: string | undefined): boolean {
+  return !!name && MOVES.has(name);
+}
+
 /** Restart a pose even if it is already playing (e.g. a new flip). */
 export function repose(p: Player, name: string, stop = AIR_STOP, blendOut = 0.25) {
   current.delete(p.id);

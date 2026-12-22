@@ -5,13 +5,13 @@ import { progress } from './bus';
 import { hasMod, hasSkill } from './perks';
 import { aimLine, flashPlayerLine, FROM_LHAND_UP, FROM_RHAND, FROM_RHAND_UP, killLine, LINE_DARK, LINE_WEB, playerLine } from './lines';
 import { data, PData, save, wdata, wsave } from './data';
-import { act, clearPose, landed, pose, poseAge, poseName, repose } from './pose';
+import { act, clearPose, isMove, landed, pose, poseAge, poseName, repose } from './pose';
 import {
   addXp, autoDodge, damageReduction, knockScale, meleeBonus, rank, senseRange, swingBoost, webDamage, webRange,
 } from './stats';
 import { SUIT_BY_ID, symActive, worn } from './suits';
 import {
-  actionbar, clamp, cmd, effect, isSolid, line, particle, pick, psound, rand, safe, sound, V, valid, yawDir,
+  actionbar, clamp, cmd, effect, isSolid, line, particle, particleVars, pick, psound, rand, safe, sound, V, valid, yawDir,
 } from './util';
 
 
@@ -99,6 +99,8 @@ interface State {
   counterUntil: number; // a hit before this tick is a counter (after a perfect dodge)
   chain: number;      // webs swung in a row without touching the ground
   windAt: number;     // next tick the wind sound may play
+  gait: number;       // > 0 running, < 0 walking: counts ticks, so a one-tick change never flips the animation
+  lead: Hand;         // the leg that leads the next jump (they take turns)
   /** Enemies the last spider-sense pulse or alert found: the sidebar lists them for a few seconds. */
   threats: { name: string; dist: number; dir: string }[];
   threatUntil: number;
@@ -113,7 +115,7 @@ export function state(p: Player): State {
       crawl: false, wallRun: false, glide: false, slam: false, stance: false, lastUse: -10, pressTick: -10, holdMode: false,
       nextHand: 'r', senseCooldown: 0, lastAlert: -100, dodgeUntil: -1, invulnUntil: -1, fallSpeed: 0, airborne: 0,
       lastVel: V.zero(), focus: 0, bombReady: 0, blossomReady: 0, glideSound: 0, glideVel: V.zero(), holding: false, chainAt: 0, chainOrganic: false, markTick: 0, sneakSince: -1, pulseReady: 0,
-      lastSneakTap: -100, dashReady: 0, counterUntil: 0, chain: 0, windAt: 0, threats: [], threatUntil: 0,
+      lastSneakTap: -100, dashReady: 0, counterUntil: 0, chain: 0, windAt: 0, gait: -5, lead: 'r', threats: [], threatUntil: 0,
     };
     states.set(p.id, s);
   }
@@ -1747,6 +1749,7 @@ export function filterHurt(p: Player, cause: string, amount: number, attacker?: 
   // Durability (and the symbiote hardening on impact) take part of every hit
   let cut = damageReduction(d, sym);
   if (hasMod(d, 'shock') && (cause === 'projectile' || cause.includes('xplosion'))) cut = Math.min(0.85, cut + 0.4);
+  if (cause.includes('xplosion') && worn(p).full === 'doombreaker') cut = Math.min(0.9, cut + (1 - cut) * 0.5);
   return amount * (1 - cut);
 }
 
@@ -1808,7 +1811,7 @@ function tickSpeedFx(p: Player, s: State) {
     const r = rand(1.0, 2.0);
     const off = V.add(V.mul(right, Math.cos(ang) * r), V.mul(upv, Math.sin(ang) * r * 0.75));
     const a = V.add(head, V.add(off, V.mul(dir, rand(1.5, 3.5))));
-    line(p.dimension, 'spidey:wind_dot', a, V.add(a, V.mul(dir, -(1.2 + speed * 0.7))), 0.2, 12);
+    particleVars(p.dimension, 'spidey:wind', a, { d: V.mul(dir, -1), speed: 6 + speed * 8 });
   }
   const now = system.currentTick;
   if (now >= s.windAt) {
@@ -1823,7 +1826,46 @@ export function moveInfo(p: Player): { speed: number; chain: number } {
   return { speed: Math.round(V.len(s.lastVel) * 20), chain: s.chain };
 }
 
-function updatePose(p: Player, s: State) {
+// where the game has its own way of moving: swimming, riding, elytra, sleeping
+const MOVE_STOP = 'q.is_in_water || q.is_riding || q.is_gliding || q.is_sleeping';
+
+/** Can the spider's own walk, run and jump play right now? */
+function canMove(p: Player, d: PData): boolean {
+  return d.settings.moves && !p.isInWater && !p.isSwimming && !p.isGliding && !p.isSleeping && !p.isFlying && !p.isClimbing &&
+    !safe(() => p.getComponent('minecraft:riding')?.entityRidingOn);
+}
+
+/** On the ground: walk or run. The step cycle lives in the animation, so this only has to pick one. */
+function updateGait(p: Player, s: State, d: PData) {
+  const name = poseName(p);
+  if (!canMove(p, d)) {
+    if (name) clearPose(p);
+    return;
+  }
+  s.gait = p.isSprinting ? Math.min(5, Math.max(0, s.gait) + 1) : Math.max(-5, Math.min(0, s.gait) - 1);
+  let want = isMove(name) && (name === 'run' || name === 'walk') ? name : p.isSprinting ? 'run' : 'walk';
+  if (s.gait >= 2) want = 'run';
+  else if (s.gait <= -4) want = 'walk';
+  if (name !== want) pose(p, want, MOVE_STOP, 0.2);
+  // now and then, while standing still, send it again: players who just came near see it too
+  else if (poseAge(p) > 300 && Math.hypot(s.lastVel.x, s.lastVel.z) < 0.01) repose(p, want, MOVE_STOP, 0.2);
+}
+
+/** Leaving the ground with a jump: a leap when running, a hop with one knee up otherwise. */
+function updateJump(p: Player, s: State, d: PData) {
+  const name = poseName(p);
+  const landing = name?.startsWith('land_') && poseAge(p) > 8;
+  if (name && name !== 'walk' && name !== 'run' && name !== 'stance' && !landing) return;
+  if (s.airborne > 6 || s.lastVel.y < 0.2 || !canMove(p, d)) return;
+  const fast = p.isSprinting && Math.hypot(s.lastVel.x, s.lastVel.z) > 0.18;
+  if (s.lead === 'r') pose(p, fast ? 'leap_r' : 'jump_r', AIR_ONLY, 0.2);
+  else pose(p, fast ? 'leap_l' : 'jump_l', AIR_ONLY, 0.2);
+  s.lead = s.lead === 'r' ? 'l' : 'r';
+}
+
+const AIR_ONLY = 'q.is_on_ground || q.is_in_water || q.is_riding || q.is_gliding';
+
+function updatePose(p: Player, s: State, d: PData) {
   if (s.swing || s.zip) return;
   if (s.glide) {
     pose(p, 'glide');
@@ -1842,7 +1884,8 @@ function updatePose(p: Player, s: State) {
       return;
     }
     const vy = s.lastVel.y;
-    if (s.airborne > 8 && vy < -0.45 && name !== 'fall') pose(p, 'fall');
+    if (s.airborne > 8 && vy < -0.45 && name !== 'fall' && !p.isFlying && !p.isGliding) pose(p, 'fall');
+    else updateJump(p, s, d);
     return;
   }
   if (name?.startsWith('land_')) {
@@ -1853,10 +1896,7 @@ function updatePose(p: Player, s: State) {
     if (name !== 'stance') pose(p, 'stance', '!q.is_on_ground || q.is_in_water', 0.3);
     return;
   }
-  if (name) {
-    clearPose(p);
-    landed(p);
-  }
+  updateGait(p, s, d);
 }
 
 /** Fighting stance: holding Spider Strike with an enemy close by (checked twice a second). */
@@ -1874,7 +1914,10 @@ export function tickPowers(p: Player) {
   else if (s.zip) tickZip(p, s, d);
   else if (s.flight) tickFlight(p, s);
   if (!s.swing && !s.zip && ropes.has(p.id)) clearRope(p);
-  if (!d.powers) return;
+  if (!d.powers) {
+    if (isMove(poseName(p))) clearPose(p);
+    return;
+  }
   if (s.chainAt && system.currentTick >= s.chainAt) {
     s.chainAt = 0;
     const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
@@ -1885,7 +1928,7 @@ export function tickPowers(p: Player) {
   if (s.glide) tickGlide(p, s, d);
   tickLanding(p, s, d);
   tickSpeedFx(p, s);
-  updatePose(p, s);
+  updatePose(p, s, d);
   if (system.currentTick % 4 === 0) tickSense(p, s, d);
   if (s.focus > 0 && system.currentTick % 40 === 0) s.focus = Math.max(0, s.focus - 1);
 }

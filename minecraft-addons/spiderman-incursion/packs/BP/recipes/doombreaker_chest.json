@@ -1,0 +1,35 @@
+{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shapeless": {
+    "description": {
+      "identifier": "spidey:doombreaker_chest"
+    },
+    "tags": [
+      "crafting_table"
+    ],
+    "ingredients": [
+      {
+        "item": "spidey:bnd_chest"
+      },
+      {
+        "item": "spidey:doom_alloy"
+      },
+      {
+        "item": "spidey:doom_alloy"
+      },
+      {
+        "item": "spidey:doom_alloy"
+      },
+      {
+        "item": "minecraft:emerald"
+      }
+    ],
+    "unlock": {
+      "context": "AlwaysUnlocked"
+    },
+    "result": {
+      "item": "spidey:doombreaker_chest",
+      "count": 1
+    }
+  }
+}

@@ -1,7 +1,8 @@
 import { EquipmentSlot, ItemStack, Player } from '@minecraft/server';
 import { safe } from './util';
 
-export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse' | 'amazing' | 'antivenom' | 'integrated';
+export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse' | 'amazing' | 'antivenom' | 'integrated'
+  | 'doombreaker' | 'cosmic';
 
 export interface SuitDef {
   id: SuitId;
@@ -69,6 +70,21 @@ export const SUITS: SuitDef[] = [
     perks: ['Speed II', 'Strength II', 'Resistance II', 'Jump Boost III', 'Fire resistance', '+30% swing speed'],
     speed: 1, jump: 2, strength: 1, resist: 1, swing: 1.3, dodge: 0.7,
   },
+  {
+    id: 'doombreaker', name: 'Doombreaker Suit', color: '§2',
+    blurb: 'A spider wearing the tyrant\'s own armour: Latverian steel over green weave, bolted together out of ' +
+      'broken Doombots. Blasts wash over it.',
+    perks: ['Strength II', 'Resistance II', 'Speed II', 'Jump Boost II', 'Fire resistance', 'Half damage from explosions',
+      '+20% swing speed'],
+    speed: 1, jump: 1, strength: 1, resist: 1, swing: 1.2, dodge: 0.6,
+  },
+  {
+    id: 'cosmic', name: 'Cosmic Suit', color: '§b',
+    blurb: 'Woven by the Loom out of the light between universes. It remembers every world that was saved.',
+    perks: ['Strength III', 'Resistance II', 'Speed II', 'Jump Boost III', 'Regeneration', 'Night vision', '+35% swing speed',
+      'Best dodge'],
+    speed: 1, jump: 2, strength: 2, resist: 1, swing: 1.35, dodge: 0.8,
+  },
 ];
 
 export const SUIT_BY_ID: Record<string, SuitDef> = Object.fromEntries(SUITS.map((s) => [s.id, s]));
@@ -83,7 +99,7 @@ export function suitPieceId(suit: SuitId, k: number): string {
 /** Suit of a worn item, e.g. "spidey:bnd_chest" -> "bnd". */
 export function suitOfItem(typeId: string | undefined): SuitId | undefined {
   if (!typeId?.startsWith('spidey:')) return undefined;
-  const m = /^spidey:(homemade|classic|bnd|black|multiverse|amazing|antivenom|integrated)_(mask|chest|legs|boots)$/.exec(typeId);
+  const m = /^spidey:(homemade|classic|bnd|black|multiverse|amazing|antivenom|integrated|doombreaker|cosmic)_(mask|chest|legs|boots)$/.exec(typeId);
   return m ? (m[1] as SuitId) : undefined;
 }
 

@@ -344,8 +344,17 @@ world.afterEvents.projectileHitBlock.subscribe((ev) => {
 });
 
 // ------------------------------------------------------------------ players
+/** After (re)spawning or changing dimension the game may have dropped our animation: play it again. */
+function freshBody(p: Player) {
+  const id = p.id;
+  dropPose(id);
+  for (const wait of [30, 80]) system.runTimeout(() => valid(p) && p.isOnGround && dropPose(id), wait);
+}
+world.afterEvents.playerDimensionChange.subscribe((ev) => freshBody(ev.player));
+
 world.afterEvents.playerSpawn.subscribe((ev) => {
   const p = ev.player;
+  freshBody(p);
   restoreIfStuck(p);
   if (!inCity(p)) removeFog(p);
   const d = data(p);
@@ -582,7 +591,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       const ids = ['web_shooter', 'web_fluid', 'arachnid_hormone', 'hormone_suppressant',
         'spider_dna', 'wheat_cakes', 'symbiote_sample', 'adamantium_claws', 'katana', 'incursion_shard', 'echo_fragment',
         'altered_spider_jar', ...ABILITY_ITEMS.map((i) => i.slice(7))];
-      for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse', 'amazing', 'antivenom', 'integrated']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
+      for (const s of ['homemade', 'classic', 'bnd', 'black', 'multiverse', 'amazing', 'antivenom', 'integrated', 'doombreaker', 'cosmic']) for (const k of ['mask', 'chest', 'legs', 'boots']) ids.push(`${s}_${k}`);
       ids.push('suit_token', 'cure_kit', 'electro_core', 'goblin_tech', 'backpack');
       let ok = 0;
       for (const id of ids) {

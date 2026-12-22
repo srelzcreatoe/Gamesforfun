@@ -529,8 +529,9 @@ export interface SymPower {
 }
 
 export const SYM_POWERS: SymPower[] = [
-  { id: 'lash', name: 'Tendril Lash', cd: 24, desc: 'Tendrils whip out of your back at every enemy in front of you.' },
+  { id: 'lash', name: 'Tendril Lash', cd: 20, desc: 'Keep pressing for a chain: whip, cross-cut, then a skewer that hits twice as hard.' },
   { id: 'yank', name: 'Symbiote Yank', cd: 100, desc: 'A tendril grabs an enemy, drags them to you and slams them.' },
+  { id: 'spikes', name: 'Abyss Spikes', cd: 170, desc: 'Black spikes tear up through the ground in a line ahead of you and throw enemies into the air.' },
   { id: 'explosion', name: 'Symbiote Explosion', cd: 500, desc: 'The symbiote bursts out in every direction and throws everything back.' },
   { id: 'rage', name: 'Venom Rage', cd: 2400, desc: '20 seconds of fury: +50% damage, faster, tougher, healing, and tendrils that strike everyone close by.' },
 ];
@@ -566,6 +567,7 @@ export function useSymbiote(p: Player) {
   let ok = false;
   if (pw.id === 'lash') ok = tendrilLash(p, d);
   else if (pw.id === 'yank') ok = symbioteYank(p, d);
+  else if (pw.id === 'spikes') ok = abyssSpikes(p, d);
   else if (pw.id === 'explosion') ok = symbioteExplosion(p, d);
   else if (pw.id === 'rage') ok = venomRage(p, k);
   if (ok) {
@@ -612,8 +614,64 @@ function symHit(p: Player, e: Entity, dmg: number, push: number, lift: number) {
   if (push || lift) safe(() => e.applyKnockback({ x: out.x * push, z: out.z * push }, lift));
 }
 
+/** Height of the ground at (x, z), looking a few blocks up and down from `y`. */
+function groundAt(p: Player, x: number, y: number, z: number): number | undefined {
+  const hit = safe(() => p.dimension.getBlockFromRay({ x, y: y + 2.5, z }, { x: 0, y: -1, z: 0 }, { maxDistance: 7, includePassableBlocks: false }));
+  return hit ? hit.block.location.y + 1 : undefined;
+}
+
+/** Spikes erupting from the ground, one step after the other, each enemy hit once. */
+function abyssSpikes(p: Player, d: PData): boolean {
+  if (!p.isOnGround) {
+    // from the air: dive first, the spikes start where you land
+    setVelocity(p, { x: 0, y: -1.4, z: 0 });
+  }
+  act(p, 'slam');
+  sound(p.dimension, 'spidey.surge', p.location, 1.1, 1.2);
+  const look = p.getViewDirection();
+  const flat = V.norm({ x: look.x, y: 0, z: look.z });
+  const bonus = meleeBonus(d, true);
+  const hit = new Set<string>();
+  system.runTimeout(() => {
+    if (!valid(p)) return;
+    let y = p.location.y;
+    const from = { ...p.location };
+    particle(p.dimension, 'spidey:shockwave_dark', from);
+    cmd(p, 'camerashake add @s 0.35 0.45 positional');
+    for (let i = 1; i <= 10; i++) {
+      system.runTimeout(() => {
+        if (!valid(p)) return;
+        const at = V.add(from, V.mul(flat, i * 1.35));
+        const g = groundAt(p, at.x, y, at.z);
+        if (g === undefined) return;
+        y = g;
+        at.y = g;
+        particle(p.dimension, 'spidey:fx_spikes', at);
+        particle(p.dimension, 'spidey:fx_goo_chunks', at);
+        if (i % 2) sound(p.dimension, 'spidey.tendril', at, 1, 0.55 + i * 0.05);
+        for (const e of hostilesNear(p, at, 2)) {
+          if (hit.has(e.id)) continue;
+          hit.add(e.id);
+          symHit(p, e, 9 + bonus * 1.4, 0.35, 0.85);
+          effect(e, 'slowness', 40, 2, false);
+          sound(e.dimension, 'spidey.kick_hit', e.location, 0.9, 0.7);
+        }
+      }, i);
+    }
+    system.runTimeout(() => valid(p) && addFocus(p, 4 + hit.size * 3), 12);
+  }, 6);
+  return true;
+}
+
+// ------ the lash chain
+const lashChain = new Map<string, { n: number; at: number }>();
+
 function tendrilLash(p: Player, d: PData): boolean {
-  act(p, 'tendril_lash');
+  const c = lashChain.get(p.id);
+  const n = c && now() - c.at < 45 ? (c.n + 1) % 3 : 0;
+  lashChain.set(p.id, { n, at: now() });
+  if (n === 2) return skewer(p, d);
+  act(p, n ? 'throw' : 'tendril_lash');
   sound(p.dimension, 'spidey.tendril', p.location, 1.2, rand(0.85, 1.0));
   sound(p.dimension, 'spidey.whoosh', p.location, 0.8, 0.7);
   const look = p.getViewDirection();
@@ -646,6 +704,31 @@ function tendrilLash(p: Player, d: PData): boolean {
   });
   cmd(p, 'camerashake add @s 0.18 0.15 positional');
   addFocus(p, 4 + targets.length * 2);
+  return true;
+}
+
+/** The end of the lash chain: every tendril at once into the enemy you look at, straight through to the ones behind. */
+function skewer(p: Player, d: PData): boolean {
+  act(p, 'yank');
+  const t = aimTarget(p, 11, 0.5);
+  const look = p.getViewDirection();
+  const tip = () => (t && valid(t) ? center(t) : V.add(bodyPoint(p, FROM_CHEST), V.mul(look, 7)));
+  sound(p.dimension, 'spidey.tendril', p.location, 1.4, 0.6);
+  sound(p.dimension, 'spidey.symbiote', p.location, 0.8, 1.3);
+  for (const from of [FROM_BACK, FROM_CHEST, FROM_RHAND]) tendril(p, 9, tip, from, 3);
+  system.runTimeout(() => {
+    if (!valid(p)) return;
+    const at = tip();
+    const dmg = 10 + meleeBonus(d, true) * 2;
+    particle(p.dimension, 'spidey:hit_spark_dark', at);
+    particle(p.dimension, 'spidey:fx_dark_flash', at);
+    particle(p.dimension, 'spidey:fx_goo_chunks', at);
+    sound(p.dimension, 'spidey.heavy_impact', at, 1.2, 0.85);
+    cmd(p, 'camerashake add @s 0.28 0.2 positional');
+    if (t && valid(t)) symHit(p, t, dmg, 2.2, 0.5);
+    for (const e of hostilesNear(p, at, 3)) if (e.id !== t?.id) symHit(p, e, dmg * 0.6, 1.6, 0.4);
+    addFocus(p, 10);
+  }, 3);
   return true;
 }
 
@@ -713,6 +796,28 @@ function symbioteExplosion(p: Player, d: PData): boolean {
       symHit(p, e, 12 + bonus * 2, 2.6, 0.9);
       effect(e, 'weakness', 100, 1, false);
     }
+    // two rings of spikes roll outwards through the ground and catch whoever got away
+    particle(p.dimension, 'spidey:fx_dark_flash', p.location);
+    const mid = { ...p.location };
+    const caught = new Set(foes.map((e) => e.id));
+    [3.2, 6].forEach((r, ring) => {
+      system.runTimeout(() => {
+        if (!valid(p)) return;
+        const many = ring ? 14 : 9;
+        for (let i = 0; i < many; i++) {
+          const a = (i / many) * Math.PI * 2;
+          const x = mid.x + Math.cos(a) * r, z = mid.z + Math.sin(a) * r;
+          const g = groundAt(p, x, mid.y, z);
+          if (g !== undefined) particle(p.dimension, 'spidey:fx_spikes', { x, y: g, z });
+        }
+        sound(p.dimension, 'spidey.tendril', mid, 1.2, 0.6 + ring * 0.15);
+        for (const e of hostilesNear(p, mid, r + 1.6)) {
+          if (caught.has(e.id)) continue;
+          caught.add(e.id);
+          symHit(p, e, 8 + bonus, 1.2, 0.8);
+        }
+      }, 3 + ring * 4);
+    });
     addXp(p, 4);
   }, 8);
   return true;
@@ -779,6 +884,8 @@ export const SUIT_POWERS: Record<SuitId, { name: string; cd: number; desc: strin
   amazing: { name: 'Web Lattice', cd: 1100, desc: 'A huge web net fires ahead of you: every enemy in front is pulled together and stuck.' },
   antivenom: { name: 'Purge', cd: 1300, desc: 'A white shockwave: heals you, clears bad effects and burns enemies (triple damage to symbiotes).' },
   integrated: { name: 'Golden Overdrive', cd: 1500, desc: '12 seconds of golden tech: faster, harder hits, and a golden web shock around you.' },
+  doombreaker: { name: 'Tyrant\'s Volley', cd: 1400, desc: 'A force field goes up and green beams lash out at every enemy around you, three times over.' },
+  cosmic: { name: 'Supernova', cd: 1700, desc: 'Gravity lets go of every enemy around you, holds them in the air, then a star goes off.' },
 };
 
 export function suitPowerKey(p: Player): string | undefined {
@@ -935,6 +1042,51 @@ export function useSuitPower(p: Player) {
       }
       break;
     }
+    case 'doombreaker': {
+      act(p, 'surge');
+      effect(p, 'resistance', 160, 2, false);
+      sound(p.dimension, 'spidey.electric_hum', p.location, 1.2, 0.7);
+      for (let w = 0; w < 3; w++) {
+        system.runTimeout(() => {
+          if (!valid(p)) return;
+          particle(p.dimension, 'spidey:force_ring', p.location);
+          sound(p.dimension, 'spidey.zap', p.location, 1, 0.7 + w * 0.15);
+          for (const e of hostilesNear(p, p.location, 14).slice(0, 8)) {
+            flashPlayerLine(p, 6, LINE_ZAP, () => (valid(e) ? center(e) : undefined), 2, FROM_CHEST);
+            particle(e.dimension, 'spidey:force_burst', center(e));
+            hurt(p, e, 6 + bonus * 0.6, '§a');
+            const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+            safe(() => e.applyKnockback({ x: to.x * 0.6, z: to.z * 0.6 }, 0.2));
+          }
+        }, 4 + w * 12);
+      }
+      break;
+    }
+    case 'cosmic': {
+      act(p, 'blossom');
+      sound(p.dimension, 'spidey.rift', p.location, 1, 0.6);
+      sound(p.dimension, 'spidey.echo', p.location, 1, 0.6);
+      particle(p.dimension, 'spidey:cosmic_gather', c);
+      const held = hostilesNear(p, p.location, 13).slice(0, 14);
+      for (const e of held) effect(e, 'levitation', 26, 2, false);
+      system.runTimeout(() => {
+        if (!valid(p)) return;
+        particle(p.dimension, 'spidey:cosmic_nova', V.add(p.location, { x: 0, y: 1.4, z: 0 }));
+        sound(p.dimension, 'spidey.nova', p.location, 1.6, 1);
+        cmd(p, 'camerashake add @s 0.6 0.5 positional');
+        const hp = safe(() => p.getComponent('minecraft:health'));
+        if (hp) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + 6)));
+        for (const e of held) {
+          if (!valid(e) || V.dist(e.location, p.location) > 20) continue;
+          safe(() => e.removeEffect('levitation'));
+          particle(e.dimension, 'spidey:cosmic_spark', center(e));
+          hurt(p, e, 14 + bonus, '§b');
+          const to = V.norm({ x: e.location.x - p.location.x, y: 0, z: e.location.z - p.location.z });
+          safe(() => e.applyKnockback({ x: to.x * 1.8, z: to.z * 1.8 }, 0.4));
+        }
+      }, 26);
+      break;
+    }
     case 'multiverse':
       for (let w = 0; w < 3; w++) {
         system.runTimeout(() => {
@@ -986,6 +1138,7 @@ export function onKitDeath(id: string) {
 }
 
 export function dropKit(id: string) {
+  lashChain.delete(id);
   const k = kits.get(id);
   if (!k) return;
   clearDrones(k);

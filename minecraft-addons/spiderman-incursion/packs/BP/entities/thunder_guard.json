@@ -157,7 +157,7 @@
         ]
       },
       "minecraft:loot": {
-        "table": "loot_tables/spidey/doombot.json"
+        "table": "loot_tables/spidey/thunder_guard.json"
       },
       "minecraft:fire_immune": {},
       "minecraft:experience_reward": {

@@ -1,0 +1,71 @@
+{
+  "format_version": "1.10.0",
+  "particle_effect": {
+    "description": {
+      "identifier": "spidey:battle_mote",
+      "basic_render_parameters": {
+        "material": "particles_add",
+        "texture": "textures/spidey/fx"
+      }
+    },
+    "components": {
+      "minecraft:emitter_rate_steady": {
+        "spawn_rate": 9,
+        "max_particles": 50
+      },
+      "minecraft:emitter_lifetime_once": {
+        "active_time": 1.0
+      },
+      "minecraft:emitter_shape_box": {
+        "half_dimensions": [
+          16,
+          7,
+          16
+        ],
+        "direction": [
+          0,
+          1,
+          0
+        ]
+      },
+      "minecraft:particle_initial_speed": 0.4,
+      "minecraft:particle_motion_dynamic": {
+        "linear_acceleration": [
+          "math.sin(v.particle_age * 60) * 0.3",
+          0.1,
+          0
+        ]
+      },
+      "minecraft:particle_lifetime_expression": {
+        "max_lifetime": "math.random(3, 5)"
+      },
+      "minecraft:particle_appearance_billboard": {
+        "size": [
+          "0.07 * math.sin((v.particle_age / v.particle_lifetime) * 180)",
+          "0.07 * math.sin((v.particle_age / v.particle_lifetime) * 180)"
+        ],
+        "facing_camera_mode": "rotate_xyz",
+        "uv": {
+          "texture_width": 512,
+          "texture_height": 512,
+          "uv": [
+            320,
+            0
+          ],
+          "uv_size": [
+            64,
+            64
+          ]
+        }
+      },
+      "minecraft:particle_appearance_tinting": {
+        "color": [
+          "v.r ?? 0.8",
+          "v.g ?? 0.9",
+          "v.b ?? 1.0",
+          0.9
+        ]
+      }
+    }
+  }
+}

@@ -10,7 +10,9 @@ import sys
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fx_atlas  # noqa: E402
 import mob_anims  # noqa: E402
+import particles_v3  # noqa: E402
 import player_anims  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -103,6 +105,8 @@ SUITS = {
     'amazing': ('Amazing Suit', (3, 8, 6, 3), 760, 'rare'),
     'antivenom': ('Anti-Venom Suit', (4, 10, 8, 4), 1500, 'epic'),
     'integrated': ('Black & Gold Suit', (4, 10, 8, 4), 1400, 'epic'),
+    'doombreaker': ('Doombreaker Suit', (4, 11, 9, 4), 2200, 'epic'),
+    'cosmic': ('Cosmic Suit', (5, 11, 9, 5), 2600, 'epic'),
 }
 PIECES = [
     # piece, slot, enchant slot, word, geometry
@@ -232,6 +236,11 @@ def items():
                                    'minecraft:cooldown': {'category': 'spidey_cure', 'duration': 1.0}}, 'epic')
     tool('electro_core', 'Overcharged Core', {'minecraft:max_stack_size': 16, 'minecraft:glint': True}, 'epic')
     tool('goblin_tech', 'Goblin Tech', {'minecraft:max_stack_size': 16}, 'epic')
+    tool('doom_alloy', 'Latverian Alloy', {'minecraft:max_stack_size': 64}, 'rare')
+    tool('cosmic_shard', 'Cosmic Shard', {'minecraft:max_stack_size': 64, 'minecraft:glint': True}, 'epic')
+    tool('sigil_gamma', 'Gamma Sigil', {'minecraft:max_stack_size': 1, 'minecraft:glint': True}, 'epic')
+    tool('sigil_time', 'Time Sigil', {'minecraft:max_stack_size': 1, 'minecraft:glint': True}, 'epic')
+    tool('sigil_night', 'Night Sigil', {'minecraft:max_stack_size': 1, 'minecraft:glint': True}, 'epic')
     tool('backpack', "Peter's Backpack", {'minecraft:max_stack_size': 16, 'minecraft:interact_button': 'Open'}, 'rare')
     for name, data in out.items():
         write(BP, f'items/{name}.json', data)
@@ -354,6 +363,10 @@ def recipes():
                                          mc + 'white_dye'], f'spidey:antivenom_{piece}')
         shapeless(f'integrated_{piece}', [f'spidey:bnd_{piece}', 'spidey:echo_fragment', 'spidey:goblin_tech',
                                           mc + 'gold_ingot', mc + 'gold_ingot'], f'spidey:integrated_{piece}')
+        shapeless(f'doombreaker_{piece}', [f'spidey:bnd_{piece}', 'spidey:doom_alloy', 'spidey:doom_alloy',
+                                           'spidey:doom_alloy', mc + 'emerald'], f'spidey:doombreaker_{piece}')
+        shapeless(f'cosmic_{piece}', [f'spidey:multiverse_{piece}', 'spidey:cosmic_shard', 'spidey:cosmic_shard',
+                                      'spidey:echo_fragment'], f'spidey:cosmic_{piece}')
     # the Echo Cure: DNA, light and a bottle
     shapeless('cure_kit', ['spidey:spider_dna', mc + 'glowstone_dust', mc + 'glass_bottle'], 'spidey:cure_kit')
 
@@ -380,8 +393,13 @@ def loot():
     table('deadpool', [{'rolls': 1, 'entries': [entry('spidey:katana')]},
                        {'rolls': 1, 'entries': [entry('minecraft:gold_ingot', 2, 6)]},
                        {'rolls': 1, 'entries': [entry('minecraft:cooked_chicken', 1, 3)]}])
-    table('doombot', [{'rolls': 1, 'entries': [entry('minecraft:iron_ingot', 1, 2, 3), entry('minecraft:redstone', 1, 3, 3),
-                                               entry('minecraft:emerald', 1, 1, 1), {'type': 'empty', 'weight': 3}]}])
+    table('doombot', [{'rolls': 1, 'entries': [entry('spidey:doom_alloy', 1, 1, 4), entry('minecraft:iron_ingot', 1, 2, 3),
+                                               entry('minecraft:redstone', 1, 3, 2), {'type': 'empty', 'weight': 2}]}])
+    table('thunder_guard', [{'rolls': 1, 'entries': [entry('spidey:cosmic_shard', 1, 1, 3), entry('minecraft:gold_ingot', 1, 2, 3),
+                                                     {'type': 'empty', 'weight': 2}]}])
+    table('doom', [{'rolls': 1, 'entries': [entry('spidey:doom_alloy', 6, 9)]}, {'rolls': 1, 'entries': [entry('minecraft:diamond', 2, 4)]}])
+    table('baron', [{'rolls': 1, 'entries': [entry('spidey:cosmic_shard', 2, 3)]},
+                    {'rolls': 1, 'entries': [entry('spidey:suit_token', 2, 3)]}])
     table('thug', [{'rolls': 1, 'entries': [entry('minecraft:emerald', 1, 1, 2), entry('minecraft:bread', 1, 2, 3),
                                             entry('minecraft:iron_nugget', 2, 5, 3), {'type': 'empty', 'weight': 4}]}])
 
@@ -684,7 +702,7 @@ def entities():
     for did, (fam, dname, hp, spd, dmg, size, kbr, xp) in DOOM.items():
         E[did] = base_entity(f'spidey:{did}', fighter(
             f'spidey:{did}', [*fam, 'spidey_doom', 'monster', 'mob'], hp, spd, dmg, size, boss_name=dname, kb_res=kbr, follow=64,
-            target_radius=48, loot_table={'doombot': 'doombot', 'thunder_guard': 'doombot'}.get(did, 'villain'),
+            target_radius=48, loot_table={'doombot': 'doombot', 'thunder_guard': 'thunder_guard', 'doom': 'doom', 'god_doom': 'doom'}.get(did, 'baron'),
             extra={'minecraft:damage_sensor': story_sensor, 'minecraft:fire_immune': {},
                    'minecraft:experience_reward': {'on_death': str(xp)}}), props=villain_props)
         E[did]['minecraft:entity']['components'].pop('minecraft:can_climb', None)
@@ -1265,13 +1283,13 @@ def client_entities():
 
 
 # ---------------------------------------------------------------- particles
-CELL = {'web': 0, 'splat': 1, 'ash': 2, 'ember': 3, 'sense': 4, 'rift': 5, 'goo': 6, 'glitch': 7, 'gold': 8,
-        'glow': 9, 'slash': 10, 'dot': 11}
+CELL = fx_atlas.CELL
 
 
 def uv_cell(name):
     c = CELL[name]
-    return {'texture_width': 64, 'texture_height': 64, 'uv': [(c % 8) * 8, (c // 8) * 8], 'uv_size': [8, 8]}
+    n = fx_atlas.N
+    return {'texture_width': n * 8, 'texture_height': n * 8, 'uv': [(c % 8) * n, (c // 8) * n], 'uv_size': [n, n]}
 
 
 def particle(ident, comps, material='particles_alpha'):
@@ -1279,7 +1297,7 @@ def particle(ident, comps, material='particles_alpha'):
         'format_version': '1.10.0',
         'particle_effect': {
             'description': {'identifier': ident,
-                            'basic_render_parameters': {'material': material, 'texture': 'textures/spidey/particles'}},
+                            'basic_render_parameters': {'material': material, 'texture': 'textures/spidey/fx'}},
             'components': comps,
         }
     })
@@ -2417,6 +2435,7 @@ def main():
     client_entities()
     particles()
     particles_v23()
+    particles_v3.build(particle, uv_cell)
     sounds()
     fog()
     lang(E)

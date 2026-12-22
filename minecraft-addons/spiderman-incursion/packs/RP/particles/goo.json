@@ -5,7 +5,7 @@
       "identifier": "spidey:goo",
       "basic_render_parameters": {
         "material": "particles_alpha",
-        "texture": "textures/spidey/particles"
+        "texture": "textures/spidey/fx"
       }
     },
     "components": {
@@ -42,15 +42,15 @@
         ],
         "facing_camera_mode": "rotate_xyz",
         "uv": {
-          "texture_width": 64,
-          "texture_height": 64,
+          "texture_width": 512,
+          "texture_height": 512,
           "uv": [
-            48,
+            384,
             0
           ],
           "uv_size": [
-            8,
-            8
+            64,
+            64
           ]
         }
       }
