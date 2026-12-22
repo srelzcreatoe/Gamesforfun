@@ -79,7 +79,8 @@ you join.
   wake the Loom, feed the Source and fight **God Emperor Doom**. Reward: the **Cosmic Suit**, and
   Battleworld stays open to visit from the Travel menu.
 - **Swinging rebuilt.** The web no longer catches with a jolt, launches build up over a few ticks,
-  speed carries from web to web, and hitting a wall head-on turns into a run up it and over the
+  speed carries from web to web, arcs settle between the buildings and don't climb over the roofs
+  (look up to climb), and hitting a wall head-on turns into a run up it and over the
   top. The first few swings also measure how your device turns a push into movement and correct for it.
 - **Your own walk, run and jump**, plus a long bound when you jump while running.
 - **Every model rebuilt** at four times the texture detail, with elbows and knees, and smoother
@@ -89,6 +90,8 @@ you join.
   New sound effects throughout.
 - **Bosses talk differently as the fight turns**, and they notice what suit you're wearing.
 - **New look:** pack icon, name and menu theme.
+- **Reward locker:** rewards that don't fit in your inventory wait in **Spider Wheel → Suits →
+  Locker** and never drop on the ground. *Complete all sagas* puts every suit there.
 
 ### What's new in 2.3.0
 
@@ -430,6 +433,9 @@ Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing spe
 **Suit Fabricator:** every suit except the Symbiote can also be built from **Suit Tokens**
 (Spider Wheel → Suits → pick one → Fabricate): Homemade 2, Classic 4, Brand New Day 6, Amazing 6,
 Anti-Venom 8, Multiverse 10, Black & Gold 10, Doombreaker 14, Cosmic 18.
+
+**Locker:** rewards that don't fit in your inventory are kept in **Spider Wheel → Suits → Locker**. You
+can equip a suit straight from it.
 
 Change suits and mods in **Spider Wheel → Suits**. Suits can be repaired with Web Fluid in an
 anvil.

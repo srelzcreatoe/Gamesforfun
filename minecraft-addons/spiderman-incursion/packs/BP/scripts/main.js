@@ -1376,7 +1376,7 @@ function pose(p, name, stop = AIR_STOP, blendOut = 0.25) {
   const cur = current.get(p.id);
   if (cur?.name === name) return;
   current.set(p.id, { name, since: system6.currentTick });
-  if (poseLog.on) console.warn(`[spidey] pose ${name}`);
+  if (poseLog.on) console.warn(`[spidey] pose ${name} (${p.name})`);
   safe(() => p.playAnimation(`animation.spidey.player.${name}`, {
     controller: POSE,
     blendOutTime: blendOut,
@@ -2113,7 +2113,7 @@ function attach2(p, organic2, d, held) {
     }));
     if (below) groundY = below.block.location.y + 1;
   }
-  const maxLen = groundY === void 0 ? 999 : Math.max(5, a.pivot.y - groundY - 2.6);
+  const maxLen = groundY === void 0 ? 999 : Math.max(5, a.pivot.y - groundY - 3.6);
   const ground = p.isOnGround;
   if (ground) {
     const toA = { x: a.pivot.x - p.location.x, y: 0, z: a.pivot.z - p.location.z };
@@ -2166,7 +2166,7 @@ function attach2(p, organic2, d, held) {
   save(p);
 }
 function tooHigh(p, sw) {
-  const ground = sw.anchor.y - sw.maxLen - 2.6;
+  const ground = sw.anchor.y - sw.maxLen - 3.6;
   const up = Math.max(0, safe(() => p.getViewDirection().y, 0) ?? 0);
   return clamp((p.location.y - ground - 16) / 20, 0, 1) * clamp(1 - up * 2.5, 0, 1);
 }
@@ -2288,7 +2288,7 @@ function tickSwing(p, s, d) {
       includePassableBlocks: false,
       includeLiquidBlocks: true
     }));
-    if (below2) sw.maxLen = Math.max(4, Math.min(sw.maxLen, sw.anchor.y - (below2.block.location.y + 1) - 2.4));
+    if (below2) sw.maxLen = Math.max(4, Math.min(sw.maxLen, sw.anchor.y - (below2.block.location.y + 1) - 3.4));
   }
   const off = V.sub(pos, sw.anchor);
   const dist = V.len(off);
@@ -2708,9 +2708,10 @@ function startSurge(p, s, going, measured) {
   s.flight = void 0;
   s.crawl = true;
   s.wallRun = true;
-  s.surge = { dir, speed: hv, up: clamp(hv * 0.8 + Math.max(0, going.y) * 0.35, 0.55, 1.15), ticks: 0, blocked: 0 };
+  s.surge = { dir, speed: hv, up: clamp(hv * 0.8 + Math.max(0, going.y) * 0.35, 0.55, 1.15), ticks: 0, blocked: 0, now: clamp(going.y, -1.5, 0.6) };
   pose(p, "wall_run", "q.is_in_water");
-  setVelocity(p, { x: wall.x * 0.1, y: s.surge.up, z: wall.z * 0.1 });
+  s.surge.now += Math.min(0.4, s.surge.up - s.surge.now);
+  setVelocity(p, { x: wall.x * 0.1, y: s.surge.now, z: wall.z * 0.1 });
   sound(p.dimension, "spidey.whoosh", p.location, 0.6, 1.3);
   particle(p.dimension, "spidey:hit_spark", V.add(p.location, { x: wall.x * 0.5, y: 0.4, z: wall.z * 0.5 }));
   return true;
@@ -2732,7 +2733,7 @@ function tickSurge(p, s) {
     if (s.holding) s.chainAt = system7.currentTick + 9;
     return true;
   }
-  g.blocked = g.ticks > 3 && s.lastVel.y < 0.08 ? g.blocked + 1 : 0;
+  g.blocked = g.ticks > 3 && g.now > 0.3 && s.lastVel.y < 0.08 ? g.blocked + 1 : 0;
   g.up -= 0.02;
   if (g.up < 0.34 || g.blocked > 2) {
     s.surge = void 0;
@@ -2749,7 +2750,8 @@ function tickSurge(p, s) {
     }
     return false;
   }
-  setVelocity(p, { x: wall.x * 0.1, y: g.up, z: wall.z * 0.1 });
+  g.now += clamp(g.up - g.now, -0.4, 0.4);
+  setVelocity(p, { x: wall.x * 0.1, y: g.now, z: wall.z * 0.1 });
   if (g.ticks % 3 === 0) sound(p.dimension, "step.stone", p.location, 0.6, 1.2 + g.up * 0.4);
   return true;
 }

@@ -320,252 +320,8 @@ function handWorld(h, side) {
   return h.hand[side].getWorldPosition(new THREE.Vector3());
 }
 
-// --- a JavaScript port of the add-on's swing (src/powers.ts: findAnchor / attach / tickSwing / release),
-// stepped at 20 ticks per second in the generated city
-function simulateSwing(cityInfo, start, ticks, stopZ) {
-  const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  const solid = (p) => cityInfo.solid(p.x, p.y, p.z);
-  const look = V3(0, 0, 1);
-  const yawRight = V3(-1, 0, 0); // facing +z, the right hand is -x
-  // the player at the camera: looks for the open way down the avenue and turns toward it
-  let heading = 0;
-  function steer(vel) {
-    let best = 0, score = -1e9;
-    for (let k = -5; k <= 5; k++) {
-      const a = k * 0.16;
-      const dir = V3(Math.sin(a), Math.max(-0.12, Math.min(0.25, vel.y * 0.15)), Math.cos(a));
-      let room = 34;
-      for (const h of [0.4, 1.7]) for (const s of [-0.7, 0.7]) {
-        const from = pos.clone().add(V3(Math.cos(a) * s, h, -Math.sin(a) * s));
-        const hit = ray(from, dir, 34);
-        if (hit) room = Math.min(room, hit.distanceTo(from));
-      }
-      const v = room - Math.abs(a) * 7 - Math.abs(pos.x + Math.sin(a) * 18 - start.x) * 0.45 - Math.abs(a - heading) * 5;
-      if (v > score) { score = v; best = a; }
-    }
-    heading += Math.max(-0.07, Math.min(0.07, (best - heading) * 0.25));
-    look.set(Math.sin(heading), 0, Math.cos(heading));
-    yawRight.set(-Math.cos(heading), 0, Math.sin(heading));
-  }
-  const AGI = 4, boost = 1 + AGI * 0.04;
-  const ray = (from, dir, range) => {
-    const p = from.clone();
-    const st = dir.clone().normalize().multiplyScalar(0.2);
-    for (let d = 0; d < range; d += 0.2) {
-      p.add(st);
-      if (solid(p)) return p.clone().sub(st);
-    }
-    return null;
-  };
-  const groundBelow = (p) => {
-    for (let d = 0; d < 64; d += 0.25) if (solid(V3(p.x, p.y - d, p.z))) return Math.floor(p.y - d) + 1;
-    return null;
-  };
-  function findAnchor(head, vel, hand) {
-    const hv = V3(vel.x, 0, vel.z);
-    const fwd = hv.length() > 0.25 ? look.clone().multiplyScalar(0.65).add(hv.normalize().multiplyScalar(0.35)).normalize() : look.clone();
-    const side = yawRight.clone().multiplyScalar(hand === 'r' ? 1 : -1);
-    let best = null, bestScore = -1e9;
-    for (const pitch of [55, 45, 65, 35, 75]) {
-      const pr = pitch * Math.PI / 180;
-      for (const yo of [8, 26, -10, 44, -28]) {
-        const base = fwd.clone().multiplyScalar(Math.cos(pr)).add(V3(0, Math.sin(pr), 0));
-        const dir = base.add(side.clone().multiplyScalar(Math.tan(yo * Math.PI / 180) * Math.cos(pr))).normalize();
-        const hit = ray(head, dir, 44 + 2 * 2);
-        if (!hit) continue;
-        if (hit.y < head.y + 3 || hit.distanceTo(head) < 6) continue;
-        const rel = hit.clone().sub(head);
-        const ahead = rel.dot(fwd);
-        if (ahead < 1) continue;
-        const score = -Math.abs(rel.y - 15) * 0.6 - Math.abs(ahead - 11) * 0.45 + (rel.dot(side) > 0 ? 2 : 0);
-        if (score > bestScore) { bestScore = score; best = hit; }
-      }
-    }
-    if (best) {
-      const rel = best.clone().sub(head);
-      const ahead = rel.dot(fwd);
-      const lat = V3(rel.x, 0, rel.z).sub(fwd.clone().multiplyScalar(ahead));
-      return { hit: best, pivot: best.clone().sub(lat.multiplyScalar(0.7)), sky: false };
-    }
-    const sky = head.clone().add(fwd.clone().multiplyScalar(13)).add(V3(0, 17, 0)).add(side.clone().multiplyScalar(3));
-    return { hit: sky, pivot: sky, sky: true };
-  }
-
-  const frames = [];
-  const pos = start.clone(); // feet
-  let vel = V3(0, 0, 0);
-  let sw = null, chainAt = -1, nextHand = 'r', onGround = true, landedAt = -1;
-  let attachTick = -99, releaseTick = -99, releasePose = 'release_front', lastHand = 'r';
-  const TRICKS = ['release_front', 'release_spin', 'release_back', 'release_side'];
-  let kick = null; // what is left of a launch: it builds up over three ticks
-  let trick = 0, fallSpeed = 0, landPose = 'land_hero', chain = 0;
-  const cam = pos.clone().add(V3(0, 2.2, -4.5));
-  function attach(t) {
-    const head = pos.clone().add(V3(0, 1.62, 0));
-    const a = findAnchor(head, vel, nextHand);
-    const g = onGround ? pos.y : groundBelow(pos);
-    const maxLen = g === null ? 999 : Math.max(5, a.pivot.y - g - 2.6);
-    const from = pos.clone().add(V3(0, 1, 0));
-    if (onGround) {
-      const toA = V3(a.pivot.x - pos.x, 0, a.pivot.z - pos.z).normalize();
-      const dir = toA.multiplyScalar(0.6).add(look.clone().multiplyScalar(0.4)).normalize();
-      vel = V3(vel.x * 0.5 + dir.x * 0.42, 0.95, vel.z * 0.5 + dir.z * 0.42);
-    } else if (Math.hypot(vel.x, vel.z) < 0.3) {
-      vel.add(look.clone().multiplyScalar(0.25));
-    }
-    sw = { anchor: a.pivot, hit: a.hit, vel: vel.clone(),
-      ticks: 0, hand: nextHand, engaged: !onGround, maxLen, dropped: false, rising: false, slung: false, turn: 0, taut: false, pay: 0, len: Math.max(4, from.distanceTo(a.pivot)) };
-    kick = null;
-    chain = onGround ? 1 : chain + 1;
-    lastHand = nextHand;
-    nextHand = nextHand === 'r' ? 'l' : 'r';
-    attachTick = t;
-  }
-  // how far above a good swinging height (tooHigh in src/powers.ts)
-  const tooHigh = () => Math.max(0, Math.min(1, (pos.y - (sw.anchor.y - sw.maxLen - 2.6) - 16) / 20));
-  function release(t, fling, chain0) {
-    const v = sw.vel;
-    if (fling && sw.ticks > 4) {
-      const hs = Math.hypot(v.x, v.z);
-      const h = hs > 0.01 ? V3(v.x / hs, 0, v.z / hs) : look.clone();
-      const up = (0.36 + AGI * 0.015) * (1 - tooHigh() * 0.6);
-      const nv = V3(v.x + h.x * 0.17, Math.max(v.y, -0.1) + up, v.z + h.z * 0.17);
-      if (nv.length() > 1.75) nv.setLength(1.75);
-      const most = 0.92 - tooHigh() * 0.5, flat = Math.hypot(nv.x, nv.z);
-      if (nv.y > most && flat > 0.05) {
-        const f = Math.min(1.3, Math.sqrt(nv.lengthSq() - most * most) / flat);
-        nv.x *= f; nv.y = most; nv.z *= f;
-      }
-      kick = nv.sub(v).multiplyScalar(0.5);
-      vel = v.clone().add(kick);
-      // holding for the next web: reach for it with the other hand; letting go plays a trick
-      releasePose = chain0 ? (nextHand === 'r' ? 'reach_r' : 'reach_l') : TRICKS[trick++ % TRICKS.length];
-    } else releasePose = 'fall';
-    releaseTick = t;
-    sw = null;
-    if (chain0) chainAt = t + 6 + (Math.hypot(vel.x, vel.z) > 1.3 ? 2 : 0);
-  }
-  const blocked = (p) => [0.02, 0.9, 1.75].some((h) => solid(V3(p.x, p.y + h, p.z)));
-  const move = (v) => {
-    // axis-separated collision in small steps, like the game: blocked components stop
-    const n = Math.max(1, Math.ceil(v.length() / 0.2));
-    for (let i = 0; i < n; i++) {
-      for (const ax of ['y', 'x', 'z']) {
-        if (v[ax] === 0) continue;
-        const np = pos.clone();
-        np[ax] += v[ax] / n;
-        if (blocked(np)) v[ax] = 0;
-        else pos[ax] = np[ax];
-      }
-    }
-    onGround = v.y <= 0 && solid(V3(pos.x, pos.y - 0.05, pos.z));
-  };
-  const HOLD_FROM = 10;
-  let letGo = false;
-  for (let t = 0; t < ticks; t++) {
-    if (pos.z > stopZ) letGo = true; // let go in time to land inside the city
-    const holding = t >= HOLD_FROM && !letGo;
-    steer(vel);
-    if (t === HOLD_FROM) attach(t);
-    if (chainAt === t && holding && !sw && !onGround) attach(t);
-    if (sw) {
-      sw.ticks++;
-      const p1 = pos.clone().add(V3(0, 1, 0));
-      let v = sw.vel.clone();
-      v.y -= v.y < 0 ? 0.088 : 0.0736;
-      const flow = 1 + Math.min(Math.max(0, chain - 1), 6) * 0.05;
-      const hs = Math.hypot(v.x, v.z);
-      if (hs > 0.05) {
-        const curA = Math.atan2(v.z, v.x), want = Math.atan2(look.z, look.x);
-        let diff = want - curA;
-        while (diff > Math.PI) diff -= 2 * Math.PI;
-        while (diff < -Math.PI) diff += 2 * Math.PI;
-        const mt = 6.5 * Math.PI / 180;
-        sw.turn += (Math.max(-mt, Math.min(mt, diff * 0.5)) - sw.turn) * 0.32;
-        const a = curA + sw.turn;
-        v.x = Math.cos(a) * hs; v.z = Math.sin(a) * hs;
-        if (sw.engaged) {
-          const ux = Math.cos(a), uz = Math.sin(a), rx = sw.anchor.x - p1.x, rz = sw.anchor.z - p1.z;
-          const along = rx * ux + rz * uz;
-          sw.anchor.x -= (rx - ux * along) * 0.045; sw.anchor.z -= (rz - uz * along) * 0.045;
-        }
-      }
-      const toAnchor = sw.anchor.clone().sub(p1);
-      const below = toAnchor.y > sw.len * 0.55;
-      v.add(look.clone().multiplyScalar((below ? 0.034 : 0.012) * boost * flow));
-      const off = p1.clone().sub(sw.anchor);
-      const dist = off.length();
-      const r = off.clone().multiplyScalar(1 / (dist || 1));
-      if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) sw.engaged = true;
-      if (sw.engaged) {
-        const vr = v.dot(r);
-        if (!sw.taut && (v.y <= 0.05 || p1.clone().add(v).distanceTo(sw.anchor) > sw.len)) { sw.taut = true; sw.pay = Math.max(0, vr); }
-        if (sw.taut) {
-          const room = sw.maxLen - dist;
-          let want = v.y < -0.05 && !sw.rising ? Math.min(0.14 + tooHigh() * 0.2, Math.max(0, room) * 0.25) : 0;
-          if (room < 0) want = Math.max(-0.42, room * 0.16);
-          else if (sw.rising && dist > 6) want = -0.05;
-          sw.pay += (want - sw.pay) * (want < sw.pay ? (room < sw.pay * 5 ? 0.42 : 0.24) : 0.3);
-          const along = Math.sqrt(Math.max(0, v.lengthSq() - vr * vr));
-          const most = sw.pay - Math.min(0.12, (along * along) / (2 * Math.max(4, dist)));
-          if (vr > most) {
-            const speed = v.length();
-            v.sub(r.clone().multiplyScalar(vr - most));
-            const tl = v.length();
-            if (tl > 0.05) v.multiplyScalar((tl + Math.max(0, speed - tl) * 0.75) / tl);
-          }
-          sw.len = Math.max(4, dist);
-        }
-      }
-      if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) { sw.slung = true; if (v.length() > 0.6) v.multiplyScalar(1.05 + Math.min(chain, 6) * 0.008); }
-      v.multiplyScalar(0.997);
-      const cap = Math.min(2.1 * flow, 1.34 * boost * flow);
-      if (v.length() > cap) v.setLength(cap);
-      vel = v.clone();
-      move(vel);
-      // the game trusts the measured motion when the world stopped the swing
-      sw.vel = vel.distanceTo(v) > 0.35 ? v.clone().lerp(vel, 0.6) : v.clone();
-      if (onGround && sw.ticks > 6) release(t, false, false);
-      else if (!holding && sw.ticks >= 7) release(t, true, false);
-      else if (sw.engaged) {
-        if (v.y < -0.15) sw.dropped = true;
-        if (sw.dropped && v.y > 0.1) sw.rising = true;
-        const cosA = (sw.anchor.y - p1.y) / (dist || 1);
-        const farSide = off.x * v.x + off.z * v.z > 0;
-        if (sw.rising && farSide && (cosA < 0.74 + tooHigh() * 0.12 || v.y <= 0.04)) release(t, true, holding);
-      }
-    } else if (!onGround) {
-      // the flight between webs: momentum carries (tickFlight in src/powers.ts)
-      if (kick) {
-        const first = t - releaseTick < 2;
-        const part = kick.clone().multiplyScalar(first ? 0.62 : 1);
-        vel.add(part);
-        kick = first ? kick.sub(part) : null;
-      }
-      vel.y = Math.max(vel.y - (Math.abs(vel.y) < 0.25 ? 0.055 : 0.074), -1.35);
-      const hBefore = Math.hypot(vel.x, vel.z);
-      const h1 = Math.min(2.2, hBefore * 0.993 + (hBefore < 0.7 ? 0.012 : 0.004));
-      if (hBefore > 0.01) { vel.x *= h1 / hBefore; vel.z *= h1 / hBefore; }
-      if (vel.y < -0.8 && groundBelow(pos) !== null && pos.y - groundBelow(pos) < 4 - vel.y * 2) vel.y = Math.max(vel.y * 0.7, -0.95);
-      move(vel);
-      vel.hs = hBefore;
-      fallSpeed = Math.min(fallSpeed, vel.y);
-      if (onGround) {
-        landedAt = t;
-        landPose = fallSpeed < -0.9 && vel.hs > 0.42 ? 'land_roll' : 'land_hero';
-      }
-    } else {
-      vel.set(0, 0, 0);
-    }
-    // third-person camera: behind the head along the view, smoothed
-    const want = pos.clone().add(look.clone().multiplyScalar(-3.9)).add(V3(0, 1.9, 0));
-    cam.lerp(want, 0.25);
-    frames.push({ pos: pos.clone(), vel: vel.clone(), sw: sw ? { hit: sw.hit.clone(), hand: sw.hand } : null,
-      attachTick, releaseTick, releasePose, lastHand, onGround, landedAt, landPose, cam: cam.clone(), yaw: heading });
-  }
-  return frames;
-}
-
+// A flight recorded tick by tick on a real Bedrock server: the test player held the swing button and flew
+// through the ruined city with the add-on's own code (position, web, hand and animation of every tick).
 SCENES.swing = async () => {
   const scene = new THREE.Scene();
   skyBackground(scene, '#0b0618', '#3a1412');
@@ -580,59 +336,50 @@ SCENES.swing = async () => {
   const spidey = await hero('bnd', ['shooters']);
   scene.add(spidey.root);
   const ash = await particles(scene, 1200, [-90, 0, -90, 90, 90, 90], 2, 0xcccccc, 0.45);
-  // start on the avenue at the south end of the city, facing north (+z)
-  const sx = cityInfo.avenueX, sz = -74;
-  let gy = 40;
-  while (gy > -20 && !cityInfo.solid(sx, gy - 0.5, sz)) gy--;
-  const TICKS = 300;
-  const frames = simulateSwing(cityInfo, new THREE.Vector3(sx, gy, sz), TICKS, 22);
-  const landed = frames.find((fr) => fr.landedAt >= 0);
-  console.error('[swing] height ' + frames.filter((_, i) => i % 10 === 0).map((fr) => fr.pos.y.toFixed(0) + (fr.sw ? '' : '^')).join(' ') + ' | m/s ' + frames.filter((_, i) => i % 20 === 0).map((fr) => (Math.hypot(fr.vel.x, fr.vel.z) * 20).toFixed(0)).join(' ') + ' | z ' + frames.filter((_, i) => i % 40 === 0).map((fr) => fr.pos.z.toFixed(0)).join(' '));
-  console.error(`[swing] landed at ${landed ? (landed.landedAt / 20).toFixed(2) + 's ' + landed.landPose : 'never'} z=${landed?.pos.z.toFixed(1)}`);
+  const F = await (await fetch('/preview/swing_flight.json')).json();
+  const at = (i) => F[Math.max(0, Math.min(F.length - 1, i))];
+  const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
   let line = null;
-  label('RENDER · swing physics replayed from the add-on code', W / 2, H - 46, 16, '#cfd3da');
+  const eye = V3(F[0].p).add(new THREE.Vector3(0, 2.4, -4.6));
+  let shown = -1;
+  label('RENDER · a flight recorded on a Minecraft test server, not in-game footage', W / 2, H - 46, 16, '#cfd3da');
   const moveLabel = label('', W / 2, 26, 26, '#ffffff');
+  const NAMES = { stance: 'Brand New Day suit + wrist web-shooters', swing: 'HOLD USE: web-swing', reach: 'still holding: reaching for the next web',
+    release: 'let go: launch', fall: 'let go: free fall', land: 'landing roll', walk: 'and off you go' };
   return (t) => {
-    const ft = Math.min(TICKS - 2, t * 20);
-    const k = Math.floor(ft), f = ft - k;
-    const a = frames[k], b = frames[k + 1];
-    const pos = a.pos.clone().lerp(b.pos, f);
-    const vel = a.vel.clone().lerp(b.vel, f);
+    const ft = Math.min(F.length - 2, t * 20), k = Math.floor(ft), f = ft - k;
+    // catmull-rom through the recorded ticks: the game draws the player between ticks too
+    const [p0, p1, p2, p3] = [at(k - 1), at(k), at(k + 1), at(k + 2)].map((x) => x.p);
+    const pos = new THREE.Vector3(...[0, 1, 2].map((i) => 0.5 * (2 * p1[i] + (p2[i] - p0[i]) * f + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * f * f + (3 * p1[i] - p0[i] - 3 * p2[i] + p3[i]) * f * f * f)));
+    const vel = V3(p2).sub(V3(p1)).multiplyScalar(20);
+    const a = at(k), yaw = (a.yaw + (at(k + 1).yaw - a.yaw) * f) * Math.PI / 180;
     spidey.root.position.copy(pos);
-    const yaw = a.yaw + (b.yaw - a.yaw) * f;
-    spidey.root.rotation.y = Math.PI + yaw; // facing +z, down the avenue
-    const list = [];
-    const now = ft / 20;
-    let name = '';
-    if (a.sw) {
-      list.push([A[a.sw.hand === 'r' ? 'player.swing_r' : 'player.swing_l'], now - a.attachTick / 20]);
-      list.push([A[a.sw.hand === 'r' ? 'player.thwip_r' : 'player.thwip_l'], now - a.attachTick / 20]);
-      name = a.attachTick === frames[HOLD(frames)].attachTick ? 'HOLD USE: web-swing' : 'still holding: the next web fires by itself';
-    } else if (a.onGround && a.landedAt >= 0) {
-      list.push([A['player.' + a.landPose], now - a.landedAt / 20]);
-      name = a.landPose === 'land_roll' ? 'let go, land running: landing roll' : 'let go, land hard: hero landing';
-    } else if (!a.onGround) {
-      list.push([A['player.' + a.releasePose] ?? A['player.fall'], now - a.releaseTick / 20]);
-      name = a.releasePose.startsWith('reach') ? 'the momentum carries you to the next web' : 'let go: launch with a trick';
-    } else {
-      list.push([vanillaBase(now, 0), now]);
-      name = 'Brand New Day suit + wrist web-shooters';
-    }
-    spidey.pose(list, { vertical_speed: vel.y * 20, ground_speed: Math.hypot(vel.x, vel.z) * 20, life_time: now });
-    moveLabel.textContent = name;
+    spidey.root.rotation.y = Math.PI + yaw;
+    const age = Math.max(0, (ft - a.at) / 20), hs = Math.hypot(vel.x, vel.z);
+    const list = [[vanillaBase(t, 0), t]];
+    const w = Math.min(1, age / 0.15);
+    let j = k; while (j > 0 && at(j).pose === a.pose) j--;
+    if (w < 1 && j !== k) list.push([A['player.' + at(j).pose], Math.max(0, (ft - at(j).at) / 20), 1 - w]);
+    list.push([A['player.' + a.pose], age, w]);
+    if (a.hit && a.n < 14) list.push([A['player.thwip_' + a.hand], a.n / 20]);
+    spidey.pose(list, { vertical_speed: vel.y, ground_speed: hs, life_time: t, modified_distance_moved: pos.z * 1.2, modified_move_speed: a.g ? Math.min(1, hs / 4.4) : 0 });
+    moveLabel.textContent = (NAMES[a.pose.split('_')[0]] ?? '') + (hs > 6 ? `   ${hs.toFixed(0)} m/s` : '');
     if (line) { scene.remove(line); line = null; }
-    if (a.sw) {
-      line = webLine(handWorld(spidey, a.sw.hand), a.sw.hit, 0.045);
+    if (a.hit) {
+      line = webLine(handWorld(spidey, a.hand), V3(a.hit), 0.045);
       scene.add(line);
     }
-    const c = a.cam.clone().lerp(b.cam, f);
-    cam.position.copy(c);
+    // third-person camera with a little lag
+    const want = pos.clone().add(new THREE.Vector3(-Math.sin(yaw) * 4.4, 2.1, -Math.cos(yaw) * 4.4));
+    if (shown < 0 || t < shown) eye.copy(want);
+    else eye.lerp(want, 1 - Math.pow(0.0018, t - shown));
+    shown = t;
+    cam.position.copy(eye);
     cam.lookAt(pos.clone().add(new THREE.Vector3(Math.sin(yaw) * 3, 1.2, Math.cos(yaw) * 3)));
     drift(ash, t, -1.5, 1.0, [-90, 0, -90, 90, 90, 90]);
     renderer.render(scene, cam);
   };
 };
-function HOLD(frames) { return frames.findIndex((fr) => fr.sw); }
 
 // The player's own walk, run, jumps and landing, played along a street from the real animation file.
 // Movement is the game's: 4.3 m/s walking, 5.6+ sprinting, gravity 32 m/s2.
@@ -1289,7 +1036,7 @@ SCENES.portrait = async () => {
   const h = await hero(new URLSearchParams(location.search).get('suit') || window.PORTRAIT_SUIT || 'bnd', ['shooters']);
   scene.add(h.root);
   return (t) => {
-    h.root.rotation.y = 0.35;
+    h.root.rotation.y = Math.PI + 0.35; // facing the camera
     h.pose([[vanillaBase(t, 0), t, 0.6], [A['player.stance'], 2]], { life_time: t });
     cam.position.set(0, 1.0, 5.2);
     cam.lookAt(0, 0.95, 0);
@@ -1470,7 +1217,7 @@ const MOB_SPEC = {
   electro: { anims: ['humanoid.idle', 'electro.crackle'], glow: true }, lizard: { scale: 1.2, anims: ['humanoid.idle', 'lizard.tail', 'lizard.jaw'], glow: true },
   goblin: { scale: 1.05, anims: ['goblin.ride'], y: 0.9, glow: true },
   altered_spider: { scale: 0.5, anims: ['spider.idle', 'spider.walk'], glow: true, top: 1.2 }, symbiote: { scale: 0.85, anims: ['symbiote.wobble'], glow: true },
-  doom: { anims: ['humanoid.idle', 'humanoid.cape'] }, god_doom: { scale: 1.25, anims: ['humanoid.idle', 'humanoid.cape', 'god_doom.halo'] }, witch: { anims: ['humanoid.levitate', 'humanoid.cape', 'witch.orbs'], y: 0.15 },
+  doom: { anims: ['humanoid.idle', 'humanoid.cape'] }, god_doom: { scale: 1.25, top: 3.35, anims: ['humanoid.idle', 'humanoid.cape', 'god_doom.halo'] }, witch: { anims: ['humanoid.levitate', 'humanoid.cape', 'witch.orbs'], y: 0.15 },
   thunder_guard: { scale: 1.08, anims: ['humanoid.idle', 'humanoid.cape', 'guard.hold'] }, gamma_baron: { scale: 1.45, anims: ['humanoid.idle'] }, pharaoh: { scale: 1.1, anims: ['humanoid.idle', 'humanoid.cape', 'pharaoh.hold'] },
   source: { anims: ['humanoid.idle', 'source.halo'] }, doombot: { anims: ['humanoid.idle'] },
 };

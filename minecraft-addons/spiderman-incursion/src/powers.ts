@@ -56,6 +56,7 @@ interface Surge {
   up: number;     // speed up the wall
   ticks: number;
   blocked: number;
+  now: number;     // vertical speed right now: a fast fall turns into the climb over a few ticks
 }
 
 /** Between two webs: the momentum of the swing carries you, instead of the air stopping you. */
@@ -743,7 +744,7 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
     }));
     if (below) groundY = below.block.location.y + 1;
   }
-  const maxLen = groundY === undefined ? 999 : Math.max(5, a.pivot.y - groundY - 2.6);
+  const maxLen = groundY === undefined ? 999 : Math.max(5, a.pivot.y - groundY - 3.6);
   const ground = p.isOnGround;
   if (ground) {
     // leap up toward the web first; the rope catches you at the top of the jump and you swing
@@ -782,7 +783,7 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
  * over the roofs. Looking up switches it off: that is how you climb.
  */
 function tooHigh(p: Player, sw: Swing): number {
-  const ground = sw.anchor.y - sw.maxLen - 2.6;
+  const ground = sw.anchor.y - sw.maxLen - 3.6;
   const up = Math.max(0, safe(() => p.getViewDirection().y, 0) ?? 0);
   return clamp((p.location.y - ground - 16) / 20, 0, 1) * clamp(1 - up * 2.5, 0, 1);
 }
@@ -922,7 +923,7 @@ function tickSwing(p: Player, s: State, d: PData) {
     const below = safe(() => p.dimension.getBlockFromRay(p.location, { x: 0, y: -1, z: 0 }, {
       maxDistance: sw.len + 4, includePassableBlocks: false, includeLiquidBlocks: true,
     }));
-    if (below) sw.maxLen = Math.max(4, Math.min(sw.maxLen, sw.anchor.y - (below.block.location.y + 1) - 2.4));
+    if (below) sw.maxLen = Math.max(4, Math.min(sw.maxLen, sw.anchor.y - (below.block.location.y + 1) - 3.4));
   }
 
   // the web: takes away speed that would stretch it, and turns it into speed along the arc
@@ -1391,9 +1392,10 @@ function startSurge(p: Player, s: State, going: Vector3, measured: Vector3): boo
   s.flight = undefined;
   s.crawl = true;
   s.wallRun = true;
-  s.surge = { dir, speed: hv, up: clamp(hv * 0.8 + Math.max(0, going.y) * 0.35, 0.55, 1.15), ticks: 0, blocked: 0 };
+  s.surge = { dir, speed: hv, up: clamp(hv * 0.8 + Math.max(0, going.y) * 0.35, 0.55, 1.15), ticks: 0, blocked: 0, now: clamp(going.y, -1.5, 0.6) };
   pose(p, 'wall_run', 'q.is_in_water');
-  setVelocity(p, { x: wall.x * 0.1, y: s.surge.up, z: wall.z * 0.1 });
+  s.surge.now += Math.min(0.4, s.surge.up - s.surge.now);
+  setVelocity(p, { x: wall.x * 0.1, y: s.surge.now, z: wall.z * 0.1 });
   sound(p.dimension, 'spidey.whoosh', p.location, 0.6, 1.3);
   particle(p.dimension, 'spidey:hit_spark', V.add(p.location, { x: wall.x * 0.5, y: 0.4, z: wall.z * 0.5 }));
   return true;
@@ -1418,7 +1420,7 @@ function tickSurge(p: Player, s: State): boolean {
     if (s.holding) s.chainAt = system.currentTick + 9;
     return true;
   }
-  g.blocked = g.ticks > 3 && s.lastVel.y < 0.08 ? g.blocked + 1 : 0;
+  g.blocked = g.ticks > 3 && g.now > 0.3 && s.lastVel.y < 0.08 ? g.blocked + 1 : 0;
   g.up -= 0.02;
   if (g.up < 0.34 || g.blocked > 2) {
     s.surge = undefined;
@@ -1436,7 +1438,8 @@ function tickSurge(p: Player, s: State): boolean {
     }
     return false;
   }
-  setVelocity(p, { x: wall.x * 0.1, y: g.up, z: wall.z * 0.1 });
+  g.now += clamp(g.up - g.now, -0.4, 0.4);
+  setVelocity(p, { x: wall.x * 0.1, y: g.now, z: wall.z * 0.1 });
   if (g.ticks % 3 === 0) sound(p.dimension, 'step.stone', p.location, 0.6, 1.2 + g.up * 0.4);
   return true;
 }

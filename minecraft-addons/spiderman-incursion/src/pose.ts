@@ -24,7 +24,7 @@ export function pose(p: Player, name: string, stop = AIR_STOP, blendOut = 0.25) 
   const cur = current.get(p.id);
   if (cur?.name === name) return;
   current.set(p.id, { name, since: system.currentTick });
-  if (poseLog.on) console.warn(`[spidey] pose ${name}`);
+  if (poseLog.on) console.warn(`[spidey] pose ${name} (${p.name})`);
   safe(() => p.playAnimation(`animation.spidey.player.${name}`, {
     controller: POSE, blendOutTime: blendOut, stopExpression: stop,
   }));
