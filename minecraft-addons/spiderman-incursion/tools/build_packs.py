@@ -55,12 +55,12 @@ def write(base, rel, data):
 
 # ---------------------------------------------------------------- manifests
 def manifests():
-    desc = ('Unofficial fan-made Spider-Man adventure: suits, web-swinging, the arachnid hormone, '
-            'the symbiote, sagas and a multiverse incursion. Not affiliated with Marvel, Sony or Mojang.')
+    desc = ('Unofficial fan-made adventure: web-swinging, the symbiote, 10 suits, 7 sagas from the first bite '
+            'to Doomsday and Battleworld. Not affiliated with Marvel, Sony or Mojang.')
     write(BP, 'manifest.json', {
         'format_version': 2,
         'header': {
-            'name': f'§cSpider-Man§r: §6Incursion§r §ev{VERSION_TEXT}§r §7(Behavior)',
+            'name': f'§l§cSPIDER-MAN §6INCURSION§r §aSecret Wars §7v{VERSION_TEXT} (Behavior)',
             'description': desc,
             'uuid': uid('bp-header'),
             'version': VERSION,
@@ -81,7 +81,7 @@ def manifests():
     write(RP, 'manifest.json', {
         'format_version': 2,
         'header': {
-            'name': f'§cSpider-Man§r: §6Incursion§r §ev{VERSION_TEXT}§r §7(Resources)',
+            'name': f'§l§cSPIDER-MAN §6INCURSION§r §aSecret Wars §7v{VERSION_TEXT} (Resources)',
             'description': desc,
             'uuid': uid('rp-header'),
             'version': VERSION,
@@ -1979,7 +1979,7 @@ def lang(E):
         write(base, 'texts/en_US.lang', '\n'.join(lines) + '\n')
         write(base, 'texts/languages.json', ['en_US'])
     write(BP, 'texts/en_US.lang', '\n'.join(lines + [
-        'pack.name=Spider-Man: Incursion (Behavior)',
+        'pack.name=Spider-Man: Incursion - Secret Wars (Behavior)',
         'pack.description=Unofficial fan-made Spider-Man adventure.',
     ]) + '\n')
 

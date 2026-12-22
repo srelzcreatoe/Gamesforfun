@@ -35,7 +35,7 @@ import {
   bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, tickMutation,
 } from './mutation';
 import {
-  aimTarget, dropState, NOT_TARGETS, onButton, filterHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
+  aimTarget, dropState, NOT_TARGETS, onButton, filterHurt, onWebBallHit, release, sensePulse, setVelocity, state, swingLog, tickPowers,
   useWebTool, WEB_TOOLS, webPress, webRelease,
 } from './powers';
 import {
@@ -808,6 +808,7 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
     }
     case 'poselog':
       poseLog.on = args[0] !== 'off';
+      swingLog.on = args[0] === 'swing';
       return log(`pose log ${poseLog.on ? 'on' : 'off'}`);
     case 'vdebug':
       vdebug.on = args[0] !== 'off';

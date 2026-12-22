@@ -93,6 +93,9 @@ function* job(dim: Dimension): Generator<void, void, void> {
   const t0 = Date.now();
   if (wdata().battleVersion > 0) {
     // an older Battleworld is standing: wipe it first
+    for (const type of ['spidey:loom', 'spidey:source', 'spidey:incursion_rift', 'minecraft:item']) {
+      for (const e of safe(() => dim.getEntities({ type }), []) ?? []) safe(() => e.remove());
+    }
     for (let y = -46; y <= 120; y++) {
       sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, BATTLE_BLOCKS.air);
       if (y % 3 === 0) yield;

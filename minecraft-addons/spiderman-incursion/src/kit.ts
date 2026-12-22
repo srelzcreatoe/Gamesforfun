@@ -13,7 +13,7 @@ import {
 } from './powers';
 import { addXp, gadgetCooldown, meleeBonus, rank, webRange } from './stats';
 import { SuitId, symActive, worn } from './suits';
-import { actionbar, cmd, effect, isSolid, particle, psound, rand, safe, sound, V, valid, yawDir } from './util';
+import { clamp, actionbar, cmd, effect, isSolid, particle, psound, rand, safe, sound, V, valid, yawDir } from './util';
 
 /**
  * The gear: web ammo, gadgets, the symbiote's powers, suit powers, Spider-Drones and the Web Shield.
@@ -697,7 +697,9 @@ function tendrilLash(p: Player, d: PData): boolean {
       tendril(p, 7, () => (valid(e) ? center(e) : undefined));
       system.runTimeout(() => {
         if (!valid(p) || !valid(e)) return;
-        symHit(p, e, 5 + bonus, 1.5, 0.38);
+        // the first two whips keep them in reach (dragging the far ones closer): the skewer sends them flying
+        const far = Math.hypot(e.location.x - p.location.x, e.location.z - p.location.z);
+        symHit(p, e, 5 + bonus, clamp((3 - far) * 0.35, -1.3, 0.3), n ? 0.42 : 0.24);
         sound(e.dimension, 'spidey.kick_hit', e.location, 0.8, rand(0.7, 0.85));
       }, 2);
     }, i);

@@ -1128,6 +1128,31 @@ SCENES.kit = async () => {
 };
 
 // A full-body hero on a green key background (cut out for the menu mockup)
+// one face, close up, on a plain background (tools/pack_icon.py cuts it out for the pack icon)
+SCENES.face = async () => {
+  const qs = new URLSearchParams(location.search);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#' + (qs.get('bg') || '000000'));
+  const cam = new THREE.PerspectiveCamera(22, W / H, 0.05, 50);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.15));
+  const key = new THREE.DirectionalLight(0xfff2e4, 2.9); key.position.set(-3, 4, -5); scene.add(key);
+  const rim = new THREE.DirectionalLight(new THREE.Color('#' + (qs.get('rim') || 'ff4050')), 3.2); rim.position.set(4, 2, 3); scene.add(rim);
+  const A = await anims();
+  const [kind, id] = (qs.get('who') || 'suit:classic').split(':');
+  const e = kind === 'suit' ? await hero(id, []) : await model(id, `textures/spidey/entity/${id}.png`, { emissive: true });
+  if (kind !== 'suit') e.root.scale.setScalar(1 / 16);
+  scene.add(e.root);
+  const look = Number(qs.get('look') || 1.62);
+  return (t) => {
+    if (kind === 'suit') e.pose([[vanillaBase(0.4, 0), 0.4]], { life_time: 0.4 });
+    else mobPoseScaled(e, [[A['humanoid.idle'], 0.4]], { life_time: 0.4 });
+    e.root.rotation.y = Number(qs.get('turn') || 0);
+    cam.position.set(0, look - 0.1, -Number(qs.get('dist') || 3.1));
+    cam.lookAt(0, look, 0);
+    renderer.render(scene, cam);
+  };
+};
+
 SCENES.portrait = async () => {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x00ff00);

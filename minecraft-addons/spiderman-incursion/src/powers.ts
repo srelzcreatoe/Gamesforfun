@@ -19,6 +19,7 @@ type Hand = 'r' | 'l';
 
 interface Swing {
   lastCmd?: Vector3;
+  before?: Vector3; // the speed asked for one tick earlier
   prevMeasured: Vector3;
   calib: { set: number; add: number; half: number; n: number };
   anchor: Vector3; // the physics pivot
@@ -41,18 +42,33 @@ interface Swing {
   slung: boolean;   // the slingshot boost at the bottom of the arc has been given
   glance: number;   // last tick the swing slid along a wall
   turn: number;     // steering, eased so a flick of the camera becomes a smooth curve
-  caught: number;   // tick (of this swing) the web went taut: the pull builds up over a few ticks
+  taut: boolean;    // the web has gone tight
+  pay: number;      // blocks a tick the web still gives (or, below 0, takes in): the catch is eased, never a jolt
+}
+
+/** Test switch: logs every tick of a swing. */
+export const swingLog = { on: false };
+
+/** Swinging or flying straight into a wall: the speed carries you up it and over the top. */
+interface Surge {
+  dir: Vector3;   // the way you were going
+  speed: number;  // how fast (you get it back at the top)
+  up: number;     // speed up the wall
+  ticks: number;
+  blocked: number;
 }
 
 /** Between two webs: the momentum of the swing carries you, instead of the air stopping you. */
 interface Flight {
   vel: Vector3;
   cmd: Vector3;
+  before?: Vector3;
   last: Vector3;
   ticks: number;
   stuck: number;
   turn: number;
   dive: boolean;
+  kick?: Vector3;   // what is left of the launch at the release: it builds up over a few ticks
 }
 
 interface Zip {
@@ -68,6 +84,7 @@ interface State {
   zip?: Zip;
   crawl: boolean;
   wallRun: boolean;
+  surge?: Surge;
   glide: boolean;
   slam: boolean;
   stance: boolean;
@@ -213,6 +230,39 @@ export function setVelocity(p: Player, v: Vector3) {
     }
   } catch {
     /* ignore */
+  }
+}
+
+/**
+ * Real movement, the same on every device. Some lose part of a sideways push to friction before it
+ * becomes movement, so the first swings measure how much arrives and the push makes up for it.
+ */
+function drive(p: Player, v: Vector3) {
+  const k = wdata().push || 1;
+  setVelocity(p, { x: v.x / k, y: v.y, z: v.z / k });
+}
+
+/** Something got in the way: believe what really happened. A bumped head doesn't cost forward speed, and the other way round. */
+function trust(v: Vector3, measured: Vector3): Vector3 {
+  const side = Math.hypot(measured.x - v.x, measured.z - v.z) > 0.35 ? 0.6 : 0;
+  const up = Math.abs(measured.y - v.y) > 0.3 ? 0.7 : 0;
+  return { x: v.x + (measured.x - v.x) * side, y: v.y + (measured.y - v.y) * up, z: v.z + (measured.z - v.z) * side };
+}
+
+let pushSaved = 0;
+/** Learns `push` from a steady stretch of flight: `v` is what was asked for, `measured` what happened. */
+function learnPush(v: Vector3, before: Vector3 | undefined, measured: Vector3) {
+  const w = wdata();
+  if (w.kbMode === 'add') return;
+  const h = Math.hypot(v.x, v.z), m = Math.hypot(measured.x, measured.z);
+  if (!before || h < 0.45 || m < 0.25 || Math.hypot(v.x - before.x, v.z - before.z) > 0.1) return;
+  if ((v.x * measured.x + v.z * measured.z) / (h * m) < 0.985) return;
+  const seen = (m / h) * (w.push || 1);
+  if (seen < 0.55 || seen > 1.12) return;
+  w.push = clamp((w.push || 1) + (seen - (w.push || 1)) * 0.07, 0.62, 1.06);
+  if (Math.abs(w.push - pushSaved) > 0.03) {
+    pushSaved = w.push;
+    wsave();
   }
 }
 
@@ -699,14 +749,14 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
     const toA = { x: a.pivot.x - p.location.x, y: 0, z: a.pivot.z - p.location.z };
     const dir = V.norm(V.add(V.mul(V.norm(toA), 0.6), V.mul(look, 0.4)));
     vel = { x: cur.x * 0.5 + dir.x * 0.42, y: 0.95, z: cur.z * 0.5 + dir.z * 0.42 };
-    setVelocity(p, vel);
+    drive(p, vel);
   } else if (Math.hypot(cur.x, cur.z) < 0.3) {
     vel = { x: cur.x + look.x * 0.25, y: cur.y, z: cur.z + look.z * 0.25 };
   }
   s.swing = {
-    anchor: a.pivot, hit: a.pos, len: Math.max(4, Math.min(maxLen, V.dist(from, a.pivot) * 0.97)), vel, last: from, ticks: 0, hand: h,
+    anchor: a.pivot, hit: a.pos, len: Math.max(4, V.dist(from, a.pivot)), vel, last: from, ticks: 0, hand: h,
     sky: a.sky, organic, traveled: 0, prevMeasured: V.zero(), calib: { set: 0, add: 0, half: 0, n: 0 }, held,
-    engaged: !ground, maxLen, stuck: 0, dropped: false, rising: false, swooped: false, slung: false, glance: -99, turn: 0, caught: ground ? -1 : 0,
+    engaged: !ground, maxLen, stuck: 0, dropped: false, rising: false, swooped: false, slung: false, glance: -99, turn: 0, taut: false, pay: 0,
   };
   if (!ground) s.chain++;
   else s.chain = 1;
@@ -732,6 +782,7 @@ export function release(p: Player, fling: boolean, chain = false, boost: 'none' 
   const sw = s.swing;
   if (!sw) return;
   s.swing = undefined;
+  if (!valid(p)) return; // left the world in the middle of a swing
   clearRope(p);
   // still holding USE at the end of an arc: the next web fires on its own, like a real swing chain
   if (chain && s.holding) {
@@ -747,10 +798,17 @@ export function release(p: Player, fling: boolean, chain = false, boost: 'none' 
     // a jump at the release adds a launch; timed at the top of the arc it's a perfect release
     const extra = boost === 'perfect' ? 1 : boost === 'boost' ? 0.5 : 0;
     const up = 0.36 + rank(d, 'speed') * 0.0075 + extra * 0.3;
-    const fwd = 0.22 + extra * 0.34;
-    const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 2.0 + extra * 0.45);
-    setVelocity(p, nv);
-    if (!p.isOnGround) startFlight(p, s, nv);
+    const fwd = 0.17 + extra * 0.25;
+    // the launch builds up over three ticks: strong, but never a jerk
+    const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 1.75 + extra * 0.35);
+    const add = V.sub(nv, v);
+    const first = V.add(v, V.mul(add, 0.5));
+    if (p.isOnGround) drive(p, nv);
+    else {
+      drive(p, first);
+      startFlight(p, s, first);
+      s.flight!.kick = V.mul(add, 0.5);
+    }
     sound(p.dimension, 'spidey.whoosh', p.location, 0.7 + extra * 0.4, rand(0.9, 1.2) + extra * 0.2);
     if (boost === 'perfect') {
       particle(p.dimension, 'spidey:shockwave', V.add(p.location, { x: 0, y: 0.6, z: 0 }));
@@ -786,12 +844,14 @@ function tickSwing(p: Player, s: State, d: PData) {
   const pos = V.add(p.location, { x: 0, y: 1, z: 0 });
   const measured = V.sub(pos, sw.last);
   sw.last = pos;
+  if (sw.ticks > (s.chain > 1 ? 0 : 2) && startSurge(p, s, sw.vel, measured)) return;
   if (sw.ticks > 2) {
     // collisions: if the world stopped us, trust where we really are
-    const err = V.len(V.sub(measured, sw.vel));
-    if (err > 0.35) sw.vel = V.lerp(sw.vel, measured, 0.6);
+    sw.vel = trust(sw.vel, measured);
   }
   sw.traveled += Math.hypot(measured.x, measured.z);
+  learnPush(sw.vel, sw.before, measured);
+  sw.before = sw.vel;
   calibrate(sw, measured);
   const suit = SUIT_BY_ID[worn(p).full ?? ''];
   const boost = (suit?.swing ?? 1) * swingBoost(d, symbiote(p, d)) * (d.hormone >= 3 ? 1.05 : 1) *
@@ -839,40 +899,46 @@ function tickSwing(p: Player, s: State, d: PData) {
     const below = safe(() => p.dimension.getBlockFromRay(p.location, { x: 0, y: -1, z: 0 }, {
       maxDistance: sw.len + 4, includePassableBlocks: false, includeLiquidBlocks: true,
     }));
-    if (below) {
-      const room = sw.anchor.y - (below.block.location.y + 1) - 2.4;
-      if (room < sw.len) sw.len = Math.max(4, sw.len - Math.min(0.6, sw.len - room));
-    }
+    if (below) sw.maxLen = Math.max(4, Math.min(sw.maxLen, sw.anchor.y - (below.block.location.y + 1) - 2.4));
   }
 
-  // rope constraint (velocity based: removes outward speed, keeps the swing's energy)
+  // the web: takes away speed that would stretch it, and turns it into speed along the arc
   const off = V.sub(pos, sw.anchor);
   const dist = V.len(off);
   const r = V.mul(off, 1 / (dist || 1));
   if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) {
-    // top of the leap: the web goes taut here
+    // top of the leap: the web takes over here
     sw.engaged = true;
-    sw.caught = sw.ticks;
-    sw.len = Math.max(4, Math.min(dist, sw.maxLen));
     sound(p.dimension, 'spidey.swing', p.location, 0.5, 1.2);
   }
-  const next = V.dist(V.add(pos, v), sw.anchor);
-  if (sw.engaged && next > sw.len) {
+  if (sw.engaged) {
     const vr = V.dot(v, r);
-    // the web stretches for a moment as it goes taut: no jolt when it catches you
-    const taut = clamp(0.45 + (sw.ticks - sw.caught) * 0.18, 0.45, 1);
-    if (vr > 0) {
-      // the rope turns your fall into forward speed instead of eating it: most of what pulled
-      // against the web comes back along the arc (a chained web catches you without a jolt)
-      const speed = V.len(v);
-      v = V.sub(v, V.mul(r, vr * taut));
-      const t = V.len(v);
-      if (t > 0.05) v = V.mul(v, (t + (speed - t) * 0.75) / t);
+    if (!sw.taut && (v.y <= 0.05 || V.dist(V.add(pos, v), sw.anchor) > sw.len)) {
+      // it goes tight as you stop rising, giving exactly as fast as you pull: you never feel it catch
+      sw.taut = true;
+      sw.pay = Math.max(0, vr);
     }
-    if (dist > sw.len) v = V.sub(v, V.mul(r, Math.min(0.3, (dist - sw.len) * 0.4) * taut));
+    if (sw.taut) {
+      // on the way down it gives a little, for a deeper swoop; near the ground it pulls you in,
+      // and climbing the far side while pushing forward you pull yourself up along it
+      const room = sw.maxLen - dist;
+      let want = v.y < -0.05 && !sw.rising ? Math.min(0.14, Math.max(0, room) * 0.25) : 0;
+      if (room < 0) want = Math.max(-0.42, room * 0.16);
+      else if (sw.rising && mv.y > 0.2 && dist > 6) want = -0.05;
+      const ease = want < sw.pay ? (room < sw.pay * 5 ? 0.42 : 0.24) : 0.3;
+      sw.pay += (want - sw.pay) * ease;
+      // the step along the arc is a straight line, which would creep outwards: take that part back
+      const along = Math.sqrt(Math.max(0, V.dot(v, v) - vr * vr));
+      const most = sw.pay - Math.min(0.12, (along * along) / (2 * Math.max(4, dist)));
+      if (vr > most) {
+        const speed = V.len(v);
+        v = V.sub(v, V.mul(r, vr - most));
+        const t = V.len(v);
+        if (t > 0.05) v = V.mul(v, (t + Math.max(0, speed - t) * 0.75) / t);
+      }
+      sw.len = Math.max(4, dist);
+    }
   }
-  // climbing the far side while pushing forward, you pull yourself up the web: a longer, higher arc
-  if (sw.rising && mv.y > 0.2 && sw.len > 6) sw.len -= 0.05;
   // slingshot: sweeping up out of the bottom of the arc while pushing forward throws you onward
   if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) {
     sw.slung = true;
@@ -883,10 +949,14 @@ function tickSwing(p: Player, s: State, d: PData) {
     }
   }
   v = glanceOffWalls(p, sw, v);
-  v = V.clampLen(V.mul(v, 0.997), Math.min(2.3 * flow, 1.5 * boost * flow));
+  v = V.clampLen(V.mul(v, 0.997), Math.min(2.1 * flow, 1.34 * boost * flow));
+  if (swingLog.on) {
+    const d3 = (a: Vector3) => `${a.x.toFixed(2)}/${a.y.toFixed(2)}/${a.z.toFixed(2)}`;
+    console.warn(`[spidey] sw ${sw.ticks} eng=${sw.engaged ? 1 : 0} was=${d3(sw.vel)} moved=${d3(measured)} v=${d3(v)} dist=${dist.toFixed(1)} pay=${sw.pay.toFixed(2)} k=${(wdata().push || 1).toFixed(2)} max=${sw.maxLen.toFixed(1)} to=${d3(toAnchor)}`);
+  }
   sw.vel = v;
   sw.lastCmd = v;
-  setVelocity(p, v);
+  drive(p, v);
 
   // the bottom of the arc: a whoosh as you sweep through it at speed
   if (sw.engaged && !sw.swooped && sw.dropped && v.y >= 0 && V.len(v) > 0.8) {
@@ -898,7 +968,7 @@ function tickSwing(p: Player, s: State, d: PData) {
   if (sw.ticks % 3 === 0 && V.len(v) > 1.0) particle(p.dimension, 'spidey:trail', handPos(p, sw.hand === 'r' ? 'l' : 'r'));
 
   // pinned against a wall: let go and cling to it instead of bobbing on the rope
-  if (sw.engaged && sw.ticks > 12 && Math.hypot(measured.x, measured.z) < 0.07 && wallDir(p, look)) sw.stuck++;
+  if (sw.engaged && sw.ticks > 12 && Math.hypot(measured.x, measured.z) < 0.14 && wallDir(p, look)) sw.stuck++;
   else sw.stuck = 0;
   if (sw.stuck >= 6) {
     release(p, false);
@@ -948,16 +1018,26 @@ function tickFlight(p: Player, s: State) {
   const pos = p.location;
   const measured = V.sub(pos, f.last);
   f.last = { ...pos };
+  if (f.ticks > 2 && startSurge(p, s, f.cmd, measured)) return;
   if (f.ticks > 2 && V.len(V.sub(measured, f.cmd)) > 0.35) {
     // something is in the way (or hit you): trust where you really are
-    f.vel = V.lerp(f.vel, measured, 0.6);
+    f.vel = trust(f.vel, measured);
     f.stuck = Math.hypot(measured.x, measured.z) < 0.08 ? f.stuck + 1 : 0;
     if (f.stuck >= 3) {
       s.flight = undefined;
       return;
     }
   }
+  learnPush(f.vel, f.before, measured);
+  f.before = f.vel;
   const v = { ...f.vel };
+  if (f.kick) {
+    const part = V.mul(f.kick, f.ticks < 2 ? 0.62 : 1);
+    v.x += part.x;
+    v.y += part.y;
+    v.z += part.z;
+    f.kick = f.ticks < 2 ? V.sub(f.kick, part) : undefined;
+  }
   const mv = safe(() => p.inputInfo.getMovementVector(), { x: 0, y: 0 }) ?? { x: 0, y: 0 };
   const view = p.getViewDirection();
   const look = yawDir(p.getRotation().y);
@@ -989,7 +1069,7 @@ function tickFlight(p: Player, s: State) {
     }));
     if (below) v.y = Math.max(v.y * 0.7, -0.95);
   }
-  setVelocity(p, v);
+  drive(p, v);
   f.vel = v;
   f.cmd = v;
   if (f.dive && f.ticks % 3 === 0) particle(p.dimension, 'spidey:trail', V.add(pos, { x: 0, y: 0.4, z: 0 }));
@@ -1264,7 +1344,63 @@ function wallDir(p: Player, prefer: Vector3): Vector3 | undefined {
   return best;
 }
 
+/** The world just stopped a swing or a flight dead: if that was a wall ahead, run up it. */
+function startSurge(p: Player, s: State, going: Vector3, measured: Vector3): boolean {
+  const hv = Math.hypot(going.x, going.z);
+  if (hv < 0.4 || p.isSneaking || !data(p).settings.cling) return false;
+  const dir = { x: going.x / hv, y: 0, z: going.z / hv };
+  if (measured.x * dir.x + measured.z * dir.z > hv * 0.45) return false;
+  const wall = wallDir(p, dir);
+  if (!wall || V.dot(wall, dir) < 0.55) return false;
+  if (s.swing) {
+    s.chainOrganic = s.swing.organic;
+    release(p, false);
+  }
+  s.flight = undefined;
+  s.crawl = true;
+  s.wallRun = true;
+  s.surge = { dir, speed: hv, up: clamp(hv * 0.8 + Math.max(0, going.y) * 0.35, 0.55, 1.15), ticks: 0, blocked: 0 };
+  pose(p, 'wall_run', 'q.is_in_water');
+  setVelocity(p, { x: wall.x * 0.1, y: s.surge.up, z: wall.z * 0.1 });
+  sound(p.dimension, 'spidey.whoosh', p.location, 0.6, 1.3);
+  particle(p.dimension, 'spidey:hit_spark', V.add(p.location, { x: wall.x * 0.5, y: 0.4, z: wall.z * 0.5 }));
+  return true;
+}
+
+/** One tick of running up a wall on momentum. False: the momentum is spent, the normal wall crawl takes over. */
+function tickSurge(p: Player, s: State): boolean {
+  const g = s.surge!;
+  g.ticks++;
+  const wall = wallDir(p, g.dir);
+  if (!wall || V.dot(wall, g.dir) < 0.4) {
+    // over the top: the speed you came in with is yours again
+    s.surge = undefined;
+    stopCrawl(p, s);
+    const sp = clamp(g.speed * 0.9, 0.5, 1.4);
+    const v = { x: g.dir.x * sp, y: 0.46, z: g.dir.z * sp };
+    drive(p, v);
+    startFlight(p, s, v);
+    repose(p, data(p).settings.tricks ? 'release_front' : 'fall');
+    sound(p.dimension, 'spidey.whoosh', p.location, 0.6, 1);
+    if (s.holding) s.chainAt = system.currentTick + 9;
+    return true;
+  }
+  g.blocked = g.ticks > 3 && s.lastVel.y < 0.08 ? g.blocked + 1 : 0;
+  g.up -= 0.02;
+  if (g.up < 0.34 || g.blocked > 2) {
+    s.surge = undefined;
+    return false;
+  }
+  setVelocity(p, { x: wall.x * 0.1, y: g.up, z: wall.z * 0.1 });
+  if (g.ticks % 3 === 0) sound(p.dimension, 'step.stone', p.location, 0.6, 1.2 + g.up * 0.4);
+  return true;
+}
+
 function tickCrawl(p: Player, s: State, d: PData) {
+  if (s.surge) {
+    if (!s.crawl || p.isSneaking || p.isFlying || p.isInWater || p.isGliding) s.surge = undefined;
+    else if (tickSurge(p, s)) return;
+  }
   if (p.isSneaking || p.isFlying || p.isSwimming || p.isGliding || p.isInWater || safe(() => p.isClimbing)) {
     if (s.crawl) stopCrawl(p, s);
     return;

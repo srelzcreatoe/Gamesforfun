@@ -126,6 +126,7 @@ function wdata() {
     cityVersion: 0,
     arenaClearTick: -99999,
     kbMode: "",
+    push: 1,
     dpBeaten: false,
     wvBeaten: false,
     coreDestroyed: false,
@@ -1501,6 +1502,7 @@ function bonusPoints(p, n) {
 }
 
 // src/powers.ts
+var swingLog = { on: false };
 var states = /* @__PURE__ */ new Map();
 function state(p) {
   let s = states.get(p.id);
@@ -1614,6 +1616,30 @@ function setVelocity(p, v) {
       p.applyKnockback({ x: v.x, z: v.z }, v.y);
     }
   } catch {
+  }
+}
+function drive(p, v) {
+  const k = wdata().push || 1;
+  setVelocity(p, { x: v.x / k, y: v.y, z: v.z / k });
+}
+function trust(v, measured) {
+  const side2 = Math.hypot(measured.x - v.x, measured.z - v.z) > 0.35 ? 0.6 : 0;
+  const up = Math.abs(measured.y - v.y) > 0.3 ? 0.7 : 0;
+  return { x: v.x + (measured.x - v.x) * side2, y: v.y + (measured.y - v.y) * up, z: v.z + (measured.z - v.z) * side2 };
+}
+var pushSaved = 0;
+function learnPush(v, before, measured) {
+  const w = wdata();
+  if (w.kbMode === "add") return;
+  const h = Math.hypot(v.x, v.z), m = Math.hypot(measured.x, measured.z);
+  if (!before || h < 0.45 || m < 0.25 || Math.hypot(v.x - before.x, v.z - before.z) > 0.1) return;
+  if ((v.x * measured.x + v.z * measured.z) / (h * m) < 0.985) return;
+  const seen = m / h * (w.push || 1);
+  if (seen < 0.55 || seen > 1.12) return;
+  w.push = clamp((w.push || 1) + (seen - (w.push || 1)) * 0.07, 0.62, 1.06);
+  if (Math.abs(w.push - pushSaved) > 0.03) {
+    pushSaved = w.push;
+    wsave();
   }
 }
 function predictHalfY(prev, cmd2) {
@@ -2024,14 +2050,14 @@ function attach2(p, organic2, d, held) {
     const toA = { x: a.pivot.x - p.location.x, y: 0, z: a.pivot.z - p.location.z };
     const dir = V.norm(V.add(V.mul(V.norm(toA), 0.6), V.mul(look, 0.4)));
     vel = { x: cur.x * 0.5 + dir.x * 0.42, y: 0.95, z: cur.z * 0.5 + dir.z * 0.42 };
-    setVelocity(p, vel);
+    drive(p, vel);
   } else if (Math.hypot(cur.x, cur.z) < 0.3) {
     vel = { x: cur.x + look.x * 0.25, y: cur.y, z: cur.z + look.z * 0.25 };
   }
   s.swing = {
     anchor: a.pivot,
     hit: a.pos,
-    len: Math.max(4, Math.min(maxLen, V.dist(from, a.pivot) * 0.97)),
+    len: Math.max(4, V.dist(from, a.pivot)),
     vel,
     last: from,
     ticks: 0,
@@ -2051,7 +2077,8 @@ function attach2(p, organic2, d, held) {
     slung: false,
     glance: -99,
     turn: 0,
-    caught: ground ? -1 : 0
+    taut: false,
+    pay: 0
   };
   if (!ground) s.chain++;
   else s.chain = 1;
@@ -2075,6 +2102,7 @@ function release(p, fling, chain = false, boost = "none") {
   const sw = s.swing;
   if (!sw) return;
   s.swing = void 0;
+  if (!valid(p)) return;
   clearRope(p);
   if (chain && s.holding) {
     s.chainAt = system6.currentTick + (boost === "none" ? 6 : 9) + (Math.hypot(sw.vel.x, sw.vel.z) > 1.3 ? 2 : 0);
@@ -2087,10 +2115,16 @@ function release(p, fling, chain = false, boost = "none") {
     const h = hs > 0.01 ? { x: v.x / hs, y: 0, z: v.z / hs } : yawDir(p.getRotation().y);
     const extra = boost === "perfect" ? 1 : boost === "boost" ? 0.5 : 0;
     const up = 0.36 + rank(d, "speed") * 75e-4 + extra * 0.3;
-    const fwd = 0.22 + extra * 0.34;
-    const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 2 + extra * 0.45);
-    setVelocity(p, nv);
-    if (!p.isOnGround) startFlight(p, s, nv);
+    const fwd = 0.17 + extra * 0.25;
+    const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 1.75 + extra * 0.35);
+    const add = V.sub(nv, v);
+    const first = V.add(v, V.mul(add, 0.5));
+    if (p.isOnGround) drive(p, nv);
+    else {
+      drive(p, first);
+      startFlight(p, s, first);
+      s.flight.kick = V.mul(add, 0.5);
+    }
     sound(p.dimension, "spidey.whoosh", p.location, 0.7 + extra * 0.4, rand(0.9, 1.2) + extra * 0.2);
     if (boost === "perfect") {
       particle(p.dimension, "spidey:shockwave", V.add(p.location, { x: 0, y: 0.6, z: 0 }));
@@ -2123,11 +2157,13 @@ function tickSwing(p, s, d) {
   const pos = V.add(p.location, { x: 0, y: 1, z: 0 });
   const measured = V.sub(pos, sw.last);
   sw.last = pos;
+  if (sw.ticks > (s.chain > 1 ? 0 : 2) && startSurge(p, s, sw.vel, measured)) return;
   if (sw.ticks > 2) {
-    const err = V.len(V.sub(measured, sw.vel));
-    if (err > 0.35) sw.vel = V.lerp(sw.vel, measured, 0.6);
+    sw.vel = trust(sw.vel, measured);
   }
   sw.traveled += Math.hypot(measured.x, measured.z);
+  learnPush(sw.vel, sw.before, measured);
+  sw.before = sw.vel;
   calibrate(sw, measured);
   const suit = SUIT_BY_ID[worn(p).full ?? ""];
   const boost = (suit?.swing ?? 1) * swingBoost(d, symbiote(p, d)) * (d.hormone >= 3 ? 1.05 : 1) * (hasSkill(d, "swing_boost") ? 1.1 : 1);
@@ -2168,33 +2204,39 @@ function tickSwing(p, s, d) {
       includePassableBlocks: false,
       includeLiquidBlocks: true
     }));
-    if (below2) {
-      const room = sw.anchor.y - (below2.block.location.y + 1) - 2.4;
-      if (room < sw.len) sw.len = Math.max(4, sw.len - Math.min(0.6, sw.len - room));
-    }
+    if (below2) sw.maxLen = Math.max(4, Math.min(sw.maxLen, sw.anchor.y - (below2.block.location.y + 1) - 2.4));
   }
   const off = V.sub(pos, sw.anchor);
   const dist = V.len(off);
   const r = V.mul(off, 1 / (dist || 1));
   if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) {
     sw.engaged = true;
-    sw.caught = sw.ticks;
-    sw.len = Math.max(4, Math.min(dist, sw.maxLen));
     sound(p.dimension, "spidey.swing", p.location, 0.5, 1.2);
   }
-  const next = V.dist(V.add(pos, v), sw.anchor);
-  if (sw.engaged && next > sw.len) {
+  if (sw.engaged) {
     const vr = V.dot(v, r);
-    const taut = clamp(0.45 + (sw.ticks - sw.caught) * 0.18, 0.45, 1);
-    if (vr > 0) {
-      const speed = V.len(v);
-      v = V.sub(v, V.mul(r, vr * taut));
-      const t = V.len(v);
-      if (t > 0.05) v = V.mul(v, (t + (speed - t) * 0.75) / t);
+    if (!sw.taut && (v.y <= 0.05 || V.dist(V.add(pos, v), sw.anchor) > sw.len)) {
+      sw.taut = true;
+      sw.pay = Math.max(0, vr);
     }
-    if (dist > sw.len) v = V.sub(v, V.mul(r, Math.min(0.3, (dist - sw.len) * 0.4) * taut));
+    if (sw.taut) {
+      const room = sw.maxLen - dist;
+      let want = v.y < -0.05 && !sw.rising ? Math.min(0.14, Math.max(0, room) * 0.25) : 0;
+      if (room < 0) want = Math.max(-0.42, room * 0.16);
+      else if (sw.rising && mv.y > 0.2 && dist > 6) want = -0.05;
+      const ease = want < sw.pay ? room < sw.pay * 5 ? 0.42 : 0.24 : 0.3;
+      sw.pay += (want - sw.pay) * ease;
+      const along = Math.sqrt(Math.max(0, V.dot(v, v) - vr * vr));
+      const most = sw.pay - Math.min(0.12, along * along / (2 * Math.max(4, dist)));
+      if (vr > most) {
+        const speed = V.len(v);
+        v = V.sub(v, V.mul(r, vr - most));
+        const t = V.len(v);
+        if (t > 0.05) v = V.mul(v, (t + Math.max(0, speed - t) * 0.75) / t);
+      }
+      sw.len = Math.max(4, dist);
+    }
   }
-  if (sw.rising && mv.y > 0.2 && sw.len > 6) sw.len -= 0.05;
   if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) {
     sw.slung = true;
     if (mv.y > 0.2 && V.len(v) > 0.6) {
@@ -2204,17 +2246,21 @@ function tickSwing(p, s, d) {
     }
   }
   v = glanceOffWalls(p, sw, v);
-  v = V.clampLen(V.mul(v, 0.997), Math.min(2.3 * flow, 1.5 * boost * flow));
+  v = V.clampLen(V.mul(v, 0.997), Math.min(2.1 * flow, 1.34 * boost * flow));
+  if (swingLog.on) {
+    const d3 = (a) => `${a.x.toFixed(2)}/${a.y.toFixed(2)}/${a.z.toFixed(2)}`;
+    console.warn(`[spidey] sw ${sw.ticks} eng=${sw.engaged ? 1 : 0} was=${d3(sw.vel)} moved=${d3(measured)} v=${d3(v)} dist=${dist.toFixed(1)} pay=${sw.pay.toFixed(2)} k=${(wdata().push || 1).toFixed(2)} max=${sw.maxLen.toFixed(1)} to=${d3(toAnchor)}`);
+  }
   sw.vel = v;
   sw.lastCmd = v;
-  setVelocity(p, v);
+  drive(p, v);
   if (sw.engaged && !sw.swooped && sw.dropped && v.y >= 0 && V.len(v) > 0.8) {
     sw.swooped = true;
     sound(p.dimension, "spidey.whoosh", p.location, 0.45 + V.len(v) * 0.25, 0.75 + V.len(v) * 0.15);
   }
   aimRope(p, sw.hit, handPos(p, sw.hand), v);
   if (sw.ticks % 3 === 0 && V.len(v) > 1) particle(p.dimension, "spidey:trail", handPos(p, sw.hand === "r" ? "l" : "r"));
-  if (sw.engaged && sw.ticks > 12 && Math.hypot(measured.x, measured.z) < 0.07 && wallDir(p, look)) sw.stuck++;
+  if (sw.engaged && sw.ticks > 12 && Math.hypot(measured.x, measured.z) < 0.14 && wallDir(p, look)) sw.stuck++;
   else sw.stuck = 0;
   if (sw.stuck >= 6) {
     release(p, false);
@@ -2251,15 +2297,25 @@ function tickFlight(p, s) {
   const pos = p.location;
   const measured = V.sub(pos, f.last);
   f.last = { ...pos };
+  if (f.ticks > 2 && startSurge(p, s, f.cmd, measured)) return;
   if (f.ticks > 2 && V.len(V.sub(measured, f.cmd)) > 0.35) {
-    f.vel = V.lerp(f.vel, measured, 0.6);
+    f.vel = trust(f.vel, measured);
     f.stuck = Math.hypot(measured.x, measured.z) < 0.08 ? f.stuck + 1 : 0;
     if (f.stuck >= 3) {
       s.flight = void 0;
       return;
     }
   }
+  learnPush(f.vel, f.before, measured);
+  f.before = f.vel;
   const v = { ...f.vel };
+  if (f.kick) {
+    const part = V.mul(f.kick, f.ticks < 2 ? 0.62 : 1);
+    v.x += part.x;
+    v.y += part.y;
+    v.z += part.z;
+    f.kick = f.ticks < 2 ? V.sub(f.kick, part) : void 0;
+  }
   const mv = safe(() => p.inputInfo.getMovementVector(), { x: 0, y: 0 }) ?? { x: 0, y: 0 };
   const view = p.getViewDirection();
   const look = yawDir(p.getRotation().y);
@@ -2290,7 +2346,7 @@ function tickFlight(p, s) {
     }));
     if (below) v.y = Math.max(v.y * 0.7, -0.95);
   }
-  setVelocity(p, v);
+  drive(p, v);
   f.vel = v;
   f.cmd = v;
   if (f.dive && f.ticks % 3 === 0) particle(p.dimension, "spidey:trail", V.add(pos, { x: 0, y: 0.4, z: 0 }));
@@ -2547,7 +2603,58 @@ function wallDir(p, prefer) {
   }
   return best;
 }
+function startSurge(p, s, going, measured) {
+  const hv = Math.hypot(going.x, going.z);
+  if (hv < 0.4 || p.isSneaking || !data(p).settings.cling) return false;
+  const dir = { x: going.x / hv, y: 0, z: going.z / hv };
+  if (measured.x * dir.x + measured.z * dir.z > hv * 0.45) return false;
+  const wall = wallDir(p, dir);
+  if (!wall || V.dot(wall, dir) < 0.55) return false;
+  if (s.swing) {
+    s.chainOrganic = s.swing.organic;
+    release(p, false);
+  }
+  s.flight = void 0;
+  s.crawl = true;
+  s.wallRun = true;
+  s.surge = { dir, speed: hv, up: clamp(hv * 0.8 + Math.max(0, going.y) * 0.35, 0.55, 1.15), ticks: 0, blocked: 0 };
+  pose(p, "wall_run", "q.is_in_water");
+  setVelocity(p, { x: wall.x * 0.1, y: s.surge.up, z: wall.z * 0.1 });
+  sound(p.dimension, "spidey.whoosh", p.location, 0.6, 1.3);
+  particle(p.dimension, "spidey:hit_spark", V.add(p.location, { x: wall.x * 0.5, y: 0.4, z: wall.z * 0.5 }));
+  return true;
+}
+function tickSurge(p, s) {
+  const g = s.surge;
+  g.ticks++;
+  const wall = wallDir(p, g.dir);
+  if (!wall || V.dot(wall, g.dir) < 0.4) {
+    s.surge = void 0;
+    stopCrawl(p, s);
+    const sp = clamp(g.speed * 0.9, 0.5, 1.4);
+    const v = { x: g.dir.x * sp, y: 0.46, z: g.dir.z * sp };
+    drive(p, v);
+    startFlight(p, s, v);
+    repose(p, data(p).settings.tricks ? "release_front" : "fall");
+    sound(p.dimension, "spidey.whoosh", p.location, 0.6, 1);
+    if (s.holding) s.chainAt = system6.currentTick + 9;
+    return true;
+  }
+  g.blocked = g.ticks > 3 && s.lastVel.y < 0.08 ? g.blocked + 1 : 0;
+  g.up -= 0.02;
+  if (g.up < 0.34 || g.blocked > 2) {
+    s.surge = void 0;
+    return false;
+  }
+  setVelocity(p, { x: wall.x * 0.1, y: g.up, z: wall.z * 0.1 });
+  if (g.ticks % 3 === 0) sound(p.dimension, "step.stone", p.location, 0.6, 1.2 + g.up * 0.4);
+  return true;
+}
 function tickCrawl(p, s, d) {
+  if (s.surge) {
+    if (!s.crawl || p.isSneaking || p.isFlying || p.isInWater || p.isGliding) s.surge = void 0;
+    else if (tickSurge(p, s)) return;
+  }
   if (p.isSneaking || p.isFlying || p.isSwimming || p.isGliding || p.isInWater || safe(() => p.isClimbing)) {
     if (s.crawl) stopCrawl(p, s);
     return;
@@ -8549,6 +8656,9 @@ function* job2(dim) {
   const sink = new WorldSink(dim, BATTLE_ORIGIN);
   const t0 = Date.now();
   if (wdata().battleVersion > 0) {
+    for (const type of ["spidey:loom", "spidey:source", "spidey:incursion_rift", "minecraft:item"]) {
+      for (const e of safe(() => dim.getEntities({ type }), []) ?? []) safe(() => e.remove());
+    }
     for (let y = -46; y <= 120; y++) {
       sink.fill(0, y, 0, SIZE - 1, y, SIZE - 1, BATTLE_BLOCKS.air);
       if (y % 3 === 0) yield;
@@ -14258,7 +14368,8 @@ function tendrilLash(p, d) {
       tendril(p, 7, () => valid(e) ? center2(e) : void 0);
       system22.runTimeout(() => {
         if (!valid(p) || !valid(e)) return;
-        symHit(p, e, 5 + bonus, 1.5, 0.38);
+        const far = Math.hypot(e.location.x - p.location.x, e.location.z - p.location.z);
+        symHit(p, e, 5 + bonus, clamp((3 - far) * 0.35, -1.3, 0.3), n ? 0.42 : 0.24);
         sound(e.dimension, "spidey.kick_hit", e.location, 0.8, rand(0.7, 0.85));
       }, 2);
     }, i);
@@ -16631,6 +16742,7 @@ function runDebug(cmd2, args, p, log) {
     }
     case "poselog":
       poseLog.on = args[0] !== "off";
+      swingLog.on = args[0] === "swing";
       return log(`pose log ${poseLog.on ? "on" : "off"}`);
     case "vdebug":
       vdebug.on = args[0] !== "off";

@@ -179,6 +179,7 @@ export interface WData {
   cityVersion: number;
   arenaClearTick: number;
   kbMode: string;
+  push: number;           // how much of a sideways push this device really turns into movement (1 = all of it)
   dpBeaten: boolean;      // the Incursion boss fight: Deadpool beaten
   wvBeaten: boolean;      // Wolverine beaten (the core's shield is down)
   coreDestroyed: boolean; // the core is gone for good (until the saga is replayed)
@@ -192,7 +193,7 @@ let wcache: WData | undefined;
 export function wdata(): WData {
   if (wcache) return wcache;
   wcache = {
-    cityBuilt: false, cityVersion: 0, arenaClearTick: -99999, kbMode: '', dpBeaten: false, wvBeaten: false,
+    cityBuilt: false, cityVersion: 0, arenaClearTick: -99999, kbMode: '', push: 1, dpBeaten: false, wvBeaten: false,
     coreDestroyed: false, arenaV2: false, battleVersion: 0, gateOpen: false,
   };
   try {

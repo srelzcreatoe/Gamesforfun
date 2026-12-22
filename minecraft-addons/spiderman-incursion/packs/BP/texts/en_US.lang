@@ -77,5 +77,5 @@ entity.spidey:loom.name=Alien Loom
 item.spawn_egg.entity.spidey:loom.name=Spawn Alien Loom
 action.interact.spidey_source=Talk
 action.interact.spidey_loom=Use the loom
-pack.name=Spider-Man: Incursion (Behavior)
+pack.name=Spider-Man: Incursion - Secret Wars (Behavior)
 pack.description=Unofficial fan-made Spider-Man adventure.
