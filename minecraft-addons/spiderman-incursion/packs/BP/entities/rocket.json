@@ -53,6 +53,7 @@
           "spidey:spider_drone",
           "spidey:web_shield",
           "spidey:aura",
+          "spidey:world_heart",
           "spidey:thug"
         ],
         "isolated_physics": true

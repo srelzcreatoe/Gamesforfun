@@ -10,7 +10,7 @@
           "type": "int",
           "range": [
             0,
-            15
+            24
           ],
           "default": 0,
           "client_sync": true
@@ -140,16 +140,6 @@
               }
             },
             "deals_damage": "no"
-          },
-          {
-            "on_damage": {
-              "filters": {
-                "test": "is_family",
-                "subject": "other",
-                "value": "spidey_ally"
-              }
-            },
-            "deals_damage": "yes"
           },
           {
             "on_damage": {

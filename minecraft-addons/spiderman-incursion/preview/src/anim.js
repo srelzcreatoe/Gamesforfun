@@ -52,8 +52,12 @@ export async function loadAnimations(url) {
 export function sample(anim, time, queries) {
   let t = time;
   if (anim.loop === 'hold_on_last_frame' || anim.loop === false || anim.loop === undefined) t = Math.min(time, anim.length);
-  const Q = { life_time: 0, vertical_speed: 0, ground_speed: 0, target_x_rotation: 0, ...queries, anim_time: t };
-  const VV = { is_first_person: 0, tcos0: 0 };
+  const Q = { life_time: 0, vertical_speed: 0, ground_speed: 0, target_x_rotation: 0, target_y_rotation: 0, modified_move_speed: 0, modified_distance_moved: 0, hurt_time: 0,
+    property: (n) => queries.props?.[n] ?? 0, ...queries, anim_time: t };
+  // v.s<n> is a state's own clock in the game (see tools/mob_anims.py): here it is the animation's time
+  const VV = new Proxy({ is_first_person: 0, tcos0: 0, attack_time: queries.attack_time ?? 0 }, {
+    get: (o, k) => (k in o ? o[k] : /^s\d+$/.test(String(k)) ? time : 0),
+  });
   const C = { is_first_person: 0 };
   const out = {};
   for (const [bone, ch] of Object.entries(anim.bones)) {

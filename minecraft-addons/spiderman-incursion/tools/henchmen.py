@@ -22,9 +22,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from art import Canvas, SCALE, PARTS, FACES, face_rect, texel_to_local, hexc, mix, shade, noise2  # noqa: E402
-from geo import geo, bone, cube, humanoid_bones  # noqa: E402
+from geo import geo, bone, cube, humanoid_bones, limb_parent  # noqa: E402
+from suits_hd import light, ambient  # noqa: E402
 
-S = SCALE
+S = 4  # 4x HD
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RP = os.path.join(ROOT, 'packs', 'RP')
 HUMAN = ('head', 'body', 'rarm', 'larm', 'rleg', 'lleg')
@@ -52,28 +53,14 @@ def paint_skin(cv, colfn, seed, grain=0.07):
             X, Y, W, H = fx * S, fy * S, fw * S, fh * S
             for j in range(H):
                 for i in range(W):
-                    p = texel_to_local(part, face, i, j)
+                    p = texel_to_local(part, face, i, j, S)
                     c = colfn(part, face, p)
                     if c is None:
                         continue
                     if len(c) == 2 and c[1] == GLOW:
-                        cv.px[X + i, Y + j] = c[0]
+                        cv.px[X + i, Y + j] = (*c[0][:3], 20)
                         continue
-                    f = 1.0
-                    if face == 'top':
-                        f += 0.07
-                    elif face == 'bottom':
-                        f -= 0.2
-                    elif face in ('right', 'left'):
-                        f -= 0.06
-                    elif face == 'back':
-                        f -= 0.03
-                    if part in ('rarm', 'larm', 'rleg', 'lleg'):
-                        f -= 0.1 * (1 - p[1] / h)
-                    if part == 'body':
-                        f -= 0.06 * (1 - p[1] / h)
-                    if i == 0 or j == 0 or i == W - 1 or j == H - 1:
-                        f -= 0.1
+                    f = 1.0 + ambient(part, face, p) + light(part, face, p, 0.12)
                     f += (noise2(X + i, Y + j, seed) - 0.5) * grain
                     cv.px[X + i, Y + j] = shade(c, f)
 
@@ -87,12 +74,12 @@ def paint_box(cv, uv, size, colfn, seed, grain=0.08, edge=0.16):
         X, Y, W, H = fx * S, fy * S, fw * S, fh * S
         for j in range(H):
             for i in range(W):
-                p = texel_to_local(part, face, i, j)
+                p = texel_to_local(part, face, i, j, S)
                 c = colfn(face, p, size)
                 if c is None:
                     continue
                 if len(c) == 2 and c[1] == GLOW:
-                    cv.px[X + i, Y + j] = c[0]
+                    cv.px[X + i, Y + j] = (*c[0][:3], 20)
                     continue
                 f = 1.0
                 if face == 'top':
@@ -101,12 +88,22 @@ def paint_box(cv, uv, size, colfn, seed, grain=0.08, edge=0.16):
                     f -= 0.25
                 elif face in ('right', 'left'):
                     f -= 0.08
-                if i == 0 or j == 0 or i == W - 1 or j == H - 1:
+                e = min(i, j, W - 1 - i, H - 1 - j)
+                if e == 0:
                     f -= edge
-                elif i == 1 or j == 1:
-                    f += 0.06  # a thin bevel highlight inside the dark edge
+                elif e == 1:
+                    f += 0.09 if min(i, j) == 1 else -0.05  # bevel: lit top-left, shaded bottom-right
                 f += (noise2(X + i, Y + j, seed) - 0.5) * grain
                 cv.px[X + i, Y + j] = shade(c, f)
+
+
+def seal(cv):
+    """The emissive material reads alpha as "how lit", so nothing may be left at alpha 0."""
+    for y in range(cv.h):
+        for x in range(cv.w):
+            if cv.px[x, y][3] == 0:
+                cv.px[x, y] = (18, 18, 22, 255)
+    return cv
 
 
 def solid(col, glow=False):
@@ -147,7 +144,7 @@ class Gear:
             c = cube(origin, size, uv, ex.get('inflate'), ex.get('mirror'), ex.get('rot'), ex.get('piv'))
             out.append(c)
             ex['uv_out'] = uv
-        self.bones.append(bone(name, pivot, out, parent=parent, rotation=rotation))
+        self.bones.append(bone(name, pivot, out, parent=limb_parent(parent, out), rotation=rotation))
         return out
 
 
@@ -836,7 +833,7 @@ def build():
         g = geo(f'geometry.spidey.thug_v{n}', bones, 64, 128, vb)
         with open(os.path.join(RP, 'models', 'entity', f'thug_v{n}.geo.json'), 'w') as f:
             json.dump({'format_version': '1.16.0', 'minecraft:geometry': [g]}, f, indent=1)
-        cv.save(os.path.join(RP, 'textures', 'spidey', 'entity', f'thug_v{n}.png'))
+        seal(cv).save(os.path.join(RP, 'textures', 'spidey', 'entity', f'thug_v{n}.png'))
     with open(os.path.join(RP, 'models', 'entity', 'rocket.geo.json'), 'w') as f:
         json.dump({'format_version': '1.16.0', 'minecraft:geometry': [rocket()]}, f, indent=1)
     rocket_tex().save(os.path.join(RP, 'textures', 'spidey', 'entity', 'rocket.png'))

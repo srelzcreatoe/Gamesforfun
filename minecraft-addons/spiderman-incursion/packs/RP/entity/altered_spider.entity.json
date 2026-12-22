@@ -4,7 +4,7 @@
     "description": {
       "identifier": "spidey:altered_spider",
       "materials": {
-        "default": "entity_alphatest"
+        "default": "entity_emissive"
       },
       "textures": {
         "default": "textures/spidey/entity/altered_spider"
@@ -16,17 +16,21 @@
         "controller.render.spidey.default"
       ],
       "animations": {
-        "walk": "animation.spidey.spider.walk"
+        "walk": "animation.spidey.spider.walk",
+        "idle": "animation.spidey.spider.idle",
+        "strike": "animation.spidey.spider.strike"
       },
       "scripts": {
         "animate": [
-          "walk"
+          "walk",
+          "idle",
+          "strike"
         ],
         "scale": "0.5"
       },
       "spawn_egg": {
-        "base_color": "#1e3a8c",
-        "overlay_color": "#c8141e"
+        "base_color": "#161a2b",
+        "overlay_color": "#35e0ff"
       }
     }
   }

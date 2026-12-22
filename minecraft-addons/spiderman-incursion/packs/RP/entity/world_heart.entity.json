@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:world_heart",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/world_heart"
+      },
+      "geometry": {
+        "default": "geometry.spidey.world_heart"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "idle": "animation.spidey.world_heart.idle"
+      },
+      "scripts": {
+        "animate": [
+          "idle"
+        ],
+        "scale": "1.4"
+      }
+    }
+  }
+}

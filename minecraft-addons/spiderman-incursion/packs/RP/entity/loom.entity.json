@@ -1,0 +1,29 @@
+{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "spidey:loom",
+      "materials": {
+        "default": "entity_emissive"
+      },
+      "textures": {
+        "default": "textures/spidey/entity/loom"
+      },
+      "geometry": {
+        "default": "geometry.spidey.loom"
+      },
+      "render_controllers": [
+        "controller.render.spidey.default"
+      ],
+      "animations": {
+        "idle": "animation.spidey.loom.idle"
+      },
+      "scripts": {
+        "animate": [
+          "idle"
+        ],
+        "scale": "1.6"
+      }
+    }
+  }
+}

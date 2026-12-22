@@ -19,9 +19,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from art import Canvas, SCALE, PARTS, FACES, face_rect, texel_to_local, hexc, mix, shade, noise2  # noqa: E402
-from geo import geo, bone, cube, humanoid_bones  # noqa: E402
+from geo import geo, bone, cube, humanoid_bones, limb_parent  # noqa: E402
+from suits_hd import light, ambient  # noqa: E402
 
-S = SCALE
+S = 4  # 4x HD
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RP = os.path.join(ROOT, 'packs', 'RP')
 HUMAN = ('head', 'body', 'rarm', 'larm', 'rleg', 'lleg')
@@ -58,25 +59,11 @@ class Painter:
                 X, Y, W, H = fx * S, fy * S, fw * S, fh * S
                 for j in range(H):
                     for i in range(W):
-                        p = texel_to_local(part, face, i, j)
+                        p = texel_to_local(part, face, i, j, S)
                         c = colfn(part, face, p)
                         if c is None:
                             continue
-                        f = 1.0
-                        if face == 'top':
-                            f += 0.07
-                        elif face == 'bottom':
-                            f -= 0.2
-                        elif face in ('right', 'left'):
-                            f -= 0.06
-                        elif face == 'back':
-                            f -= 0.03
-                        if part in ('rarm', 'larm', 'rleg', 'lleg'):
-                            f -= 0.1 * (1 - p[1] / h)
-                        if part == 'body':
-                            f -= 0.06 * (1 - p[1] / h)
-                        if i == 0 or j == 0 or i == W - 1 or j == H - 1:
-                            f -= 0.1
+                        f = 1.0 + ambient(part, face, p) + light(part, face, p, 0.12)
                         f += (noise2(X + i, Y + j, seed) - 0.5) * grain
                         self.put(X + i, Y + j, c, f)
 
@@ -88,7 +75,7 @@ class Painter:
             X, Y, W, H = fx * S, fy * S, fw * S, fh * S
             for j in range(H):
                 for i in range(W):
-                    p = texel_to_local(part, face, i, j)
+                    p = texel_to_local(part, face, i, j, S)
                     c = colfn(face, p, size)
                     if c is None:
                         continue
@@ -99,10 +86,11 @@ class Painter:
                         f -= 0.25
                     elif face in ('right', 'left'):
                         f -= 0.08
-                    if i == 0 or j == 0 or i == W - 1 or j == H - 1:
+                    e = min(i, j, W - 1 - i, H - 1 - j)
+                    if e == 0:
                         f -= edge
-                    elif i == 1 or j == 1:
-                        f += 0.06
+                    elif e == 1:
+                        f += 0.09 if min(i, j) == 1 else -0.05
                     f += (noise2(X + i, Y + j, seed) - 0.5) * grain
                     self.put(X + i, Y + j, c, f)
 
@@ -152,7 +140,7 @@ class Gear:
                 uv = self.alloc(size)
                 self.paints.append((uv, size, fn))
             out.append(cube(origin, size, uv, ex.get('inflate'), ex.get('mirror'), ex.get('rot'), ex.get('piv')))
-        self.bones.append(bone(name, pivot, out, parent=parent, rotation=rotation))
+        self.bones.append(bone(name, pivot, out, parent=limb_parent(parent, out), rotation=rotation))
         return [c['uv'] for c in out]
 
 
@@ -659,7 +647,7 @@ def goblin():
 # ------------------------------------------------------------------ allies
 def echo_spider():
     """Plain player body for the allied Spider-Men: they wear the suit skins (64x64 UV)."""
-    gm = geo('geometry.spidey.echo_spider', humanoid_bones(None, outer=False), 64, 64, (2.5, 3, (0, 1.5, 0)))
+    gm = geo('geometry.spidey.echo_spider', humanoid_bones(None, outer=True), 64, 64, (2.5, 3, (0, 1.5, 0)))
     with open(os.path.join(RP, 'models', 'entity', 'echo_spider.geo.json'), 'w') as f:
         json.dump({'format_version': '1.16.0', 'minecraft:geometry': [gm]}, f, indent=1)
 

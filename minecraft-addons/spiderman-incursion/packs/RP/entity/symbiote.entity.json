@@ -4,7 +4,7 @@
     "description": {
       "identifier": "spidey:symbiote",
       "materials": {
-        "default": "entity_alphatest"
+        "default": "entity_emissive"
       },
       "textures": {
         "default": "textures/spidey/entity/symbiote"
@@ -22,7 +22,7 @@
         "animate": [
           "wobble"
         ],
-        "scale": "0.75"
+        "scale": "0.85"
       },
       "spawn_egg": {
         "base_color": "#050508",

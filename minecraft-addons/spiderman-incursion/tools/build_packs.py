@@ -10,6 +10,7 @@ import sys
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mob_anims  # noqa: E402
 import player_anims  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -379,13 +380,15 @@ def loot():
     table('deadpool', [{'rolls': 1, 'entries': [entry('spidey:katana')]},
                        {'rolls': 1, 'entries': [entry('minecraft:gold_ingot', 2, 6)]},
                        {'rolls': 1, 'entries': [entry('minecraft:cooked_chicken', 1, 3)]}])
+    table('doombot', [{'rolls': 1, 'entries': [entry('minecraft:iron_ingot', 1, 2, 3), entry('minecraft:redstone', 1, 3, 3),
+                                               entry('minecraft:emerald', 1, 1, 1), {'type': 'empty', 'weight': 3}]}])
     table('thug', [{'rolls': 1, 'entries': [entry('minecraft:emerald', 1, 1, 2), entry('minecraft:bread', 1, 2, 3),
                                             entry('minecraft:iron_nugget', 2, 5, 3), {'type': 'empty', 'weight': 4}]}])
 
 
 # ---------------------------------------------------------------- entities (behavior)
 def prop_anim():
-    return {'spidey:anim': {'type': 'int', 'range': [0, 15], 'default': 0, 'client_sync': True}}
+    return {'spidey:anim': {'type': 'int', 'range': [0, mob_anims.MAX_STATE], 'default': 0, 'client_sync': True}}
 
 
 def base_entity(ident, comps, props=None, spawnable=True, summonable=True, groups=None, events=None,
@@ -473,7 +476,7 @@ def inanimate(family, size, extra=None):
 # Things a shot flies straight through: other shots and the add-on's effect entities.
 PASS_THROUGH = ['spidey:' + n for n in ('web_ball', 'bullet', 'hench_bullet', 'rocket', 'incursion_rift',
                                         'incursion_planet', 'echo_fragment', 'meteor', 'popup', 'web_line',
-                                        'sym_aura', 'spider_drone', 'web_shield', 'aura')]
+                                        'sym_aura', 'spider_drone', 'web_shield', 'aura', 'world_heart')]
 
 
 def projectile(family, dmg, power, gravity, size=0.25, ignore=()):
@@ -621,9 +624,7 @@ def entities():
         {'cause': 'drowning', 'deals_damage': 'no'},
         {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'spidey_boss'}},
          'deals_damage': 'no'},
-        {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'spidey_ally'}},
-         'deals_damage': 'yes'},
-        # a subdued villain waits for the cure: nothing hurts it any more
+        # a subdued villain waits for the cure: nothing hurts it any more, not even an ally
         {'on_damage': {'filters': {'test': 'has_tag', 'subject': 'self', 'value': 'spidey_subdued'}},
          'deals_damage': 'no'},
     ]}
@@ -659,7 +660,50 @@ def entities():
                        'minecraft:fire_immune': {},
                    })
     E['echo_spider'] = base_entity('spidey:echo_spider', ally, props=prop_anim() | {
-        'spidey:variant': {'type': 'int', 'range': [0, 1], 'default': 0, 'client_sync': True}})
+        # 0 and 1: Spider-Men from other worlds. 2 and 3: Wolverine and Deadpool, on your side this time
+        'spidey:variant': {'type': 'int', 'range': [0, 3], 'default': 0, 'client_sync': True}})
+
+    # ---- sagas 6 and 7: Doom, his court and Battleworld (scripts: doomsday.ts, battleworld.ts)
+    story_sensor = {'triggers': [
+        {'cause': 'fall', 'deals_damage': 'no'}, {'cause': 'suffocation', 'deals_damage': 'no'},
+        {'cause': 'drowning', 'deals_damage': 'no'}, {'cause': 'void', 'deals_damage': 'no'},
+        # a boss whose story isn't over can't be finished off by anyone (Doom at the end of saga 6)
+        {'on_damage': {'filters': {'test': 'has_tag', 'subject': 'self', 'value': 'spidey_subdued'}}, 'deals_damage': 'no'},
+        {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'spidey_doom'}}, 'deals_damage': 'no'},
+    ]}
+    DOOM = {
+        # id: (family, display, health, speed, damage, size, kb_res, xp, boss bar)
+        'doombot': (['doombot'], None, 44, 0.31, 5, (0.7, 1.95), 0.35, 12),
+        'witch': (['witch', 'spidey_boss'], 'Morwenna, Doom\'s Witch', 420, 0.26, 7, (0.8, 2.2), 0.7, 220),
+        'doom': (['doom', 'spidey_boss'], 'Doctor Doom', 900, 0.27, 11, (0.8, 2.0), 1.0, 500),
+        'god_doom': (['doom', 'spidey_boss'], 'God Emperor Doom', 1300, 0.26, 13, (1.0, 2.5), 1.0, 1200),
+        'thunder_guard': (['thunder_guard'], None, 90, 0.3, 8, (0.8, 2.1), 0.6, 25),
+        'gamma_baron': (['baron', 'spidey_boss'], 'The Gamma Baron', 560, 0.3, 13, (1.5, 2.9), 0.95, 300),
+        'pharaoh': (['baron', 'spidey_boss'], 'The Time Pharaoh', 460, 0.28, 9, (0.8, 2.1), 0.8, 300),
+    }
+    for did, (fam, dname, hp, spd, dmg, size, kbr, xp) in DOOM.items():
+        E[did] = base_entity(f'spidey:{did}', fighter(
+            f'spidey:{did}', [*fam, 'spidey_doom', 'monster', 'mob'], hp, spd, dmg, size, boss_name=dname, kb_res=kbr, follow=64,
+            target_radius=48, loot_table={'doombot': 'doombot', 'thunder_guard': 'doombot'}.get(did, 'villain'),
+            extra={'minecraft:damage_sensor': story_sensor, 'minecraft:fire_immune': {},
+                   'minecraft:experience_reward': {'on_death': str(xp)}}), props=villain_props)
+        E[did]['minecraft:entity']['components'].pop('minecraft:can_climb', None)
+    E['source'] = base_entity('spidey:source', inanimate(['source'], (0.7, 1.9), {
+        'minecraft:physics': {}, 'minecraft:behavior.look_at_player': {'priority': 1, 'look_distance': 12, 'probability': 1.0},
+        'minecraft:interact': {'interactions': [{'on_interact': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'player'}},
+                                                 'interact_text': 'action.interact.spidey_source', 'swing': True}]},
+    }), props=prop_anim(), spawnable=False)
+    E['siphon'] = base_entity('spidey:siphon', inanimate(['siphon', 'mob'], (1.4, 2.6), {
+        'minecraft:health': {'value': 120, 'max': 120},
+        'minecraft:damage_sensor': {'triggers': [
+            {'on_damage': {'filters': {'test': 'bool_property', 'domain': 'spidey:shield'}}, 'deals_damage': 'no'},
+            {'on_damage': {'filters': {'test': 'is_family', 'subject': 'other', 'operator': '!=', 'value': 'player'}}, 'deals_damage': 'no'}]},
+    }), props={'spidey:shield': {'type': 'bool', 'default': True, 'client_sync': True}}, spawnable=False)
+    E['world_heart'] = base_entity('spidey:world_heart', inanimate(['world_heart'], (1.6, 1.8)), spawnable=False)
+    E['loom'] = base_entity('spidey:loom', inanimate(['loom'], (1.6, 2.2), {
+        'minecraft:interact': {'interactions': [{'on_interact': {'filters': {'test': 'is_family', 'subject': 'other', 'value': 'player'}},
+                                                 'interact_text': 'action.interact.spidey_loom', 'swing': True}]},
+    }), spawnable=False)
 
     E['web_ball'] = base_entity('spidey:web_ball', projectile(['web_ball'], 0, 1.0, 0.02),
                                 spawnable=False)
@@ -802,7 +846,6 @@ def client_entity(ident, tex, geo, anims=None, animate=None, material='entity_al
     return {'format_version': '1.10.0', 'minecraft:client_entity': {'description': d}}
 
 
-WALK = 'math.cos(q.modified_distance_moved * 38.17) * math.min(q.modified_move_speed, 1.0) * 57.3'
 P = "q.property('spidey:anim')"
 
 
@@ -815,164 +858,7 @@ def anim(bones, loop=True, length=None):
 
 def animations():
     A = {}
-    A['animation.spidey.humanoid.look'] = anim({'head': {'rotation': ['q.target_x_rotation', 'q.target_y_rotation', 0]}})
-    A['animation.spidey.humanoid.walk'] = anim({
-        'leftArm': {'rotation': [WALK, 0, 0]},
-        'rightArm': {'rotation': [f'-({WALK})', 0, 0]},
-        'leftLeg': {'rotation': [f'({WALK}) * -1.4', 0, 0]},
-        'rightLeg': {'rotation': [f'({WALK}) * 1.4', 0, 0]},
-    })
-    A['animation.spidey.humanoid.idle'] = anim({
-        'rightArm': {'rotation': ['math.sin(q.life_time * 80) * 3', 0, 'math.cos(q.life_time * 60) * 3 + 3']},
-        'leftArm': {'rotation': ['-math.sin(q.life_time * 80) * 3', 0, '-math.cos(q.life_time * 60) * 3 - 3']},
-    })
-    # always on: a flinch when hit, a lean when running, a body sway when walking, breathing when still
-    hurt = 'math.clamp(q.hurt_time / 6.0, 0.0, 1.0)'
-    move = 'math.min(q.modified_move_speed, 1.0)'
-    A['animation.spidey.humanoid.life'] = anim({
-        'root': {'rotation': [f'-14 * {hurt} + math.clamp(q.modified_move_speed - 0.55, 0.0, 0.45) * 16', 0,
-                              f'math.sin(q.life_time * 2200) * 3 * {hurt}']},
-        'body': {'rotation': [f'math.sin(q.life_time * 90) * 1.2 * (1.0 - {move})',
-                              f'math.sin(q.modified_distance_moved * 38.17) * {move} * 7', 0]},
-        'head': {'rotation': [f'math.sin(q.life_time * 90 + 40) * 1.5 * (1.0 - {move}) - 10 * {hurt}', 0, 0]},
-    })
-    atk = 'math.sin(math.sqrt(variable.attack_time) * 360)'
-    A['animation.spidey.humanoid.attack'] = anim({
-        'body': {'rotation': [0, f'{atk} * 11.46', 0]},
-        'rightArm': {'rotation': [
-            'math.sin(1.0 - math.pow(1.0 - variable.attack_time, 3.0) * 180.0) * -80.0 - 10.0', 0, 0]},
-        'leftArm': {'rotation': [f'{atk} * -20.0', 0, 0]},
-    })
-    # dual-wield slash (Wolverine / Deadpool): both arms
-    A['animation.spidey.humanoid.dual_attack'] = anim({
-        'body': {'rotation': [0, f'{atk} * 16', 0]},
-        'rightArm': {'rotation': ['math.sin(1.0 - math.pow(1.0 - variable.attack_time, 3.0) * 180.0) * -90.0', 0, 10]},
-        'leftArm': {'rotation': ['math.sin(1.0 - math.pow(1.0 - variable.attack_time, 2.0) * 180.0) * -70.0', 0, -10]},
-    })
-    # special states driven by the spidey:anim property
-    A['animation.spidey.humanoid.leap'] = anim({
-        'body': {'rotation': [20, 0, 0]},
-        'rightArm': {'rotation': [-150, 0, 15]}, 'leftArm': {'rotation': [-150, 0, -15]},
-        'rightLeg': {'rotation': [35, 0, 0]}, 'leftLeg': {'rotation': [-25, 0, 0]},
-    })
-    A['animation.spidey.humanoid.roar'] = anim({
-        'body': {'rotation': ['-15 + math.sin(q.life_time * 900) * 2', 0, 0]},
-        'head': {'rotation': [-30, 'math.sin(q.life_time * 1300) * 6', 0]},
-        'rightArm': {'rotation': [-20, 0, 70]}, 'leftArm': {'rotation': [-20, 0, -70]},
-    })
-    A['animation.spidey.humanoid.aim'] = anim({
-        'rightArm': {'rotation': ['q.target_x_rotation - 90', 'q.target_y_rotation', 0]},
-        'leftArm': {'rotation': ['q.target_x_rotation - 85', 'q.target_y_rotation + 30', 0]},
-    })
-    A['animation.spidey.humanoid.stunned'] = anim({
-        'head': {'rotation': [25, 'math.sin(q.life_time * 400) * 25', 'math.cos(q.life_time * 300) * 10']},
-        'body': {'rotation': [12, 0, 'math.sin(q.life_time * 200) * 6']},
-        'rightArm': {'rotation': [10, 0, 8]}, 'leftArm': {'rotation': [10, 0, -8]},
-    })
-    A['animation.spidey.humanoid.slam'] = anim({
-        'body': {'rotation': [30, 0, 0]},
-        'rightArm': {'rotation': [-170, 0, 0]}, 'leftArm': {'rotation': [-170, 0, 0]},
-    })
-    A['animation.spidey.humanoid.guard'] = anim({
-        'rightArm': {'rotation': [-80, -30, 0]}, 'leftArm': {'rotation': [-80, 30, 0]},
-        'body': {'rotation': [8, 0, 0]},
-    })
-    A['animation.spidey.humanoid.taunt'] = anim({
-        'rightArm': {'rotation': ['-120 + math.sin(q.life_time * 720) * 25', 0, -20]},
-        'leftArm': {'rotation': [0, 0, -40]},
-        'body': {'rotation': [0, 0, 'math.sin(q.life_time * 360) * 8']},
-        'head': {'rotation': [0, 0, 'math.sin(q.life_time * 360) * 15']},
-    })
-    # boss moves (spidey:anim 9..15): short loops, the script sets each for one swing
-    A['animation.spidey.humanoid.slash'] = anim({
-        'body': {'rotation': [8, 'math.sin(q.anim_time * 900) * 28', 0]},
-        'rightArm': {'rotation': ['-100 + math.sin(q.anim_time * 900) * 55', 'math.cos(q.anim_time * 900) * 30', 20]},
-        'leftArm': {'rotation': ['-100 - math.sin(q.anim_time * 900) * 55', '-math.cos(q.anim_time * 900) * 30', -20]},
-        'rightLeg': {'rotation': [-14, 0, 0]}, 'leftLeg': {'rotation': [12, 0, 0]},
-    }, length=0.4)
-    A['animation.spidey.humanoid.uppercut'] = anim({
-        'body': {'rotation': ['-18 * math.min(q.anim_time * 4, 1)', 0, 0]},
-        'rightArm': {'rotation': ['-60 - 110 * math.min(q.anim_time * 4, 1)', 0, 10]},
-        'leftArm': {'rotation': ['-60 - 100 * math.min(q.anim_time * 4, 1)', 0, -10]},
-        'rightLeg': {'rotation': [-25, 0, 0]},
-    }, length=0.45)
-    A['animation.spidey.humanoid.lunge'] = anim({
-        'root': {'rotation': [35, 0, 0], 'position': [0, -3, 0]},
-        'rightArm': {'rotation': [-85, -15, 0]}, 'leftArm': {'rotation': [-85, 15, 0]},
-        'rightLeg': {'rotation': [45, 0, 0]}, 'leftLeg': {'rotation': [-40, 0, 0]},
-    })
-    A['animation.spidey.humanoid.spin'] = anim({
-        'root': {'rotation': [0, 'q.anim_time * 1200', 0]},
-        'rightArm': {'rotation': [-10, 0, 85]}, 'leftArm': {'rotation': [-10, 0, -85]},
-    }, length=0.6)
-    A['animation.spidey.humanoid.throw'] = anim({
-        'body': {'rotation': [0, '-25 + 40 * math.min(q.anim_time * 3, 1)', 0]},
-        'rightArm': {'rotation': ['-170 + 130 * math.min(q.anim_time * 3, 1)', 0, 0]},
-        'leftArm': {'rotation': [-40, 0, -10]},
-    }, length=0.6)
-    A['animation.spidey.humanoid.guns'] = anim({
-        'rightArm': {'rotation': ['q.target_x_rotation - 90 - math.max(0, math.sin(q.anim_time * 1200)) * 18',
-                                  'q.target_y_rotation - 8', 0]},
-        'leftArm': {'rotation': ['q.target_x_rotation - 90 - math.max(0, -math.sin(q.anim_time * 1200)) * 18',
-                                 'q.target_y_rotation + 8', 0]},
-        'body': {'rotation': [0, 'math.sin(q.anim_time * 300) * 10', 0]},
-    }, length=1.2)
-    A['animation.spidey.humanoid.dance'] = anim({
-        'root': {'position': [0, 'math.abs(math.sin(q.anim_time * 540)) * 1.5', 0]},
-        'body': {'rotation': [0, 'math.sin(q.anim_time * 270) * 25', 'math.sin(q.anim_time * 540) * 8']},
-        'rightArm': {'rotation': ['-150 + math.sin(q.anim_time * 540) * 30', 0, 'math.cos(q.anim_time * 540) * 20']},
-        'leftArm': {'rotation': ['-150 - math.sin(q.anim_time * 540) * 30', 0, '-math.cos(q.anim_time * 540) * 20']},
-        'rightLeg': {'rotation': ['math.max(0, math.sin(q.anim_time * 540)) * -40', 0, 0]},
-        'leftLeg': {'rotation': ['math.max(0, -math.sin(q.anim_time * 540)) * -40', 0, 0]},
-    }, length=2.0)
-    # henchmen: split walk so gunners and the shield guard keep their arms on their gear
-    A['animation.spidey.thug.walk_legs'] = anim({
-        'leftLeg': {'rotation': [f'({WALK}) * -1.4', 0, 0]},
-        'rightLeg': {'rotation': [f'({WALK}) * 1.4', 0, 0]},
-    })
-    A['animation.spidey.thug.walk_arms'] = anim({
-        'leftArm': {'rotation': [WALK, 0, 0]},
-        'rightArm': {'rotation': [f'-({WALK}) * 0.7', 0, 0]},
-    })
-    A['animation.spidey.thug.walk_rarm'] = anim({'rightArm': {'rotation': [f'-({WALK}) * 0.7', 0, 0]}})
-    A['animation.spidey.thug.hold_melee'] = anim({'rightArm': {'rotation': [-14, 0, 0]}})
-    A['animation.spidey.thug.hold_launcher'] = anim({
-        'rightArm': {'rotation': [-80, -15, 0]}, 'leftArm': {'rotation': [-80, 25, 0]},
-    })
-    A['animation.spidey.thug.aim_launcher'] = anim({
-        'launcher': {'rotation': ['math.clamp(q.target_x_rotation, -40, 40)', 0, 0]},
-        'body': {'rotation': [0, -8, 0]},
-    })
-    A['animation.spidey.thug.hold_shield'] = anim({
-        'leftArm': {'rotation': ['-55 + math.sin(q.life_time * 90) * 2', 10, 0]},
-        'shield': {'rotation': ['math.clamp(q.hurt_time / 6.0, 0.0, 1.0) * -10', 0, 0]},
-    })
-    A['animation.spidey.thug.hold_rifle'] = anim({
-        'rightArm': {'rotation': ['-40 + math.sin(q.life_time * 90) * 2', -10, 0]},
-        'leftArm': {'rotation': ['-45 + math.sin(q.life_time * 90) * 2', 35, 0]},
-    })
-    A['animation.spidey.thug.hold_raider'] = anim({
-        'leftArm': {'rotation': ['-20 + math.sin(q.life_time * 120) * 4', 0, -8]},
-    })
-    A['animation.spidey.thug.hold_hammer'] = anim({
-        'rightArm': {'rotation': ['-35 + math.sin(q.life_time * 80) * 3', -10, 0]},
-        'leftArm': {'rotation': ['-40 + math.sin(q.life_time * 80) * 3', 28, 0]},
-    })
-    A['animation.spidey.thug.coat'] = anim({
-        'coat': {'rotation': [f'8 + math.abs({WALK}) * 0.45 + math.clamp(q.modified_move_speed, 0, 1) * 18', 0, 0]},
-        'coatR': {'rotation': [f'math.max(0, -({WALK})) * 0.5', 0, 4]},
-        'coatL': {'rotation': [f'math.max(0, {WALK}) * 0.5', 0, -4]},
-    })
-    # a two-part smash: wind up over the head, then bring it down (lands at 0.6 s)
-    up = 'math.clamp(q.anim_time * 2.5, 0, 1)'
-    down = 'math.clamp((q.anim_time - 0.45) * 7, 0, 1)'
-    A['animation.spidey.thug.smash'] = anim({
-        'body': {'rotation': [f'-12 * {up} + 40 * {down}', 0, 0]},
-        'rightArm': {'rotation': [f'-60 - 110 * {up} + 150 * {down}', -10, 0]},
-        'leftArm': {'rotation': [f'-60 - 110 * {up} + 150 * {down}', 10, 0]},
-        'rightLeg': {'rotation': [f'-20 * {down}', 0, 0]}, 'leftLeg': {'rotation': [f'14 * {down}', 0, 0]},
-        'root': {'position': [0, f'-2 * {down}', 0]},
-    }, loop='hold_on_last_frame', length=1.0)
+    A.update(mob_anims.build())
     A['animation.spidey.rocket.fly'] = anim({
         'body': {'rotation': ['-q.target_x_rotation', '-q.target_y_rotation', 'q.life_time * 720']},
     })
@@ -1035,22 +921,28 @@ def animations():
         'glider': {'rotation': [f'math.sin({T} * 140) * 3', 0, f'math.sin({T} * 90) * 4']},
     })
     A['animation.spidey.venom.breathe'] = anim({'jaw': {'rotation': ['4 + math.sin(q.life_time * 90) * 4', 0, 0]}})
-    # spider
-    legs = {}
-    for side, sgn in (('R', 1), ('L', -1)):
-        for k in range(4):
-            ph = k * 90 + (0 if side == 'R' else 180)
-            # swing forward and back at the root (yaw only), lift at the hip (its own single axis)
-            legs[f'leg{side}{k}'] = {'rotation': [
-                0, f'math.cos(q.modified_distance_moved * 80 + {ph}) * 22 * math.min(q.modified_move_speed * 3, 1)', 0]}
-            legs[f'leg{side}{k}_hip'] = {'rotation': [
-                0, 0, f'math.abs(math.sin(q.modified_distance_moved * 80 + {ph})) * {sgn * 16} * math.min(q.modified_move_speed * 3, 1)']}
-    A['animation.spidey.spider.walk'] = anim(legs)
-    A['animation.spidey.symbiote.wobble'] = anim({
-        'blob': {'scale': ['1 + math.sin(q.life_time * 300) * 0.06', '1 + math.cos(q.life_time * 300) * 0.08',
-                           '1 + math.sin(q.life_time * 300) * 0.06']},
-        **{f'tendril{i}': {'rotation': [f'math.sin(q.life_time * {200 + i * 31} + {i * 50}) * 30',
-                                        f'math.cos(q.life_time * {170 + i * 13}) * 25', 0]} for i in range(6)},
+    orbit = f'{T} * 60'
+    A['animation.spidey.god_doom.halo'] = anim({'halo': {'rotation': [0, 0, f'{T} * 14'], 'scale': f'1.0 + math.sin({T} * 120) * 0.05'}})
+    A['animation.spidey.witch.orbs'] = anim({'orbs': {'rotation': [0, f'{T} * 95', 0], 'position': [0, f'math.sin({T} * 130) * 1.5', 0]}})
+    A['animation.spidey.source.halo'] = anim({'halo': {'rotation': [f'math.sin({T} * 40) * 6', f'{T} * 30', 0], 'position': [0, f'math.sin({T} * 70) * 1.5', 0]}})
+    A['animation.spidey.guard.hold'] = anim({'rightArm': {'rotation': [-10, 0, 4]}, 'rightForearm': {'rotation': [-26, 0, 0]}})
+    A['animation.spidey.pharaoh.hold'] = anim({'rightArm': {'rotation': [4, 0, 8]}, 'weapon': {'rotation': [16, 0, 0]}})
+    A['animation.spidey.deadpool.sheathed'] = anim({'handBlade': {'scale': 0}})
+    A['animation.spidey.siphon.idle'] = anim({
+        'beam': {'scale': [f'1.0 + math.sin({T} * 500) * 0.14', 1, f'1.0 + math.sin({T} * 500) * 0.14'], 'rotation': [0, f'{T} * 90', 0]},
+        **{f'ring{j}': {'rotation': [f'math.sin({T} * {60 + j * 20}) * 8', f'{T} * {(90 + j * 40) * (1 if j % 2 else -1)}', 0],
+                        'position': [0, f'math.sin({T} * 80 + {j * 60}) * 1.5', 0]} for j in range(3)},
+        **{f'claw{k}b': {'rotation': [f'math.sin({T} * 70 + {k * 90}) * 3', 0, 0]} for k in range(4)},
+    })
+    A['animation.spidey.world_heart.idle'] = anim({
+        'root': {'position': [0, f'math.sin({T} * 60) * 1.5', 0]},
+        'heart': {'rotation': [f'{T} * 20', f'{T} * 34', 0], 'scale': f'1.0 + math.pow(math.max(math.sin({T} * 180), 0.0), 6) * 0.16'},
+        'ring0': {'rotation': [0, f'{T} * 70', 0]}, 'ring1': {'rotation': [0, f'{T} * -50', 0]}, 'ring2': {'rotation': [0, f'{T} * 36', 0]},
+    })
+    A['animation.spidey.loom.idle'] = anim({
+        'drop': {'rotation': [f'{T} * 24', f'{T} * 40', 0], 'position': [0, f'math.sin({T} * 90) * 1.2', 0],
+                 'scale': [f'1.0 + math.sin({T} * 210) * 0.08', f'1.0 - math.sin({T} * 210) * 0.08', f'1.0 + math.sin({T} * 210) * 0.08']},
+        'threads': {'rotation': [0, f'{T} * 30', 0], 'scale': [1, f'0.8 + math.abs(math.sin({T} * 150)) * 0.25', 1]},
     })
     A['animation.spidey.spin'] = anim({'root': {'rotation': [0, 'q.life_time * 90', 0]}})
     A['animation.spidey.spin_slow'] = anim({'root': {'rotation': [0, 'q.life_time * 3', 0]}})
@@ -1157,25 +1049,15 @@ def animations():
 
 
 def client_entities():
-    hum = {
-        'look': 'animation.spidey.humanoid.look', 'walk': 'animation.spidey.humanoid.walk',
-        'idle': 'animation.spidey.humanoid.idle', 'attack': 'animation.spidey.humanoid.attack',
-        'leap': 'animation.spidey.humanoid.leap', 'roar': 'animation.spidey.humanoid.roar',
-        'aim': 'animation.spidey.humanoid.aim', 'stunned': 'animation.spidey.humanoid.stunned',
-        'slam': 'animation.spidey.humanoid.slam', 'guard': 'animation.spidey.humanoid.guard',
-        'taunt': 'animation.spidey.humanoid.taunt', 'life': 'animation.spidey.humanoid.life',
-        'slash': 'animation.spidey.humanoid.slash', 'uppercut': 'animation.spidey.humanoid.uppercut',
-        'lunge': 'animation.spidey.humanoid.lunge', 'spin': 'animation.spidey.humanoid.spin',
-        'throw': 'animation.spidey.humanoid.throw', 'guns': 'animation.spidey.humanoid.guns',
-        'dance': 'animation.spidey.humanoid.dance',
-    }
+    hum = {n: f'animation.spidey.humanoid.{n}' for n in
+           ('look', 'walk', 'idle', 'attack', 'life', 'stance', *mob_anims.STATES.values())}
+    BLEND = mob_anims.blend_vars()
+    MOVING = mob_anims.SP
+    STANCE = {'stance': f'v.w0 * q.has_target * (1.0 - {MOVING})'}
 
-    def hum_animate(dual=False, extra=()):
-        return ['look', 'life', {'walk': f'{P} == 0'}, {'idle': f'{P} == 0'}, {('dual' if dual else 'attack'): f'{P} == 0'},
-                {'leap': f'{P} == 1'}, {'roar': f'{P} == 2'}, {'aim': f'{P} == 3'}, {'stunned': f'{P} == 4'},
-                {'slam': f'{P} == 5'}, {'guard': f'{P} == 6'}, {'taunt': f'{P} == 7'},
-                {'slash': f'{P} == 9'}, {'uppercut': f'{P} == 10'}, {'lunge': f'{P} == 11'}, {'spin': f'{P} == 12'},
-                {'throw': f'{P} == 13'}, {'guns': f'{P} == 14'}, {'dance': f'{P} == 15'}, *extra]
+    def hum_animate(dual=False, extra=(), stance=True):
+        return ['look', 'life', {'walk': 'v.w0'}, {'idle': 'v.w0'}, *([STANCE] if stance else []),
+                {('dual' if dual else 'attack'): 'v.w0'}, *({n: f'v.w{k}'} for k, n in mob_anims.STATES.items()), *extra]
 
     C = {}
     VAR = "q.property('spidey:variant')"
@@ -1186,72 +1068,98 @@ def client_entities():
     one = lambda *vs: '(' + ' || '.join(f'{VAR} == {v}' for v in vs) + ')'
     C['thug'] = client_entity('spidey:thug', 'textures/spidey/entity/thug_v0', 'geometry.spidey.thug_v0', th, [
         'look', 'life',
-        {'walk_legs': f'{P} == 0'}, {'walk_arms': f'{P} == 0 && {one(0, 1, 5)}'}, {'walk_rarm': f'{P} == 0 && {VAR} == 3'},
-        {'idle': f'{P} == 0 && {one(0, 1, 5)}'}, {'attack': f'{P} == 0'},
-        {'hold_melee': f'{P} == 0 && {one(0, 1, 3, 5)}'}, {'hold_launcher': f'({P} == 0 || {P} == 3) && {VAR} == 2'},
-        {'aim_launcher': f'{P} == 3 && {VAR} == 2'},
-        {'hold_shield': f'{VAR} == 3 && {P} != 4'}, {'hold_rifle': f'{P} == 0 && {VAR} == 4'},
-        {'hold_raider': f'{P} == 0 && {VAR} == 5'}, {'hold_hammer': f'{P} == 0 && {VAR} == 6'},
-        {'coat': f'{VAR} == 5'},
-        {'leap': f'{P} == 1'}, {'roar': f'{P} == 2'}, {'aim': f'{P} == 3 && {VAR} != 2'}, {'stunned': f'{P} == 4'},
-        {'smash': f'{P} == 5'}, {'guard': f'{P} == 6'}, {'taunt': f'{P} == 7'},
-        {'slash': f'{P} == 9'}, {'uppercut': f'{P} == 10'}, {'lunge': f'{P} == 11'}, {'spin': f'{P} == 12'},
-        {'throw': f'{P} == 13'},
+        {'walk_legs': 'v.w0'}, {'walk_arms': f'v.w0 * {one(0, 1, 5)}'}, {'walk_rarm': f'v.w0 * ({VAR} == 3)'},
+        {'idle': f'v.w0 * {one(0, 1, 5)}'}, {'attack': 'v.w0'},
+        {'hold_melee': f'v.w0 * {one(0, 1, 3, 5)}'}, {'hold_launcher': f'(v.w0 + v.w3) * ({VAR} == 2)'},
+        {'aim_launcher': f'v.w3 * ({VAR} == 2)'},
+        {'hold_shield': f'(1.0 - v.w4) * ({VAR} == 3)'}, {'hold_rifle': f'v.w0 * ({VAR} == 4)'},
+        {'hold_raider': f'v.w0 * ({VAR} == 5)'}, {'hold_hammer': f'v.w0 * ({VAR} == 6)'},
+        {'coat': f'{VAR} == 5'}, {'aim': f'v.w3 * ({VAR} != 2)'}, {'smash': 'v.w5'},
+        *({n: f'v.w{k}'} for k, n in mob_anims.STATES.items() if k not in (3, 5, 14, 15, 17, 18, 19, 21, 23)),
     ], egg=('#3b3b46', '#d01d2a'), rc='controller.render.spidey.thug',
-        scale=f"{VAR} == 6 ? 1.3 : (q.property('spidey:tier') == 4 ? 1.07 : 1.0)")
+        scale=f"{VAR} == 6 ? 1.3 : (q.property('spidey:tier') == 4 ? 1.07 : 1.0)", pre=BLEND, material='entity_emissive')
     C['thug']['minecraft:client_entity']['description']['textures'] = {
         f'v{v}': f'textures/spidey/entity/thug_v{v}' for v in range(7)}
     C['thug']['minecraft:client_entity']['description']['geometry'] = {
         f'v{v}': f'geometry.spidey.thug_v{v}' for v in range(7)}
     w = dict(hum, dual='animation.spidey.humanoid.dual_attack')
     C['wolverine'] = client_entity('spidey:wolverine', 'textures/spidey/entity/wolverine', 'geometry.spidey.wolverine',
-                                   w, hum_animate(True), egg=('#f2c21a', '#1d3c8f'))
+                                   w, hum_animate(True), egg=('#f2c21a', '#1d3c8f'), pre=BLEND)
     C['deadpool'] = client_entity('spidey:deadpool', 'textures/spidey/entity/deadpool', 'geometry.spidey.deadpool',
-                                  w, hum_animate(True), egg=('#b3121b', '#111111'))
+                                  dict(w, sheathed='animation.spidey.deadpool.sheathed'),
+                                  hum_animate(True, ({'sheathed': f'!({P} == 9 || {P} == 10 || {P} == 11 || {P} == 12) && variable.attack_time <= 0.0'},)),
+                                  egg=('#b3121b', '#111111'), pre=BLEND)
     v = dict(hum, tendrils='animation.spidey.venom.tendrils', jaw='animation.spidey.venom.jaw',
              breathe='animation.spidey.venom.breathe')
     C['venom'] = client_entity('spidey:venom', 'textures/spidey/entity/venom', 'geometry.spidey.venom', v,
                                hum_animate(False, ('tendrils', 'breathe', 'jaw')), scale=1.5,
-                               egg=('#0b0b10', '#e8e8f0'))
+                               egg=('#0b0b10', '#e8e8f0'), pre=BLEND, material='entity_emissive')
     # ---- saga 5 villains (emissive: glowing eyes, lights and lightning)
     PH = "q.property('spidey:phase')"
     vo = dict(hum, arms='animation.spidey.ock.arms', ock_slam='animation.spidey.ock.slam',
               reach='animation.spidey.ock.reach', ock_throw='animation.spidey.ock.throw', ock_spin='animation.spidey.ock.spin')
     C['doc_ock'] = client_entity('spidey:doc_ock', 'textures/spidey/entity/doc_ock', 'geometry.spidey.doc_ock', vo,
-                                 hum_animate(False, ('arms', {'ock_slam': f'{P} == 5'}, {'reach': f'{P} == 3'},
-                                                     {'ock_throw': f'{P} == 13'}, {'ock_spin': f'{P} == 12'})),
-                                 material='entity_emissive', scale=1.05, egg=('#3d3b2b', '#7d848c'))
+                                 hum_animate(False, ('arms', {'ock_slam': 'v.w5'}, {'reach': 'v.w3'},
+                                                     {'ock_throw': 'v.w13'}, {'ock_spin': 'v.w12'})),
+                                 material='entity_emissive', scale=1.05, egg=('#3d3b2b', '#7d848c'), pre=BLEND)
     vs = dict(hum, fists_off='animation.spidey.sandman.fists_off', swirl_off='animation.spidey.sandman.swirl_off',
               swirl='animation.spidey.sandman.swirl')
     C['sandman'] = client_entity('spidey:sandman', 'textures/spidey/entity/sandman', 'geometry.spidey.sandman', vs,
                                  hum_animate(False, ({'fists_off': f'!({P} == 5 || {P} == 10 || {P} == 11 || {P} == 13)'},
                                                      {'swirl_off': f'{PH} == 0'}, {'swirl': f'{PH} > 0'})),
-                                 material='entity_emissive', scale=f'{PH} == 2 ? 1.9 : 1.12', egg=('#c8a265', '#3d7a3a'))
+                                 material='entity_emissive', scale=f'{PH} == 2 ? 1.9 : 1.12', egg=('#c8a265', '#3d7a3a'), pre=BLEND)
     ve = dict(hum, crackle='animation.spidey.electro.crackle')
     C['electro'] = client_entity('spidey:electro', 'textures/spidey/entity/electro', 'geometry.spidey.electro', ve,
                                  hum_animate(False, ('crackle',)), material='entity_emissive', scale=1.0,
-                                 egg=('#1d2c4e', '#ffe04a'))
+                                 egg=('#1d2c4e', '#ffe04a'), pre=BLEND)
     vl = dict(hum, tail='animation.spidey.lizard.tail', whip='animation.spidey.lizard.whip',
               ljaw='animation.spidey.lizard.jaw')
     C['lizard'] = client_entity('spidey:lizard', 'textures/spidey/entity/lizard', 'geometry.spidey.lizard', vl,
-                                hum_animate(False, ({'tail': f'{P} != 12'}, {'whip': f'{P} == 12'}, 'ljaw')),
-                                material='entity_emissive', scale=1.2, egg=('#3f7d3a', '#c9c48a'))
+                                hum_animate(False, ({'tail': '1.0 - v.w12'}, {'whip': 'v.w12'}, 'ljaw')),
+                                material='entity_emissive', scale=1.2, egg=('#3f7d3a', '#c9c48a'), pre=BLEND)
     vg = dict(hum, glider_off='animation.spidey.goblin.glider_off', ride='animation.spidey.goblin.ride')
     C['goblin'] = client_entity('spidey:goblin', 'textures/spidey/entity/goblin', 'geometry.spidey.goblin', vg,
                                 hum_animate(False, ({'glider_off': f'{PH} == 2'}, {'ride': f'{PH} != 2'})),
-                                material='entity_emissive', scale=1.05, egg=('#3d6a22', '#4a2660'))
+                                material='entity_emissive', scale=1.05, egg=('#3d6a22', '#4a2660'), pre=BLEND)
     C['echo_spider'] = client_entity('spidey:echo_spider', 'textures/spidey/suits/classic', 'geometry.spidey.echo_spider',
-                                     hum, hum_animate(False), rc='controller.render.spidey.echo_spider',
-                                     egg=('#a8141b', '#1d4fae'))
-    C['echo_spider']['minecraft:client_entity']['description']['textures'] = {
-        'v0': 'textures/spidey/suits/classic', 'v1': 'textures/spidey/suits/amazing'}
+                                     dict(w, sheathed='animation.spidey.deadpool.sheathed'),
+                                     hum_animate(True, ({'sheathed': f'{VAR} == 3 && !({P} == 9 || {P} == 10 || {P} == 11 || {P} == 12) && variable.attack_time <= 0.0'},)),
+                                     rc='controller.render.spidey.echo_spider', egg=('#a8141b', '#1d4fae'), pre=BLEND)
+    ed = C['echo_spider']['minecraft:client_entity']['description']
+    ed['textures'] = {'v0': 'textures/spidey/suits/classic', 'v1': 'textures/spidey/suits/amazing',
+                      'v2': 'textures/spidey/entity/wolverine', 'v3': 'textures/spidey/entity/deadpool'}
+    ed['geometry'] = {'v0': 'geometry.spidey.echo_spider', 'v1': 'geometry.spidey.echo_spider',
+                      'v2': 'geometry.spidey.wolverine', 'v3': 'geometry.spidey.deadpool'}
+    # ---- sagas 6 and 7
+    def court(ident, eggs, scale=1.0, dual=False, cape=True, own=None, own_when=None, stance=False):
+        an = dict(w if dual else hum)
+        extra = []
+        if cape:
+            an['cape'] = 'animation.spidey.humanoid.cape'
+            extra.append('cape')
+        if own:
+            an['own'] = f'animation.spidey.{own}'
+            extra.append({'own': own_when} if own_when else 'own')
+        return client_entity(f'spidey:{ident}', f'textures/spidey/entity/{ident}', f'geometry.spidey.{ident}', an,
+                             hum_animate(dual, tuple(extra), stance), material='entity_emissive', scale=scale, egg=eggs, pre=BLEND)
+    C['doombot'] = court('doombot', ('#77818a', '#2f6b3a'), cape=False, stance=True)
+    C['witch'] = court('witch', ('#4a1f5e', '#d06bff'), own='witch.orbs')
+    C['doom'] = court('doom', ('#2f6b3a', '#8e979f'), 1.08)
+    C['god_doom'] = court('god_doom', ('#e9e6da', '#7dffb2'), 1.35, own='god_doom.halo')
+    C['thunder_guard'] = court('thunder_guard', ('#1c2742', '#8fe4ff'), 1.08, own='guard.hold', own_when='v.w0')
+    C['gamma_baron'] = court('gamma_baron', ('#4d9a3a', '#4b2f63'), 1.5, dual=True, cape=False)
+    C['pharaoh'] = court('pharaoh', ('#d5a13a', '#1f55b8'), 1.1, own='pharaoh.hold', own_when='v.w0')
+    C['source'] = court('source', ('#5c6b4f', '#fff2a8'), cape=False, own='source.halo')
+    for prop, sc in (('siphon', 1.5), ('world_heart', 1.4), ('loom', 1.6)):
+        C[prop] = client_entity(f'spidey:{prop}', f'textures/spidey/entity/{prop}', f'geometry.spidey.{prop}',
+                                {'idle': f'animation.spidey.{prop}.idle'}, material='entity_emissive', scale=sc)
     C['altered_spider'] = client_entity('spidey:altered_spider', 'textures/spidey/entity/altered_spider',
                                         'geometry.spidey.altered_spider',
-                                        {'walk': 'animation.spidey.spider.walk'}, egg=('#1e3a8c', '#c8141e'),
-                                        scale=0.5)
+                                        {k: f'animation.spidey.spider.{k}' for k in ('walk', 'idle', 'strike')},
+                                        egg=('#161a2b', '#35e0ff'), scale=0.5, material='entity_emissive')
     C['symbiote'] = client_entity('spidey:symbiote', 'textures/spidey/entity/symbiote', 'geometry.spidey.symbiote',
                                   {'wobble': 'animation.spidey.symbiote.wobble'}, egg=('#050508', '#dcdcea'),
-                                  scale=0.75)
+                                  scale=0.85, material='entity_emissive')
     C['web_ball'] = client_entity('spidey:web_ball', 'textures/spidey/entity/web_ball', 'geometry.spidey.web_ball',
                                   {'spin': 'animation.spidey.ball_spin'})
     C['bullet'] = client_entity('spidey:bullet', 'textures/spidey/entity/bullet', 'geometry.spidey.bullet',
@@ -1333,10 +1241,11 @@ def client_entities():
                 'textures': ["Array.skins[math.clamp(q.property('spidey:variant'), 0, 6)]"],
             },
             'controller.render.spidey.echo_spider': {
-                'arrays': {'textures': {'Array.skins': ['Texture.v0', 'Texture.v1']}},
-                'geometry': 'Geometry.default',
+                'arrays': {'textures': {'Array.skins': [f'Texture.v{v}' for v in range(4)]},
+                           'geometries': {'Array.geos': [f'Geometry.v{v}' for v in range(4)]}},
+                'geometry': "Array.geos[math.clamp(q.property('spidey:variant'), 0, 3)]",
                 'materials': [{'*': 'Material.default'}],
-                'textures': ["Array.skins[math.clamp(q.property('spidey:variant'), 0, 1)]"],
+                'textures': ["Array.skins[math.clamp(q.property('spidey:variant'), 0, 3)]"],
             },
             'controller.render.spidey.web_line': {
                 'arrays': {'textures': {'Array.kinds': ['Texture.web', 'Texture.dark', 'Texture.tendril',
@@ -2010,11 +1919,15 @@ def lang(E):
         'spider_drone': 'Spider-Drone', 'web_shield': 'Web Shield',
         'doc_ock': 'Doctor Octopus', 'sandman': 'Sandman', 'electro': 'Electro', 'lizard': 'Lizard',
         'goblin': 'Green Goblin', 'echo_spider': 'Spider-Man (Echo)',
+        'doombot': 'Doombot', 'witch': 'Morwenna, Doom\'s Witch', 'doom': 'Doctor Doom', 'god_doom': 'God Emperor Doom',
+        'thunder_guard': 'Thunder Guard', 'gamma_baron': 'The Gamma Baron', 'pharaoh': 'The Time Pharaoh', 'source': 'The Source',
+        'siphon': 'Reality Siphon', 'world_heart': 'The World Heart', 'loom': 'Alien Loom',
     }
     lines = ['## Spider-Man: Incursion (unofficial fan add-on)']
     for k, v in names.items():
         lines.append(f'entity.spidey:{k}.name={v}')
         lines.append(f'item.spawn_egg.entity.spidey:{k}.name=Spawn {v}')
+    lines += ['action.interact.spidey_source=Talk', 'action.interact.spidey_loom=Use the loom']
     for base in (BP, RP):
         write(base, 'texts/en_US.lang', '\n'.join(lines) + '\n')
         write(base, 'texts/languages.json', ['en_US'])

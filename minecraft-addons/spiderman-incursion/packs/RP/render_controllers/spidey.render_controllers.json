@@ -52,18 +52,28 @@
         "textures": {
           "Array.skins": [
             "Texture.v0",
-            "Texture.v1"
+            "Texture.v1",
+            "Texture.v2",
+            "Texture.v3"
+          ]
+        },
+        "geometries": {
+          "Array.geos": [
+            "Geometry.v0",
+            "Geometry.v1",
+            "Geometry.v2",
+            "Geometry.v3"
           ]
         }
       },
-      "geometry": "Geometry.default",
+      "geometry": "Array.geos[math.clamp(q.property('spidey:variant'), 0, 3)]",
       "materials": [
         {
           "*": "Material.default"
         }
       ],
       "textures": [
-        "Array.skins[math.clamp(q.property('spidey:variant'), 0, 1)]"
+        "Array.skins[math.clamp(q.property('spidey:variant'), 0, 3)]"
       ]
     },
     "controller.render.spidey.web_line": {

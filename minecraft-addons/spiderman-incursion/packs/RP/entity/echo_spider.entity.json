@@ -8,10 +8,15 @@
       },
       "textures": {
         "v0": "textures/spidey/suits/classic",
-        "v1": "textures/spidey/suits/amazing"
+        "v1": "textures/spidey/suits/amazing",
+        "v2": "textures/spidey/entity/wolverine",
+        "v3": "textures/spidey/entity/deadpool"
       },
       "geometry": {
-        "default": "geometry.spidey.echo_spider"
+        "v0": "geometry.spidey.echo_spider",
+        "v1": "geometry.spidey.echo_spider",
+        "v2": "geometry.spidey.wolverine",
+        "v3": "geometry.spidey.deadpool"
       },
       "render_controllers": [
         "controller.render.spidey.echo_spider"
@@ -21,6 +26,8 @@
         "walk": "animation.spidey.humanoid.walk",
         "idle": "animation.spidey.humanoid.idle",
         "attack": "animation.spidey.humanoid.attack",
+        "life": "animation.spidey.humanoid.life",
+        "stance": "animation.spidey.humanoid.stance",
         "leap": "animation.spidey.humanoid.leap",
         "roar": "animation.spidey.humanoid.roar",
         "aim": "animation.spidey.humanoid.aim",
@@ -28,70 +35,154 @@
         "slam": "animation.spidey.humanoid.slam",
         "guard": "animation.spidey.humanoid.guard",
         "taunt": "animation.spidey.humanoid.taunt",
-        "life": "animation.spidey.humanoid.life",
         "slash": "animation.spidey.humanoid.slash",
         "uppercut": "animation.spidey.humanoid.uppercut",
         "lunge": "animation.spidey.humanoid.lunge",
         "spin": "animation.spidey.humanoid.spin",
         "throw": "animation.spidey.humanoid.throw",
         "guns": "animation.spidey.humanoid.guns",
-        "dance": "animation.spidey.humanoid.dance"
+        "dance": "animation.spidey.humanoid.dance",
+        "cast": "animation.spidey.humanoid.cast",
+        "regal": "animation.spidey.humanoid.regal",
+        "levitate": "animation.spidey.humanoid.levitate",
+        "beam": "animation.spidey.humanoid.beam",
+        "kneel": "animation.spidey.humanoid.kneel",
+        "hammer": "animation.spidey.humanoid.hammer",
+        "kick": "animation.spidey.humanoid.kick",
+        "crush": "animation.spidey.humanoid.crush",
+        "point": "animation.spidey.humanoid.point",
+        "dual": "animation.spidey.humanoid.dual_attack",
+        "sheathed": "animation.spidey.deadpool.sheathed"
       },
       "scripts": {
         "animate": [
           "look",
           "life",
           {
-            "walk": "q.property('spidey:anim') == 0"
+            "walk": "v.w0"
           },
           {
-            "idle": "q.property('spidey:anim') == 0"
+            "idle": "v.w0"
           },
           {
-            "attack": "q.property('spidey:anim') == 0"
+            "stance": "v.w0 * q.has_target * (1.0 - math.min(q.modified_move_speed * 1.5, 1.0))"
           },
           {
-            "leap": "q.property('spidey:anim') == 1"
+            "dual": "v.w0"
           },
           {
-            "roar": "q.property('spidey:anim') == 2"
+            "leap": "v.w1"
           },
           {
-            "aim": "q.property('spidey:anim') == 3"
+            "roar": "v.w2"
           },
           {
-            "stunned": "q.property('spidey:anim') == 4"
+            "aim": "v.w3"
           },
           {
-            "slam": "q.property('spidey:anim') == 5"
+            "stunned": "v.w4"
           },
           {
-            "guard": "q.property('spidey:anim') == 6"
+            "slam": "v.w5"
           },
           {
-            "taunt": "q.property('spidey:anim') == 7"
+            "guard": "v.w6"
           },
           {
-            "slash": "q.property('spidey:anim') == 9"
+            "taunt": "v.w7"
           },
           {
-            "uppercut": "q.property('spidey:anim') == 10"
+            "slash": "v.w9"
           },
           {
-            "lunge": "q.property('spidey:anim') == 11"
+            "uppercut": "v.w10"
           },
           {
-            "spin": "q.property('spidey:anim') == 12"
+            "lunge": "v.w11"
           },
           {
-            "throw": "q.property('spidey:anim') == 13"
+            "spin": "v.w12"
           },
           {
-            "guns": "q.property('spidey:anim') == 14"
+            "throw": "v.w13"
           },
           {
-            "dance": "q.property('spidey:anim') == 15"
+            "guns": "v.w14"
+          },
+          {
+            "dance": "v.w15"
+          },
+          {
+            "cast": "v.w16"
+          },
+          {
+            "regal": "v.w17"
+          },
+          {
+            "levitate": "v.w18"
+          },
+          {
+            "beam": "v.w19"
+          },
+          {
+            "kneel": "v.w20"
+          },
+          {
+            "hammer": "v.w21"
+          },
+          {
+            "kick": "v.w22"
+          },
+          {
+            "crush": "v.w23"
+          },
+          {
+            "point": "v.w24"
+          },
+          {
+            "sheathed": "q.property('spidey:variant') == 3 && !(q.property('spidey:anim') == 9 || q.property('spidey:anim') == 10 || q.property('spidey:anim') == 11 || q.property('spidey:anim') == 12) && variable.attack_time <= 0.0"
           }
+        ],
+        "pre_animation": [
+          "v.bk = q.delta_time * 7.0;",
+          "v.w1 = q.property('spidey:anim') == 1 ? math.min((v.w1 ?? 0.0) + v.bk, 1.0) : math.max((v.w1 ?? 0.0) - v.bk, 0.0);",
+          "v.w2 = q.property('spidey:anim') == 2 ? math.min((v.w2 ?? 0.0) + v.bk, 1.0) : math.max((v.w2 ?? 0.0) - v.bk, 0.0);",
+          "v.w3 = q.property('spidey:anim') == 3 ? math.min((v.w3 ?? 0.0) + v.bk, 1.0) : math.max((v.w3 ?? 0.0) - v.bk, 0.0);",
+          "v.w4 = q.property('spidey:anim') == 4 ? math.min((v.w4 ?? 0.0) + v.bk, 1.0) : math.max((v.w4 ?? 0.0) - v.bk, 0.0);",
+          "v.w5 = q.property('spidey:anim') == 5 ? math.min((v.w5 ?? 0.0) + v.bk, 1.0) : math.max((v.w5 ?? 0.0) - v.bk, 0.0);",
+          "v.w6 = q.property('spidey:anim') == 6 ? math.min((v.w6 ?? 0.0) + v.bk, 1.0) : math.max((v.w6 ?? 0.0) - v.bk, 0.0);",
+          "v.w7 = q.property('spidey:anim') == 7 ? math.min((v.w7 ?? 0.0) + v.bk, 1.0) : math.max((v.w7 ?? 0.0) - v.bk, 0.0);",
+          "v.w9 = q.property('spidey:anim') == 9 ? math.min((v.w9 ?? 0.0) + v.bk, 1.0) : math.max((v.w9 ?? 0.0) - v.bk, 0.0);",
+          "v.w10 = q.property('spidey:anim') == 10 ? math.min((v.w10 ?? 0.0) + v.bk, 1.0) : math.max((v.w10 ?? 0.0) - v.bk, 0.0);",
+          "v.w11 = q.property('spidey:anim') == 11 ? math.min((v.w11 ?? 0.0) + v.bk, 1.0) : math.max((v.w11 ?? 0.0) - v.bk, 0.0);",
+          "v.w12 = q.property('spidey:anim') == 12 ? math.min((v.w12 ?? 0.0) + v.bk, 1.0) : math.max((v.w12 ?? 0.0) - v.bk, 0.0);",
+          "v.w13 = q.property('spidey:anim') == 13 ? math.min((v.w13 ?? 0.0) + v.bk, 1.0) : math.max((v.w13 ?? 0.0) - v.bk, 0.0);",
+          "v.w14 = q.property('spidey:anim') == 14 ? math.min((v.w14 ?? 0.0) + v.bk, 1.0) : math.max((v.w14 ?? 0.0) - v.bk, 0.0);",
+          "v.w15 = q.property('spidey:anim') == 15 ? math.min((v.w15 ?? 0.0) + v.bk, 1.0) : math.max((v.w15 ?? 0.0) - v.bk, 0.0);",
+          "v.w16 = q.property('spidey:anim') == 16 ? math.min((v.w16 ?? 0.0) + v.bk, 1.0) : math.max((v.w16 ?? 0.0) - v.bk, 0.0);",
+          "v.w17 = q.property('spidey:anim') == 17 ? math.min((v.w17 ?? 0.0) + v.bk, 1.0) : math.max((v.w17 ?? 0.0) - v.bk, 0.0);",
+          "v.w18 = q.property('spidey:anim') == 18 ? math.min((v.w18 ?? 0.0) + v.bk, 1.0) : math.max((v.w18 ?? 0.0) - v.bk, 0.0);",
+          "v.w19 = q.property('spidey:anim') == 19 ? math.min((v.w19 ?? 0.0) + v.bk, 1.0) : math.max((v.w19 ?? 0.0) - v.bk, 0.0);",
+          "v.w20 = q.property('spidey:anim') == 20 ? math.min((v.w20 ?? 0.0) + v.bk, 1.0) : math.max((v.w20 ?? 0.0) - v.bk, 0.0);",
+          "v.w21 = q.property('spidey:anim') == 21 ? math.min((v.w21 ?? 0.0) + v.bk, 1.0) : math.max((v.w21 ?? 0.0) - v.bk, 0.0);",
+          "v.w22 = q.property('spidey:anim') == 22 ? math.min((v.w22 ?? 0.0) + v.bk, 1.0) : math.max((v.w22 ?? 0.0) - v.bk, 0.0);",
+          "v.w23 = q.property('spidey:anim') == 23 ? math.min((v.w23 ?? 0.0) + v.bk, 1.0) : math.max((v.w23 ?? 0.0) - v.bk, 0.0);",
+          "v.w24 = q.property('spidey:anim') == 24 ? math.min((v.w24 ?? 0.0) + v.bk, 1.0) : math.max((v.w24 ?? 0.0) - v.bk, 0.0);",
+          "v.w0 = q.property('spidey:anim') == 0 ? math.min((v.w0 ?? 1.0) + v.bk, 1.0) : math.max((v.w0 ?? 1.0) - v.bk, 0.0);",
+          "v.s2 = (q.property('spidey:anim') == 2 && (v.pp ?? 0) != 2) ? 0.0 : (v.s2 ?? 0.0) + q.delta_time;",
+          "v.s5 = (q.property('spidey:anim') == 5 && (v.pp ?? 0) != 5) ? 0.0 : (v.s5 ?? 0.0) + q.delta_time;",
+          "v.s9 = (q.property('spidey:anim') == 9 && (v.pp ?? 0) != 9) ? 0.0 : (v.s9 ?? 0.0) + q.delta_time;",
+          "v.s10 = (q.property('spidey:anim') == 10 && (v.pp ?? 0) != 10) ? 0.0 : (v.s10 ?? 0.0) + q.delta_time;",
+          "v.s12 = (q.property('spidey:anim') == 12 && (v.pp ?? 0) != 12) ? 0.0 : (v.s12 ?? 0.0) + q.delta_time;",
+          "v.s13 = (q.property('spidey:anim') == 13 && (v.pp ?? 0) != 13) ? 0.0 : (v.s13 ?? 0.0) + q.delta_time;",
+          "v.s14 = (q.property('spidey:anim') == 14 && (v.pp ?? 0) != 14) ? 0.0 : (v.s14 ?? 0.0) + q.delta_time;",
+          "v.s15 = (q.property('spidey:anim') == 15 && (v.pp ?? 0) != 15) ? 0.0 : (v.s15 ?? 0.0) + q.delta_time;",
+          "v.s16 = (q.property('spidey:anim') == 16 && (v.pp ?? 0) != 16) ? 0.0 : (v.s16 ?? 0.0) + q.delta_time;",
+          "v.s21 = (q.property('spidey:anim') == 21 && (v.pp ?? 0) != 21) ? 0.0 : (v.s21 ?? 0.0) + q.delta_time;",
+          "v.s22 = (q.property('spidey:anim') == 22 && (v.pp ?? 0) != 22) ? 0.0 : (v.s22 ?? 0.0) + q.delta_time;",
+          "v.s23 = (q.property('spidey:anim') == 23 && (v.pp ?? 0) != 23) ? 0.0 : (v.s23 ?? 0.0) + q.delta_time;",
+          "v.s24 = (q.property('spidey:anim') == 24 && (v.pp ?? 0) != 24) ? 0.0 : (v.s24 ?? 0.0) + q.delta_time;",
+          "v.pp = q.property('spidey:anim');"
         ]
       },
       "spawn_egg": {

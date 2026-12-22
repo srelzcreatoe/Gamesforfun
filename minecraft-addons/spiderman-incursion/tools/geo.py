@@ -48,25 +48,54 @@ SUIT_INFLATE = {"head": 0.7, "body": 0.5, "arm": 0.5, "leg": 0.45, "boot": 0.56}
 # ---------------------------------------------------------------------------
 # Suit attachables: bones named like the player's so they follow its skeleton.
 
+def limb_seg(origin, size, uv, y0, inflate=None, full=(4, 12, 4), caps=None):
+    """A slice of a 4x12x4 limb whose texture stays lined up with the whole limb's box UV.
+
+    y0: height of the slice above the limb's bottom. Per-face UVs, so elbow and knee ends show the
+    material next to the cut instead of the hand or the sole. caps: (top, bottom) use the limb's real
+    top / bottom texture for that end.
+    """
+    u, v = uv
+    w, h, d = full
+    sw, sh, sd = size
+    top = v + d + (h - y0 - sh)
+    faces = {
+        'west': {'uv': [u, top], 'uv_size': [sd, sh]},
+        'north': {'uv': [u + d, top], 'uv_size': [sw, sh]},
+        'east': {'uv': [u + d + w, top], 'uv_size': [sd, sh]},
+        'south': {'uv': [u + 2 * d + w, top], 'uv_size': [sw, sh]},
+    }
+    up, down = caps or (False, False)
+    faces['up'] = {'uv': [u + d, v], 'uv_size': [w, d]} if up else {'uv': [u + d, top], 'uv_size': [sw, min(sd, sh)]}
+    faces['down'] = ({'uv': [u + d + w, v], 'uv_size': [w, d]} if down
+                     else {'uv': [u + d, top + sh - min(sd, sh)], 'uv_size': [sw, min(sd, sh)]})
+    return cube(origin, size, faces, inflate)
+
+
 def suit_piece(slot):
     # Every layer sits clearly outside the skin's own outer layers (hat 0.5, jacket/sleeves/pants 0.25),
-    # so no part of the player's skin can show through or z-fight with the suit.
+    # so no part of the player's skin can show through or z-fight with the suit. A second layer just above
+    # the fabric holds the raised parts: lenses, emblem, belts and cuffs.
     inf = SUIT_INFLATE
+    up = 0.2
     bones = [bone("waist", [0, 12, 0])]
     body_c, head_c, ra, la, rl, ll = [], [], [], [], [], []
     if slot == "head":
-        head_c = [cube([-4, 24, -4], [8, 8, 8], [0, 0], inf["head"])]
+        head_c = [cube([-4, 24, -4], [8, 8, 8], [0, 0], inf["head"]),
+                  cube([-4, 24, -4], [8, 8, 8], [32, 0], inf["head"] + up)]
     elif slot == "chest":
-        body_c = [cube([-4, 12, -2], [8, 12, 4], [16, 16], inf["body"])]
-        ra = [cube([-8, 12, -2], [4, 12, 4], [40, 16], inf["arm"])]
-        la = [cube([4, 12, -2], [4, 12, 4], [32, 48], inf["arm"])]
+        body_c = [cube([-4, 12, -2], [8, 12, 4], [16, 16], inf["body"]),
+                  cube([-4, 12, -2], [8, 12, 4], [16, 32], inf["body"] + up)]
+        ra = [cube([-8, 12, -2], [4, 12, 4], [40, 16], inf["arm"]), cube([-8, 12, -2], [4, 12, 4], [40, 32], inf["arm"] + up)]
+        la = [cube([4, 12, -2], [4, 12, 4], [32, 48], inf["arm"]), cube([4, 12, -2], [4, 12, 4], [48, 48], inf["arm"] + up)]
     elif slot == "legs":
-        rl = [cube([-3.9, 0, -2], [4, 12, 4], [0, 16], inf["leg"])]
-        ll = [cube([-0.1, 0, -2], [4, 12, 4], [16, 48], inf["leg"])]
+        rl = [cube([-3.9, 0, -2], [4, 12, 4], [0, 16], inf["leg"]), cube([-3.9, 0, -2], [4, 12, 4], [0, 32], inf["leg"] + up)]
+        ll = [cube([-0.1, 0, -2], [4, 12, 4], [16, 48], inf["leg"]), cube([-0.1, 0, -2], [4, 12, 4], [0, 48], inf["leg"] + up)]
     elif slot == "feet":
-        # boots only cover the lower 5 px of the leg, with a slightly larger inflate
-        rl = [cube([-3.9, 0, -2], [4, 5, 4], [0, 23], inf["boot"])]
-        ll = [cube([-0.1, 0, -2], [4, 5, 4], [16, 55], inf["boot"])]
+        # boots only cover the lower 5 px of the leg, with a slightly larger inflate and a toe cap in front
+        for lst, x, uv in ((rl, -3.9, [0, 16]), (ll, -0.1, [16, 48])):
+            lst.append(limb_seg([x, 0, -2], [4, 5, 4], uv, 0, inf["boot"], caps=(False, True)))
+            lst.append(limb_seg([x + 0.1, 0, -3.5], [3.8, 1.9, 1.6], uv, 0, 0.45, caps=(False, True)))
     bones.append(bone("body", [0, 24, 0], body_c, parent="waist"))
     bones.append(bone("head", [0, 24, 0], head_c, parent="body"))
     bones.append(bone("rightArm", [-5, 22, 0], ra, parent="body"))
@@ -79,21 +108,54 @@ def suit_piece(slot):
 # ---------------------------------------------------------------------------
 # Humanoids
 
-def humanoid_bones(extra=None, outer=True):
+# Every humanoid mob has elbows and knees. Upper limb bones keep the vanilla names; the lower halves are
+# rightForearm / leftForearm / rightShin / leftShin. The elbow pivots on the back of the arm and the knee
+# on the front of the leg, so a bend folds the inside and never opens a gap on the outside.
+JOINTS = {'rightArm': 'rightForearm', 'leftArm': 'leftForearm', 'rightLeg': 'rightShin', 'leftLeg': 'leftShin'}
+BEND_Y = {'rightArm': 18, 'leftArm': 18, 'rightLeg': 6, 'leftLeg': 6}
+
+
+def limb_parent(parent, cubes):
+    """Gear named onto a limb goes to the lower half when it sits below the elbow or knee."""
+    if parent not in JOINTS or not cubes:
+        return parent
+    lo = min(c["origin"][1] for c in cubes)
+    hi = max(c["origin"][1] + c["size"][1] for c in cubes)
+    return JOINTS[parent] if (lo + hi) / 2 < BEND_Y[parent] else parent
+
+
+def humanoid_bones(extra=None, outer=False, toes=True, fists=True):
+    """outer=True also draws the raised second layer of the suit skins (hat, jacket, sleeves, pants)."""
     b = [
         bone("root", [0, 0, 0]),
-        bone("body", [0, 24, 0], [cube([-4, 12, -2], [8, 12, 4], [16, 16])], parent="root"),
-        bone("head", [0, 24, 0], [cube([-4, 24, -4], [8, 8, 8], [0, 0])], parent="body"),
-        bone("rightArm", [-5, 22, 0], [cube([-8, 12, -2], [4, 12, 4], [40, 16])], parent="body"),
-        bone("leftArm", [5, 22, 0], [cube([4, 12, -2], [4, 12, 4], [32, 48])], parent="body"),
-        bone("rightLeg", [-1.9, 12, 0], [cube([-3.9, 0, -2], [4, 12, 4], [0, 16])], parent="root"),
-        bone("leftLeg", [1.9, 12, 0], [cube([-0.1, 0, -2], [4, 12, 4], [16, 48])], parent="root"),
+        bone("body", [0, 12, 0], [cube([-4, 12, -2], [8, 12, 4], [16, 16])]
+             + ([cube([-4, 12, -2], [8, 12, 4], [16, 32], 0.22)] if outer else []), parent="root"),
+        bone("head", [0, 24, 0], [cube([-4, 24, -4], [8, 8, 8], [0, 0])]
+             + ([cube([-4, 24, -4], [8, 8, 8], [32, 0], 0.22)] if outer else []), parent="body"),
     ]
-    if outer:
-        b += [
-            bone("hat", [0, 24, 0], [cube([-4, 24, -4], [8, 8, 8], [32, 0], 0.5)], parent="head"),
-        ]
+    for name, x, uv, ouv, pv, par in (
+            ("rightArm", -8, [40, 16], [40, 32], [-5, 22, 0], "body"),
+            ("leftArm", 4, [32, 48], [48, 48], [5, 22, 0], "body"),
+            ("rightLeg", -3.9, [0, 16], [0, 32], [-1.9, 12, 0], "root"),
+            ("leftLeg", -0.1, [16, 48], [0, 48], [1.9, 12, 0], "root")):
+        arm = name.endswith("Arm")
+        y0 = 12 if arm else 0
+        up = [limb_seg([x, y0 + 6, -2], [4, 6, 4], uv, 6, caps=(True, False))]
+        lo = [limb_seg([x, y0, -2], [4, 6, 4], uv, 0, caps=(False, True))]
+        if outer:
+            up.append(limb_seg([x, y0 + 6, -2], [4, 6, 4], ouv, 6, 0.22, caps=(True, False)))
+            lo.append(limb_seg([x, y0, -2], [4, 6, 4], ouv, 0, 0.22, caps=(False, True)))
+        if arm and fists:
+            lo.append(limb_seg([x + 0.35, y0 - 0.5, -2.35], [3.3, 2.6, 4.7], uv, 0, 0.12, caps=(False, True)))
+        if not arm and toes:
+            lo.append(limb_seg([x + 0.1, 0, -3.4], [3.8, 1.9, 1.6], uv, 0, caps=(False, True)))
+        b.append(bone(name, pv, up, parent=par))
+        cx = x + 2
+        b.append(bone(JOINTS[name], [cx, y0 + 6, 1.6 if arm else -1.6], lo, parent=name))
     if extra:
+        for e in extra:
+            if e.get("parent") in JOINTS:
+                e["parent"] = limb_parent(e["parent"], e.get("cubes"))
         b += extra
     return b
 

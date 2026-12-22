@@ -1231,6 +1231,79 @@ SCENES.henchmen = async () => {
   };
 };
 
+
+// A studio lineup of anything in the pack, posed with its real animations.
+// ?list=suit:classic,mob:doom&names=A,B&yaw=&dist=&ly=&y=&gap=&anim=<mob anims, comma+>&back=1&turn=1&bg=dark|warm|cold&title=
+const MOB_SPEC = {
+  wolverine: { anims: ['humanoid.idle', 'humanoid.stance'] }, deadpool: { anims: ['humanoid.idle', 'humanoid.stance', 'deadpool.sheathed'] },
+  venom: { scale: 1.5, anims: ['humanoid.idle', 'venom.tendrils', 'venom.breathe'] },
+  doc_ock: { scale: 1.05, anims: ['humanoid.idle', 'ock.arms'], glow: true }, sandman: { scale: 1.12, anims: ['humanoid.idle', 'sandman.fists_off', 'sandman.swirl_off'], glow: true },
+  electro: { anims: ['humanoid.idle', 'electro.crackle'], glow: true }, lizard: { scale: 1.2, anims: ['humanoid.idle', 'lizard.tail', 'lizard.jaw'], glow: true },
+  goblin: { scale: 1.05, anims: ['goblin.ride'], y: 0.9, glow: true },
+  altered_spider: { scale: 0.5, anims: ['spider.idle', 'spider.walk'], glow: true, top: 1.2 }, symbiote: { scale: 0.85, anims: ['symbiote.wobble'], glow: true },
+  doom: { anims: ['humanoid.idle', 'humanoid.cape'] }, god_doom: { scale: 1.25, anims: ['humanoid.idle', 'humanoid.cape', 'god_doom.halo'] }, witch: { anims: ['humanoid.levitate', 'humanoid.cape', 'witch.orbs'], y: 0.15 },
+  thunder_guard: { scale: 1.08, anims: ['humanoid.idle', 'humanoid.cape', 'guard.hold'] }, gamma_baron: { scale: 1.45, anims: ['humanoid.idle'] }, pharaoh: { scale: 1.1, anims: ['humanoid.idle', 'humanoid.cape', 'pharaoh.hold'] },
+  source: { anims: ['humanoid.idle', 'source.halo'] }, doombot: { anims: ['humanoid.idle'] },
+};
+SCENES.lineup = async () => {
+  const qs = new URLSearchParams(location.search);
+  const scene = new THREE.Scene();
+  const bg = { dark: ['#0b0d18', '#23101a'], warm: ['#1a0c0a', '#4a1c10'], cold: ['#070c1a', '#12324a'], green: ['#06120c', '#12402a'], cosmic: ['#0a0620', '#2a1160'] }[qs.get('bg') || 'dark'];
+  skyBackground(scene, bg[0], bg[1]);
+  const cam = new THREE.PerspectiveCamera(28, W / H, 0.05, 200);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.35));
+  const key = new THREE.DirectionalLight(0xffffff, 2.7); key.position.set(-3, 6, -7); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x7799ff, 1.8); rim.position.set(5, 3, 6); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshLambertMaterial({ color: 0x171923 }));
+  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  const A = await anims();
+  const items = (qs.get('list') || 'suit:classic').split(',');
+  const names = (qs.get('names') || '').split(',');
+  const gap = Number(qs.get('gap') || 1.5), back = qs.get('back') === '1';
+  const extra = (qs.get('anim') || '').split('+').filter(Boolean);
+  const list = [];
+  for (let k = 0; k < items.length; k++) {
+    const [kind, id] = items[k].split(':');
+    const x = -(k - (items.length - 1) / 2) * gap;
+    const e = { kind, id, name: names[k] || '' };
+    if (kind === 'suit') {
+      e.h = await hero(id, (qs.get('gear') || '').split('+').filter(Boolean));
+      e.h.root.position.set(x, 0, Math.abs(x) * 0.12);
+      e.root = e.h.root; e.top = 2.15;
+    } else {
+      const spec = MOB_SPEC[id] || { anims: ['humanoid.idle'] };
+      e.spec = spec;
+      e.m = await model(id, `textures/spidey/entity/${id}.png`, { emissive: spec.glow !== false });
+      e.m.root.position.set(x, spec.y || 0, Math.abs(x) * 0.12);
+      e.m.root.scale.setScalar((spec.scale || 1) / 16);
+      e.root = e.m.root; e.top = Number(qs.get('top') || spec.top || 2.15 * (spec.scale || 1));
+    }
+    e.root.rotation.y = (e.kind === 'suit' ? 0 : 0) + Math.PI * (back ? 1 : 0) - x * 0.09;
+    e.base = e.root.rotation.y;
+    scene.add(e.root);
+    list.push(e);
+  }
+  const labels = list.map((e) => label(e.name, 0, 0, Number(qs.get('fs') || 17)));
+  if (qs.get('title')) label(qs.get('title'), W / 2, H * 0.05, 26);
+  const dist = Number(qs.get('dist') || 9), yaw = Number(qs.get('yaw') || 0), ly = Number(qs.get('ly') || 1), cy = Number(qs.get('y') || 1.6);
+  return (t) => {
+    const a = yaw + Math.sin(t * 0.5) * 0.14;
+    cam.position.set(Math.sin(a) * dist, cy, -Math.cos(a) * dist);
+    cam.lookAt(0, ly, 0);
+    cam.updateMatrixWorld();
+    list.forEach((e, k) => {
+      if (qs.get('turn') === '1') e.root.rotation.y = e.base + t * 0.8;
+      const q = { life_time: t + k, anim_time: t, modified_distance_moved: Number(qs.get('walk') || 0) * t * 4, modified_move_speed: Number(qs.get('walk') || 0) };
+      if (e.kind === 'suit') e.h.pose([[vanillaBase(t + k, 0), t], ...(extra.length ? extra : ['player.stance']).map((n) => [A[n], A[n]?.length ? t % A[n].length : t])], q);
+      else mobPoseScaled(e.m, [...e.spec.anims.filter((n) => !(extra.length && n === 'humanoid.stance')), ...extra].map((n) => [A[n], A[n]?.length ? (t + k * 0.2) % A[n].length : t]), q);
+      const v = new THREE.Vector3(e.root.position.x, e.top + (e.spec?.y || 0), e.root.position.z).project(cam);
+      labels[k].style.left = ((v.x + 1) / 2 * W) + 'px';
+      labels[k].style.top = ((1 - v.y) / 2 * H - 26) + 'px';
+    });
+    renderer.render(scene, cam);
+  };
+};
+
 // Saga 5: the five villains and the two allied Spider-Men, posed with their real animations
 function mobPoseScaled(m, list, queries) {
   const acc = {};
