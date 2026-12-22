@@ -6288,8 +6288,12 @@ function statue(sink) {
     const mask = dx <= -2 && Math.abs(dz) <= 2 && dy >= 1 && dy <= 7;
     sink.set(sx + dx, 33 + dy, sz + dz, mask ? dy === 7 ? P.gray : P.iron : P.dgreen);
   }
-  for (const dz of [-1, 1]) sink.set(sx - 4, 38, sz + dz, P.emerald);
-  for (const dz of [-1, 0, 1]) sink.set(sx - 4, 35, sz + dz, dz ? P.gray : P.tile);
+  const face3 = ["iiiii", "igigi", "cegec", "iigii", "gigig", "icici", "ggggg"];
+  face3.forEach((row, i) => [...row].forEach((c, k) => {
+    sink.set(sx - 4, 40 - i, sz + k - 2, c === "i" ? P.iron : c === "g" ? P.gray : c === "c" ? P.coal : P.emerald);
+  }));
+  sink.fill(sx - 5, 41, sz - 2, sx - 4, 41, sz + 2, P.dgreen);
+  for (const dz of [-3, 3]) sink.fill(sx - 5, 34, sz + dz, sx - 4, 40, sz + dz, P.dgreen);
   for (let i = 0; i <= 11; i++) {
     sink.fill(sx - 1, 30 - i, sz - 8 - (i < 3 ? 0 : 1), sx + 1, 30 - i, sz - 6 - (i < 3 ? 0 : 1), i > 8 ? P.gray : P.green);
     const x = sx - 1 - i;
