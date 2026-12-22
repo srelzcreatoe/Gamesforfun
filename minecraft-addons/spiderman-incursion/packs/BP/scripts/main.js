@@ -342,8 +342,8 @@ function giveItems(p, id, n) {
   while (left > 0) {
     const stack = new ItemStack(id, Math.min(left, 64));
     left -= stack.amount;
-    const rest = inv ? safe(() => inv.addItem(stack)) : stack;
-    if (rest) safe(() => p.dimension.spawnItem(rest, p.location));
+    const rest2 = inv ? safe(() => inv.addItem(stack)) : stack;
+    if (rest2) safe(() => p.dimension.spawnItem(rest2, p.location));
   }
 }
 
@@ -1301,11 +1301,13 @@ import { system as system5 } from "@minecraft/server";
 var POSE = "spidey.pose";
 var ACT = "spidey.act";
 var current = /* @__PURE__ */ new Map();
+var poseLog = { on: false };
 var AIR_STOP = "q.is_on_ground || q.is_in_water || q.is_riding";
 function pose(p, name, stop = AIR_STOP, blendOut = 0.25) {
   const cur = current.get(p.id);
   if (cur?.name === name) return;
   current.set(p.id, { name, since: system5.currentTick });
+  if (poseLog.on) console.warn(`[spidey] pose ${name}`);
   safe(() => p.playAnimation(`animation.spidey.player.${name}`, {
     controller: POSE,
     blendOutTime: blendOut,
@@ -1322,6 +1324,7 @@ function repose(p, name, stop = AIR_STOP, blendOut = 0.25) {
 }
 function clearPose(p) {
   if (!current.has(p.id)) return;
+  if (poseLog.on) console.warn(`[spidey] pose cleared (was ${current.get(p.id)?.name})`);
   current.delete(p.id);
   safe(() => p.playAnimation("animation.spidey.player.stop", { controller: POSE, blendOutTime: 0.2 }));
 }
@@ -5023,7 +5026,7 @@ function platformDepth(x, z) {
 function* generateCity(sink) {
   const rng = new Rng(96283);
   const info = cityInfo();
-  const solid = (x, z) => platformDepth(x, z) > 0;
+  const solid2 = (x, z) => platformDepth(x, z) > 0;
   for (let x = 0; x < SIZE; x++) {
     for (let z = 0; z < SIZE; z++) {
       const d = platformDepth(x, z);
@@ -5076,24 +5079,24 @@ function* generateCity(sink) {
     const along = rng.int(4, SIZE - 8);
     const x = onX ? road + rng.int(1, 4) : along;
     const z = onX ? along : road + rng.int(1, 4);
-    if (!solid(x, z) || !solid(x + 3, z + 3)) continue;
+    if (!solid2(x, z) || !solid2(x + 3, z + 3)) continue;
     car(sink, rng, x, z, onX);
   }
   for (let k = 0; k < 40; k++) {
     const x = rng.int(4, SIZE - 5), z = rng.int(4, SIZE - 5);
-    if (!solid(x, z) || Math.hypot(x - info.arrival.x, z - info.arrival.z) < 8) continue;
+    if (!solid2(x, z) || Math.hypot(x - info.arrival.x, z - info.arrival.z) < 8) continue;
     rubblePile(sink, rng, x, z, rng.int(2, 4));
   }
   for (let k = 0; k < 9; k++) {
     const x = rng.pick(ROADS) + rng.int(1, 6), z = rng.int(10, SIZE - 10);
     const [cx, cz] = rng.chance(0.5) ? [x, z] : [z, x];
-    if (!solid(cx, cz) || Math.hypot(cx - info.arrival.x, cz - info.arrival.z) < 14) continue;
+    if (!solid2(cx, cz) || Math.hypot(cx - info.arrival.x, cz - info.arrival.z) < 14) continue;
     if (Math.hypot(cx - info.arena.x, cz - info.arena.z) < info.arenaRadius + 6) continue;
     crater(sink, cx, cz, rng.int(3, 5));
   }
   for (let x = 0; x < SIZE; x++) {
     for (let z = 0; z < SIZE; z++) {
-      if (!(isRoad(x) || isRoad(z)) || !solid(x, z)) continue;
+      if (!(isRoad(x) || isRoad(z)) || !solid2(x, z)) continue;
       if (vnoise(x, z, 7, 41) > 0.68 && hash(x, z, 42) > 0.35) sink.set(x, 0, z, B.ash);
     }
   }
@@ -5133,7 +5136,7 @@ function* generateCity(sink) {
     const road = rng.pick(ROADS) + rng.pick([0, ROAD_W - 1]);
     const along = rng.int(6, SIZE - 7);
     const [x, z] = rng.chance(0.5) ? [road, along] : [along, road];
-    if (!solid(x, z) || Math.hypot(x - info.arrival.x, z - info.arrival.z) < 12) continue;
+    if (!solid2(x, z) || Math.hypot(x - info.arrival.x, z - info.arrival.z) < 12) continue;
     smokeFire(sink, x, 1, z);
   }
   yield 0.92;
@@ -5150,7 +5153,7 @@ function* generateCity(sink) {
   sink.fill(1, 1, 80, 12, 1, 80, B.bars);
   for (let x = 2; x < SIZE; x += 7) {
     for (let z = 2; z < SIZE; z += 7) {
-      if (!solid(x, z)) continue;
+      if (!solid2(x, z)) continue;
       if (isRoad(x) || isRoad(z)) sink.set(x, 3, z, B.light);
     }
   }
@@ -7803,6 +7806,7 @@ function clearSlot(key) {
 
 // src/incursion.ts
 import {
+  BlockPermutation,
   BlockVolume,
   ItemStack as ItemStack5,
   system as system12,
@@ -7834,6 +7838,15 @@ function cityStatus() {
   if (building) return `forming ${Math.round(buildPct * 100)}%`;
   return wdata().cityBuilt ? "stable" : "not yet formed";
 }
+var solid = /* @__PURE__ */ new Map();
+function placed(block) {
+  let b = solid.get(block);
+  if (b === void 0) {
+    b = block.endsWith("_leaves") ? safe(() => BlockPermutation.resolve(block, { persistent_bit: true })) ?? block : block;
+    solid.set(block, b);
+  }
+  return b;
+}
 var WorldSink = class {
   constructor(dim, o = ORIGIN) {
     this.dim = dim;
@@ -7855,7 +7868,7 @@ var WorldSink = class {
       try {
         this.dim.fillBlocks(
           new BlockVolume(this.at({ x: ax, y, z: az }), this.at({ x: bx, y: yy, z: bz })),
-          block,
+          placed(block),
           { ignoreChunkBoundErrors: true }
         );
       } catch (e) {
@@ -7867,7 +7880,9 @@ var WorldSink = class {
   set(x, y, z, block) {
     if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y > 255 - this.o.y) return;
     try {
-      this.dim.setBlockType(this.at({ x, y, z }), block);
+      const b = placed(block);
+      if (typeof b === "string") this.dim.setBlockType(this.at({ x, y, z }), b);
+      else this.dim.setBlockPermutation(this.at({ x, y, z }), b);
     } catch (e) {
       this.failures++;
       if (this.failures < 5) console.warn(`[spidey] set ${block} failed: ${e}`);
@@ -8492,6 +8507,24 @@ function battleStatus() {
   if (building2) return `forming ${Math.round(pct * 100)}%`;
   return battleBuilt() ? "stable" : "not yet formed";
 }
+var awake;
+function wake() {
+  const o = BATTLE_ORIGIN;
+  if (awake) return;
+  awake = true;
+  cmd(bdim(), `tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + SIZE - 1} ${o.y} ${o.z + SIZE - 1} spidey_battle true`);
+}
+var idleSince = 0;
+function rest() {
+  const t = system13.currentTick;
+  if (building2 || waiting2.length || players().some((p) => valid(p) && inBattle(p))) {
+    idleSince = t;
+    wake();
+  } else if (t - idleSince > 1200 && awake !== false) {
+    awake = false;
+    cmd(bdim(), "tickingarea remove spidey_battle");
+  }
+}
 function buildBattle(then) {
   if (battleBuilt() && !building2) {
     then?.();
@@ -8503,7 +8536,7 @@ function buildBattle(then) {
   pct = 0;
   const dim = bdim();
   const o = BATTLE_ORIGIN;
-  cmd(dim, `tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + SIZE - 1} ${o.y} ${o.z + SIZE - 1} spidey_battle true`);
+  wake();
   let waited = 0;
   const poll = system13.runInterval(() => {
     waited++;
@@ -8543,7 +8576,7 @@ function one(type, where, r = 6) {
   return list[0] ?? safe(() => dim.spawnEntity(type, where));
 }
 function ensureProps() {
-  if (!battleBuilt()) return;
+  if (!battleBuilt() || !areaLoaded(bdim(), BATTLE_ORIGIN)) return;
   const rift = one("spidey:incursion_rift", at(BINFO.exitRift));
   if (rift) safe(() => rift.setRotation({ x: 0, y: 90 }));
   const loom = one("spidey:loom", at(BINFO.loom));
@@ -8583,6 +8616,8 @@ function enterBattle(p) {
     save(p);
   }
   holdTravel(p, 100);
+  wake();
+  idleSince = system13.currentTick;
   safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.4, holdTime: 0.9, fadeOutTime: 1.2 }, fadeColor: { red: 0.8, green: 1, blue: 0.85 } }));
   sound(p.dimension, "spidey.teleport", p.location, 1.5, 0.7);
   system13.runTimeout(() => {
@@ -8881,6 +8916,7 @@ function tickBattleworld() {
     if (players().some((p) => valid(p) && inBattle(p))) ensureProps();
     if (!mine.length) clearCourt();
   }
+  if (t % 200 === 0) rest();
   if (t % 20 !== 0) return;
   tickGate();
   if (!mine.length) return;
@@ -9216,8 +9252,10 @@ var cleared = false;
 function tickHeart(t) {
   const here = players().filter((p) => valid(p) && inDoomCity(p));
   if (!here.length) {
-    if (!cleared && t > endingUntil2) clearCity();
-    cleared = true;
+    if (!cleared && t > endingUntil2) {
+      clearCity();
+      cleared = true;
+    }
     return;
   }
   cleared = false;
@@ -10453,8 +10491,8 @@ function flyGoblin(e) {
   const step = d > 0.05 ? V.mul(to, Math.min(1, 0.55 / d)) : V.zero();
   const next = V.add(e.location, step);
   const look = target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step);
-  const solid = isSolid(e.dimension, V.add(next, { x: 0, y: 0.5, z: 0 }));
-  const to2 = solid ? V.add(e.location, { x: 0, y: 0.55, z: 0 }) : next;
+  const solid2 = isSolid(e.dimension, V.add(next, { x: 0, y: 0.5, z: 0 }));
+  const to2 = solid2 ? V.add(e.location, { x: 0, y: 0.55, z: 0 }) : next;
   safe(() => e.teleport(to2, { facingLocation: look }));
   if (t % 3 === 0) particle(e.dimension, "spidey:goblin_jet", V.add(next, { x: 0, y: -0.2, z: 0 }));
   if (t % 40 === 0) sound(e.dimension, "spidey.glider_jet", next, 0.7, 1);
@@ -10604,7 +10642,7 @@ function spawnVillainFor(p, type, at3, place) {
 
 // src/landmarks.ts
 import {
-  BlockPermutation,
+  BlockPermutation as BlockPermutation2,
   BlockVolume as BlockVolume2,
   ItemStack as ItemStack7,
   system as system16,
@@ -11437,7 +11475,7 @@ var WorldStructSink = class {
       states3[key] = v === "true" ? true : v === "false" ? false : /^-?\d+$/.test(v) ? Number(v) : v;
     }
     try {
-      return BlockPermutation.resolve(id, states3);
+      return BlockPermutation2.resolve(id, states3);
     } catch {
       return id;
     }
@@ -11630,7 +11668,7 @@ function stock(dim, s, info) {
   for (const c of info.chests) if (fillChest(dim, { x: s.x + c.pos.x, y: s.y + c.pos.y, z: s.z + c.pos.z }, c.table)) chests++;
   for (const p of info.packs) {
     const at3 = { x: s.x + p.x, y: s.y + p.y, z: s.z + p.z };
-    safe(() => dim.setBlockPermutation(at3, BlockPermutation.resolve("minecraft:barrel", { facing_direction: 1 })));
+    safe(() => dim.setBlockPermutation(at3, BlockPermutation2.resolve("minecraft:barrel", { facing_direction: 1 })));
     const inv = safe(() => dim.getBlock(at3)?.getComponent("minecraft:inventory"))?.container;
     try {
       if (inv) {
@@ -15926,6 +15964,8 @@ world12.afterEvents.entityHitEntity.subscribe((ev) => {
   const a = ev.damagingEntity;
   if (a?.typeId !== "minecraft:player") return;
   const p = a;
+  if (ev.hitEntity.typeId === "spidey:loom") return onLoomUse(p);
+  if (ev.hitEntity.typeId === "spidey:source") return onSourceUse(p);
   const held = safe(() => p.getComponent("minecraft:inventory")?.container?.getItem(p.selectedSlotIndex)?.typeId);
   onMeleeHit(p, ev.hitEntity, { strike: held === "spidey:ab_strike" });
 });
@@ -16315,6 +16355,10 @@ function runDebug(cmd2, args, p, log) {
     }
     case "battle": {
       const t0 = Date.now();
+      if (args[0] === "reset") {
+        wdata().battleVersion = 0.5;
+        wsave();
+      }
       buildBattle(() => log(`battleworld ready after ${Date.now() - t0} ms`));
       return log(`battleworld build requested (${battleStatus()})`);
     }
@@ -16585,6 +16629,9 @@ function runDebug(cmd2, args, p, log) {
       }
       return;
     }
+    case "poselog":
+      poseLog.on = args[0] !== "off";
+      return log(`pose log ${poseLog.on ? "on" : "off"}`);
     case "vdebug":
       vdebug.on = args[0] !== "off";
       bdebug.on = vdebug.on;

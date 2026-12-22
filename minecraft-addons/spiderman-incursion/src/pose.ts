@@ -15,6 +15,8 @@ interface PoseState {
 }
 
 const current = new Map<string, PoseState>();
+/** Test switch: logs every change of pose. */
+export const poseLog = { on: false };
 
 const AIR_STOP = 'q.is_on_ground || q.is_in_water || q.is_riding';
 
@@ -22,6 +24,7 @@ export function pose(p: Player, name: string, stop = AIR_STOP, blendOut = 0.25) 
   const cur = current.get(p.id);
   if (cur?.name === name) return;
   current.set(p.id, { name, since: system.currentTick });
+  if (poseLog.on) console.warn(`[spidey] pose ${name}`);
   safe(() => p.playAnimation(`animation.spidey.player.${name}`, {
     controller: POSE, blendOutTime: blendOut, stopExpression: stop,
   }));
@@ -42,6 +45,7 @@ export function repose(p: Player, name: string, stop = AIR_STOP, blendOut = 0.25
 
 export function clearPose(p: Player) {
   if (!current.has(p.id)) return;
+  if (poseLog.on) console.warn(`[spidey] pose cleared (was ${current.get(p.id)?.name})`);
   current.delete(p.id);
   safe(() => p.playAnimation('animation.spidey.player.stop', { controller: POSE, blendOutTime: 0.2 }));
 }

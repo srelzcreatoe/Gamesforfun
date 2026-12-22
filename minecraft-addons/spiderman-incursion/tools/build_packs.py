@@ -2302,7 +2302,7 @@ def ui():
                         {'logo': {'type': 'image', 'texture': UI + 'logo', 'size': [16, 16],
                                   'offset': [5, -1], 'anchor_from': 'left_middle', 'anchor_to': 'left_middle',
                                   'layer': 4}},
-                        {'os': {'type': 'label', 'text': 'SPIDER-OS', 'color': [0.18, 0.87, 0.91],
+                        {'os': {'type': 'label', 'text': 'SPIDER-OS', 'color': [1.0, 0.77, 0.33],
                                 'font_type': 'smooth', 'font_scale_factor': 0.75, 'layer': 4, 'offset': [24, -1],
                                 'anchor_from': 'left_middle', 'anchor_to': 'left_middle'}},
                         {'tab': {
@@ -2333,7 +2333,7 @@ def ui():
                             'type': 'image', 'texture': UI + 'ps_card', 'size': ['fill', '100%'],
                             'controls': [
                                 {'band': {'type': 'label', 'text': '#spidey_title', 'font_type': 'smooth',
-                                          'font_scale_factor': 0.8, 'color': [0.02, 0.08, 0.1], 'layer': 2,
+                                          'font_scale_factor': 0.8, 'color': [1.0, 0.95, 0.88], 'layer': 2,
                                           'offset': [6, 3], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
                                           'max_size': ['100% - 10px', 10], 'bindings': title_bind}},
                                 {'text_area': {
@@ -2370,7 +2370,7 @@ def ui():
             'type': 'stack_panel', 'size': ['100% - 4px', '100%c'], 'orientation': 'vertical',
             'anchor_from': 'top_left', 'anchor_to': 'top_left',
             'controls': [
-                {'text': {'type': 'label', 'text': '#form_text', 'color': [0.9, 0.95, 0.97], 'shadow': False,
+                {'text': {'type': 'label', 'text': '#form_text', 'color': [0.96, 0.93, 0.98], 'shadow': False,
                           'font_type': 'smooth', 'font_scale_factor': 0.85, 'size': ['100% - 4px', 'default'],
                           'offset': [2, 1], 'anchor_from': 'top_left', 'anchor_to': 'top_left'}},
                 {'pad': {'type': 'panel', 'size': ['100%', 4]}},
@@ -2408,7 +2408,7 @@ def ui():
         'spidey_btn_pressed': state('ps_tile_pressed', [0.02, 0.08, 0.1]),
         'spidey_label': {
             'type': 'panel', 'size': ['100%', '100%c + 4px'],
-            'controls': [{'l': {'type': 'label', 'text': '#form_button_text', 'color': [0.75, 0.86, 0.9],
+            'controls': [{'l': {'type': 'label', 'text': '#form_button_text', 'color': [0.86, 0.8, 0.9],
                                 'font_type': 'smooth', 'font_scale_factor': 0.85, 'size': ['100% - 6px', 'default'],
                                 'offset': [3, 2], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
                                 'bindings': [coll('#form_button_text')]}}]
@@ -2416,18 +2416,18 @@ def ui():
         'spidey_header': {
             'type': 'panel', 'size': ['100%', '100%c + 7px'],
             'controls': [
-                {'l': {'type': 'label', 'text': '#form_button_text', 'color': [0.18, 0.87, 0.91],
+                {'l': {'type': 'label', 'text': '#form_button_text', 'color': [1.0, 0.77, 0.33],
                        'font_type': 'MinecraftTen', 'shadow': True, 'size': ['100% - 6px', 'default'],
                        'offset': [3, 3], 'anchor_from': 'top_left', 'anchor_to': 'top_left',
                        'bindings': [coll('#form_button_text')]}},
-                {'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [0.18, 0.87, 0.91],
+                {'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [1.0, 0.77, 0.33],
                           'alpha': 0.55, 'size': ['100% - 6px', 1], 'offset': [3, 0],
                           'anchor_from': 'bottom_left', 'anchor_to': 'bottom_left'}},
             ]
         },
         'spidey_divider': {
             'type': 'panel', 'size': ['100%', 7],
-            'controls': [{'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [0.18, 0.87, 0.91],
+            'controls': [{'line': {'type': 'image', 'texture': 'textures/ui/White', 'color': [1.0, 0.77, 0.33],
                                    'alpha': 0.35, 'size': ['100% - 10px', 1]}}]
         },
     }

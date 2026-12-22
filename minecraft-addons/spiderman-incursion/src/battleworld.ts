@@ -43,6 +43,30 @@ export function battleStatus(): string {
   return battleBuilt() ? 'stable' : 'not yet formed';
 }
 
+let awake: boolean | undefined; // undefined: a new session, the area may still be there from the last one
+/** Keeps the whole planet loaded: only while it is being built, visited, or somebody's story needs it. */
+function wake() {
+  const o = BATTLE_ORIGIN;
+  if (awake) return;
+  awake = true;
+  // no 'remove' first: the game drops both when they come in the same tick. If the area is still there
+  // from the last session, 'add' is refused and the old one simply stays.
+  cmd(bdim(), `tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + SIZE - 1} ${o.y} ${o.z + SIZE - 1} spidey_battle true`);
+}
+
+let idleSince = 0;
+/** Called every 10 seconds: a planet nobody visits for a minute goes to sleep. */
+function rest() {
+  const t = system.currentTick;
+  if (building || waiting.length || players().some((p) => valid(p) && inBattle(p))) {
+    idleSince = t;
+    wake();
+  } else if (t - idleSince > 1200 && awake !== false) {
+    awake = false;
+    cmd(bdim(), 'tickingarea remove spidey_battle');
+  }
+}
+
 export function buildBattle(then?: () => void) {
   if (battleBuilt() && !building) {
     then?.();
@@ -54,7 +78,7 @@ export function buildBattle(then?: () => void) {
   pct = 0;
   const dim = bdim();
   const o = BATTLE_ORIGIN;
-  cmd(dim, `tickingarea add ${o.x} ${o.y} ${o.z} ${o.x + SIZE - 1} ${o.y} ${o.z + SIZE - 1} spidey_battle true`);
+  wake();
   let waited = 0;
   const poll = system.runInterval(() => {
     waited++;
@@ -99,7 +123,7 @@ function one(type: string, where: Vector3, r = 6): Entity | undefined {
 
 /** The way home, the loom and the prisoner in the crypt are always there. */
 function ensureProps() {
-  if (!battleBuilt()) return;
+  if (!battleBuilt() || !areaLoaded(bdim(), BATTLE_ORIGIN)) return;
   const rift = one('spidey:incursion_rift', at(BINFO.exitRift));
   if (rift) safe(() => rift.setRotation({ x: 0, y: 90 }));
   const loom = one('spidey:loom', at(BINFO.loom));
@@ -141,6 +165,8 @@ export function enterBattle(p: Player) {
     save(p);
   }
   holdTravel(p, 100);
+  wake();
+  idleSince = system.currentTick;
   safe(() => p.camera.fade({ fadeTime: { fadeInTime: 0.4, holdTime: 0.9, fadeOutTime: 1.2 }, fadeColor: { red: 0.8, green: 1, blue: 0.85 } }));
   sound(p.dimension, 'spidey.teleport', p.location, 1.5, 0.7);
   system.runTimeout(() => {
@@ -465,6 +491,7 @@ export function tickBattleworld() {
     if (players().some((p) => valid(p) && inBattle(p))) ensureProps();
     if (!mine.length) clearCourt();
   }
+  if (t % 200 === 0) rest();
   if (t % 20 !== 0) return;
   tickGate();
   if (!mine.length) return;

@@ -250,8 +250,10 @@ let cleared = false;
 function tickHeart(t: number) {
   const here = players().filter((p) => valid(p) && inDoomCity(p));
   if (!here.length) {
-    if (!cleared && t > endingUntil) clearCity();
-    cleared = true;
+    if (!cleared && t > endingUntil) {
+      clearCity();
+      cleared = true;
+    }
     return;
   }
   cleared = false;

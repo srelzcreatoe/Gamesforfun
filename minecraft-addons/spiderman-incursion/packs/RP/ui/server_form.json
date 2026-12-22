@@ -173,9 +173,9 @@
                 "type": "label",
                 "text": "SPIDER-OS",
                 "color": [
-                  0.18,
-                  0.87,
-                  0.91
+                  1.0,
+                  0.77,
+                  0.33
                 ],
                 "font_type": "smooth",
                 "font_scale_factor": 0.75,
@@ -332,9 +332,9 @@
                       "font_type": "smooth",
                       "font_scale_factor": 0.8,
                       "color": [
-                        0.02,
-                        0.08,
-                        0.1
+                        1.0,
+                        0.95,
+                        0.88
                       ],
                       "layer": 2,
                       "offset": [
@@ -493,9 +493,9 @@
           "type": "label",
           "text": "#form_text",
           "color": [
-            0.9,
-            0.95,
-            0.97
+            0.96,
+            0.93,
+            0.98
           ],
           "shadow": false,
           "font_type": "smooth",
@@ -1381,8 +1381,8 @@
           "type": "label",
           "text": "#form_button_text",
           "color": [
-            0.75,
             0.86,
+            0.8,
             0.9
           ],
           "font_type": "smooth",
@@ -1420,9 +1420,9 @@
           "type": "label",
           "text": "#form_button_text",
           "color": [
-            0.18,
-            0.87,
-            0.91
+            1.0,
+            0.77,
+            0.33
           ],
           "font_type": "MinecraftTen",
           "shadow": true,
@@ -1450,9 +1450,9 @@
           "type": "image",
           "texture": "textures/ui/White",
           "color": [
-            0.18,
-            0.87,
-            0.91
+            1.0,
+            0.77,
+            0.33
           ],
           "alpha": 0.55,
           "size": [
@@ -1481,9 +1481,9 @@
           "type": "image",
           "texture": "textures/ui/White",
           "color": [
-            0.18,
-            0.87,
-            0.91
+            1.0,
+            0.77,
+            0.33
           ],
           "alpha": 0.35,
           "size": [

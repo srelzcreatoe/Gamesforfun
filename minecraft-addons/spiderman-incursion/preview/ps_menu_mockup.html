@@ -20,23 +20,23 @@
   .header { position: absolute; left: 0; top: 0; width: 1200px; height: 60px; box-sizing: border-box;
     border: 10px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_header.png) 4 fill / 10px stretch; }
   .logo { position: absolute; left: 12px; top: 8px; width: 40px; height: 40px; image-rendering: pixelated; }
-  .os { position: absolute; left: 62px; top: 17px; color: #2edde8; font-size: 18px; font-weight: bold; letter-spacing: 1px; }
+  .os { position: absolute; left: 62px; top: 17px; color: #ffc454; font-size: 18px; font-weight: bold; letter-spacing: 1px; }
   .tab { position: absolute; left: 195px; top: 9px; height: 45px; padding: 0 18px; box-sizing: border-box; display: flex; align-items: center;
     border: 7px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_tab.png) 3 fill / 7px stretch;
-    color: #fff; font-weight: bold; font-size: 22px; letter-spacing: 2px; text-shadow: 3px 3px 0 #1a3a40; }
-  .close { position: absolute; right: 16px; top: 12px; width: 36px; height: 36px; color: #2edde8; font-size: 28px; line-height: 34px; text-align: center; font-weight: bold; }
+    color: #fff; font-weight: bold; font-size: 22px; letter-spacing: 2px; text-shadow: 3px 3px 0 #3a1020; }
+  .close { position: absolute; right: 16px; top: 12px; width: 36px; height: 36px; color: #ffc454; font-size: 28px; line-height: 34px; text-align: center; font-weight: bold; }
   .body { position: absolute; left: 12px; top: 70px; width: 1175px; height: 600px; display: flex; }
   .list { width: 42%; height: 100%; overflow: hidden; position: relative; }
-  .scroll { position: absolute; right: 0; top: 0; width: 10px; height: 100%; background: rgba(46, 221, 232, .12); }
-  .scroll i { position: absolute; left: 0; top: 0; width: 10px; height: 52%; background: #2edde8; opacity: .7; }
+  .scroll { position: absolute; right: 0; top: 0; width: 10px; height: 100%; background: rgba(255, 196, 84, .12); }
+  .scroll i { position: absolute; left: 0; top: 0; width: 10px; height: 52%; background: #ffc454; opacity: .7; }
   .tile { position: relative; width: calc(100% - 22px); height: 75px; margin: 0 0 5px 2px; box-sizing: border-box;
     border: 10px solid transparent; border-image: url(../packs/RP/textures/spidey/ui/ps_tile.png) 4 fill / 10px stretch; image-rendering: pixelated; }
   .tile.hover { border-image-source: url(../packs/RP/textures/spidey/ui/ps_tile_hover.png); }
   .tile.sel { border-image-source: url(../packs/RP/textures/spidey/ui/ps_tile_pressed.png); }
-  .tile.sel .t, .tile.sel .t span { color: #05141a !important; }
+  
   .tile img { position: absolute; left: 2px; top: 50%; transform: translateY(-50%); width: 45px; height: 45px; image-rendering: pixelated; }
   .tile .t { position: absolute; left: 57px; right: 4px; top: 50%; transform: translateY(-50%); color: #fff; font-size: 15.5px; line-height: 18.5px; max-height: 56px; overflow: hidden; }
-  .head { color: #2edde8; font-weight: bold; font-size: 19px; padding: 6px 8px 4px; border-bottom: 2px solid rgba(46, 221, 232, .55); margin: 2px 20px 8px 2px; }
+  .head { color: #ffc454; font-weight: bold; font-size: 19px; padding: 6px 8px 4px; border-bottom: 2px solid rgba(255, 196, 84, .55); margin: 2px 20px 8px 2px; }
   .stage { width: 24%; height: 100%; position: relative; }
   .glow { position: absolute; left: -10%; top: 0; width: 120%; height: 90%; background: url(../packs/RP/textures/spidey/ui/ps_glow.png) center/100% 100%; }
   .floor { position: absolute; left: 2.5%; bottom: 25px; width: 95%; height: 35px; background: url(../packs/RP/textures/spidey/ui/ps_floor.png) center/100% 100%; image-rendering: pixelated; }
@@ -44,8 +44,8 @@
   .card { flex: 1; height: 100%; position: relative; box-sizing: border-box;
     border-style: solid; border-color: transparent; border-width: 45px 15px 15px 15px;
     border-image: url(../packs/RP/textures/spidey/ui/ps_card.png) 18 6 6 6 fill / 45px 15px 15px 15px stretch; image-rendering: pixelated; }
-  .band { position: absolute; left: 0; top: -38px; color: #05141a; font-weight: bold; font-size: 17px; letter-spacing: 1px; }
-  .info { position: absolute; left: -5px; top: 5px; right: -5px; color: #e6f2f7; font-size: 16.5px; line-height: 23px; white-space: pre-wrap; }
+  .band { position: absolute; left: 0; top: -38px; color: #fff2e0; font-weight: bold; font-size: 17px; letter-spacing: 1px; }
+  .info { position: absolute; left: -5px; top: 5px; right: -5px; color: #f5edfa; font-size: 16.5px; line-height: 23px; white-space: pre-wrap; }
   .g { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background-image: url(../packs/RP/font/glyph_E6.png); background-size: 320px 320px; image-rendering: pixelated; }
   .foot { position: absolute; bottom: 2px; width: 100%; text-align: center; color: #9aa0aa; font-size: 13px; letter-spacing: .5px; text-shadow: 0 1px 0 #000; }
 </style>
@@ -165,7 +165,7 @@ const SCREENS = {
 const screen = SCREENS[new URLSearchParams(location.search).get('screen') || 'gadgets'];
 document.getElementById('tab').textContent = screen.tab;
 document.getElementById('band').textContent = screen.tab;
-document.getElementById('info').innerHTML = fmt(screen.body.join('\n'), '#e6f2f7');
+document.getElementById('info').innerHTML = fmt(screen.body.join('\n'), '#f5edfa');
 const list = document.getElementById('list');
 for (const [text, icon, state] of screen.buttons) {
   const d = document.createElement('div');

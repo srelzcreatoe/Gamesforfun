@@ -1,4 +1,5 @@
 import {
+  BlockPermutation,
   BlockVolume, Dimension, Entity, ItemStack, Player, system, Vector3, world,
 } from '@minecraft/server';
 import { progress } from './bus';
@@ -58,6 +59,17 @@ export function cityStatus(): string {
 }
 
 /** Writes a generated place into the world, one block volume at a time. */
+/** Leaves must not decay: everything else is placed as its plain block type. */
+const solid = new Map<string, string | BlockPermutation>();
+function placed(block: string): string | BlockPermutation {
+  let b = solid.get(block);
+  if (b === undefined) {
+    b = block.endsWith('_leaves') ? safe(() => BlockPermutation.resolve(block, { persistent_bit: true })) ?? block : block;
+    solid.set(block, b);
+  }
+  return b;
+}
+
 export class WorldSink implements CitySink {
   failures = 0;
   constructor(private dim: Dimension, private o: Vector3 = ORIGIN) {}
@@ -75,7 +87,7 @@ export class WorldSink implements CitySink {
     for (let y = ay; y <= by; y += layers) {
       const yy = Math.min(by, y + layers - 1);
       try {
-        this.dim.fillBlocks(new BlockVolume(this.at({ x: ax, y, z: az }), this.at({ x: bx, y: yy, z: bz })), block,
+        this.dim.fillBlocks(new BlockVolume(this.at({ x: ax, y, z: az }), this.at({ x: bx, y: yy, z: bz })), placed(block),
           { ignoreChunkBoundErrors: true });
       } catch (e) {
         this.failures++;
@@ -86,7 +98,9 @@ export class WorldSink implements CitySink {
   set(x: number, y: number, z: number, block: string) {
     if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y > 255 - this.o.y) return;
     try {
-      this.dim.setBlockType(this.at({ x, y, z }), block);
+      const b = placed(block);
+      if (typeof b === 'string') this.dim.setBlockType(this.at({ x, y, z }), b);
+      else this.dim.setBlockPermutation(this.at({ x, y, z }), b);
     } catch (e) {
       this.failures++;
       if (this.failures < 5) console.warn(`[spidey] set ${block} failed: ${e}`);

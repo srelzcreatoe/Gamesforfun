@@ -24,7 +24,7 @@ import {
 import { dropAttach, sweepProps, tickAttach } from './lines';
 import { forgetEffects } from './effects';
 import { dropMusic, noteSwing, tickMusic } from './music';
-import { dropPose } from './pose';
+import { dropPose, poseLog } from './pose';
 import { addXp, spend } from './stats';
 import { data, flush, forget, save, StatKey, wdata, wsave } from './data';
 import {
@@ -132,6 +132,9 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
   const a = ev.damagingEntity;
   if (a?.typeId !== 'minecraft:player') return;
   const p = a as Player;
+  // tapping the loom or the Source works like touching them
+  if (ev.hitEntity.typeId === 'spidey:loom') return onLoomUse(p);
+  if (ev.hitEntity.typeId === 'spidey:source') return onSourceUse(p);
   // attacking with Spider Strike in hand is a Strike hit: the combo moves at double damage
   const held = safe(() => p.getComponent('minecraft:inventory')?.container?.getItem(p.selectedSlotIndex)?.typeId);
   onMeleeHit(p, ev.hitEntity, { strike: held === 'spidey:ab_strike' });
@@ -562,7 +565,12 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       return;
     }
     case 'battle': {
+      // battle [reset]: form Battleworld (reset: wipe the old one first)
       const t0 = Date.now();
+      if (args[0] === 'reset') {
+        wdata().battleVersion = 0.5;
+        wsave();
+      }
       buildBattle(() => log(`battleworld ready after ${Date.now() - t0} ms`));
       return log(`battleworld build requested (${battleStatus()})`);
     }
@@ -798,6 +806,9 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
       }
       return;
     }
+    case 'poselog':
+      poseLog.on = args[0] !== 'off';
+      return log(`pose log ${poseLog.on ? 'on' : 'off'}`);
     case 'vdebug':
       vdebug.on = args[0] !== 'off';
       bdebug.on = vdebug.on;
