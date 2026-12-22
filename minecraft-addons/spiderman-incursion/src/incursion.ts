@@ -2,7 +2,7 @@ import {
   BlockVolume, Dimension, Entity, ItemStack, Player, system, Vector3, world,
 } from '@minecraft/server';
 import { progress } from './bus';
-import { CITY_DIM } from './dims';
+import { BATTLE_DIM, CITY_DIM } from './dims';
 import { arrivalScene, victoryScene } from './cinema';
 import { stopMusic, victoryStinger } from './music';
 import { bossEntrance, holdBoss } from './bosses';
@@ -21,7 +21,7 @@ export { CITY_DIM };
 export const ORIGIN: Vector3 = { x: 0, y: 100, z: 0 };
 /** Kept for older code paths: the id of the dimension the city stands in. */
 export const END = CITY_DIM;
-const CITY_VERSION = 5;
+const CITY_VERSION = 6;
 const INFO = cityInfo();
 
 export const toWorld = (v: Vector3): Vector3 => ({ x: ORIGIN.x + v.x, y: ORIGIN.y + v.y, z: ORIGIN.z + v.z });
@@ -57,12 +57,17 @@ export function cityStatus(): string {
   return wdata().cityBuilt ? 'stable' : 'not yet formed';
 }
 
-class WorldSink implements CitySink {
-  constructor(private dim: Dimension) {}
+/** Writes a generated place into the world, one block volume at a time. */
+export class WorldSink implements CitySink {
+  failures = 0;
+  constructor(private dim: Dimension, private o: Vector3 = ORIGIN) {}
+  private at(v: Vector3): Vector3 {
+    return { x: this.o.x + v.x, y: this.o.y + v.y, z: this.o.z + v.z };
+  }
   fill(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, block: string) {
     // clip to the ticking area so nothing is written into unloaded chunks
     const ax = Math.max(0, Math.min(x0, x1)), bx = Math.min(SIZE - 1, Math.max(x0, x1));
-    const ay = Math.min(y0, y1), by = Math.min(Math.max(y0, y1), 255 - ORIGIN.y);
+    const ay = Math.min(y0, y1), by = Math.min(Math.max(y0, y1), 255 - this.o.y);
     const az = Math.max(0, Math.min(z0, z1)), bz = Math.min(SIZE - 1, Math.max(z0, z1));
     if (ax > bx || az > bz || ay > by) return;
     const dx = bx - ax + 1, dz = bz - az + 1;
@@ -70,29 +75,28 @@ class WorldSink implements CitySink {
     for (let y = ay; y <= by; y += layers) {
       const yy = Math.min(by, y + layers - 1);
       try {
-        this.dim.fillBlocks(new BlockVolume(toWorld({ x: ax, y, z: az }), toWorld({ x: bx, y: yy, z: bz })), block,
+        this.dim.fillBlocks(new BlockVolume(this.at({ x: ax, y, z: az }), this.at({ x: bx, y: yy, z: bz })), block,
           { ignoreChunkBoundErrors: true });
       } catch (e) {
-        failures++;
-        if (failures < 5) console.warn(`[spidey] fill ${block} failed: ${e}`);
+        this.failures++;
+        if (this.failures < 5) console.warn(`[spidey] fill ${block} failed: ${e}`);
       }
     }
   }
   set(x: number, y: number, z: number, block: string) {
-    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y > 255 - ORIGIN.y) return;
+    if (x < 0 || z < 0 || x >= SIZE || z >= SIZE || y > 255 - this.o.y) return;
     try {
-      this.dim.setBlockType(toWorld({ x, y, z }), block);
+      this.dim.setBlockType(this.at({ x, y, z }), block);
     } catch (e) {
-      failures++;
-      if (failures < 5) console.warn(`[spidey] set ${block} failed: ${e}`);
+      this.failures++;
+      if (this.failures < 5) console.warn(`[spidey] set ${block} failed: ${e}`);
     }
   }
 }
-let failures = 0;
 
-function areaLoaded(dim: Dimension): boolean {
+export function areaLoaded(dim: Dimension, o: Vector3 = ORIGIN): boolean {
   for (const [x, z] of [[0, 0], [SIZE - 1, 0], [0, SIZE - 1], [SIZE - 1, SIZE - 1], [80, 80]]) {
-    if (!safe(() => dim.isChunkLoaded(toWorld({ x, y: 0, z })), false)) return false;
+    if (!safe(() => dim.isChunkLoaded({ x: o.x + x, y: o.y, z: o.z + z }), false)) return false;
   }
   return true;
 }
@@ -106,7 +110,6 @@ export function buildCity(then?: () => void) {
   if (building) return;
   building = true;
   buildPct = 0;
-  failures = 0;
   const dim = endDim();
   cmd(dim, `tickingarea add ${ORIGIN.x} ${ORIGIN.y} ${ORIGIN.z} ${ORIGIN.x + SIZE - 1} ${ORIGIN.y} ${ORIGIN.z + SIZE - 1} spidey_city true`);
   let waited = 0;
@@ -134,7 +137,7 @@ function* job(dim: Dimension): Generator<void, void, void> {
     buildPct = pct;
     yield;
   }
-  console.warn(`[spidey] city generated in ${Date.now() - t0} ms with ${failures} failures`);
+  console.warn(`[spidey] city generated in ${Date.now() - t0} ms with ${sink.failures} failures`);
   building = false;
   const w = wdata();
   w.cityBuilt = true;
@@ -196,16 +199,23 @@ export function beginIncursionSaga(p: Player) {
   });
 }
 
-export function openRiftNear(p: Player) {
+/** Rifts can lead somewhere else than the ruined city (Battleworld): `to` names the place. */
+const doors = new Map<string, (p: Player) => void>();
+export function onRiftTo(to: string, enter: (p: Player) => void) {
+  doors.set(to, enter);
+}
+
+export function openRiftNear(p: Player, to?: string, head = '§5§lINCURSION', sub = '§fA rift has opened. Step through.') {
   const f = yawDir(p.getRotation().y);
   const at = { x: p.location.x + f.x * 7, y: p.location.y + 0.2, z: p.location.z + f.z * 7 };
   const r = safe(() => p.dimension.spawnEntity('spidey:incursion_rift', at));
   if (!r) return;
   safe(() => r.setDynamicProperty('spidey:expire', Date.now() + 180000));
+  if (to) safe(() => r.setDynamicProperty('spidey:to', to));
   safe(() => r.setRotation({ x: 0, y: p.getRotation().y + 180 }));
   sound(p.dimension, 'spidey.rift', at, 2, 1);
   particle(p.dimension, 'spidey:rift_spark', V.add(at, { x: 0, y: 1.5, z: 0 }));
-  title(p, '§5§lINCURSION', '§fA rift has opened. Step through.', 60);
+  title(p, head, sub, 60);
 }
 
 export function enterCity(p: Player) {
@@ -250,7 +260,8 @@ function arrivalCinematic(p: Player) {
     if (!valid(p)) return;
     const d = data(p);
     tell(p, '§fThis is §cEarth-96283§f — or what\'s left of it. Another Earth hangs in the sky. ' +
-      (d.saga === 4 ? 'Find the §bEcho Fragments§f, then the §dIncursion Core§f.' : 'The rift on the bridge leads home.'));
+      (d.saga === 4 ? 'Find the §bEcho Fragments§f, then the §dIncursion Core§f.'
+        : d.saga === 6 ? 'Get to the §acrater arena§f: that\'s where the heart is.' : 'The rift on the bridge leads home.'));
   });
 }
 
@@ -292,7 +303,7 @@ export function removeFog(p: Player) {
 // ------------------------------------------------------------------ rifts
 export function tickRifts() {
   const now = Date.now();
-  for (const dimId of ['overworld', 'nether', 'the_end', CITY_DIM]) {
+  for (const dimId of ['overworld', 'nether', 'the_end', CITY_DIM, BATTLE_DIM]) {
     const dim = world.getDimension(dimId);
     const rifts = safe(() => dim.getEntities({ type: 'spidey:incursion_rift' }), []) ?? [];
     for (const r of rifts) {
@@ -310,7 +321,10 @@ export function tickRifts() {
       if (system.currentTick % 60 === 0) sound(dim, 'spidey.rift', center, 0.6, rand(0.9, 1.1));
       for (const p of safe(() => dim.getPlayers({ location: center, maxDistance: 2.2 }), []) ?? []) {
         if ((travelCooldown.get(p.id) ?? 0) > system.currentTick) continue;
-        if (inCity(p)) exitCity(p);
+        const to = safe(() => r.getDynamicProperty('spidey:to')) as string | undefined;
+        travelCooldown.set(p.id, system.currentTick + 60);
+        if (to && doors.has(to)) doors.get(to)!(p);
+        else if (inCity(p) || dimId === BATTLE_DIM) exitCity(p);
         else enterCity(p);
       }
     }
@@ -477,6 +491,13 @@ export function riftNear(p: Player, r = 48): boolean {
 /** Everything allowed in the city besides players: the two guardians, the core, scenery and effects. */
 const CITY_ALLOWED = new Set(['spidey:deadpool', 'spidey:wolverine', 'spidey:incursion_core', 'minecraft:armor_stand']);
 
+/** Doom's machines and your two allies, only while the Doomsday saga is being played in the city. */
+const DOOM_CAST = new Set(['spidey:doombot', 'spidey:doom', 'spidey:echo_spider', 'spidey:world_heart']);
+let doomInCity: () => boolean = () => false;
+export function setDoomCheck(fn: () => boolean) {
+  doomInCity = fn;
+}
+
 /** Debug only (/scriptevent spidey:citymobs allow), never saved: lets the test bots fight zombies in the city. */
 let freeCity = false;
 export function setFreeCity(v: boolean) {
@@ -488,6 +509,7 @@ export function unwelcomeInCity(e: Entity): boolean {
   if (freeCity) return false;
   const type = safe(() => e.typeId) ?? '';
   if (type === 'minecraft:player' || CITY_ALLOWED.has(type)) return false;
+  if (DOOM_CAST.has(type) && doomInCity()) return false;
   // living mobs only: items, xp, projectiles and the add-on's props and effects are left alone
   return !!safe(() => e.matches({ families: ['mob'] }), false);
 }

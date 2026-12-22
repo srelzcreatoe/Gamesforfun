@@ -1895,15 +1895,26 @@ SOUNDS = {
     'echo': ('ui', 0.9), 'cure': ('player', 1.0), 'servo': ('hostile', 0.8), 'sand': ('hostile', 1.0),
     'hiss': ('hostile', 0.9), 'cackle': ('hostile', 1.0), 'glider_jet': ('hostile', 1.0), 'thunder': ('hostile', 1.0),
     'shatter': ('hostile', 0.9), 'electric_hum': ('hostile', 0.8), 'stinger': ('ui', 0.9), 'cine_whoosh': ('ui', 0.7),
+    'force': ('hostile', 0.9), 'beam': ('hostile', 1.0), 'nova': ('player', 1.0), 'doom_step': ('hostile', 0.7), 'doom_hit': ('ui', 0.9),
+    'horn': ('ambient', 1.0), 'loom': ('ambient', 0.9), 'shield_break': ('hostile', 1.0), 'cine_hit': ('ui', 0.9), 'cine_rise': ('ui', 0.7),
 }
-MUSIC = {'theme': 0.55, 'symbiote': 0.6, 'incursion': 0.65, 'boss': 0.55}
+MUSIC = {'theme': 0.55, 'symbiote': 0.6, 'incursion': 0.65, 'boss': 0.55, 'rooftops': 0.55, 'doomsday': 0.6, 'doom': 0.55,
+         'battleworld': 0.6, 'farewell': 0.6}
+
+
+def takes(name):
+    """Every recorded take of a sound (thwip, thwip_2, thwip_3...): the game picks one at random."""
+    have = [name]
+    while os.path.exists(os.path.join(RP, 'sounds', 'spidey', f'{name}_{len(have) + 1}.ogg')):
+        have.append(f'{name}_{len(have) + 1}')
+    return have
 
 
 def sounds():
     defs = {}
     for k, (cat, vol) in SOUNDS.items():
         defs[f'spidey.{k}'] = {'category': cat, 'max_distance': 48.0,
-                               'sounds': [{'name': f'sounds/spidey/{k}', 'volume': vol}]}
+                               'sounds': [{'name': f'sounds/spidey/{f}', 'volume': vol} for f in takes(k)]}
     for k, vol in MUSIC.items():
         defs[f'spidey.music.{k}'] = {'category': 'music', 'sounds': [
             {'name': f'sounds/spidey/music/{k}', 'stream': True, 'volume': vol}]}

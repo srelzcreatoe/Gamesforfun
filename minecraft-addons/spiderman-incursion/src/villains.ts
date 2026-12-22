@@ -1160,13 +1160,13 @@ export function spawnVillainFor(p: Player, type: string, at: Vector3, place: str
   sound(dim, 'spidey.rift', at, 1.6, 0.8);
   const b = brain(e);
   // nobody attacks during the entrance
-  b.busyUntil = now() + 130;
+  b.busyUntil = now() + 146;
   b.quipAt = now() + 600;
-  b.hover = now() + 125;
+  b.hover = now() + 140;
   b.home = at;
   safe(() => e.setDynamicProperty('spidey:home', at));
-  effect(e, 'slowness', 120, 255, false);
-  effect(e, 'weakness', 120, 9, false);
+  effect(e, 'slowness', 140, 255, false);
+  effect(e, 'weakness', 140, 9, false);
   safe(() => e.teleport(at, { facingLocation: V.add(p.location, { x: 0, y: 1.6, z: 0 }) }));
   system.runTimeout(() => valid(e) && anim(e, b, A_ROAR, 40), 66);
   const name = VILLAIN_NAMES[type] ?? 'Villain';

@@ -52,6 +52,7 @@ function lock(p: Player, on: boolean) {
 /** Put everything back. Safe to call any time. */
 export function restore(p: Player) {
   lock(p, false);
+  cmd(p, 'camera @s fov_clear');
   safe(() => p.camera.clear());
 }
 
@@ -145,7 +146,30 @@ export function abort(id: string) {
 // ------------------------------------------------------------------ camera helpers
 const E = EasingType;
 
+/** The camera never ends up inside a wall: it stops just short of whatever is between it and its subject. */
+function clearShot(p: Player, location: Vector3, facing: Vector3): Vector3 {
+  const to = V.sub(location, facing);
+  const d = V.len(to);
+  if (d > 26 || d < 0.4) return location;
+  const dir = V.norm(to);
+  const hit = safe(() => p.dimension.getBlockFromRay(facing, dir, { maxDistance: d + 0.4, includePassableBlocks: false, includeLiquidBlocks: false }));
+  if (!hit) return location;
+  const at = V.add(hit.block.location, hit.faceLocation);
+  return V.add(facing, V.mul(dir, Math.max(0.8, V.dist(facing, at) - 0.45)));
+}
+
+/** Zoom: a narrow lens (30-45) for faces and drama, a wide one (80+) for scale. */
+export function lens(p: Player, fov: number, seconds = 0) {
+  cmd(p, seconds > 0 ? `camera @s fov_set ${fov} ${seconds} in_out_sine` : `camera @s fov_set ${fov}`);
+}
+
+/** A hard cut with weight: a low hit and a small kick of the camera. */
+function cut(p: Player, pitch = 1, vol = 0.8) {
+  psound(p, 'spidey.cine_hit', vol, pitch);
+}
+
 export function camAt(p: Player, location: Vector3, facing: Vector3, ease = 0, type: EasingType = E.InOutSine) {
+  location = clearShot(p, location, facing);
   safe(() => p.camera.setCamera('minecraft:free', {
     location, facingLocation: facing, ...(ease > 0 ? { easeOptions: { easeTime: ease, easeType: type } } : {}),
   }));
@@ -189,15 +213,16 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
     { at: 0, run: (pl) => {
       camAt(pl, V.add(hand, V.add(V.mul(r, 1.3), { x: 0, y: 0.45, z: 0 })), hand);
       act(pl, 'bitten');
+      lens(pl, 34);
       if (bite) {
         psound(pl, 'spidey.bite', 1, 1);
         holdSpider(pl, hand, 26);
       }
       psound(pl, 'spidey.heartbeat', 1, 1);
     } },
-    { at: 4, run: (pl) => cap(pl, bite ? '§7A sharp sting on the back of your hand...' : '§7Something burns through your veins...', 60) },
-    { at: 36, run: (pl) => cap(pl, '§7Your heart is racing. The venom is rewriting you.', 60) },
-    { at: 72, run: (pl) => cap(pl, '§7Every sound sharpens. Every wall feels like a handhold.', 50) },
+    { at: 4, run: (pl) => cap(pl, bite ? '§7It weighs nothing. You only notice it because it hurts.' : '§7It tastes like copper. Then it starts to burn.', 60) },
+    { at: 36, run: (pl) => cap(pl, '§7Somewhere under your skin, two kinds of life are shaking hands.', 60) },
+    { at: 72, run: (pl) => cap(pl, '§7You can hear a watch ticking. Across the street.', 50) },
     { at: 2, run: (pl) => camAt(pl, V.add(hand, V.add(V.mul(r, 0.9), { x: 0, y: 0.25, z: 0 })), hand, 1.2, E.OutCubic) },
     { at: 18, run: (pl) => {
       fade(pl, 0.6, 0, 0, 0.15, 0.05, 0.5);
@@ -205,8 +230,9 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
       particle(pl.dimension, 'spidey:dna', hand);
     } },
     { at: 28, run: (pl) => {
+      lens(pl, 50);
       camAt(pl, orbit(chest, yaw, 25, 2.4, 0.4), chest, 0.01);
-      psound(pl, 'spidey.cine_whoosh', 0.8, 1.1);
+      cut(pl, 1.2, 0.6);
     } },
     { at: 30, run: (pl) => {
       camAt(pl, orbit(chest, yaw, 110, 2.6, 0.2), chest, 1.8, E.InOutSine);
@@ -226,6 +252,7 @@ export function biteScene(p: Player, finish: () => void, bite = true) {
     { at: 92, run: (pl) => {
       // the change completes: a pulse of spider-sense
       act(pl, 'surge');
+      lens(pl, 84, 0.25);
       fade(pl, 1, 1, 1, 0.08, 0.1, 0.7);
       psound(pl, 'spidey.sense', 1, 0.8);
       particle(pl.dimension, 'spidey:sense_danger', V.add(base, { x: 0, y: 2.2, z: 0 }));
@@ -278,9 +305,11 @@ export function meteorScene(p: Player, meteor: Entity, target: Vector3) {
   const steps: Step[] = [
     { at: 0, run: (pl) => {
       camFollow(pl, shoulder, meteor);
+      lens(pl, 58);
+      psound(pl, 'spidey.cine_rise', 0.9, 0.7);
       psound(pl, 'spidey.rumble', 1, 0.6);
     } },
-    { at: 6, run: (pl) => cap(pl, '§7Something is burning across the sky...', 60) },
+    { at: 6, run: (pl) => cap(pl, '§7That isn\'t a plane.', 60) },
     { at: 1, run: (pl) => camFollow(pl, V.add(shoulder, { x: 0, y: 1.5, z: 0 }), meteor, 2.2, E.InOutSine) },
   ];
   for (let t = 4; t < 60; t += 4) {
@@ -308,18 +337,25 @@ export function meteorImpact(p: Player, at: Vector3) {
   const yaw = p.getRotation().y;
   const r = side(yaw);
   shake(p, 0.8, 1.2);
+  lens(p, 88);
+  cut(p, 0.7, 1);
   fade(p, 1, 0.7, 0.4, 0.05, 0.15, 0.9);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    particle(p.dimension, 'spidey:fx_fireball', V.add(at, { x: Math.cos(a) * 2.4, y: 0.6, z: Math.sin(a) * 2.4 }));
+  }
   const wide = V.add(at, V.add(V.mul(r, 11), { x: 0, y: 5, z: 0 }));
   camAt(p, wide, at);
   system.runTimeout(() => {
     if (!inCinematic(p)) return;
-    camAt(p, V.add(at, V.add(V.mul(r, 6), { x: 0, y: 2.4, z: 0 })), V.add(at, { x: 0, y: 0.4, z: 0 }), 2.2, E.InOutSine);
+    camAt(p, V.add(at, V.add(V.mul(r, 5), { x: 0, y: 2.0, z: 0 })), V.add(at, { x: 0, y: 0.4, z: 0 }), 2.2, E.InOutSine);
+    lens(p, 48, 2.2);
   }, 6);
   system.runTimeout(() => {
     if (!inCinematic(p)) return;
     particle(p.dimension, 'spidey:goo_spiral', at);
     psound(p, 'spidey.symbiote', 1, 0.8);
-    title(p, ' ', '§8Something moves inside the rock...', 50);
+    title(p, ' ', '§8The rock is hollow. The hollow part is breathing.', 50);
   }, 36);
   system.runTimeout(() => skipQuiet(p), 80);
 }
@@ -338,10 +374,11 @@ export function bondScene(p: Player, applySuit: () => void, done: () => void) {
     { at: 0, run: (pl) => {
       camAt(pl, orbit(chest, yaw, -40, 1.8, -0.9), V.add(base, { x: 0, y: 0.3, z: 0 }));
       psound(pl, 'spidey.bond', 1, 0.9);
+      lens(pl, 40);
       act(pl, 'bond');
     } },
     { at: 1, run: (pl) => camAt(pl, orbit(chest, yaw, 60, 2.2, 0.1), chest, 2.6, E.InOutSine) },
-    { at: 6, run: (pl) => cap(pl, '§8It slides up your arm. Cold. Alive.', 55) },
+    { at: 6, run: (pl) => cap(pl, '§8It is cold for one second. Then it is exactly your temperature.', 55) },
   ];
   for (let i = 0; i < 8; i++) {
     steps.push({ at: 4 + i * 6, run: (pl) => {
@@ -357,20 +394,23 @@ export function bondScene(p: Player, applySuit: () => void, done: () => void) {
     } },
     { at: 36, key: true, run: () => applySuit() },
     { at: 40, run: (pl) => {
+      lens(pl, 54);
       camAt(pl, orbit(chest, yaw, 180, 2.6, 0.6), V.add(chest, { x: 0, y: 0.3, z: 0 }), 0.01);
-      psound(pl, 'spidey.cine_whoosh', 0.8, 0.8);
+      cut(pl, 0.7, 0.8);
     } },
     { at: 42, run: (pl) => camAt(pl, orbit(chest, yaw, 250, 3.0, 0.1), chest, 2.0, E.InOutSine) },
-    { at: 46, run: (pl) => cap(pl, '§8It doesn\'t want to let go. It wants to fight.', 55) },
-    { at: 78, run: (pl) => cap(pl, '§7Stronger than any suit ever made.', 40) },
+    { at: 46, run: (pl) => cap(pl, '§8"You were alone," says something that uses your own voice.', 55) },
+    { at: 78, run: (pl) => cap(pl, '§8"Now we aren\'t."', 40) },
     { at: 72, run: (pl) => {
       shake(pl, 0.35, 0.5);
       particle(pl.dimension, 'spidey:shockwave_dark', base);
       sound(pl.dimension, 'spidey.surge', base, 1, 0.8);
     } },
     { at: 74, run: (pl) => {
+      lens(pl, 70);
       camAt(pl, orbit(chest, yaw, 0, 3.4, -1.0), V.add(chest, { x: 0, y: 0.5, z: 0 }), 0.01);
-      psound(pl, 'spidey.cine_whoosh', 0.9, 0.9);
+      particle(pl.dimension, 'spidey:fx_dark_flash', chest);
+      cut(pl, 0.6, 1);
     } },
     { at: 76, run: (pl) => camAt(pl, orbit(chest, yaw, 10, 4.6, -0.6), V.add(chest, { x: 0, y: 0.5, z: 0 }), 1.6, E.OutSine) },
     finishStep(92, done),
@@ -383,14 +423,19 @@ export function arrivalScene(p: Player, a: { arrival: Vector3; planet: Vector3; 
   play(p, 'arrival', 170, [
     { at: 0, run: (pl) => {
       camAt(pl, a.high, a.planet);
+      lens(pl, 46);
+      psound(pl, 'spidey.horn', 0.7, 0.7);
       psound(pl, 'spidey.rumble', 1.5, 0.5);
     } },
-    { at: 1, run: (pl) => camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4.0, E.InOutSine) },
+    { at: 1, run: (pl) => {
+      camAt(pl, V.add(a.high, { x: -14, y: -10, z: 18 }), a.skyline, 4.0, E.InOutSine);
+      lens(pl, 78, 4);
+    } },
     { at: 10, key: true, run: (pl) => title(pl, '§c§lEARTH-96283', '§7A New York lost to the multiverse', 90) },
     { at: 10, run: (pl) => psound(pl, 'spidey.stinger', 1, 0.9) },
     { at: 82, run: (pl) => camAt(pl, a.mid, V.add(a.arrival, { x: 0, y: 1.6, z: 0 }), 2.4, E.InOutCubic) },
     { at: 84, run: (pl) => particle(pl.dimension, 'spidey:rift_debris', V.add(a.rift, { x: 0, y: 2, z: 0 })) },
-    { at: 104, run: (pl) => cap(pl, '§7The rift threw you across the multiverse. Find a way home.', 45) },
+    { at: 104, run: (pl) => cap(pl, '§7Same street names. Same skyline. Nobody left to say them.', 45) },
     { at: 132, run: (pl) => camAt(pl, V.add(a.arrival, { x: -4, y: 2.4, z: 0 }), V.add(a.arrival, { x: 8, y: 1.5, z: 0 }), 1.4, E.OutCubic) },
     finishStep(150, done),
   ]);
@@ -402,10 +447,12 @@ export function victoryScene(p: Player, core: Vector3, planet: Vector3, done: ()
   play(p, 'victory', 150, [
     { at: 0, run: (pl) => {
       camAt(pl, orbit(core, yaw, 160, 14, 6), core);
+      lens(pl, 62);
+      cut(pl, 0.6, 1);
       shake(pl, 0.6, 1.5);
     } },
-    { at: 6, run: (pl) => cap(pl, '§7The core breaks apart...', 45) },
-    { at: 72, run: (pl) => cap(pl, '§7Two Earths drift apart. The rift is closing.', 60) },
+    { at: 6, run: (pl) => cap(pl, '§7It doesn\'t explode. It gives up.', 45) },
+    { at: 72, run: (pl) => cap(pl, '§7Two Earths let go of each other, slowly, like people do.', 60) },
     { at: 1, run: (pl) => camAt(pl, orbit(core, yaw, 200, 18, 9), core, 2.5, E.OutSine) },
     { at: 55, run: (pl) => {
       fade(pl, 1, 1, 1, 0.3, 0.3, 1.2);
@@ -420,36 +467,192 @@ export function victoryScene(p: Player, core: Vector3, planet: Vector3, done: ()
 }
 
 /**
- * A villain's entrance: a wide shot from behind them, a slow push-in to their face with the
- * name card, a roar, then the camera swings back over your shoulder as the fight starts.
+ * A villain's entrance, shot like a film: a low wide frame with you small in the distance, their
+ * boots, a slow tilt up to the face with the name card, their line, then the camera swings back
+ * behind you as the fight starts.
  */
 export function villainIntro(p: Player, villain: Entity, name: string, place: string, line: string, done: () => void) {
-  const head = () => (valid(villain) ? V.add(villain.location, { x: 0, y: 1.7, z: 0 }) : V.add(p.location, { x: 0, y: 1.6, z: 0 }));
-  const toP = V.norm({ x: p.location.x - villain.location.x, y: 0, z: p.location.z - villain.location.z });
+  const tall = Math.max(1.5, Math.min(3.4, safe(() => villain.getHeadLocation().y - villain.location.y) ?? 1.7));
+  const foot = { ...villain.location };
+  const head = () => (valid(villain) ? V.add(villain.location, { x: 0, y: tall, z: 0 }) : V.add(foot, { x: 0, y: tall, z: 0 }));
+  const toP = V.norm({ x: p.location.x - foot.x, y: 0, z: p.location.z - foot.z });
   const sideV = { x: -toP.z, y: 0, z: toP.x };
-  const h0 = head();
-  play(p, 'villain_' + villain.typeId, 118, [
+  const from = (fwd: number, across: number, up: number) => V.add(foot, V.add(V.mul(toP, fwd), V.add(V.mul(sideV, across), { x: 0, y: up, z: 0 })));
+  play(p, 'villain_' + villain.typeId, 130, [
     { at: 0, run: (pl) => {
-      fade(pl, 0, 0, 0, 0.1, 0.15, 0.6);
-      camAt(pl, V.add(h0, V.add(V.mul(toP, -7), V.add(V.mul(sideV, 5), { x: 0, y: 3.5, z: 0 }))), h0);
-      psound(pl, 'spidey.stinger', 1, 1);
+      fade(pl, 0, 0, 0, 0.05, 0.15, 0.7);
+      lens(pl, 82);
+      camAt(pl, from(-4.5, 2.6, 0.7), from(2, 0, tall * 0.7));
+      psound(pl, 'spidey.cine_rise', 0.8, 1);
+      if (valid(villain)) safe(() => villain.teleport(villain.location, { facingLocation: V.add(pl.location, { x: 0, y: 1.6, z: 0 }) }));
     } },
-    { at: 3, run: (pl) => camAt(pl, V.add(h0, V.add(V.mul(toP, -4), V.add(V.mul(sideV, 3), { x: 0, y: 1.2, z: 0 }))), h0, 2.2, E.InOutSine) },
-    { at: 48, run: (pl) => {
-      camAt(pl, V.add(h0, V.add(V.mul(toP, 3.6), V.add(V.mul(sideV, 0.8), { x: 0, y: -0.2, z: 0 }))), head(), 0.01);
-      psound(pl, 'spidey.cine_whoosh', 1, 1);
+    { at: 1, run: (pl) => camAt(pl, from(-3.2, 1.7, 1.1), from(2.6, 0, tall * 0.75), 1.9, E.InOutSine) },
+    { at: 34, run: (pl) => {
+      cut(pl, 1.15);
+      lens(pl, 46);
+      camAt(pl, from(2.7, 0.9, 0.35), V.add(foot, { x: 0, y: 0.35, z: 0 }));
+      particle(pl.dimension, 'spidey:fx_dust_ring', V.add(foot, { x: 0, y: 0.1, z: 0 }));
     } },
-    { at: 50, run: (pl) => camAt(pl, V.add(h0, V.add(V.mul(toP, 2.6), V.add(V.mul(sideV, 0.5), { x: 0, y: -0.1, z: 0 }))), head(), 2.4, E.OutSine) },
-    { at: 52, key: true, run: (pl) => title(pl, `§c§l${name.toUpperCase()}`, `§7${place}`, 60) },
-    { at: 70, run: (pl) => {
-      cap(pl, `§f"${line}"`, 40);
-      shake(pl, 0.35, 0.5);
+    { at: 36, run: (pl) => camAt(pl, from(2.7, 0.7, tall * 0.55), head(), 1.35, E.InOutCubic) },
+    { at: 62, key: true, run: (pl) => title(pl, `§c§l${name.toUpperCase()}`, `§7${place}`, 46) },
+    { at: 62, run: (pl) => {
+      cut(pl, 0.85, 1);
+      psound(pl, 'spidey.stinger', 0.9, 1);
+      shake(pl, 0.3, 0.35);
+      lens(pl, 38);
+      camAt(pl, from(3.0, -0.8, tall * 0.92), head());
     } },
-    { at: 94, run: (pl) => {
-      const back = V.add(pl.location, V.add(V.mul(toP, 3.2), { x: 0, y: 2.3, z: 0 }));
-      camAt(pl, back, head(), 1.1, E.InOutCubic);
+    { at: 64, run: (pl) => {
+      camAt(pl, from(2.5, -0.45, tall * 0.95), head(), 2.3, E.OutSine);
+      lens(pl, 30, 2.3);
     } },
-    finishStep(116, done),
+    { at: 82, run: (pl) => cap(pl, `§f"${line}"`, 40) },
+    { at: 108, run: (pl) => {
+      lens(pl, 66, 0.9);
+      camAt(pl, V.add(pl.location, V.add(V.mul(toP, 3.4), V.add(V.mul(sideV, 0.7), { x: 0, y: 2.2, z: 0 }))), head(), 1.05, E.InOutCubic);
+      psound(pl, 'spidey.cine_whoosh', 0.9, 0.9);
+    } },
+    finishStep(128, done),
+  ]);
+}
+
+/**
+ * Doomsday, the last minutes: Doom is on one knee and laughing, he takes the World Heart, both
+ * skies fold into each other, and everything goes white.
+ */
+export function doomWinsScene(p: Player, doom: Entity | undefined, heart: Vector3, allies: Entity[], done: () => void) {
+  const at = doom && valid(doom) ? { ...doom.location } : { ...heart };
+  const toH = V.norm({ x: heart.x - at.x + 0.01, y: 0, z: heart.z - at.z });
+  const sd = { x: -toH.z, y: 0, z: toH.x };
+  const dHead = () => (doom && valid(doom) ? V.add(doom.location, { x: 0, y: 1.5, z: 0 }) : V.add(at, { x: 0, y: 1.5, z: 0 }));
+  const pose = (n: number) => doom && valid(doom) && safe(() => doom.setProperty('spidey:anim', n));
+  const dim = p.dimension;
+  play(p, 'doom_wins', 330, [
+    { at: 0, run: (pl) => {
+      lens(pl, 50);
+      camAt(pl, V.add(at, V.add(V.mul(toH, 3.2), V.add(V.mul(sd, 1.4), { x: 0, y: 0.5, z: 0 }))), V.add(at, { x: 0, y: 1, z: 0 }));
+      pose(20);
+      psound(pl, 'spidey.doom_hit', 0.8, 0.8);
+    } },
+    { at: 2, run: (pl) => camAt(pl, V.add(at, V.add(V.mul(toH, 2.4), V.add(V.mul(sd, 0.8), { x: 0, y: 0.8, z: 0 }))), dHead(), 3.4, E.InOutSine) },
+    { at: 10, run: (pl) => cap(pl, '§a"Look at you. Bleeding for a world that is already gone."', 54) },
+    { at: 68, run: (pl) => {
+      cut(pl);
+      pose(17);
+      lens(pl, 34);
+      camAt(pl, V.add(at, V.add(V.mul(toH, 2.1), V.add(V.mul(sd, -0.7), { x: 0, y: 1.2, z: 0 }))), dHead());
+      cap(pl, '§a"There were two universes left this morning. I did the arithmetic."', 58);
+    } },
+    { at: 128, run: (pl) => {
+      // he is simply at the heart; nobody saw him move
+      if (doom && valid(doom)) safe(() => doom.teleport(V.add(heart, V.mul(toH, -1.6)), { facingLocation: V.add(heart, { x: 0, y: 1.4, z: 0 }) }));
+      pose(18);
+      particle(dim, 'spidey:force_burst', V.add(heart, { x: 0, y: 1.4, z: 0 }));
+      psound(pl, 'spidey.teleport', 1, 0.6);
+      lens(pl, 70);
+      camAt(pl, V.add(heart, V.add(V.mul(sd, 6), { x: 0, y: 1, z: 0 })), V.add(heart, { x: 0, y: 1.8, z: 0 }));
+    } },
+    { at: 130, run: (pl) => camAt(pl, V.add(heart, V.add(V.mul(sd, 9), { x: 0, y: 4.5, z: 0 })), V.add(heart, { x: 0, y: 2.2, z: 0 }), 4, E.InOutSine) },
+    ...Array.from({ length: 14 }, (_, i) => ({ at: 132 + i * 6, run: (pl: Player) => {
+      particle(dim, 'spidey:heart_glow', V.add(heart, { x: 0, y: 1.4, z: 0 }));
+      particle(dim, i % 2 ? 'spidey:cosmic_gather' : 'spidey:force_ring', V.add(heart, { x: 0, y: 0.6 + i * 0.12, z: 0 }));
+      if (i % 4 === 0) shake(pl, 0.12 + i * 0.03, 0.8);
+      if (i === 2) psound(pl, 'spidey.rumble', 1.4, 0.5);
+    } })),
+    { at: 140, run: (pl) => cap(pl, '§f"Kid. Whatever happens next, you hold on to who you are." §7- Wolverine', 56) },
+    { at: 200, run: (pl) => cap(pl, '§f"For the record, I hated this ending." §7- Deadpool', 46) },
+    { at: 216, run: (pl) => {
+      cut(pl, 0.7, 1);
+      lens(pl, 92);
+      const eye = V.add(pl.location, { x: 0, y: 1.6, z: 0 });
+      camAt(pl, V.add(eye, { x: 0, y: 0.6, z: 0 }), V.add(eye, { x: toH.x * 6, y: 14, z: toH.z * 6 }));
+      psound(pl, 'spidey.cine_rise', 1, 0.8);
+      for (const a of allies) if (valid(a)) particle(dim, 'spidey:battle_mote', V.add(a.location, { x: 0, y: 1, z: 0 }));
+    } },
+    { at: 222, run: (pl) => cap(pl, '§7The two skies touch.', 40) },
+    { at: 252, run: (pl) => {
+      fade(pl, 0.85, 1, 0.92, 0.9, 1.6, 1.4);
+      psound(pl, 'spidey.nova', 1, 0.8);
+      shake(pl, 0.6, 1);
+    } },
+    { at: 276, run: (pl) => cap(pl, '§8Everything that ever was goes white.', 44) },
+    { at: 296, key: true, run: () => doom && valid(doom) && safe(() => doom.remove()) },
+    finishStep(300, done),
+  ]);
+}
+
+/** First sight of Battleworld: the captive sun, the citadel and its owner, and the street you know. */
+export function battleArrivalScene(p: Player, a: { arrival: Vector3; sun: Vector3; statue: Vector3; high: Vector3; low: Vector3 }, done: () => void) {
+  play(p, 'battle_arrival', 236, [
+    { at: 0, run: (pl) => {
+      fade(pl, 1, 1, 1, 0, 0.2, 1.4);
+      lens(pl, 60);
+      camAt(pl, V.add(a.sun, { x: -16, y: -8, z: -12 }), a.sun);
+      psound(pl, 'spidey.horn', 1, 1);
+    } },
+    { at: 1, run: (pl) => camAt(pl, a.high, a.statue, 4.6, E.InOutSine) },
+    { at: 16, run: (pl) => cap(pl, '§7Every world that ended left a piece behind.', 56) },
+    { at: 92, run: (pl) => {
+      cut(pl, 0.8, 1);
+      lens(pl, 40);
+      const face = V.add(a.statue, { x: 0, y: 36, z: 0 });
+      camAt(pl, V.add(face, { x: -26, y: -20, z: -9 }), face);
+    } },
+    { at: 94, run: (pl) => camAt(pl, V.add(a.statue, { x: -22, y: 28, z: 6 }), V.add(a.statue, { x: 0, y: 35, z: 0 }), 3.2, E.InOutSine) },
+    { at: 96, key: true, run: (pl) => title(pl, '§a§lBATTLEWORLD', '§7One planet. One god. No exits.', 62) },
+    { at: 160, run: (pl) => {
+      cut(pl, 1.1);
+      lens(pl, 72);
+      camAt(pl, a.low, V.add(a.arrival, { x: 6, y: 2, z: 0 }));
+    } },
+    { at: 162, run: (pl) => camAt(pl, V.add(a.arrival, { x: -3.4, y: 2.3, z: 0.6 }), V.add(a.arrival, { x: 10, y: 3, z: 0 }), 2.9, E.InOutCubic) },
+    { at: 168, run: (pl) => cap(pl, '§7One of the pieces is your street.', 46) },
+    finishStep(222, done),
+  ]);
+}
+
+/** The God Emperor falls; you hold everything for a second; the worlds get to start again. */
+export function rebirthScene(p: Player, at: Vector3, sun: Vector3, done: () => void) {
+  const yaw = p.getRotation().y;
+  const me = { ...p.location };
+  const chest = V.add(me, { x: 0, y: 1.3, z: 0 });
+  const dim = p.dimension;
+  play(p, 'rebirth', 340, [
+    { at: 0, run: (pl) => {
+      lens(pl, 48);
+      camAt(pl, V.add(at, { x: 3.6, y: 0.7, z: 2.4 }), V.add(at, { x: 0, y: 1.2, z: 0 }));
+      psound(pl, 'spidey.shield_break', 1, 0.6);
+      particle(dim, 'spidey:cosmic_nova', V.add(at, { x: 0, y: 1, z: 0 }));
+      shake(pl, 0.5, 1);
+    } },
+    { at: 2, run: (pl) => camAt(pl, V.add(at, { x: 5.4, y: 2.6, z: 3.6 }), V.add(at, { x: 0, y: 1.6, z: 0 }), 3, E.OutSine) },
+    { at: 8, run: (pl) => cap(pl, '§a"I kept something alive. When nobody else could. Remember that."', 60) },
+    { at: 72, run: (pl) => {
+      cut(pl, 1.1);
+      lens(pl, 40);
+      camAt(pl, orbit(chest, yaw, 20, 2.6, -0.3), chest);
+      act(pl, 'surge');
+      particle(dim, 'spidey:cosmic_gather', chest);
+    } },
+    { at: 74, run: (pl) => camAt(pl, orbit(chest, yaw, 150, 2.9, 0.3), chest, 4.4, E.InOutSine) },
+    ...Array.from({ length: 10 }, (_, i) => ({ at: 76 + i * 9, run: () => {
+      particle(dim, 'spidey:cosmic_gather', chest);
+      particle(dim, 'spidey:battle_mote', V.add(me, { x: 0, y: 1 + i * 0.2, z: 0 }));
+    } })),
+    { at: 80, run: (pl) => cap(pl, '§e"It\'s yours for one breath. Anything you want. What do you want?" §7- the Source', 66) },
+    { at: 150, run: (pl) => cap(pl, '§f"...I want everybody to go home."', 52) },
+    { at: 172, run: (pl) => {
+      lens(pl, 84);
+      camAt(pl, V.add(me, { x: -9, y: 9, z: -9 }), V.lerp(chest, sun, 0.12), 2.6, E.InCubic);
+      psound(pl, 'spidey.cine_rise', 1, 0.9);
+    } },
+    { at: 222, run: (pl) => {
+      fade(pl, 1, 1, 1, 0.5, 1.9, 1.6);
+      psound(pl, 'spidey.nova', 1, 1);
+      particle(dim, 'spidey:cosmic_nova', chest);
+    } },
+    { at: 246, key: true, run: (pl) => title(pl, ' ', '§8And then there were worlds again.', 54) },
+    finishStep(262, done),
   ]);
 }
 
@@ -475,20 +678,20 @@ export function echoFarewell(p: Player, done: () => void) {
       psound(pl, 'spidey.chapter', 1, 1);
     } },
     { at: 1, run: (pl) => camAt(pl, orbit(chest, yaw, 18, 4.6, 0.2), chest, 3.0, E.InOutSine) },
-    { at: 6, run: (pl) => cap(pl, '§7Three Spider-Men. Three worlds. One city saved.', 55) },
+    { at: 6, run: (pl) => cap(pl, '§7None of them says it first, so for a while nobody does.', 55) },
     { at: 50, run: (pl) => {
       camAt(pl, orbit(chest, yaw, -35, 3.2, -0.9), V.add(chest, { x: 0, y: 0.6, z: 0 }), 0.01);
       psound(pl, 'spidey.cine_whoosh', 0.8, 1);
     } },
     { at: 52, run: (pl) => camAt(pl, orbit(chest, yaw, -65, 3.8, -0.5), V.add(chest, { x: 0, y: 0.5, z: 0 }), 2.4, E.InOutSine) },
-    { at: 56, run: (pl) => cap(pl, '§b"Same mask. Different worlds. Same job."', 45) },
+    { at: 56, run: (pl) => cap(pl, '§b"You ever get tired?" "Every day." "...Okay. Good. Me too."', 45) },
     { at: 92, run: (pl) => {
       for (const a of allies()) {
         particle(pl.dimension, 'spidey:portal_swirl', V.add(a.location, { x: 0, y: 1, z: 0 }));
         particle(pl.dimension, 'spidey:echo_arrive', V.add(a.location, { x: 0, y: 1, z: 0 }));
       }
       psound(pl, 'spidey.echo', 1, 0.9);
-      cap(pl, '§7The echoes fade back home. The rift is quiet.', 45);
+      cap(pl, '§7Two doors open. Two brothers you never had go home.', 45);
     } },
     finishStep(100, done),
     { at: 104, run: (pl) => camAt(pl, orbit(chest, yaw, 180, 6, 3), chest, 2.0, E.InOutSine) },

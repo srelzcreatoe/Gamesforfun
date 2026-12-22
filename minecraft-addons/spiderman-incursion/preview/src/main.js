@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Fx } from './fx.js';
 import { buildModel, loadTexture, fetchJSON, poseBone } from './bedrock.js';
 import { buildCity } from './city.js';
+import { generateBattleworld } from '../../src/battlegen.ts';
 import { generateSite, siteInfo } from '../../src/structgen.ts';
 import { Hero, loadAnimations, sample, vanillaBase } from './anim.js';
 
@@ -260,6 +261,33 @@ SCENES.city = async () => {
     planet.root.rotation.y = t * 0.05;
     drift(ash, t, -1.5, 1.0, [-90, 0, -90, 90, 90, 90]);
     drift(embers, t, 2.0, 1.2, [-90, 0, -90, 90, 60, 90]);
+    renderer.render(scene, cam);
+  };
+};
+
+/** Battleworld: the same generator the game runs. cam=x,y,z&look=x,y,z in its own coordinates, orbit=radians/s. */
+SCENES.battle = async () => {
+  const qs = new URLSearchParams(location.search);
+  const scene = new THREE.Scene();
+  skyBackground(scene, qs.get('sky1') || '#0d1420', qs.get('sky2') || '#7a6a4c');
+  scene.fog = new THREE.Fog(0x4e5648, 90, 330);
+  const cam = new THREE.PerspectiveCamera(Number(qs.get('fov') || 45), W / H, 0.5, 900);
+  scene.add(new THREE.AmbientLight(0xe8f0ea, 1.15));
+  const key = new THREE.DirectionalLight(0xfff0c8, 1.9); key.position.set(-50, 90, -20); scene.add(key);
+  await buildCity(scene, { origin: [-80, 0, -80], gen: generateBattleworld });
+  const motes = await particles(scene, 900, [-90, 0, -90, 90, 80, 90], 2, 0xbfffd8, 0.6, 9);
+  const cx = (qs.get('cam') || '-30,70,20').split(',').map(Number);
+  const lk = (qs.get('look') || '80,14,80').split(',').map(Number);
+  const to = qs.get('to') ? qs.get('to').split(',').map(Number) : null;
+  const secs = Number(qs.get('secs') || 8);
+  return (t) => {
+    const orb = Number(qs.get('orbit') || 0) * t;
+    const e = to ? (() => { const f = Math.min(1, t / secs); return f * f * (3 - 2 * f); })() : 0;
+    const c = to ? cx.map((v, i) => v + (to[i] - v) * e) : cx;
+    const dx = c[0] - lk[0], dz = c[2] - lk[2];
+    cam.position.set(lk[0] - 80 + dx * Math.cos(orb) - dz * Math.sin(orb), c[1], lk[2] - 80 + dx * Math.sin(orb) + dz * Math.cos(orb));
+    cam.lookAt(lk[0] - 80, lk[1], lk[2] - 80);
+    drift(motes, t, 0.6, 0.8, [-90, 0, -90, 90, 80, 90]);
     renderer.render(scene, cam);
   };
 };

@@ -59,14 +59,14 @@ export function cityInfo(): CityInfo {
 // --------------------------------------------------------------------------
 // deterministic helpers
 
-function hash(x: number, y: number, s: number): number {
+export function hash(x: number, y: number, s: number): number {
   let n = (x * 374761393 + y * 668265263 + s * 1442695041) | 0;
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   n = n ^ (n >>> 16);
   return (n >>> 0) / 4294967295;
 }
 
-function vnoise(x: number, z: number, scale: number, s: number): number {
+export function vnoise(x: number, z: number, scale: number, s: number): number {
   const fx = x / scale, fz = z / scale;
   const x0 = Math.floor(fx), z0 = Math.floor(fz);
   const tx = fx - x0, tz = fz - z0;
@@ -75,7 +75,7 @@ function vnoise(x: number, z: number, scale: number, s: number): number {
   return (a * (1 - sx) + b * sx) * (1 - sz) + (c * (1 - sx) + d * sx) * sz;
 }
 
-class Rng {
+export class Rng {
   constructor(private s: number) { }
   next(): number { this.s = (this.s * 16807) % 2147483647; return (this.s - 1) / 2147483646; }
   int(a: number, b: number): number { return a + Math.floor(this.next() * (b - a + 1)); }
@@ -425,7 +425,7 @@ function windowColumn(x: number, z: number, y: number, seed: number): string {
 
 interface TowerFate { lean?: [number, number]; topple?: [number, number] }
 
-function tower(sink0: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1: number, height0: number, style: number, fate: TowerFate = {}) {
+export function tower(sink0: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1: number, height0: number, style: number, fate: TowerFate = {}) {
   // a leaning tower: everything above a third of its height shifts sideways step by step
   const sink: CitySink = fate.lean ? new LeanSink(sink0, Math.floor(height0 * 0.35), 6, fate.lean[0], fate.lean[1]) : sink0;
   // a toppled tower: only the stump stands, the rest lies across the street
@@ -446,6 +446,8 @@ function tower(sink0: CitySink, rng: Rng, x0: number, z0: number, x1: number, z1
       const edge = x === x0 || x === x1 || z === z0 || z === z1;
       if (!edge) continue;
       const top = cut(x, z);
+      // nothing hangs in the air above the broken roofline (the floors were laid full height)
+      if (top < height) sink.fill(x, Math.max(1, top + 1), z, x, height + 1, z, B.air);
       if (top < 2) continue;
       const corner = (x === x0 || x === x1) && (z === z0 || z === z1);
       const pillar = corner || (x - x0) % 4 === 0 && (z === z0 || z === z1) || (z - z0) % 4 === 0 && (x === x0 || x === x1);
@@ -805,7 +807,7 @@ function elevatedTrain(sink: CitySink, rng: Rng) {
   sink.fill(x0 + 2, deck - 4, 64, x1 - 2, deck - 3, 64, B.glass);
 }
 
-function car(sink: CitySink, rng: Rng, x: number, z: number, alongZ: boolean) {
+export function car(sink: CitySink, rng: Rng, x: number, z: number, alongZ: boolean) {
   const col = rng.pick([B.yellow, B.yellow, B.red, B.blue, B.white, 'minecraft:black_concrete']);
   const [w, l] = [2, 4];
   const x1 = alongZ ? x + w - 1 : x + l - 1;
@@ -905,7 +907,7 @@ function voidCrack(sink: CitySink, rng: Rng, pts: number[][]) {
   }
 }
 
-function floatingRock(sink: CitySink, rng: Rng, cx: number, cy: number, cz: number, r: number) {
+export function floatingRock(sink: CitySink, rng: Rng, cx: number, cy: number, cz: number, r: number) {
   for (let dx = -r; dx <= r; dx++) {
     for (let dz = -r; dz <= r; dz++) {
       const rr = r - Math.hypot(dx, dz);

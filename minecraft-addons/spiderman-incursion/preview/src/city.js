@@ -54,6 +54,14 @@ const STYLE = {
   'minecraft:flower_pot': ['#7a4030', 'flat'], 'minecraft:ladder': ['#8a6a3a', 'bars'], 'minecraft:iron_trapdoor': ['#c8c8c8', 'bars'],
   'minecraft:spruce_trapdoor': ['#6b4f2f', 'planks'], 'minecraft:stone_brick_slab': ['#7a7a7a', 'bricks'], 'minecraft:dark_oak_slab': ['#4a3220', 'planks'],
   'minecraft:blackstone_slab': ['#2c2830', 'noise'], 'minecraft:red_sandstone_slab': ['#b5612a', 'smooth'], 'minecraft:stone_brick_stairs': ['#7a7a7a', 'bricks'],
+  'minecraft:mud': ['#3c393d', 'noise'], 'minecraft:podzol': ['#5b3f18', 'noise'], 'minecraft:jungle_log': ['#554419', 'planks'],
+  'minecraft:jungle_leaves': ['#30770c', 'noise'], 'minecraft:azalea_leaves': ['#5a732c', 'noise'], 'minecraft:bone_block': ['#e1ddc9', 'smooth'],
+  'minecraft:gold_block': ['#f6d03d', 'smooth'], 'minecraft:lapis_block': ['#1e438c', 'noise'], 'minecraft:ochre_froglight': ['#fbf5ce', 'flat', true],
+  'minecraft:red_sandstone': ['#b5612a', 'bricks'], 'minecraft:black_concrete_powder': ['#191a1f', 'noise'], 'minecraft:sculk': ['#0d1f26', 'noise'],
+  'minecraft:pearlescent_froglight': ['#f5ecf2', 'flat', true], 'minecraft:polished_blackstone': ['#353139', 'smooth'], 'minecraft:deepslate_bricks': ['#46464a', 'bricks'],
+  'minecraft:dark_prismarine': ['#335b4b', 'bricks'], 'minecraft:emerald_block': ['#2acb58', 'smooth'], 'minecraft:gilded_blackstone': ['#4a3a28', 'noise'],
+  'minecraft:soul_lantern': ['#8fe8f0', 'flat', true], 'minecraft:soul_sand': ['#513e33', 'noise'], 'minecraft:soul_soil': ['#4b3a2e', 'noise'],
+  'minecraft:crimson_nylium': ['#7a1f1f', 'noise'],
   'minecraft:dark_oak_stairs': ['#4a3220', 'planks'], 'minecraft:spruce_stairs': ['#6b4f2f', 'planks'], 'minecraft:chiseled_stone_bricks': ['#7a7a7a', 'smooth'],
 };
 
