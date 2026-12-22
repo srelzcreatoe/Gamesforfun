@@ -524,17 +524,22 @@ function stripSuit(p, suit, keep) {
   }
   return n;
 }
-function ownedSuits(p) {
+function suitPieces(p) {
   const inv = safe(() => p.getComponent("minecraft:inventory"))?.container;
-  const w = worn(p);
-  const have = { ...w.counts };
-  if (inv) {
-    for (let i = 0; i < inv.size; i++) {
-      const s = suitOfItem(inv.getItem(i)?.typeId);
-      if (s) have[s] = (have[s] ?? 0) + 1;
-    }
+  const eq = safe(() => p.getComponent("minecraft:equippable"));
+  const ids = /* @__PURE__ */ new Set();
+  if (eq) for (const slot of SLOTS) ids.add(safe(() => eq.getEquipment(slot))?.typeId ?? "");
+  if (inv) for (let i = 0; i < inv.size; i++) ids.add(inv.getItem(i)?.typeId ?? "");
+  const have = {};
+  for (const id of ids) {
+    const s = suitOfItem(id);
+    if (s) have[s] = (have[s] ?? 0) + 1;
   }
-  return SUITS.map((s) => s.id).filter((id) => (have[id] ?? 0) > 0);
+  return have;
+}
+function ownedSuits(p) {
+  const have = suitPieces(p);
+  return SUITS.map((s) => s.id).filter((id) => (have[id] ?? 0) === 4);
 }
 
 // src/abilities.ts
@@ -1499,6 +1504,8 @@ function webTether(p, target, ticks) {
   );
 }
 function setVelocity(p, v) {
+  const fl = states.get(p.id)?.flight;
+  if (fl) fl.vel = { ...v };
   try {
     const mode = wdata().kbMode;
     if (mode === "add") {
@@ -1641,7 +1648,7 @@ function useWebTool(p, item) {
 }
 function lookTarget(p, range) {
   const hits = safe(() => p.getEntitiesFromViewDirection({ maxDistance: range }), []) ?? [];
-  return hits.map((h) => h.entity).find((e) => valid(e) && isShootable(e));
+  return hits.map((h) => h.entity).find((e) => valid(e) && !NOT_TARGETS.has(e.typeId) && isShootable(e));
 }
 function bodyCenter(e) {
   const head2 = safe(() => e.getHeadLocation());
@@ -1678,13 +1685,16 @@ function webEntity(e, levels, by) {
     particle(e.dimension, "spidey:wrap", e.location);
     sound(e.dimension, "spidey.wrap", e.location, 0.9, rand(0.9, 1.1));
     const feet = V.floor(e.location);
-    const b = safe(() => e.dimension.getBlock(feet));
+    const dim = e.dimension;
+    const b = safe(() => dim.getBlock(feet));
     if (b && b.isAir && e.typeId !== "minecraft:player") {
       safe(() => b.setType("minecraft:web"));
-      system6.runTimeout(() => {
-        const bb = safe(() => e.dimension.getBlock(feet));
+      const clean = (tries) => {
+        const bb = safe(() => dim.getBlock(feet));
         if (bb?.typeId === "minecraft:web") safe(() => bb.setType("minecraft:air"));
-      }, 80);
+        else if (!bb && tries > 0) system6.runTimeout(() => clean(tries - 1), 200);
+      };
+      system6.runTimeout(() => clean(30), 80);
     }
     if (by) {
       actionbar(by, "\xA7fWEBBED UP! \xA77Use your webs on them again to \xA7eyank\xA77 them.");
@@ -1900,7 +1910,8 @@ function attach2(p, organic2, d, held) {
   }
   s.nextHand = h === "r" ? "l" : "r";
   const from = V.add(p.location, { x: 0, y: 1, z: 0 });
-  const cur = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
+  const cur = s.flight?.vel ?? safe(() => p.getVelocity(), V.zero()) ?? V.zero();
+  s.flight = void 0;
   let vel = { ...cur };
   const look = yawDir(p.getRotation().y);
   let groundY = p.isOnGround ? p.location.y : void 0;
@@ -1943,7 +1954,9 @@ function attach2(p, organic2, d, held) {
     rising: false,
     swooped: false,
     slung: false,
-    glance: -99
+    glance: -99,
+    turn: 0,
+    caught: ground ? -1 : 0
   };
   if (!ground) s.chain++;
   else s.chain = 1;
@@ -1969,7 +1982,7 @@ function release(p, fling, chain = false, boost = "none") {
   s.swing = void 0;
   clearRope(p);
   if (chain && s.holding) {
-    s.chainAt = system6.currentTick + 5;
+    s.chainAt = system6.currentTick + (boost === "none" ? 6 : 9) + (Math.hypot(sw.vel.x, sw.vel.z) > 1.3 ? 2 : 0);
     s.chainOrganic = sw.organic;
   }
   const d = data(p);
@@ -1982,6 +1995,7 @@ function release(p, fling, chain = false, boost = "none") {
     const fwd = 0.22 + extra * 0.34;
     const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 2 + extra * 0.45);
     setVelocity(p, nv);
+    if (!p.isOnGround) startFlight(p, s, nv);
     sound(p.dimension, "spidey.whoosh", p.location, 0.7 + extra * 0.4, rand(0.9, 1.2) + extra * 0.2);
     if (boost === "perfect") {
       particle(p.dimension, "spidey:shockwave", V.add(p.location, { x: 0, y: 0.6, z: 0 }));
@@ -1991,7 +2005,8 @@ function release(p, fling, chain = false, boost = "none") {
       addXp(p, 2 + Math.min(s.chain, 10) * 0.5);
       addFocus(p, 4);
     }
-    if (d.settings.tricks && (hs > 0.55 || extra > 0)) repose(p, extra > 0 ? pick(["release_spin", "release_back", "release_side"]) : pick(RELEASES));
+    if (s.chainAt && !extra) repose(p, s.nextHand === "r" ? "reach_r" : "reach_l");
+    else if (d.settings.tricks && (hs > 0.55 || extra > 0)) repose(p, extra > 0 ? pick(["release_spin", "release_back", "release_side"]) : pick(RELEASES));
     else repose(p, "release_front");
   } else if (!p.isOnGround) {
     repose(p, "fall");
@@ -2035,10 +2050,18 @@ function tickSwing(p, s, d) {
     let diff = want - curA;
     while (diff > Math.PI) diff -= 2 * Math.PI;
     while (diff < -Math.PI) diff += 2 * Math.PI;
-    const maxTurn = (mv.y > 0.2 ? 5.5 : 3) * Math.PI / 180;
-    const a = curA + clamp(diff, -maxTurn, maxTurn) - mv.x * 2.2 * Math.PI / 180;
+    const maxTurn = (mv.y > 0.2 ? 6.5 : 3.5) * Math.PI / 180;
+    sw.turn += (clamp(diff * 0.5, -maxTurn, maxTurn) - mv.x * 2.6 * Math.PI / 180 - sw.turn) * 0.32;
+    const a = curA + sw.turn;
     v.x = Math.cos(a) * hs;
     v.z = Math.sin(a) * hs;
+    if (sw.engaged) {
+      const ux = Math.cos(a), uz = Math.sin(a);
+      const rx = sw.anchor.x - pos.x, rz = sw.anchor.z - pos.z;
+      const along = rx * ux + rz * uz;
+      sw.anchor.x -= (rx - ux * along) * 0.045;
+      sw.anchor.z -= (rz - uz * along) * 0.045;
+    }
   }
   const toAnchor = V.sub(sw.anchor, pos);
   const below = toAnchor.y > sw.len * 0.55;
@@ -2060,25 +2083,29 @@ function tickSwing(p, s, d) {
   const r = V.mul(off, 1 / (dist || 1));
   if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) {
     sw.engaged = true;
+    sw.caught = sw.ticks;
     sw.len = Math.max(4, Math.min(dist, sw.maxLen));
     sound(p.dimension, "spidey.swing", p.location, 0.5, 1.2);
   }
   const next = V.dist(V.add(pos, v), sw.anchor);
   if (sw.engaged && next > sw.len) {
     const vr = V.dot(v, r);
+    const taut = clamp(0.45 + (sw.ticks - sw.caught) * 0.18, 0.45, 1);
     if (vr > 0) {
       const speed = V.len(v);
-      v = V.sub(v, V.mul(r, vr));
+      v = V.sub(v, V.mul(r, vr * taut));
       const t = V.len(v);
-      if (t > 0.05) v = V.mul(v, (t + (speed - t) * 0.7) / t);
+      if (t > 0.05) v = V.mul(v, (t + (speed - t) * 0.75) / t);
     }
-    if (dist > sw.len) v = V.sub(v, V.mul(r, Math.min(0.3, (dist - sw.len) * 0.5)));
+    if (dist > sw.len) v = V.sub(v, V.mul(r, Math.min(0.3, (dist - sw.len) * 0.4) * taut));
   }
+  if (sw.rising && mv.y > 0.2 && sw.len > 6) sw.len -= 0.05;
   if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) {
     sw.slung = true;
     if (mv.y > 0.2 && V.len(v) > 0.6) {
       v = V.mul(v, 1.05 + Math.min(s.chain, 6) * 8e-3);
       sound(p.dimension, "spidey.swing", p.location, 0.55, 1.35 + Math.min(s.chain, 6) * 0.04);
+      if (V.len(v) > 1.1) cmd(p, "camerashake add @s 0.05 0.25 rotational");
     }
   }
   v = glanceOffWalls(p, sw, v);
@@ -2116,6 +2143,67 @@ function tickSwing(p, s, d) {
   }
   if (sw.engaged && pos.y > sw.anchor.y - 1 && v.y > 0 && sw.ticks > 10) release(p, true, true);
 }
+function startFlight(p, s, vel) {
+  s.flight = { vel: { ...vel }, cmd: { ...vel }, last: { ...p.location }, ticks: 0, stuck: 0, turn: 0, dive: false };
+}
+function tickFlight(p, s) {
+  const f = s.flight;
+  f.ticks++;
+  if (p.isOnGround && f.ticks > 2 || p.isInWater || s.crawl || s.glide || s.slam || s.swing || s.zip || p.isFlying || p.isGliding || p.isSneaking || f.ticks > 160) {
+    s.flight = void 0;
+    return;
+  }
+  const pos = p.location;
+  const measured = V.sub(pos, f.last);
+  f.last = { ...pos };
+  if (f.ticks > 2 && V.len(V.sub(measured, f.cmd)) > 0.35) {
+    f.vel = V.lerp(f.vel, measured, 0.6);
+    f.stuck = Math.hypot(measured.x, measured.z) < 0.08 ? f.stuck + 1 : 0;
+    if (f.stuck >= 3) {
+      s.flight = void 0;
+      return;
+    }
+  }
+  const v = { ...f.vel };
+  const mv = safe(() => p.inputInfo.getMovementVector(), { x: 0, y: 0 }) ?? { x: 0, y: 0 };
+  const view = p.getViewDirection();
+  const look = yawDir(p.getRotation().y);
+  f.dive = view.y < -0.55 && mv.y > 0.2 && v.y < 0.25 && f.ticks > 6;
+  v.y -= f.dive ? 0.11 : Math.abs(v.y) < 0.25 ? 0.055 : 0.074;
+  v.y = Math.max(v.y, f.dive ? -2 : -1.35);
+  const hs = Math.hypot(v.x, v.z);
+  if (hs > 0.05) {
+    let diff = Math.atan2(look.z, look.x) - Math.atan2(v.z, v.x);
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    const maxTurn = (mv.y > 0.2 ? 5 : 2) * Math.PI / 180;
+    f.turn += (clamp(diff * 0.5, -maxTurn, maxTurn) - mv.x * 2.4 * Math.PI / 180 - f.turn) * 0.3;
+    const a = Math.atan2(v.z, v.x) + f.turn;
+    const keep = mv.y < -0.3 ? 0.95 : 0.993;
+    const h = Math.min(2.2, hs * keep + (mv.y > 0.2 ? f.dive ? 0.016 : hs < 0.7 ? 0.012 : 4e-3 : 0));
+    v.x = Math.cos(a) * h;
+    v.z = Math.sin(a) * h;
+  } else if (mv.y > 0.2) {
+    v.x += look.x * 0.02;
+    v.z += look.z * 0.02;
+  }
+  if (v.y < -0.8) {
+    const below = safe(() => p.dimension.getBlockFromRay(pos, { x: 0, y: -1, z: 0 }, {
+      maxDistance: 4 - v.y * 2,
+      includePassableBlocks: false,
+      includeLiquidBlocks: true
+    }));
+    if (below) v.y = Math.max(v.y * 0.7, -0.95);
+  }
+  setVelocity(p, v);
+  f.vel = v;
+  f.cmd = v;
+  if (f.dive && f.ticks % 3 === 0) particle(p.dimension, "spidey:trail", V.add(pos, { x: 0, y: 0.4, z: 0 }));
+}
+function rushing(p) {
+  const s = state(p);
+  return !!(s.swing || s.flight || s.zip) && V.len(s.lastVel) > 1;
+}
 var FACE_NORMAL = {
   [Direction.North]: { x: 0, y: 0, z: -1 },
   [Direction.South]: { x: 0, y: 0, z: 1 },
@@ -2150,6 +2238,12 @@ function glanceOffWalls(p, sw, v) {
   sw.glance = system6.currentTick;
   return { x: out.x * k, y: out.y, z: out.z * k };
 }
+var runaway = 0;
+function resetCalibration() {
+  runaway = 0;
+  wdata().kbMode = "";
+  wsave();
+}
 function calibrate(sw, measured) {
   const w = wdata();
   if (w.kbMode || !sw.lastCmd || sw.ticks < 4) {
@@ -2157,11 +2251,13 @@ function calibrate(sw, measured) {
     return;
   }
   if (V.len(measured) > 3.2) {
+    if (++runaway < 4) return;
     w.kbMode = "add";
     wsave();
     console.warn("[spidey] knockback model calibrated: add (runaway)");
     return;
   }
+  runaway = 0;
   const c = sw.lastCmd;
   const u = sw.prevMeasured;
   sw.calib.set += V.len(V.sub(measured, c));
@@ -2233,7 +2329,9 @@ function tickZip(p, s, d) {
     s.zip = void 0;
     if (z.strike || p.isInWater) return;
     const plus = hasSkill(d, "launch_plus") ? 1.2 : 1;
-    setVelocity(p, { x: look.x * 0.38 * plus, y: (0.95 + rank(d, "speed") * 0.01) * plus, z: look.z * 0.38 * plus });
+    const lv = { x: look.x * 0.42 * plus, y: (0.95 + rank(d, "speed") * 0.01) * plus, z: look.z * 0.42 * plus };
+    setVelocity(p, lv);
+    if (!p.isOnGround) startFlight(p, s, lv);
     sound(p.dimension, "spidey.whoosh", p.location, 0.8, 1.1);
     repose(p, d.settings.tricks ? pick(["release_front", "release_spin"]) : "release_front");
     return;
@@ -2294,7 +2392,11 @@ var NOT_TARGETS = /* @__PURE__ */ new Set([
   "spidey:hench_bullet",
   "spidey:rocket",
   "spidey:sym_aura",
-  "spidey:aura"
+  "spidey:aura",
+  "spidey:echo_spider",
+  "spidey:world_heart",
+  "spidey:loom",
+  "spidey:source"
 ]);
 function hostilesNear(p, at2, r) {
   const list = safe(() => p.dimension.getEntities({ location: at2, maxDistance: r }), []) ?? [];
@@ -2404,7 +2506,8 @@ function stopCrawl(p, s) {
 function startGlide(p, s) {
   s.glide = true;
   s.crawl = false;
-  const cur = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
+  const cur = s.flight?.vel ?? safe(() => p.getVelocity(), V.zero()) ?? V.zero();
+  s.flight = void 0;
   s.glideVel = { x: cur.x, y: clamp(cur.y, -0.6, 0.2), z: cur.z };
   repose(p, "glide");
   sound(p.dimension, "spidey.thwip", p.location, 0.6, 0.8);
@@ -2461,6 +2564,7 @@ function diveSlam(p) {
 function startSlam(p, s) {
   s.slam = true;
   s.glide = false;
+  s.flight = void 0;
   const cur = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
   setVelocity(p, { x: cur.x * 0.2, y: -2.2, z: cur.z * 0.2 });
   act(p, "slam");
@@ -2750,21 +2854,13 @@ function sensePulse(p) {
   actionbar(p, `\xA7c\xA7l\u26A0 ${foes.length} ENEM${foes.length === 1 ? "Y" : "IES"} \xA7r\xA77slowed`);
   addXp(p, 1);
 }
-function onPlayerHurt(p, cause, amount, attacker) {
+function filterHurt(p, cause, amount, attacker) {
   const d = data(p);
-  if (!d.powers) return;
-  const hp = safe(() => p.getComponent("minecraft:health"));
-  if (!hp || hp.currentValue <= 0) return;
+  if (!d.powers) return amount;
   const s = state(p);
-  const heal3 = (n) => safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + n)));
-  if (cause === "fall") {
-    heal3(amount);
-    return;
-  }
-  if (system6.currentTick <= s.invulnUntil) {
-    heal3(amount);
-    return;
-  }
+  if (cause === "fall") return 0;
+  if (system6.currentTick <= s.invulnUntil) return 0;
+  if (attacker?.typeId === "spidey:altered_spider" || attacker?.typeId === "spidey:symbiote") return amount;
   const sym = symbiote(p, d);
   const melee = cause === "entityAttack" && !!attacker;
   if (cause === "projectile" || melee) {
@@ -2772,29 +2868,32 @@ function onPlayerHurt(p, cause, amount, attacker) {
     const reflex = hasMod(d, "reflex") ? 0.15 : 0;
     const chance = (cause === "projectile" ? Math.min(0.9, (suit?.dodge ?? 0.3) + rank(d, "sense", sym) * 0.02 + (d.hormone >= 3 ? 0.1 : 0)) : autoDodge(d, sym)) + reflex;
     if (Math.random() < chance) {
-      heal3(amount);
       const src = attacker && safe(() => attacker.location) || V.add(p.location, yawDir(p.getRotation().y));
       const away = V.norm({ x: p.location.x - src.x, y: 0, z: p.location.z - src.z });
       const sgn = Math.random() < 0.5 ? 1 : -1;
       const dir = V.norm(V.add({ x: -away.z * sgn, y: 0, z: away.x * sgn }, V.mul(away, 0.6)));
-      system6.runTimeout(() => valid(p) && dodgeDash(p, dir, 0.9, 10), 1);
-      actionbar(p, "\xA7b\xA7lDODGED! \xA7r\xA77Spider-sense saved you.");
+      s.invulnUntil = system6.currentTick + 4;
+      system6.run(() => {
+        if (!valid(p)) return;
+        dodgeDash(p, dir, 0.9, 10);
+        actionbar(p, "\xA7b\xA7lDODGED! \xA7r\xA77Spider-sense saved you.");
+      });
       s.lastAlert = system6.currentTick;
       d.stats.dodges++;
       save(p);
-      return;
+      return 0;
     }
   }
   let cut = damageReduction(d, sym);
   if (hasMod(d, "shock") && (cause === "projectile" || cause.includes("xplosion"))) cut = Math.min(0.85, cut + 0.4);
-  if (amount > 0 && cut > 0) heal3(amount * cut);
+  return amount * (1 - cut);
 }
 function tickLanding(p, s, d) {
   const v = safe(() => p.getVelocity(), V.zero()) ?? V.zero();
   if (!p.isOnGround) {
     s.airborne++;
     s.fallSpeed = Math.min(s.fallSpeed, v.y);
-    if (v.y < -0.75 && !s.swing && !s.zip && !s.slam) {
+    if (v.y < -0.75 && !s.swing && !s.zip && !s.slam && !s.flight) {
       const below = safe(() => p.dimension.getBlockFromRay(p.location, { x: 0, y: -1, z: 0 }, {
         maxDistance: 4,
         includePassableBlocks: false
@@ -2866,6 +2965,11 @@ function updatePose(p, s) {
   const name = poseName(p);
   if (!p.isOnGround) {
     if (name?.startsWith("release_") && poseAge(p) < 18) return;
+    if (name?.startsWith("reach_") && poseAge(p) < 12) return;
+    if (s.flight?.dive) {
+      pose(p, "dive");
+      return;
+    }
     const vy = s.lastVel.y;
     if (s.airborne > 8 && vy < -0.45 && name !== "fall") pose(p, "fall");
     return;
@@ -2894,6 +2998,7 @@ function tickPowers(p) {
   const s = state(p);
   if (s.swing) tickSwing(p, s, d);
   else if (s.zip) tickZip(p, s, d);
+  else if (s.flight) tickFlight(p, s);
   if (!s.swing && !s.zip && ropes.has(p.id)) clearRope(p);
   if (!d.powers) return;
   if (s.chainAt && system6.currentTick >= s.chainAt) {
@@ -3105,8 +3210,8 @@ function tickHench(e) {
   }
   const p = nearestPlayer(e, 26);
   if (!p) {
-    if (now3 % 100 === 0 && !safe(() => e.hasTag("spidey_crime"), false) && !safe(() => e.hasTag("spidey_story"), false)) {
-      if (!nearestPlayer(e, 72) && ++b.far >= 6) safe(() => e.remove());
+    if (now3 % 100 === 0 && !safe(() => e.hasTag("spidey_crime"), false)) {
+      if (!nearestPlayer(e, 72) && ++b.far >= (safe(() => e.hasTag("spidey_story"), false) ? 18 : 6)) safe(() => e.remove());
     }
     return;
   }
@@ -4496,7 +4601,10 @@ function devourTick(e, b, t, rage) {
   }
   if (t % 2 === 0) {
     const at2 = V.add(e.location, { x: f.x * 1.7, y: 1.2, z: f.z * 1.7 });
-    safe(() => p.teleport(at2, { facingLocation: V.add(e.location, { x: 0, y: 2.4, z: 0 }) }));
+    const look = V.add(e.location, { x: 0, y: 2.4, z: 0 });
+    if (!safe(() => p.tryTeleport(at2, { facingLocation: look, checkForBlocks: true }), false)) {
+      safe(() => p.tryTeleport(V.add(e.location, { x: 0, y: 0.2, z: 0 }), { facingLocation: look, checkForBlocks: true }));
+    }
   }
   if ((b.grab - t) % 12 === 0) {
     hurt(e, p, 3 * VBUFF * (rage ? 1.3 : 1));
@@ -5121,6 +5229,14 @@ function brain3(e) {
       storm: 0,
       hover: 0
     };
+    if (safe(() => e.hasTag(SUBDUED), false)) {
+      b.subduedUntil = t + SUBDUE_TICKS;
+      b.animUntil = b.subduedUntil;
+      if (e.typeId === "spidey:goblin") b.phase = 2;
+      safe(() => e.setProperty("spidey:anim", A_STUN2));
+      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveItems(p, "spidey:cure_kit", 1);
+    }
+    b.home = safe(() => e.getDynamicProperty("spidey:home"));
     brains3.set(e.id, b);
   }
   return b;
@@ -5149,6 +5265,16 @@ function nearestPlayer3(e, r) {
 }
 function playersNear2(dim, at2, r) {
   return safe(() => dim.getPlayers({ location: at2, maxDistance: r, excludeGameModes: ["Spectator", "Creative"] }), []) ?? [];
+}
+function allNear(dim, at2, r) {
+  return safe(() => dim.getPlayers({ location: at2, maxDistance: r, excludeGameModes: ["Spectator"] }), []) ?? [];
+}
+function blink(e, to, facing) {
+  for (const dy of [0, 1, 2]) {
+    const ok = safe(() => e.tryTeleport(V.add(to, { x: 0, y: dy, z: 0 }), { facingLocation: facing, checkForBlocks: true }), false);
+    if (ok) return true;
+  }
+  return false;
 }
 function anim2(e, b, n, ticks) {
   safe(() => e.setProperty("spidey:anim", n));
@@ -5196,7 +5322,7 @@ function telegraph3(dim, at2, pitch = 1) {
 }
 function say2(e, msg) {
   const who = VILLAIN_NAMES[e.typeId] ?? "Villain";
-  for (const p of playersNear2(e.dimension, e.location, 48)) safe(() => p.sendMessage(`\xA7c${who}:\xA7f "${msg}"`));
+  for (const p of allNear(e.dimension, e.location, 48)) safe(() => p.sendMessage(`\xA7c${who}:\xA7f "${msg}"`));
 }
 var QUIPS = {
   "spidey:doc_ock": [
@@ -5274,7 +5400,7 @@ function subdue(e, b) {
   sound(e.dimension, "spidey.chapter", e.location, 1.2, 0.8);
   particle(e.dimension, "spidey:echo_burst", center(e));
   const name = VILLAIN_NAMES[e.typeId] ?? "Villain";
-  for (const p of playersNear2(e.dimension, e.location, 48)) {
+  for (const p of allNear(e.dimension, e.location, 48)) {
     title(p, "\xA7e\xA7lSUBDUED!", `\xA7fUse an \xA7bEcho Cure\xA7f on ${name}`, 70);
     tell(p, `\xA7e${name} is down! \xA7fHold an \xA7bEcho Cure\xA7f and press use within 8 blocks to send them home. \xA77(You have 30 seconds.)`);
     if (!hasCure(p)) {
@@ -5299,7 +5425,7 @@ function recover(e, b) {
   anim2(e, b, A_ROAR2, 30);
   sound(e.dimension, "spidey.roar", e.location, 1.5, 1);
   say2(e, "Not... yet!");
-  for (const p of playersNear2(e.dimension, e.location, 48)) actionbar2(p, "\xA7cThey got back up! \xA7fSubdue them again.");
+  for (const p of allNear(e.dimension, e.location, 48)) actionbar2(p, "\xA7cThey got back up! \xA7fSubdue them again.");
 }
 function actionbar2(p, t) {
   safe(() => p.onScreenDisplay.setActionBar(t));
@@ -5314,7 +5440,6 @@ function useCure(p) {
   const b = brain3(e);
   if (b.curing) return false;
   b.curing = true;
-  takeItem(p, "spidey:cure_kit", 1);
   cureSequence(p, e, b);
   return true;
 }
@@ -5331,14 +5456,19 @@ function cureSequence(p, e, b) {
     particle(dim, "spidey:echo_arrive", V.add(at2, { x: 0, y: 1, z: 0 }));
     sound(dim, "spidey.rift", at2, 1.2, 1.4);
     sound(dim, "spidey.echo", at2, 1.2, 0.9);
+    if (valid(p)) takeItem(p, "spidey:cure_kit", 1);
+    const id = safe(() => e.id);
     if (valid(e)) safe(() => e.remove());
-    brains3.delete(e.id);
+    if (id) brains3.delete(id);
     cured(type, at2, dim, name);
   }, 52);
 }
+var lastCured = /* @__PURE__ */ new Map();
 function cured(type, at2, dim, name) {
+  if (now() - (lastCured.get(type) ?? -9999) < 100) return;
+  lastCured.set(type, now());
   const key = "cure_" + type.slice(7);
-  for (const p of playersNear2(dim, at2, 64)) {
+  for (const p of allNear(dim, at2, 64)) {
     title(p, "\xA7b\xA7lCURED", `\xA7f${name} \xA77goes home`, 70);
     tell(p, `\xA7b${name} is cured\xA7f and back in their own universe. \xA76+3 Suit Tokens\xA7f, \xA7e+200 XP`);
     giveItems(p, "spidey:suit_token", 3);
@@ -5352,7 +5482,7 @@ function cured(type, at2, dim, name) {
   }
   if (type === "spidey:goblin") {
     system10.runTimeout(() => {
-      const near2 = playersNear2(dim, at2, 64);
+      const near2 = allNear(dim, at2, 64);
       if (!near2.length) removeAllies(dim, at2);
       for (const p of near2) echoFarewell(p, () => removeAllies(dim, at2));
     }, 70);
@@ -5375,7 +5505,7 @@ function common(e, b) {
     if (t % 10 === 0) {
       particle(e.dimension, "spidey:echo_beam", e.location);
       const left = Math.ceil((b.subduedUntil - t) / 20);
-      for (const p of playersNear2(e.dimension, e.location, 24)) actionbar2(p, `\xA7e${VILLAIN_NAMES[e.typeId]} subdued \xA77\xB7 \xA7bEcho Cure\xA7f: \xA7e${left}s`);
+      for (const p of allNear(e.dimension, e.location, 24)) actionbar2(p, `\xA7e${VILLAIN_NAMES[e.typeId]} subdued \xA77\xB7 \xA7bEcho Cure\xA7f: \xA7e${left}s`);
     }
     if (t >= b.subduedUntil) recover(e, b);
     return void 0;
@@ -5709,7 +5839,7 @@ function tickElectro(e) {
     const behind = V.add(target.location, V.mul(V.norm({ x: target.location.x - from.x, y: 0, z: target.location.z - from.z }), 2.2));
     line(dim, "spidey:electric", V.add(from, { x: 0, y: 1, z: 0 }), V.add(behind, { x: 0, y: 1, z: 0 }), 0.8, 30);
     sound(dim, "spidey.thunder", from, 1, 1.6);
-    safe(() => e.teleport(behind, { facingLocation: target.location }));
+    if (!blink(e, behind, target.location)) blink(e, V.lerp(from, target.location, 0.8), target.location);
     system10.runTimeout(() => {
       if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 3.5) return;
       anim2(e, b, A_SLASH3, 8);
@@ -5968,20 +6098,24 @@ function flyGoblin(e) {
   if (b.phase !== 0 || b.subduedUntil || b.curing || now() < b.hover) return;
   const target = nearestPlayer3(e, 48);
   const t = now();
-  const base = target ? target.location : e.location;
+  b.home ?? (b.home = e.location);
+  const base = target ? target.location : b.home;
   b.orbit += 0.025;
   const ground = safe(() => e.dimension.getTopmostBlock({ x: Math.floor(base.x), z: Math.floor(base.z) }, Math.floor(base.y) + 10));
   const floorY = ground ? ground.location.y + 1 : base.y;
   const want = {
     x: base.x + Math.cos(b.orbit) * 9,
-    y: Math.max(floorY, base.y) + 6 + Math.sin(t * 0.07) * 0.8,
+    y: Math.min(Math.max(floorY, base.y), base.y + 14) + (target ? 6 : 4) + Math.sin(t * 0.07) * 0.8,
     z: base.z + Math.sin(b.orbit) * 9
   };
   const to = V.sub(want, e.location);
   const d = V.len(to);
   const step = d > 0.05 ? V.mul(to, Math.min(1, 0.55 / d)) : V.zero();
   const next = V.add(e.location, step);
-  safe(() => e.teleport(next, { facingLocation: target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step) }));
+  const look = target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step);
+  const solid = isSolid(e.dimension, V.add(next, { x: 0, y: 0.5, z: 0 }));
+  const to2 = solid ? V.add(e.location, { x: 0, y: 0.55, z: 0 }) : next;
+  safe(() => e.teleport(to2, { facingLocation: look }));
   if (t % 3 === 0) particle(e.dimension, "spidey:goblin_jet", V.add(next, { x: 0, y: -0.2, z: 0 }));
   if (t % 40 === 0) sound(e.dimension, "spidey.glider_jet", next, 0.7, 1);
 }
@@ -6013,6 +6147,11 @@ var ALLY_LINES = [
   ["You're doing great. Seriously, you're doing amazing.", "Remember: we cure them. We don't kill them."]
 ];
 var allyNext = /* @__PURE__ */ new Map();
+var allyWanted = /* @__PURE__ */ new Map();
+var onFinale = () => false;
+function setFinaleCheck(fn) {
+  onFinale = fn;
+}
 function spawnAllies(p, at2) {
   for (let v = 0; v < 2; v++) {
     const pos = V.add(at2, { x: v ? 2 : -2, y: 0, z: 1.5 });
@@ -6033,7 +6172,27 @@ function removeAllies(dim, at2) {
 }
 function tickAllies(dim) {
   const t = now();
+  if (t % 100 === 0) {
+    for (const g of safe(() => dim.getEntities({ type: "spidey:goblin" }), []) ?? []) {
+      const b = brain3(g);
+      if (t < b.hover + 60 || b.curing) continue;
+      const p = allNear(dim, g.location, 60).find((x) => onFinale(x));
+      if (!p) continue;
+      const have = safe(() => dim.getEntities({ type: "spidey:echo_spider", location: p.location, maxDistance: 96 }).length, 1) ?? 1;
+      if (!have) spawnAllies(p, p.location);
+    }
+  }
   for (const e of safe(() => dim.getEntities({ type: "spidey:echo_spider" }), []) ?? []) {
+    const v = safe(() => e.getProperty("spidey:variant")) ?? 0;
+    if (v < 2 && t % 20 === 0) {
+      if (allNear(dim, e.location, 96).some((x) => onFinale(x)) || !allyWanted.has(e.id)) allyWanted.set(e.id, t);
+      else if (t - (allyWanted.get(e.id) ?? t) > 400) {
+        particle(dim, "spidey:echo_arrive", V.add(e.location, { x: 0, y: 1, z: 0 }));
+        allyWanted.delete(e.id);
+        safe(() => e.remove());
+        continue;
+      }
+    }
     const p = (safe(() => dim.getPlayers({ location: e.location, maxDistance: 96, closest: 1, excludeGameModes: ["Spectator"] }), []) ?? [])[0];
     if (!p) {
       safe(() => e.remove());
@@ -6081,17 +6240,22 @@ function spawnVillainFor(p, type, at2, place) {
   const b = brain3(e);
   b.busyUntil = now() + 130;
   b.quipAt = now() + 600;
+  b.hover = now() + 125;
+  b.home = at2;
+  safe(() => e.setDynamicProperty("spidey:home", at2));
+  effect(e, "slowness", 120, 255, false);
+  effect(e, "weakness", 120, 9, false);
   safe(() => e.teleport(at2, { facingLocation: V.add(p.location, { x: 0, y: 1.6, z: 0 }) }));
   system10.runTimeout(() => valid(e) && anim2(e, b, A_ROAR2, 40), 66);
   const name = VILLAIN_NAMES[type] ?? "Villain";
   const line2 = ENTRANCE[type] ?? "...";
   const start = () => {
     if (type === "spidey:goblin" && valid(p)) spawnAllies(p, p.location);
-    for (const q of playersNear2(dim, at2, 64)) {
+    for (const q of allNear(dim, at2, 64)) {
       safe(() => q.sendMessage(`\xA7c${name}:\xA7f "${line2}"`));
       if (q.id !== p.id) title(q, `\xA7c\xA7l${name.toUpperCase()}`, `\xA77${place}`, 60);
     }
-    for (const q of playersNear2(dim, at2, 64)) {
+    for (const q of allNear(dim, at2, 64)) {
       tell(q, "\xA77Bring them down to \xA7e12% health\xA77, then use an \xA7bEcho Cure\xA77 next to them to send them home.");
     }
   };
@@ -6972,7 +7136,7 @@ var WorldStructSink = class {
     }
   }
 };
-var MADE = /planks|glass|_bed$|^minecraft:bed|chest|barrel|door|torch|lantern|wool|concrete|_bricks|brick_block|crafting_table|furnace|fence|_slab|stairs|carpet|bookshelf|ladder|rail|sign|terracotta|quartz|bell|anvil|smoker|lectern|composter|campfire/;
+var MADE = /cobblestone|stonebrick|stone_bricks|_wall$|trapdoor|button|lever|pressure_plate|redstone|repeater|hopper|farmland|grass_path|dirt_path|hay_block|polished|smooth_stone|scaffolding|enchanting|beacon|shulker|banner|stripped|glazed|flower_pot|frame|jukebox|noteblock|piston|observer|loom|stonecutter|grindstone|cauldron|brewing|end_rod|planks|glass|_bed$|^minecraft:bed|chest|barrel|door|torch|lantern|wool|concrete|_bricks|brick_block|crafting_table|furnace|fence|_slab|stairs|carpet|bookshelf|ladder|rail|sign|terracotta|quartz|bell|anvil|smoker|lectern|composter|campfire/;
 function surfaceOf(info) {
   return info.surface ?? [0, 0, info.w - 1, info.d - 1];
 }
@@ -6984,14 +7148,22 @@ function loaded(dim, x0, z0, x1, z1) {
   }
   return true;
 }
-function survey(dim, x, z, info) {
+function nearHome(x, z) {
+  const ds = safe(() => world5.getDefaultSpawnLocation());
+  if (ds && Math.hypot(ds.x - x, ds.z - z) < 48) return true;
+  return world5.getAllPlayers().some((p) => {
+    const sp = safe(() => p.getSpawnPoint());
+    return !!sp && sp.dimension.id === "minecraft:overworld" && Math.hypot(sp.x - x, sp.z - z) < 48;
+  });
+}
+function survey(dim, x, z, info, relaxed = false) {
   const [sx0, sz0, sx1, sz1] = surfaceOf(info);
   const pts = [[(sx0 + sx1) / 2, (sz0 + sz1) / 2], [sx0, sz0], [sx1, sz0], [sx0, sz1], [sx1, sz1]];
   const hs = [];
   for (const [px, pz] of pts) {
     const top = safe(() => dim.getTopmostBlock({ x: x + Math.floor(px), z: z + Math.floor(pz) }));
     if (!top || top.location.y > 300) return { ok: false, y: 0, why: "unloaded" };
-    if (top.isLiquid || top.typeId.includes("ice")) return { ok: false, y: 0, why: "water" };
+    if (!relaxed && (top.isLiquid || top.typeId.includes("ice"))) return { ok: false, y: 0, why: "water" };
     let y = top.location.y;
     for (let k = 0; k < 24; k++) {
       const b = safe(() => dim.getBlock({ x: top.location.x, y, z: top.location.z }));
@@ -7001,12 +7173,11 @@ function survey(dim, x, z, info) {
     }
     hs.push(y);
   }
-  const cy = hs[0];
-  if (Math.max(...hs) - Math.min(...hs) > 10) return { ok: false, y: cy, why: "steep" };
-  if (cy < 50) return { ok: false, y: cy, why: "low" };
-  for (let px = sx0; px <= sx1; px += 3) {
-    for (let pz = sz0; pz <= sz1; pz += 3) {
-      for (let dy = 0; dy <= 8; dy += 2) {
+  const cy = relaxed ? [...hs].sort((a, b) => a - b)[2] : hs[0];
+  if (Math.max(...hs) - Math.min(...hs) > (relaxed ? 40 : 10)) return { ok: false, y: cy, why: "steep" };
+  for (let px = sx0; px <= sx1; px += 2) {
+    for (let pz = sz0; pz <= sz1; pz += 2) {
+      for (let dy = -1; dy <= 13; dy += 2) {
         const id = safe(() => dim.getBlock({ x: x + px, y: cy + dy, z: z + pz }))?.typeId ?? "";
         if (MADE.test(id)) return { ok: false, y: cy, why: "built" };
       }
@@ -7015,13 +7186,18 @@ function survey(dim, x, z, info) {
   return { ok: true, y: cy };
 }
 var building = /* @__PURE__ */ new Set();
-function build(dim, kind, x, y, z, then) {
+function liftFor(info, ground) {
+  return Math.max(0, -62 + info.below - ground);
+}
+function build(dim, kind, x, ground, z, then, redo) {
   const key = `${kind}@${x},${z}`;
   if (building.has(key)) return;
   building.add(key);
   const info = siteInfo(kind);
-  const site = { k: kind, x, y, z };
-  db().sites.push(site);
+  const lift = redo ? redo.lift ?? 0 : liftFor(info, ground);
+  const y = redo ? redo.y : ground + lift;
+  const site = redo ?? { k: kind, x, y, z, done: false, ...lift ? { lift } : {} };
+  if (!redo) db().sites.push(site);
   persist();
   system11.runJob((function* () {
     const sink = new WorldStructSink(dim, { x, y, z });
@@ -7030,15 +7206,37 @@ function build(dim, kind, x, y, z, then) {
       sink.fill(sx0, yy, sz0, sx1, Math.min(info.h, yy + 3), sz1, "minecraft:air");
       yield;
     }
+    for (let k = 1; k <= lift; k++) {
+      sink.fill(sx0 - k, -k, sz0 - k, sx1 + k, -k, sz1 + k, "minecraft:grass_block");
+      if (k % 4 === 0) yield;
+    }
     sink.fill(sx0, -3, sz0, sx1, -1, sz1, "minecraft:stone");
     sink.fill(sx0, 0, sz0, sx1, 0, sz1, "minecraft:grass_block");
+    for (const [px, pz] of [[sx0, sz0], [sx1 - 1, sz0], [sx0, sz1 - 1], [sx1 - 1, sz1 - 1]]) {
+      const under = safe(() => dim.getBlock({ x: x + px, y: y - 4, z: z + pz }));
+      if (under?.isLiquid || under?.isAir) sink.fill(px, -18, pz, px + 1, -4, pz + 1, "minecraft:stone");
+    }
     yield;
     for (const _ of generateSite(kind, sink)) yield;
     const loot = stock(dim, site, info);
+    site.done = true;
+    persist();
     building.delete(key);
     console.warn(`[spidey] built ${kind} at ${x} ${y} ${z} (${sink.failures} failures, ${loot})`);
     then?.(site);
   })());
+}
+function finishSites() {
+  if (building.size) return;
+  const dim = ow();
+  for (const s of db().sites) {
+    if (s.done !== false) continue;
+    const info = siteInfo(s.k);
+    if (!world5.getAllPlayers().some((p) => p.dimension.id === dim.id && Math.hypot(p.location.x - s.x, p.location.z - s.z) < 120)) continue;
+    if (!loaded(dim, s.x, s.z, s.x + info.w - 1, s.z + info.d - 1)) continue;
+    build(dim, s.k, s.x, s.y, s.z, void 0, s);
+    return;
+  }
 }
 var LOOT = {
   stash: [
@@ -7166,7 +7364,7 @@ function tryNatural(p) {
       if (!loaded(dim, plan.x, plan.z, plan.x + info.w - 1, plan.z + info.d - 1)) continue;
       const sv = survey(dim, plan.x, plan.z, info);
       db().skip.push(key);
-      if (!sv.ok) {
+      if (!sv.ok || nearHome(plan.x, plan.z)) {
         persist();
         continue;
       }
@@ -7176,12 +7374,13 @@ function tryNatural(p) {
   }
 }
 var pendingSites = /* @__PURE__ */ new Map();
+var scanAgain = /* @__PURE__ */ new Map();
 var areaN = 0;
 function ensureSite(p, kind) {
   const have = nearestSite(p.location, kind, 900);
   if (have) return have;
-  if (!pendingSites.has(kind)) {
-    pendingSites.set(kind, { kind, pid: p.id, tries: 0 });
+  if (!pendingSites.has(kind) && system11.currentTick >= (scanAgain.get(kind) ?? 0)) {
+    pendingSites.set(kind, { kind, pid: p.id, tries: 0, seen: system11.currentTick });
     tell(p, `\xA7bSpider-OS:\xA7f scanning for the ${SITE_NAMES[kind]}...`);
   }
   return void 0;
@@ -7190,30 +7389,38 @@ function tickPending() {
   const dim = ow();
   for (const pd of pendingSites.values()) {
     const p = world5.getAllPlayers().find((x) => x.id === pd.pid && x.dimension.id === "minecraft:overworld");
-    if (!p) continue;
+    if (!p) {
+      if (system11.currentTick - pd.seen > 600) {
+        if (pd.cand) cmd(dim, `tickingarea remove ${pd.cand.area}`);
+        pendingSites.delete(pd.kind);
+      }
+      continue;
+    }
+    pd.seen = system11.currentTick;
     const info = siteInfo(pd.kind);
     if (!pd.cand) {
-      if (pd.tries++ > 14) {
+      if (pd.tries++ > 26) {
         pendingSites.delete(pd.kind);
-        tell(p, "\xA77Spider-OS couldn't find dry, open land nearby. \xA7fTry again somewhere flatter.");
+        scanAgain.set(pd.kind, system11.currentTick + 1200);
+        tell(p, `\xA77Spider-OS found no free ground for the ${SITE_NAMES[pd.kind]}. \xA7fHead away from your builds: it scans again in a minute.`);
         continue;
       }
       const look = p.getViewDirection();
       const yaw = Math.atan2(look.z, look.x) + (Math.random() - 0.5) * 2.2;
-      const r = 70 + Math.random() * 40;
+      const r = 70 + Math.random() * (40 + pd.tries * 3);
       const x = Math.floor(p.location.x + Math.cos(yaw) * r - info.w / 2);
       const z = Math.floor(p.location.z + Math.sin(yaw) * r - info.d / 2);
-      if (tooClose(x, z, 80)) continue;
+      if (tooClose(x, z, 80) || nearHome(x, z)) continue;
       const area = `spidey_site_${areaN++ % 4}`;
       cmd(dim, `tickingarea remove ${area}`);
-      cmd(dim, `tickingarea add ${x} 64 ${z} ${x + info.w - 1} 64 ${z + info.d - 1} ${area} true`);
+      cmd(dim, `tickingarea add ${x - 16} 64 ${z - 16} ${x + info.w + 15} 64 ${z + info.d + 15} ${area} true`);
       pd.cand = { x, z, area, since: system11.currentTick };
       continue;
     }
     const c = pd.cand;
     const ready4 = loaded(dim, c.x, c.z, c.x + info.w - 1, c.z + info.d - 1);
     if (!ready4 && system11.currentTick - c.since < 400) continue;
-    const sv = ready4 ? survey(dim, c.x, c.z, info) : { ok: false, y: 0, why: "unloaded" };
+    const sv = ready4 ? survey(dim, c.x, c.z, info, pd.tries > 9) : { ok: false, y: 0, why: "unloaded" };
     if (!sv.ok) {
       cmd(dim, `tickingarea remove ${c.area}`);
       pd.cand = void 0;
@@ -7310,6 +7517,7 @@ var lastNatural = /* @__PURE__ */ new Map();
 function tickLandmarks() {
   const t = system11.currentTick;
   if (t % 20 === 0) safe(tickPending);
+  if (t % 100 === 0) safe(finishSites);
   for (const p of world5.getAllPlayers()) {
     if (p.dimension.id !== "minecraft:overworld") continue;
     try {
@@ -8668,11 +8876,15 @@ function ensureCityEntities() {
 }
 var fogged = /* @__PURE__ */ new Set();
 var travelCooldown = /* @__PURE__ */ new Map();
+var riftComing = /* @__PURE__ */ new Set();
 function beginIncursionSaga(p) {
   tell(p, `\xA7fThe sky over you \xA7ccracks like glass\xA7f. Spider-OS: "Two universes are touching. Stay back." \xA77(You won't.)`);
   sound(p.dimension, "spidey.rumble", p.location, 1.5, 0.6);
   if (!wdata().cityBuilt) actionbar(p, "\xA75The other universe is bleeding through...");
+  if (riftComing.has(p.id)) return;
+  riftComing.add(p.id);
   buildCity(() => {
+    riftComing.delete(p.id);
     const pl = world6.getEntity(p.id);
     if (valid(pl)) openRiftNear(pl);
   });
@@ -8854,6 +9066,12 @@ function tickCityPlayer(p) {
     exitCity(p);
     return;
   }
+  if (p.dimension.id === END && (p.location.y < ORIGIN.y - 48 || !inCity(p) && system15.currentTick % 20 === 0)) {
+    safe(() => p.teleport(toWorld(INFO2.arrival), { rotation: { x: 0, y: INFO2.arrivalYaw } }));
+    title(p, "", "\xA77The void spits you back out...", 40);
+    safe(() => p.addEffect("slow_falling", 60, { showParticles: false }));
+    return;
+  }
   if (!inCity(p)) {
     if (fogged.has(p.id)) removeFog(p);
     nextSky.delete(p.id);
@@ -8873,11 +9091,6 @@ function tickCityPlayer(p) {
   if (t % 30 === 0) {
     const r = toWorld(INFO2.arena);
     particle(p.dimension, "spidey:rift_debris", { x: r.x + rand(-20, 20), y: r.y + rand(5, 30), z: r.z + rand(-20, 20) });
-  }
-  if (p.location.y < ORIGIN.y - 48) {
-    safe(() => p.teleport(toWorld(INFO2.arrival), { rotation: { x: 0, y: INFO2.arrivalYaw } }));
-    title(p, "", "\xA77The void spits you back out...", 40);
-    safe(() => p.addEffect("slow_falling", 60, { showParticles: false }));
   }
   if (t % 10 !== 0) return;
   for (const e of INFO2.echoes) {
@@ -9044,7 +9257,7 @@ function spawnGuardian(type) {
     holdBoss(e, dp ? 150 : 175);
     system15.runTimeout(() => {
       if (!valid(e)) return;
-      for (const pl of cityPlayers()) {
+      for (const pl of cityPlayers().filter((q) => inArena(q, PRESENCE))) {
         villainIntro(
           pl,
           e,
@@ -9351,6 +9564,16 @@ function onBellRung(p, block) {
   const wearingBlack = (w.counts["black"] ?? 0) > 0;
   stunVenomNear(block);
   if (!wearingBlack && !d.bonded) return false;
+  if (!(d.saga === 2 && d.obj === 3)) {
+    if (!wearingBlack) return false;
+    stripSuit(p, "black", true);
+    effect(p, "slowness", 40, 1);
+    sound(p.dimension, "spidey.symbiote", p.location, 1.2, 0.7);
+    for (let i = 0; i < 4; i++) particle(p.dimension, "spidey:goo", V.add(p.location, { x: 0, y: 1 + i * 0.4, z: 0 }));
+    title(p, "\xA7f\xA7lRATTLED", "\xA77The bell shook the suit off you", 60);
+    tell(p, "\xA78The symbiote hates that sound. \xA77The suit is in your inventory: put it back on any time.");
+    return true;
+  }
   stripSuit(p, "black", false);
   d.bonded = false;
   d.corruption = 0;
@@ -9376,7 +9599,10 @@ function tickMutation(p) {
   const d = data(p);
   const w = worn(p);
   const t = system16.currentTick;
-  syncEffects(p, wantedEffects(d, w.full));
+  if (d.episodeUntil > t + 300) d.episodeUntil = t + 300;
+  const want = wantedEffects(d, w.full);
+  if (d.powers && rushing(p)) want.speed = Math.min(6, (want.speed ?? -1) + 3);
+  syncEffects(p, want);
   if (d.powers && d.hormone >= 2) {
     d.instability = clamp(d.instability + (d.hormone >= 3 ? 0.025 : 9e-3), 0, 100);
     if (d.episodeUntil > t) episodeTick(p, d);
@@ -9446,7 +9672,16 @@ function ensureHormone(p, d) {
   tell(p, "\xA7dSpider-OS synthesised another Arachnid Hormone. \xA77This step needs mutation stage 2: drink it.");
 }
 function ensureSymbiote(p, d, why) {
-  if (d.bonded || worn(p).full === "black") return;
+  if (worn(p).full === "black") return;
+  if (d.bonded) {
+    if (ownedSuits(p).includes("black")) {
+      actionbar(p, "\xA78Put the whole Symbiote Suit on: \xA7fSpider Wheel > Suits");
+      return;
+    }
+    giveSuit(p, "black");
+    tell(p, "\xA78The symbiote found its way back to you. \xA77Spider Wheel > Suits puts it on.");
+    return;
+  }
   if (!d.powers) {
     tell(p, "\xA78The symbiote only bonds with someone who has spider powers. \xA77Finish Saga 1 or use Quick Start first.");
     return;
@@ -9748,7 +9983,7 @@ var SAGAS = [
         text: "Go to the Parker Apartments in Queens",
         goal: 1,
         kind: "site_apartment",
-        hint: "Follow the \u27A4 on the sidebar. Peter's stash is in the closet of his room (4th floor, fire escape side).",
+        hint: "Follow the \u27A4 on the sidebar. Peter's stash is in the closet of his room (third floor up, fire escape side).",
         start: (p) => {
           give(p, "spidey:cure_kit", 2);
           ensureSite(p, "apartment");
@@ -9808,6 +10043,10 @@ hookLandmarks((p) => {
   if (d.saga !== 5 || pending2.has(p.id)) return void 0;
   return currentObjective(d)?.kind;
 }, spawnVillainFor);
+setFinaleCheck((p) => {
+  const d = data(p);
+  return d.saga === 5 && currentObjective(d)?.kind === "cure_goblin";
+});
 var SAGA_BY_ID = Object.fromEntries(SAGAS.map((s) => [s.id, s]));
 function unlocked(d, s) {
   return d.settings.unlockAll || s.requires.every((r) => d.done.includes(r));
@@ -9818,7 +10057,7 @@ var lastEnsure = /* @__PURE__ */ new Map();
 function onFightStep(p) {
   const d = data(p);
   const o = currentObjective(d);
-  return d.saga === 4 && (o?.kind === "deadpool_dead" || o?.kind === "wolverine_dead");
+  return d.saga === 4 && (o?.kind === "deadpool_dead" || o?.kind === "wolverine_dead" || o?.kind === "core_dead");
 }
 function startSaga(p, id) {
   const s = SAGA_BY_ID[id];
@@ -9909,15 +10148,16 @@ function finishSaga(p, s, d) {
   d.obj = 0;
   d.prog = 0;
   save(p);
+  const tokens = replay ? 2 : 4;
+  safe(() => s.give(p));
+  safe(() => p.addLevels(s.id * 3));
+  giveItems(p, "spidey:suit_token", tokens);
   system17.runTimeout(() => {
+    if (!valid(p)) return;
     victoryStinger(p);
     title(p, "\xA76\xA7lSAGA COMPLETE", `\xA7f${s.title}`, 90);
     particle(p.dimension, "spidey:gold", p.location);
-    safe(() => s.give(p));
-    safe(() => p.addLevels(s.id * 3));
     addXp(p, replay ? 100 : 300, "Saga complete");
-    const tokens = replay ? 2 : 4;
-    giveItems(p, "spidey:suit_token", tokens);
     tell(p, `\xA7aSaga complete! \xA7fReward: \xA7e${s.reward}\xA7f, \xA76${tokens} Suit Tokens\xA7f. Open the Spider Wheel to start the next one (you can replay any saga).`);
   }, 40);
 }
@@ -10321,6 +10561,13 @@ function endCrime(p, c, won) {
   }
   for (const e of c.crooks) if (valid(e)) safe(() => e.remove());
   tell(p, "\xA77The crooks got away. Another crime will turn up.");
+}
+function releaseStrays(dim) {
+  const active2 = /* @__PURE__ */ new Set();
+  for (const c of crimes.values()) for (const e of c.crooks) if (valid(e)) active2.add(e.id);
+  for (const e of safe(() => dim.getEntities({ type: "spidey:thug", tags: ["spidey_crime"] }), []) ?? []) {
+    if (!active2.has(e.id)) safe(() => e.removeTag("spidey_crime"));
+  }
 }
 function tickCrimes(p) {
   const d = data(p);
@@ -10793,26 +11040,27 @@ function tickShield(p, k) {
 }
 function absorbHit(p, amount, cause) {
   if (cause === "fall" || cause === "void" || cause === "suicide" || amount <= 0) return false;
-  const hp = safe(() => p.getComponent("minecraft:health"));
-  if (!hp || hp.currentValue <= 0) return false;
-  const heal3 = () => safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + amount)));
   const k = kit(p);
   if (k.shield) {
-    heal3();
     k.shield.hits--;
-    particle(p.dimension, "spidey:web_dot", V.add(p.location, { x: rand(-1, 1), y: rand(0.5, 2), z: rand(-1, 1) }));
-    sound(p.dimension, "spidey.wrap", p.location, 0.6, 1.5);
-    if (k.shield.hits <= 0) {
-      dropShield(k, true);
-      actionbar(p, "\xA7cWeb Shield broken!");
-    }
+    system19.run(() => {
+      if (!valid(p)) return;
+      particle(p.dimension, "spidey:web_dot", V.add(p.location, { x: rand(-1, 1), y: rand(0.5, 2), z: rand(-1, 1) }));
+      sound(p.dimension, "spidey.wrap", p.location, 0.6, 1.5);
+      if (k.shield && k.shield.hits <= 0) {
+        dropShield(k, true);
+        actionbar(p, "\xA7cWeb Shield broken!");
+      }
+    });
     return true;
   }
   if ((instinctUntil.get(p.id) ?? 0) > now2()) {
-    heal3();
     const side2 = V.rotY(yawDir(p.getRotation().y), Math.random() < 0.5 ? 90 : -90);
-    system19.runTimeout(() => valid(p) && dodgeDash(p, side2, 0.9, 8), 1);
-    actionbar(p, "\xA7b\xA7lINSTINCT DODGE");
+    system19.run(() => {
+      if (!valid(p)) return;
+      dodgeDash(p, side2, 0.9, 8);
+      actionbar(p, "\xA7b\xA7lINSTINCT DODGE");
+    });
     return true;
   }
   return false;
@@ -11888,6 +12136,7 @@ function openSuits(p) {
   const d = data(p);
   const w = worn(p);
   const owned2 = ownedSuits(p);
+  const parts = suitPieces(p);
   const cur = w.full ? SUIT_BY_ID[w.full] : void 0;
   const lines = [badge(p), ""];
   if (cur) {
@@ -11910,7 +12159,7 @@ function openSuits(p) {
   for (const s of SUITS) {
     const have = owned2.includes(s.id);
     const on = w.full === s.id;
-    const state2 = on ? "\xA7aEQUIPPED" : have ? "\xA7fREADY" : "\xA78LOCKED";
+    const state2 = on ? "\xA7aEQUIPPED" : have ? "\xA7fREADY" : parts[s.id] ? `\xA7e${parts[s.id]}/4 PIECES` : "\xA78LOCKED";
     m.button(
       `${have ? s.color : "\xA78"}\xA7l${s.name}\xA7r  ${state2}
 \xA77${have ? s.perks.slice(0, 2).join(", ") : suitHow(s.id)}`,
@@ -12412,7 +12661,7 @@ function openStats(p) {
     `\xA77Mutation episodes: \xA7f${s.episodes}`,
     `\xA77Echo fragments: \xA7f${d.echoes.length}/3`,
     `\xA77Street crimes stopped: \xA7f${s.crimes}`,
-    `\xA77Sagas complete: \xA7f${d.done.length}/4`,
+    `\xA77Sagas complete: \xA7f${d.done.length}/${SAGAS.length}`,
     `\xA77Skills learned: \xA7f${d.skills.length}/${SKILLS.length}`
   ];
   new Menu("RECORDS").body(text.join("\n")).button("Back", ICON + "back", () => openWheel(p)).show(p);
@@ -12444,6 +12693,10 @@ function openSettings(p) {
     });
   }
   m.button("\xA76Complete all sagas\n\xA77Unlock every reward, keep replaying", ICON + "trophy", () => confirmCompleteAll(p));
+  m.button("Fix my swinging\n\xA77If webs throw you around: measure the physics again", "textures/spidey/items/ab_swing", () => {
+    resetCalibration();
+    tell(p, "\xA7aSwing physics reset. \xA77Take two or three normal swings and it tunes itself again.");
+  });
   m.button("\xA7cReset my progress", ICON + "close", () => confirmReset(p));
   m.button("Back", ICON + "back", () => openWheel(p));
   m.show(p);
@@ -12601,6 +12854,31 @@ world9.afterEvents.itemCompleteUse.subscribe((ev) => {
     actionbar(p, "\xA76Wheat cakes. Just like she used to make.");
   }
 });
+var ALWAYS_HURTS = /* @__PURE__ */ new Set(["void", "override", "selfDestruct", "suicide"]);
+world9.beforeEvents.entityHurt.subscribe((ev) => {
+  const e = ev.hurtEntity;
+  if (e?.typeId !== "minecraft:player") return;
+  const cause = ev.damageSource.cause;
+  if (ALWAYS_HURTS.has(cause)) return;
+  const p = e;
+  try {
+    const attacker = ev.damageSource.damagingEntity;
+    const story = attacker?.typeId === "spidey:altered_spider" || attacker?.typeId === "spidey:symbiote";
+    if (inCinematic(p)) {
+      ev.cancel = true;
+      return;
+    }
+    if (!story && absorbHit(p, ev.damage, cause)) {
+      ev.cancel = true;
+      return;
+    }
+    const left = filterHurt(p, cause, ev.damage, attacker);
+    if (left <= 0) ev.cancel = true;
+    else if (left < ev.damage) ev.damage = left;
+  } catch (err) {
+    console.warn(`[spidey] hurt filter: ${err}`);
+  }
+});
 world9.afterEvents.entityHurt.subscribe((ev) => {
   const e = ev.hurtEntity;
   if (!valid(e)) return;
@@ -12626,14 +12904,7 @@ world9.afterEvents.entityHurt.subscribe((ev) => {
         actionbar(p, "\xA78The goo recoils from you. It wants someone... special.");
       }
     }
-    if (inCinematic(p) && src.cause !== "void" && src.cause !== "override" && src.cause !== "selfDestruct") {
-      const hp = safe(() => p.getComponent("minecraft:health"));
-      if (hp && hp.currentValue > 0) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + ev.damage)));
-      return;
-    }
     if (attacker?.typeId === "spidey:thug") onHenchHit(p, attacker);
-    if (absorbHit(p, ev.damage, src.cause)) return;
-    onPlayerHurt(p, src.cause, ev.damage, attacker);
     return;
   }
   if (e.typeId === "spidey:thug") onHenchHurt(e, attacker, ev.damage);
@@ -12742,6 +13013,7 @@ world9.afterEvents.playerSpawn.subscribe((ev) => {
 });
 world9.beforeEvents.playerLeave.subscribe((ev) => {
   const id = ev.player.id;
+  flush(ev.player);
   system23.run(() => {
     abort(id);
     dropState(id);
@@ -12818,6 +13090,7 @@ system23.runInterval(() => {
   tickMeteors();
   tickRockets();
   if (t % 1200 === 0) randomThugNight();
+  if (t % 200 === 0) safe(() => releaseStrays(world9.getDimension("overworld")));
 }, 1);
 function music(p) {
   const d = data(p);

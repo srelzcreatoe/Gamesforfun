@@ -348,7 +348,7 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
   let sw = null, chainAt = -1, nextHand = 'r', onGround = true, landedAt = -1;
   let attachTick = -99, releaseTick = -99, releasePose = 'release_front', lastHand = 'r';
   const TRICKS = ['release_front', 'release_spin', 'release_back', 'release_side'];
-  let trick = 0, fallSpeed = 0, landPose = 'land_hero';
+  let trick = 0, fallSpeed = 0, landPose = 'land_hero', chain = 0;
   const cam = pos.clone().add(V3(0, 2.2, -4.5));
   function attach(t) {
     const head = pos.clone().add(V3(0, 1.62, 0));
@@ -364,12 +364,13 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
       vel.add(look.clone().multiplyScalar(0.25));
     }
     sw = { anchor: a.pivot, hit: a.hit, len: Math.max(4, Math.min(maxLen, from.distanceTo(a.pivot) * 0.97)), vel: vel.clone(),
-      ticks: 0, hand: nextHand, engaged: !onGround, maxLen, dropped: false, rising: false };
+      ticks: 0, hand: nextHand, engaged: !onGround, maxLen, dropped: false, rising: false, slung: false, turn: 0, caught: onGround ? -1 : 0 };
+    chain = onGround ? 1 : chain + 1;
     lastHand = nextHand;
     nextHand = nextHand === 'r' ? 'l' : 'r';
     attachTick = t;
   }
-  function release(t, fling, chain) {
+  function release(t, fling, chain0) {
     const v = sw.vel;
     if (fling && sw.ticks > 4) {
       const hs = Math.hypot(v.x, v.z);
@@ -377,11 +378,12 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
       const up = 0.36 + AGI * 0.015;
       vel = V3(v.x + h.x * 0.22, Math.max(v.y, -0.1) + up, v.z + h.z * 0.22);
       if (vel.length() > 2) vel.setLength(2);
-      releasePose = TRICKS[trick++ % TRICKS.length];
+      // holding for the next web: reach for it with the other hand; letting go plays a trick
+      releasePose = chain0 ? (nextHand === 'r' ? 'reach_r' : 'reach_l') : TRICKS[trick++ % TRICKS.length];
     } else releasePose = 'fall';
     releaseTick = t;
     sw = null;
-    if (chain) chainAt = t + 5;
+    if (chain0) chainAt = t + 6 + (Math.hypot(vel.x, vel.z) > 1.3 ? 2 : 0);
   }
   const blocked = (p) => [0.02, 0.9, 1.75].some((h) => solid(V3(p.x, p.y + h, p.z)));
   const move = (v) => {
@@ -409,31 +411,48 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
       sw.ticks++;
       const p1 = pos.clone().add(V3(0, 1, 0));
       let v = sw.vel.clone();
-      v.y -= 0.08;
+      v.y -= v.y < 0 ? 0.088 : 0.0736;
+      const flow = 1 + Math.min(Math.max(0, chain - 1), 6) * 0.05;
       const hs = Math.hypot(v.x, v.z);
       if (hs > 0.05) {
         const curA = Math.atan2(v.z, v.x), want = Math.atan2(look.z, look.x);
         let diff = want - curA;
         while (diff > Math.PI) diff -= 2 * Math.PI;
         while (diff < -Math.PI) diff += 2 * Math.PI;
-        const a = curA + Math.max(-4 * Math.PI / 180, Math.min(4 * Math.PI / 180, diff));
+        const mt = 6.5 * Math.PI / 180;
+        sw.turn += (Math.max(-mt, Math.min(mt, diff * 0.5)) - sw.turn) * 0.32;
+        const a = curA + sw.turn;
         v.x = Math.cos(a) * hs; v.z = Math.sin(a) * hs;
+        if (sw.engaged) {
+          const ux = Math.cos(a), uz = Math.sin(a), rx = sw.anchor.x - p1.x, rz = sw.anchor.z - p1.z;
+          const along = rx * ux + rz * uz;
+          sw.anchor.x -= (rx - ux * along) * 0.045; sw.anchor.z -= (rz - uz * along) * 0.045;
+        }
       }
       const toAnchor = sw.anchor.clone().sub(p1);
       const below = toAnchor.y > sw.len * 0.55;
-      v.add(look.clone().multiplyScalar((below ? 0.034 : 0.012) * boost));
+      v.add(look.clone().multiplyScalar((below ? 0.034 : 0.012) * boost * flow));
       const off = p1.clone().sub(sw.anchor);
       const dist = off.length();
       const r = off.clone().multiplyScalar(1 / (dist || 1));
-      if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) { sw.engaged = true; sw.len = Math.max(4, Math.min(dist, sw.maxLen)); }
+      if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) { sw.engaged = true; sw.caught = sw.ticks; sw.len = Math.max(4, Math.min(dist, sw.maxLen)); }
       const next = p1.clone().add(v).distanceTo(sw.anchor);
       if (sw.engaged && next > sw.len) {
         const vr = v.dot(r);
-        if (vr > 0) v.sub(r.clone().multiplyScalar(vr));
-        if (dist > sw.len) v.sub(r.clone().multiplyScalar(Math.min(0.3, (dist - sw.len) * 0.5)));
+        const taut = Math.max(0.45, Math.min(1, 0.45 + (sw.ticks - sw.caught) * 0.18));
+        if (vr > 0) {
+          const speed = v.length();
+          v.sub(r.clone().multiplyScalar(vr * taut));
+          const tl = v.length();
+          if (tl > 0.05) v.multiplyScalar((tl + (speed - tl) * 0.75) / tl);
+        }
+        if (dist > sw.len) v.sub(r.clone().multiplyScalar(Math.min(0.3, (dist - sw.len) * 0.4) * taut));
       }
+      if (sw.rising && sw.len > 6) sw.len -= 0.05;
+      if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) { sw.slung = true; if (v.length() > 0.6) v.multiplyScalar(1.05 + Math.min(chain, 6) * 0.008); }
       v.multiplyScalar(0.997);
-      if (v.length() > Math.min(2.3, 1.5 * boost)) v.setLength(Math.min(2.3, 1.5 * boost));
+      const cap = Math.min(2.3 * flow, 1.5 * boost * flow);
+      if (v.length() > cap) v.setLength(cap);
       vel = v.clone();
       move(vel);
       // the game trusts the measured motion when the world stopped the swing
@@ -448,12 +467,14 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
         if (sw.rising && farSide && (cosA < 0.74 || v.y <= 0.04)) release(t, true, holding);
       }
     } else if (!onGround) {
-      vel.add(look.clone().multiplyScalar(0.02));
+      // the flight between webs: momentum carries (tickFlight in src/powers.ts)
+      vel.y = Math.max(vel.y - (Math.abs(vel.y) < 0.25 ? 0.055 : 0.074), -1.35);
       const hBefore = Math.hypot(vel.x, vel.z);
+      const h1 = Math.min(2.2, hBefore * 0.993 + (hBefore < 0.7 ? 0.012 : 0.004));
+      if (hBefore > 0.01) { vel.x *= h1 / hBefore; vel.z *= h1 / hBefore; }
+      if (vel.y < -0.8 && groundBelow(pos) !== null && pos.y - groundBelow(pos) < 4 - vel.y * 2) vel.y = Math.max(vel.y * 0.7, -0.95);
       move(vel);
       vel.hs = hBefore;
-      vel.y = (vel.y - 0.08) * 0.98;
-      vel.x *= 0.91; vel.z *= 0.91;
       fallSpeed = Math.min(fallSpeed, vel.y);
       if (onGround) {
         landedAt = t;
@@ -516,7 +537,7 @@ SCENES.swing = async () => {
       name = a.landPose === 'land_roll' ? 'let go, land running: landing roll' : 'let go, land hard: hero landing';
     } else if (!a.onGround) {
       list.push([A['player.' + a.releasePose] ?? A['player.fall'], now - a.releaseTick / 20]);
-      name = 'top of the arc: launch (' + a.releasePose.replace('release_', '') + ' trick)';
+      name = a.releasePose.startsWith('reach') ? 'the momentum carries you to the next web' : 'let go: launch with a trick';
     } else {
       list.push([vanillaBase(now, 0), now]);
       name = 'Brand New Day suit + wrist web-shooters';
@@ -1293,7 +1314,8 @@ SCENES.lineup = async () => {
     cam.updateMatrixWorld();
     list.forEach((e, k) => {
       if (qs.get('turn') === '1') e.root.rotation.y = e.base + t * 0.8;
-      const q = { life_time: t + k, anim_time: t, modified_distance_moved: Number(qs.get('walk') || 0) * t * 4, modified_move_speed: Number(qs.get('walk') || 0) };
+      const q = { life_time: t + k, anim_time: t, modified_distance_moved: Number(qs.get('walk') || 0) * t * 4, modified_move_speed: Number(qs.get('walk') || 0),
+        vertical_speed: Number(qs.get('vs') || 0), ground_speed: Number(qs.get('gs') || 0), yaw_speed: Number(qs.get('ys') || 0) };
       if (e.kind === 'suit') e.h.pose([[vanillaBase(t + k, 0), t], ...(extra.length ? extra : ['player.stance']).map((n) => [A[n], A[n]?.length ? t % A[n].length : t])], q);
       else mobPoseScaled(e.m, [...e.spec.anims.filter((n) => !(extra.length && n === 'humanoid.stance')), ...extra].map((n) => [A[n], A[n]?.length ? (t + k * 0.2) % A[n].length : t]), q);
       const v = new THREE.Vector3(e.root.position.x, e.top + (e.spec?.y || 0), e.root.position.z).project(cam);

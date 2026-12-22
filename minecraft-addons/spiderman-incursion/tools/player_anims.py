@@ -67,6 +67,18 @@ def body_turn(theta, axis='x', k=K, hip=HIP):
     return {'rotation': [0, t, 0]}
 
 
+# leaning into a turn, from how fast the body turns
+BANK = 'math.clamp(q.yaw_speed * -0.06, -24.0, 24.0)'
+
+
+def body_bank(theta, bank, k=K, hip=HIP):
+    """Pitch around the hips plus a sideways lean (small enough that the pivots simply add up)."""
+    t = f'({theta}) * {k}'
+    b = f'({bank}) * {k}'
+    return {'rotation': [t, 0, b],
+            'position': [f'-{hip} * math.sin({b})', f'{hip} * (1.0 - math.cos({t}))', f'{hip} * math.sin({t})']}
+
+
 def with_cancel(bones, k=FP):
     """Add the walk-cycle cancellation to the limb bones (kept for one-shots too)."""
     out = {}
@@ -130,18 +142,47 @@ def build():
     # ------------------------------------------------------------------ swinging
     # Body pitch follows the pendulum: leaning back on the up-swing, forward on the down-swing, so the
     # web arm always points along the rope. Legs trail more the faster you go.
-    tilt = f'math.clamp(-{VS} * 2.4, -38.0, 38.0)'
+    # The body also banks into turns (yaw speed), one knee tucks on the way down and both legs kick
+    # through at the bottom, so every arc reads as one movement.
+    tilt = f'math.clamp(-{VS} * 2.6, -44.0, 40.0)'
+    soft = f'({FP} * math.min(q.anim_time / 0.22, 1.0))'
+    down = f'math.clamp(-{VS} * 0.09, 0.0, 1.0)'
+    up = f'math.clamp({VS} * 0.09, 0.0, 1.0)'
     swing_r = {
-        'root': body_turn(tilt),
-        'rightArm': {'rotation': rot('-158 + math.sin(q.life_time * 120) * 3', 0, 14)},
-        'leftArm': {'rotation': rot(f'-28 + math.sin(q.life_time * 160) * 8 - {GS} * 0.6', 10, f'-38 - {GS} * 0.5')},
-        'body': {'rotation': rot(6, -8, 0)},
-        'rightLeg': {'rotation': rot(f'-52 + math.clamp({VS} * 1.5, -20, 20)', 0, 7)},
-        'leftLeg': {'rotation': rot(f'-8 + {GS} * 0.9', 0, -6)},
-        'head': {'rotation': rot(-6, 0, 0)},
+        'root': body_bank(tilt, BANK, soft),
+        'rightArm': {'rotation': rot('-162 + math.sin(q.life_time * 120) * 3', 0, 12, k=soft)},
+        'leftArm': {'rotation': rot(f'-20 + math.sin(q.life_time * 150) * 7 - {GS} * 0.5 + {down} * -34 + {up} * 42', 8,
+                                    f'-34 - {GS} * 0.7', k=soft)},
+        'body': {'rotation': rot(f'4 + {down} * 8 - {up} * 10', -10, 0, k=soft)},
+        'rightLeg': {'rotation': rot(f'-30 - {down} * 42 + {up} * 46', 0, 7, k=soft)},
+        'leftLeg': {'rotation': rot(f'-4 - {down} * 10 + {GS} * 0.8 + {up} * 14', 0, -7, k=soft)},
+        'head': {'rotation': rot(f'-6 - {tilt} * 0.45', 0, 0, k=soft)},
     }
     A['swing_r'] = pose(swing_r)
     A['swing_l'] = pose(mirror(swing_r))
+
+    # ------------------------------------------------------------------ between two webs: reaching for the next
+    rch = ease(0.0, 0.3)
+    reach_r = {
+        'root': body_bank(f'{rch} * math.clamp(16 - {VS} * 1.6, -14.0, 44.0)', BANK, FP),
+        'rightArm': {'rotation': [f'(-40 - {rch} * 118) * {FP}', 0, f'(24 - {rch} * 12) * {FP}']},
+        'leftArm': {'rotation': [f'(-120 + {rch} * 150) * {FP}', 0, f'(-14 - {rch} * 34) * {FP}']},
+        'body': {'rotation': [0, f'{rch} * 16 * {FP}', 0]},
+        'rightLeg': {'rotation': [f'(-20 + {rch} * 44) * {FP}', 0, f'6 * {FP}']},
+        'leftLeg': {'rotation': [f'(20 - {rch} * 52) * {FP}', 0, f'-6 * {FP}']},
+        'head': {'rotation': [f'{rch} * -18 * {FP}', 0, 0]},
+    }
+    A['reach_r'] = pose(reach_r)
+    A['reach_l'] = pose(mirror(reach_r))
+    # head-first dive: arms swept back, legs together, the whole body along the fall
+    A['dive'] = pose({
+        'root': body_bank('118 + math.clamp(q.vertical_speed * 0.6, -14.0, 0.0)', BANK, f'({FP} * math.min(q.anim_time / 0.3, 1.0))'),
+        'rightArm': {'rotation': rot('24 + math.sin(q.life_time * 700) * 2', 0, 16)},
+        'leftArm': {'rotation': rot('24 - math.sin(q.life_time * 700) * 2', 0, -16)},
+        'rightLeg': {'rotation': rot('4 + math.sin(q.life_time * 420) * 3', 0, 2)},
+        'leftLeg': {'rotation': rot('4 - math.sin(q.life_time * 420) * 3', 0, -2)},
+        'head': {'rotation': rot(-62, 0, 0)},
+    })
 
     # ------------------------------------------------------------------ release tricks (then dive pose)
     def release(theta, axis, tuck_t=0.5):
@@ -428,7 +469,7 @@ def build():
     return {f'animation.spidey.player.{k}': v for k, v in A.items()}
 
 
-POSES = ['swing_r', 'swing_l', 'release_front', 'release_back', 'release_spin', 'release_side', 'fall', 'glide',
+POSES = ['swing_r', 'swing_l', 'reach_r', 'reach_l', 'dive', 'release_front', 'release_back', 'release_spin', 'release_side', 'fall', 'glide',
          'crawl', 'wall_run', 'zip', 'land_hero', 'land_roll', 'stance']
 ACTS = ['thwip_r', 'thwip_l', 'thwip_both', 'jab', 'hook', 'kick', 'uppercut', 'spin_kick', 'slam', 'web_strike',
         'yank', 'dodge_l', 'dodge_r', 'dodge_back', 'dodge_roll', 'takedown', 'throw', 'blossom', 'tendril_lash', 'surge', 'bitten', 'bond', 'stop',

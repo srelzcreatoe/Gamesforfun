@@ -189,15 +189,23 @@ export function stripSuit(p: Player, suit: SuitId, keep: boolean): number {
   return n;
 }
 
-export function ownedSuits(p: Player): SuitId[] {
+/** Different pieces of each suit the player has, worn or carried (0-4 each). */
+export function suitPieces(p: Player): Record<string, number> {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-  const w = worn(p);
-  const have: Record<string, number> = { ...w.counts };
-  if (inv) {
-    for (let i = 0; i < inv.size; i++) {
-      const s = suitOfItem(inv.getItem(i)?.typeId);
-      if (s) have[s] = (have[s] ?? 0) + 1;
-    }
+  const eq = safe(() => p.getComponent('minecraft:equippable'));
+  const ids = new Set<string>();
+  if (eq) for (const slot of SLOTS) ids.add(safe(() => eq.getEquipment(slot))?.typeId ?? '');
+  if (inv) for (let i = 0; i < inv.size; i++) ids.add(inv.getItem(i)?.typeId ?? '');
+  const have: Record<string, number> = {};
+  for (const id of ids) {
+    const s = suitOfItem(id);
+    if (s) have[s] = (have[s] ?? 0) + 1;
   }
-  return SUITS.map((s) => s.id).filter((id) => (have[id] ?? 0) > 0);
+  return have;
+}
+
+/** Suits the player has all four pieces of. */
+export function ownedSuits(p: Player): SuitId[] {
+  const have = suitPieces(p);
+  return SUITS.map((s) => s.id).filter((id) => (have[id] ?? 0) === 4);
 }

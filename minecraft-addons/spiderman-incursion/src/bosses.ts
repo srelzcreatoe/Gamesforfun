@@ -1142,7 +1142,10 @@ function devourTick(e: Entity, b: Brain, t: number, rage: boolean) {
   }
   if (t % 2 === 0) {
     const at = V.add(e.location, { x: f.x * 1.7, y: 1.2, z: f.z * 1.7 });
-    safe(() => p.teleport(at, { facingLocation: V.add(e.location, { x: 0, y: 2.4, z: 0 }) }));
+    const look = V.add(e.location, { x: 0, y: 2.4, z: 0 });
+    if (!safe(() => p.tryTeleport(at, { facingLocation: look, checkForBlocks: true }), false)) {
+      safe(() => p.tryTeleport(V.add(e.location, { x: 0, y: 0.2, z: 0 }), { facingLocation: look, checkForBlocks: true }));
+    }
   }
   if ((b.grab - t) % 12 === 0) {
     hurt(e, p, 3 * VBUFF * (rage ? 1.3 : 1));

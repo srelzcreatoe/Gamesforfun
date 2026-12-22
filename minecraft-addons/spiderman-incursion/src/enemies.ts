@@ -239,8 +239,9 @@ export function tickHench(e: Entity) {
   const p = nearestPlayer(e, 26);
   // street henchmen nobody is near wander off (a name tag would otherwise keep them forever)
   if (!p) {
-    if (now % 100 === 0 && !safe(() => e.hasTag('spidey_crime'), false) && !safe(() => e.hasTag('spidey_story'), false)) {
-      if (!nearestPlayer(e, 72) && ++b.far >= 6) safe(() => e.remove());
+    if (now % 100 === 0 && !safe(() => e.hasTag('spidey_crime'), false)) {
+      // (story henchmen wait longer: the story brings new ones if you still need them)
+      if (!nearestPlayer(e, 72) && ++b.far >= (safe(() => e.hasTag('spidey_story'), false) ? 18 : 6)) safe(() => e.remove());
     }
     return;
   }

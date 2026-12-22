@@ -10,7 +10,7 @@ import { victoryStinger } from './music';
 import { addXp, bonusPoints } from './stats';
 import { giveSuit, ownedSuits, SuitId, worn } from './suits';
 import { ensureSite, hookLandmarks, nearestSite } from './landmarks';
-import { spawnVillainFor } from './villains';
+import { setFinaleCheck, spawnVillainFor } from './villains';
 import {
   actionbar, cmd, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
@@ -78,7 +78,17 @@ function ensureHormone(p: Player, d: PData) {
 
 /** The symbiote has to be on you for the Black Suit objectives; if it slipped off, it comes back. */
 function ensureSymbiote(p: Player, d: PData, why: string) {
-  if (d.bonded || worn(p).full === 'black') return;
+  if (worn(p).full === 'black') return;
+  if (d.bonded) {
+    // bonded, but the suit isn't on: it's yours, so it comes back if it was lost
+    if (ownedSuits(p).includes('black')) {
+      actionbar(p, '§8Put the whole Symbiote Suit on: §fSpider Wheel > Suits');
+      return;
+    }
+    giveSuit(p, 'black');
+    tell(p, '§8The symbiote found its way back to you. §7Spider Wheel > Suits puts it on.');
+    return;
+  }
   if (!d.powers) {
     tell(p, '§8The symbiote only bonds with someone who has spider powers. §7Finish Saga 1 or use Quick Start first.');
     return;
@@ -330,7 +340,7 @@ export const SAGAS: Saga[] = [
     objectives: [
       {
         text: 'Go to the Parker Apartments in Queens', goal: 1, kind: 'site_apartment',
-        hint: 'Follow the ➤ on the sidebar. Peter\'s stash is in the closet of his room (4th floor, fire escape side).',
+        hint: 'Follow the ➤ on the sidebar. Peter\'s stash is in the closet of his room (third floor up, fire escape side).',
         start: (p) => {
           give(p, 'spidey:cure_kit', 2);
           ensureSite(p, 'apartment');
@@ -383,6 +393,11 @@ hookLandmarks((p) => {
   return currentObjective(d)?.kind;
 }, spawnVillainFor);
 
+setFinaleCheck((p) => {
+  const d = data(p);
+  return d.saga === 5 && currentObjective(d)?.kind === 'cure_goblin';
+});
+
 export const SAGA_BY_ID: Record<number, Saga> = Object.fromEntries(SAGAS.map((s) => [s.id, s]));
 
 export function unlocked(d: PData, s: Saga) {
@@ -399,7 +414,8 @@ const lastEnsure = new Map<string, number>();
 export function onFightStep(p: Player): boolean {
   const d = data(p);
   const o = currentObjective(d);
-  return d.saga === 4 && (o?.kind === 'deadpool_dead' || o?.kind === 'wolverine_dead');
+  // (also while the core stands: skipping both fights must not leave its shield up forever)
+  return d.saga === 4 && (o?.kind === 'deadpool_dead' || o?.kind === 'wolverine_dead' || o?.kind === 'core_dead');
 }
 
 export function startSaga(p: Player, id: number) {
@@ -499,15 +515,17 @@ function finishSaga(p: Player, s: Saga, d: PData) {
   d.obj = 0;
   d.prog = 0;
   save(p);
+  // the rewards are yours right away, even if you quit before the title card
+  const tokens = replay ? 2 : 4;
+  safe(() => s.give(p));
+  safe(() => p.addLevels(s.id * 3));
+  giveItems(p, 'spidey:suit_token', tokens);
   system.runTimeout(() => {
+    if (!valid(p)) return;
     victoryStinger(p);
     title(p, '§6§lSAGA COMPLETE', `§f${s.title}`, 90);
     particle(p.dimension, 'spidey:gold', p.location);
-    safe(() => s.give(p));
-    safe(() => p.addLevels(s.id * 3));
     addXp(p, replay ? 100 : 300, 'Saga complete');
-    const tokens = replay ? 2 : 4;
-    giveItems(p, 'spidey:suit_token', tokens);
     tell(p, `§aSaga complete! §fReward: §e${s.reward}§f, §6${tokens} Suit Tokens§f. Open the Spider Wheel to start the next one ` +
       '(you can replay any saga).');
   }, 40);

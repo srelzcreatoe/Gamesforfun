@@ -10,7 +10,7 @@ import { progress } from './bus';
 import { abort as abortCinematic, biteScene, echoFarewell, inCinematic, restoreIfStuck, skip as skipCinematic, victoryScene } from './cinema';
 import { dropBuffs } from './buffs';
 import { dropCombat, killXp, onMeleeHit, strikePress } from './combat';
-import { activeCrime, dropCrime, radarBlips, radarGrid, startCrime, tickCrimes } from './crimes';
+import { activeCrime, dropCrime, radarBlips, radarGrid, releaseStrays, startCrime, tickCrimes } from './crimes';
 import { henchDebug, onAmmoSpawn, onHenchAmmo, onHenchHit, onHenchHurt, onHenchSpawn, setupHench, tickRockets } from './enemies';
 import { dropHud, tickHud } from './hud';
 import {
@@ -31,7 +31,7 @@ import {
   bondSymbiote, drinkHormone, drinkSuppressant, grantPowers, onBellRung, tickMutation,
 } from './mutation';
 import {
-  aimTarget, dropState, NOT_TARGETS, onButton, onPlayerHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
+  aimTarget, dropState, NOT_TARGETS, onButton, filterHurt, onWebBallHit, release, sensePulse, setVelocity, state, tickPowers,
   useWebTool, WEB_TOOLS, webPress, webRelease,
 } from './powers';
 import {
@@ -196,6 +196,34 @@ world.afterEvents.itemCompleteUse.subscribe((ev) => {
 });
 
 // ------------------------------------------------------------------ combat
+// Decided before the damage lands (read-only: anything visible waits a tick), so a killing blow can
+// be dodged, blocked by the Web Shield or ignored during a cutscene.
+const ALWAYS_HURTS = new Set(['void', 'override', 'selfDestruct', 'suicide']);
+world.beforeEvents.entityHurt.subscribe((ev) => {
+  const e = ev.hurtEntity;
+  if (e?.typeId !== 'minecraft:player') return;
+  const cause = ev.damageSource.cause as string;
+  if (ALWAYS_HURTS.has(cause)) return;
+  const p = e as Player;
+  try {
+    const attacker = ev.damageSource.damagingEntity;
+    const story = attacker?.typeId === 'spidey:altered_spider' || attacker?.typeId === 'spidey:symbiote';
+    if (inCinematic(p)) {
+      ev.cancel = true;
+      return;
+    }
+    if (!story && absorbHit(p, ev.damage, cause)) {
+      ev.cancel = true;
+      return;
+    }
+    const left = filterHurt(p, cause, ev.damage, attacker);
+    if (left <= 0) ev.cancel = true;
+    else if (left < ev.damage) ev.damage = left;
+  } catch (err) {
+    console.warn(`[spidey] hurt filter: ${err}`);
+  }
+});
+
 world.afterEvents.entityHurt.subscribe((ev) => {
   const e = ev.hurtEntity;
   // a player who just left (or a mob just removed) can still have a hurt event queued
@@ -223,15 +251,7 @@ world.afterEvents.entityHurt.subscribe((ev) => {
         actionbar(p, '§8The goo recoils from you. It wants someone... special.');
       }
     }
-    // nothing can hurt you while a cutscene has your controls (powers or not)
-    if (inCinematic(p) && src.cause !== 'void' && src.cause !== 'override' && src.cause !== 'selfDestruct') {
-      const hp = safe(() => p.getComponent('minecraft:health'));
-      if (hp && hp.currentValue > 0) safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + ev.damage)));
-      return;
-    }
     if (attacker?.typeId === 'spidey:thug') onHenchHit(p, attacker);
-    if (absorbHit(p, ev.damage, src.cause)) return;
-    onPlayerHurt(p, src.cause, ev.damage, attacker);
     return;
   }
   if (e.typeId === 'spidey:thug') onHenchHurt(e, attacker, ev.damage);
@@ -354,6 +374,8 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
 
 world.beforeEvents.playerLeave.subscribe((ev) => {
   const id = ev.player.id;
+  // write the last seconds of progress now, while the player still exists
+  flush(ev.player);
   system.run(() => {
     abortCinematic(id);
     dropState(id);
@@ -434,6 +456,7 @@ system.runInterval(() => {
   tickMeteors();
   tickRockets();
   if (t % 1200 === 0) randomThugNight();
+  if (t % 200 === 0) safe(() => releaseStrays(world.getDimension('overworld')));
 }, 1);
 
 function music(p: Player) {

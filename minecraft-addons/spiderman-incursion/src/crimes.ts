@@ -173,6 +173,15 @@ function endCrime(p: Player, c: Crime, won: boolean) {
   tell(p, '§7The crooks got away. Another crime will turn up.');
 }
 
+/** Crooks of a crime nobody is on any more (the world was closed mid-crime) become ordinary strays. */
+export function releaseStrays(dim: Dimension) {
+  const active = new Set<string>();
+  for (const c of crimes.values()) for (const e of c.crooks) if (valid(e)) active.add(e.id);
+  for (const e of safe(() => dim.getEntities({ type: 'spidey:thug', tags: ['spidey_crime'] }), []) ?? []) {
+    if (!active.has(e.id)) safe(() => e.removeTag('spidey_crime'));
+  }
+}
+
 export function tickCrimes(p: Player) {
   const d = data(p);
   const c = crimes.get(p.id);

@@ -180,11 +180,17 @@ export function ensureCityEntities() {
 const fogged = new Set<string>();
 const travelCooldown = new Map<string, number>();
 
+const riftComing = new Set<string>();
+
 export function beginIncursionSaga(p: Player) {
   tell(p, '§fThe sky over you §ccracks like glass§f. Spider-OS: "Two universes are touching. Stay back." §7(You won\'t.)');
   sound(p.dimension, 'spidey.rumble', p.location, 1.5, 0.6);
   if (!wdata().cityBuilt) actionbar(p, '§5The other universe is bleeding through...');
+  // one rift per player, however often this is asked while the city is still forming
+  if (riftComing.has(p.id)) return;
+  riftComing.add(p.id);
   buildCity(() => {
+    riftComing.delete(p.id);
     const pl = world.getEntity(p.id) as Player | undefined;
     if (valid(pl)) openRiftNear(pl);
   });
@@ -386,6 +392,13 @@ export function tickCityPlayer(p: Player) {
     exitCity(p);
     return;
   }
+  // the void below (or beyond the edge of the ruins) always spits you back out
+  if (p.dimension.id === END && (p.location.y < ORIGIN.y - 48 || (!inCity(p) && system.currentTick % 20 === 0))) {
+    safe(() => p.teleport(toWorld(INFO.arrival), { rotation: { x: 0, y: INFO.arrivalYaw } }));
+    title(p, '', '§7The void spits you back out...', 40);
+    safe(() => p.addEffect('slow_falling', 60, { showParticles: false }));
+    return;
+  }
   if (!inCity(p)) {
     if (fogged.has(p.id)) removeFog(p);
     nextSky.delete(p.id);
@@ -407,12 +420,6 @@ export function tickCityPlayer(p: Player) {
   if (t % 30 === 0) {
     const r = toWorld(INFO.arena);
     particle(p.dimension, 'spidey:rift_debris', { x: r.x + rand(-20, 20), y: r.y + rand(5, 30), z: r.z + rand(-20, 20) });
-  }
-  // the void spits you back
-  if (p.location.y < ORIGIN.y - 48) {
-    safe(() => p.teleport(toWorld(INFO.arrival), { rotation: { x: 0, y: INFO.arrivalYaw } }));
-    title(p, '', '§7The void spits you back out...', 40);
-    safe(() => p.addEffect('slow_falling', 60, { showParticles: false }));
   }
   if (t % 10 !== 0) return;
   // echoes
@@ -631,7 +638,7 @@ function spawnGuardian(type: string) {
     holdBoss(e, dp ? 150 : 175);
     system.runTimeout(() => {
       if (!valid(e)) return;
-      for (const pl of cityPlayers()) {
+      for (const pl of cityPlayers().filter((q) => inArena(q, PRESENCE))) {
         villainIntro(pl, e, dp ? 'Deadpool' : 'Wolverine', dp ? 'Boss fight 1 of 2 · the Merc with a Mouth' : 'Boss fight 2 of 2 · adamantium and a bad temper',
           dp ? 'Hi! Big fan. Let\'s ruin this nice ruined city.' : 'You beat Wade? Lucky shot, bub.', () => undefined);
       }

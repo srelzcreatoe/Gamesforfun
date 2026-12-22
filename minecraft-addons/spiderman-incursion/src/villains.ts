@@ -6,7 +6,7 @@ import { flashLine, LINE_WEB, LINE_ZAP } from './lines';
 import { setVelocity } from './powers';
 import { addXp } from './stats';
 import {
-  cmd, effect, giveItems, healthOf, line, particle, pick, rand, safe, sound, takeItem, tell, title, V, valid,
+  cmd, effect, giveItems, healthOf, isSolid, line, particle, pick, rand, safe, sound, takeItem, tell, title, V, valid,
 } from './util';
 
 /**
@@ -55,6 +55,7 @@ interface VBrain {
   orbit: number;
   storm: number;
   hover: number;
+  home?: Vector3; // where the fight started: he drifts back here when nobody is around
 }
 
 const brains = new Map<string, VBrain>();
@@ -67,6 +68,15 @@ function brain(e: Entity): VBrain {
       next: {}, busyUntil: t + 40, animUntil: 0, lastHurt: 0, phase: 0, subduedUntil: 0, curing: false,
       leaping: 0, quipAt: t + 200, orbit: rand(0, Math.PI * 2), storm: 0, hover: 0,
     };
+    // reloaded while subdued: pick up where it was, with fresh time to use the cure
+    if (safe(() => e.hasTag(SUBDUED), false)) {
+      b.subduedUntil = t + SUBDUE_TICKS;
+      b.animUntil = b.subduedUntil;
+      if (e.typeId === 'spidey:goblin') b.phase = 2;
+      safe(() => e.setProperty('spidey:anim', A_STUN));
+      for (const p of allNear(e.dimension, e.location, 48)) if (!hasCure(p)) giveItems(p, 'spidey:cure_kit', 1);
+    }
+    b.home = safe(() => e.getDynamicProperty('spidey:home')) as Vector3 | undefined;
     brains.set(e.id, b);
   }
   return b;
@@ -101,6 +111,20 @@ function nearestPlayer(e: Entity, r: number): Player | undefined {
 
 function playersNear(dim: Dimension, at: Vector3, r: number): Player[] {
   return safe(() => dim.getPlayers({ location: at, maxDistance: r, excludeGameModes: ['Spectator' as never, 'Creative' as never] }), []) ?? [];
+}
+
+/** Everyone watching, Creative players too (story, rewards and dialogue; attacks use playersNear). */
+function allNear(dim: Dimension, at: Vector3, r: number): Player[] {
+  return safe(() => dim.getPlayers({ location: at, maxDistance: r, excludeGameModes: ['Spectator' as never] }), []) ?? [];
+}
+
+/** A teleport that never ends inside a wall: tries the spot, then one block up, then stays put. */
+function blink(e: Entity, to: Vector3, facing: Vector3): boolean {
+  for (const dy of [0, 1, 2]) {
+    const ok = safe(() => e.tryTeleport(V.add(to, { x: 0, y: dy, z: 0 }), { facingLocation: facing, checkForBlocks: true }), false);
+    if (ok) return true;
+  }
+  return false;
 }
 
 function anim(e: Entity, b: VBrain, n: number, ticks: number) {
@@ -164,7 +188,7 @@ function telegraph(dim: Dimension, at: Vector3, pitch = 1) {
 
 function say(e: Entity, msg: string) {
   const who = VILLAIN_NAMES[e.typeId] ?? 'Villain';
-  for (const p of playersNear(e.dimension, e.location, 48)) safe(() => p.sendMessage(`§c${who}:§f "${msg}"`));
+  for (const p of allNear(e.dimension, e.location, 48)) safe(() => p.sendMessage(`§c${who}:§f "${msg}"`));
 }
 
 const QUIPS: Record<string, string[]> = {
@@ -236,7 +260,7 @@ function subdue(e: Entity, b: VBrain) {
   sound(e.dimension, 'spidey.chapter', e.location, 1.2, 0.8);
   particle(e.dimension, 'spidey:echo_burst', center(e));
   const name = VILLAIN_NAMES[e.typeId] ?? 'Villain';
-  for (const p of playersNear(e.dimension, e.location, 48)) {
+  for (const p of allNear(e.dimension, e.location, 48)) {
     title(p, '§e§lSUBDUED!', `§fUse an §bEcho Cure§f on ${name}`, 70);
     tell(p, `§e${name} is down! §fHold an §bEcho Cure§f and press use within 8 blocks to send them home. ` +
       '§7(You have 30 seconds.)');
@@ -265,7 +289,7 @@ function recover(e: Entity, b: VBrain) {
   anim(e, b, A_ROAR, 30);
   sound(e.dimension, 'spidey.roar', e.location, 1.5, 1.0);
   say(e, 'Not... yet!');
-  for (const p of playersNear(e.dimension, e.location, 48)) actionbar2(p, '§cThey got back up! §fSubdue them again.');
+  for (const p of allNear(e.dimension, e.location, 48)) actionbar2(p, '§cThey got back up! §fSubdue them again.');
 }
 
 function actionbar2(p: Player, t: string) {
@@ -283,7 +307,6 @@ export function useCure(p: Player): boolean {
   const b = brain(e);
   if (b.curing) return false;
   b.curing = true;
-  takeItem(p, 'spidey:cure_kit', 1);
   cureSequence(p, e, b);
   return true;
 }
@@ -301,16 +324,23 @@ function cureSequence(p: Player, e: Entity, b: VBrain) {
     particle(dim, 'spidey:echo_arrive', V.add(at, { x: 0, y: 1, z: 0 }));
     sound(dim, 'spidey.rift', at, 1.2, 1.4);
     sound(dim, 'spidey.echo', at, 1.2, 0.9);
+    // the cure is used up only once it has worked
+    if (valid(p)) takeItem(p, 'spidey:cure_kit', 1);
+    const id = safe(() => e.id);
     if (valid(e)) safe(() => e.remove());
-    brains.delete(e.id);
+    if (id) brains.delete(id);
     cured(type, at, dim, name);
   }, 52);
 }
 
 /** Rewards and story progress for everyone near (also used when a villain dies some other way). */
+const lastCured = new Map<string, number>();
 function cured(type: string, at: Vector3, dim: Dimension, name: string) {
+  // the same villain can't be sent home twice (a cure and a death in the same moment)
+  if (now() - (lastCured.get(type) ?? -9999) < 100) return;
+  lastCured.set(type, now());
   const key = 'cure_' + type.slice(7);
-  for (const p of playersNear(dim, at, 64)) {
+  for (const p of allNear(dim, at, 64)) {
     title(p, '§b§lCURED', `§f${name} §7goes home`, 70);
     tell(p, `§b${name} is cured§f and back in their own universe. §6+3 Suit Tokens§f, §e+200 XP`);
     giveItems(p, 'spidey:suit_token', 3);
@@ -325,7 +355,7 @@ function cured(type: string, at: Vector3, dim: Dimension, name: string) {
   if (type === 'spidey:goblin') {
     // after the saga-complete card: the farewell with the other two Spider-Men
     system.runTimeout(() => {
-      const near = playersNear(dim, at, 64);
+      const near = allNear(dim, at, 64);
       if (!near.length) removeAllies(dim, at);
       for (const p of near) echoFarewell(p, () => removeAllies(dim, at));
     }, 70);
@@ -352,7 +382,7 @@ function common(e: Entity, b: VBrain): Player | undefined {
     if (t % 10 === 0) {
       particle(e.dimension, 'spidey:echo_beam', e.location);
       const left = Math.ceil((b.subduedUntil - t) / 20);
-      for (const p of playersNear(e.dimension, e.location, 24)) actionbar2(p, `§e${VILLAIN_NAMES[e.typeId]} subdued §7· §bEcho Cure§f: §e${left}s`);
+      for (const p of allNear(e.dimension, e.location, 24)) actionbar2(p, `§e${VILLAIN_NAMES[e.typeId]} subdued §7· §bEcho Cure§f: §e${left}s`);
     }
     if (t >= b.subduedUntil) recover(e, b);
     return undefined;
@@ -699,7 +729,7 @@ function tickElectro(e: Entity) {
     const behind = V.add(target.location, V.mul(V.norm({ x: target.location.x - from.x, y: 0, z: target.location.z - from.z }), 2.2));
     line(dim, 'spidey:electric', V.add(from, { x: 0, y: 1, z: 0 }), V.add(behind, { x: 0, y: 1, z: 0 }), 0.8, 30);
     sound(dim, 'spidey.thunder', from, 1, 1.6);
-    safe(() => e.teleport(behind, { facingLocation: target.location }));
+    if (!blink(e, behind, target.location)) blink(e, V.lerp(from, target.location, 0.8), target.location);
     system.runTimeout(() => {
       if (!valid(e) || !valid(target) || V.dist(e.location, target.location) > 3.5) return;
       anim(e, b, A_SLASH, 8);
@@ -963,20 +993,26 @@ function flyGoblin(e: Entity) {
   if (b.phase !== 0 || b.subduedUntil || b.curing || now() < b.hover) return;
   const target = nearestPlayer(e, 48);
   const t = now();
-  const base = target ? target.location : e.location;
+  b.home ??= e.location;
+  // nobody to chase: he glides back and circles low over the roof where the fight began
+  const base = target ? target.location : b.home;
   b.orbit += 0.025;
   const ground = safe(() => e.dimension.getTopmostBlock({ x: Math.floor(base.x), z: Math.floor(base.z) }, Math.floor(base.y) + 10));
   const floorY = ground ? ground.location.y + 1 : base.y;
   const want = {
     x: base.x + Math.cos(b.orbit) * 9,
-    y: Math.max(floorY, base.y) + 6 + Math.sin(t * 0.07) * 0.8,
+    y: Math.min(Math.max(floorY, base.y), base.y + 14) + (target ? 6 : 4) + Math.sin(t * 0.07) * 0.8,
     z: base.z + Math.sin(b.orbit) * 9,
   };
   const to = V.sub(want, e.location);
   const d = V.len(to);
   const step = d > 0.05 ? V.mul(to, Math.min(1, 0.55 / d)) : V.zero();
   const next = V.add(e.location, step);
-  safe(() => e.teleport(next, { facingLocation: target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step) }));
+  const look = target ? V.add(target.location, { x: 0, y: 1, z: 0 }) : V.add(next, step);
+  // slide over walls and ledges instead of flying into them
+  const solid = isSolid(e.dimension, V.add(next, { x: 0, y: 0.5, z: 0 }));
+  const to2 = solid ? V.add(e.location, { x: 0, y: 0.55, z: 0 }) : next;
+  safe(() => e.teleport(to2, { facingLocation: look }));
   if (t % 3 === 0) particle(e.dimension, 'spidey:goblin_jet', V.add(next, { x: 0, y: -0.2, z: 0 }));
   if (t % 40 === 0) sound(e.dimension, 'spidey.glider_jet', next, 0.7, 1.0);
 }
@@ -1010,6 +1046,12 @@ const ALLY_LINES = [
   ['You\'re doing great. Seriously, you\'re doing amazing.', 'Remember: we cure them. We don\'t kill them.'],
 ];
 const allyNext = new Map<string, number>();
+const allyWanted = new Map<string, number>(); // last tick somebody nearby was still on the finale
+/** story.ts says who is on the finale (avoids an import cycle). */
+let onFinale: (p: Player) => boolean = () => false;
+export function setFinaleCheck(fn: (p: Player) => boolean) {
+  onFinale = fn;
+}
 
 export function spawnAllies(p: Player, at: Vector3) {
   for (let v = 0; v < 2; v++) {
@@ -1033,7 +1075,29 @@ export function removeAllies(dim: Dimension, at: Vector3) {
 
 function tickAllies(dim: Dimension) {
   const t = now();
+  // the two Spider-Men come back if they were lost (you died, or the game was reloaded mid-fight)
+  if (t % 100 === 0) {
+    for (const g of safe(() => dim.getEntities({ type: 'spidey:goblin' }), []) ?? []) {
+      const b = brain(g);
+      if (t < b.hover + 60 || b.curing) continue;
+      const p = allNear(dim, g.location, 60).find((x) => onFinale(x));
+      if (!p) continue;
+      const have = safe(() => dim.getEntities({ type: 'spidey:echo_spider', location: p.location, maxDistance: 96 }).length, 1) ?? 1;
+      if (!have) spawnAllies(p, p.location);
+    }
+  }
   for (const e of safe(() => dim.getEntities({ type: 'spidey:echo_spider' }), []) ?? []) {
+    const v = (safe(() => e.getProperty('spidey:variant')) as number | undefined) ?? 0;
+    if (v < 2 && t % 20 === 0) {
+      // finale skipped or abandoned: they go home instead of following you around forever
+      if (allNear(dim, e.location, 96).some((x) => onFinale(x)) || !allyWanted.has(e.id)) allyWanted.set(e.id, t);
+      else if (t - (allyWanted.get(e.id) ?? t) > 400) {
+        particle(dim, 'spidey:echo_arrive', V.add(e.location, { x: 0, y: 1, z: 0 }));
+        allyWanted.delete(e.id);
+        safe(() => e.remove());
+        continue;
+      }
+    }
     const p = (safe(() => dim.getPlayers({ location: e.location, maxDistance: 96, closest: 1, excludeGameModes: ['Spectator' as never] }), []) ?? [])[0];
     if (!p) {
       safe(() => e.remove());
@@ -1066,7 +1130,8 @@ function tickAllies(dim: Dimension) {
 export function allyCheer(dim: Dimension, at: Vector3) {
   for (const e of safe(() => dim.getEntities({ type: 'spidey:echo_spider', location: at, maxDistance: 64 }), []) ?? []) {
     const v = (safe(() => e.getProperty('spidey:variant')) as number | undefined) ?? 0;
-    for (const p of playersNear(dim, at, 64)) safe(() => p.sendMessage(`${ALLY_NAMES[v]}§f: "${ALLY_LINES[v][1]}"`));
+    if (!ALLY_LINES[v]) continue;
+    for (const p of allNear(dim, at, 64)) safe(() => p.sendMessage(`${ALLY_NAMES[v]}§f: "${ALLY_LINES[v][1]}"`));
   }
 }
 
@@ -1094,19 +1159,25 @@ export function spawnVillainFor(p: Player, type: string, at: Vector3, place: str
   particle(dim, 'spidey:shockwave', at);
   sound(dim, 'spidey.rift', at, 1.6, 0.8);
   const b = brain(e);
+  // nobody attacks during the entrance
   b.busyUntil = now() + 130;
   b.quipAt = now() + 600;
+  b.hover = now() + 125;
+  b.home = at;
+  safe(() => e.setDynamicProperty('spidey:home', at));
+  effect(e, 'slowness', 120, 255, false);
+  effect(e, 'weakness', 120, 9, false);
   safe(() => e.teleport(at, { facingLocation: V.add(p.location, { x: 0, y: 1.6, z: 0 }) }));
   system.runTimeout(() => valid(e) && anim(e, b, A_ROAR, 40), 66);
   const name = VILLAIN_NAMES[type] ?? 'Villain';
   const line = ENTRANCE[type] ?? '...';
   const start = () => {
     if (type === 'spidey:goblin' && valid(p)) spawnAllies(p, p.location);
-    for (const q of playersNear(dim, at, 64)) {
+    for (const q of allNear(dim, at, 64)) {
       safe(() => q.sendMessage(`§c${name}:§f "${line}"`));
       if (q.id !== p.id) title(q, `§c§l${name.toUpperCase()}`, `§7${place}`, 60);
     }
-    for (const q of playersNear(dim, at, 64)) {
+    for (const q of allNear(dim, at, 64)) {
       tell(q, '§7Bring them down to §e12% health§7, then use an §bEcho Cure§7 next to them to send them home.');
     }
   };

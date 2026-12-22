@@ -451,26 +451,27 @@ function tickShield(p: Player, k: Kit) {
  */
 export function absorbHit(p: Player, amount: number, cause: string): boolean {
   if (cause === 'fall' || cause === 'void' || cause === 'suicide' || amount <= 0) return false;
-  const hp = safe(() => p.getComponent('minecraft:health'));
-  if (!hp || hp.currentValue <= 0) return false;
-  const heal = () => safe(() => hp.setCurrentValue(Math.min(hp.effectiveMax, hp.currentValue + amount)));
   const k = kit(p);
   if (k.shield) {
-    heal();
     k.shield.hits--;
-    particle(p.dimension, 'spidey:web_dot', V.add(p.location, { x: rand(-1, 1), y: rand(0.5, 2), z: rand(-1, 1) }));
-    sound(p.dimension, 'spidey.wrap', p.location, 0.6, 1.5);
-    if (k.shield.hits <= 0) {
-      dropShield(k, true);
-      actionbar(p, '§cWeb Shield broken!');
-    }
+    system.run(() => {
+      if (!valid(p)) return;
+      particle(p.dimension, 'spidey:web_dot', V.add(p.location, { x: rand(-1, 1), y: rand(0.5, 2), z: rand(-1, 1) }));
+      sound(p.dimension, 'spidey.wrap', p.location, 0.6, 1.5);
+      if (k.shield && k.shield.hits <= 0) {
+        dropShield(k, true);
+        actionbar(p, '§cWeb Shield broken!');
+      }
+    });
     return true;
   }
   if ((instinctUntil.get(p.id) ?? 0) > now()) {
-    heal();
     const side = V.rotY(yawDir(p.getRotation().y), Math.random() < 0.5 ? 90 : -90);
-    system.runTimeout(() => valid(p) && dodgeDash(p, side, 0.9, 8), 1);
-    actionbar(p, '§b§lINSTINCT DODGE');
+    system.run(() => {
+      if (!valid(p)) return;
+      dodgeDash(p, side, 0.9, 8);
+      actionbar(p, '§b§lINSTINCT DODGE');
+    });
     return true;
   }
   return false;

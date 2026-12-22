@@ -12,9 +12,10 @@ import {
   BRANCHES, Branch, canLearn, hasMod, hasSkill, MOD_SLOTS, MODS, modUnlocked, SKILLS, skillPoints,
 } from './perks';
 import { grantPowers, STAGE_NAMES } from './mutation';
+import { resetCalibration } from './powers';
 import { MAX_LEVEL, MAX_RANK, rank, respec, spend, statEffect, STATS, totalSpent, xpToNext } from './stats';
 import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, skipObjective, startSaga, unlocked } from './story';
-import { equipFromInventory, giveSuit, ownedSuits, SUIT_BY_ID, SuitId, SUITS, symActive, worn } from './suits';
+import { equipFromInventory, giveSuit, ownedSuits, SUIT_BY_ID, SuitId, SUITS, suitPieces, symActive, worn } from './suits';
 import { G, segBar } from './hud';
 import { countItem, psound, safe, takeItem, tell } from './util';
 import { resetSidebarClaim } from './sidebar';
@@ -244,6 +245,7 @@ function openSuits(p: Player) {
   const d = data(p);
   const w = worn(p);
   const owned = ownedSuits(p);
+  const parts = suitPieces(p);
   const cur = w.full ? SUIT_BY_ID[w.full] : undefined;
   const lines = [badge(p), ''];
   if (cur) {
@@ -261,7 +263,7 @@ function openSuits(p: Player) {
   for (const s of SUITS) {
     const have = owned.includes(s.id);
     const on = w.full === s.id;
-    const state = on ? '§aEQUIPPED' : have ? '§fREADY' : '§8LOCKED';
+    const state = on ? '§aEQUIPPED' : have ? '§fREADY' : parts[s.id] ? `§e${parts[s.id]}/4 PIECES` : '§8LOCKED';
     m.button(`${have ? s.color : '§8'}§l${s.name}§r  ${state}\n§7${have ? s.perks.slice(0, 2).join(', ') : suitHow(s.id)}`,
       have ? `textures/spidey/items/${s.id}_mask` : ICON + 'lock', () => openSuit(p, s.id));
   }
@@ -757,7 +759,7 @@ function openStats(p: Player) {
     `§7Mutation episodes: §f${s.episodes}`,
     `§7Echo fragments: §f${d.echoes.length}/3`,
     `§7Street crimes stopped: §f${s.crimes}`,
-    `§7Sagas complete: §f${d.done.length}/4`,
+    `§7Sagas complete: §f${d.done.length}/${SAGAS.length}`,
     `§7Skills learned: §f${d.skills.length}/${SKILLS.length}`,
   ];
   new Menu('RECORDS').body(text.join('\n')).button('Back', ICON + 'back', () => openWheel(p)).show(p);
@@ -791,6 +793,10 @@ function openSettings(p: Player) {
     });
   }
   m.button('§6Complete all sagas\n§7Unlock every reward, keep replaying', ICON + 'trophy', () => confirmCompleteAll(p));
+  m.button('Fix my swinging\n§7If webs throw you around: measure the physics again', 'textures/spidey/items/ab_swing', () => {
+    resetCalibration();
+    tell(p, '§aSwing physics reset. §7Take two or three normal swings and it tunes itself again.');
+  });
   m.button('§cReset my progress', ICON + 'close', () => confirmReset(p));
   m.button('Back', ICON + 'back', () => openWheel(p));
   m.show(p);

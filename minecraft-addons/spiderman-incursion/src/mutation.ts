@@ -4,7 +4,7 @@ import { data, PData, save } from './data';
 import { ensureAbilities } from './abilities';
 import { biteScene, bondScene } from './cinema';
 import { syncEffects } from './effects';
-import { markAlert, state } from './powers';
+import { markAlert, rushing, state } from './powers';
 import { extraHearts, rank, regenLevel, resistAmp, speedAmp, strengthAmp } from './stats';
 import { forceWear, giveSuit, ownedSuits, stripSuit, SUIT_BY_ID, worn } from './suits';
 import {
@@ -173,6 +173,17 @@ export function onBellRung(p: Player, block: Block): boolean {
   const wearingBlack = (w.counts['black'] ?? 0) > 0;
   stunVenomNear(block);
   if (!wearingBlack && !d.bonded) return false;
+  if (!(d.saga === 2 && d.obj === 3)) {
+    // outside the story a bell only shakes the suit off you: it lands in your inventory, still yours
+    if (!wearingBlack) return false;
+    stripSuit(p, 'black', true);
+    effect(p, 'slowness', 40, 1);
+    sound(p.dimension, 'spidey.symbiote', p.location, 1.2, 0.7);
+    for (let i = 0; i < 4; i++) particle(p.dimension, 'spidey:goo', V.add(p.location, { x: 0, y: 1 + i * 0.4, z: 0 }));
+    title(p, '§f§lRATTLED', '§7The bell shook the suit off you', 60);
+    tell(p, '§8The symbiote hates that sound. §7The suit is in your inventory: put it back on any time.');
+    return true;
+  }
   stripSuit(p, 'black', false);
   d.bonded = false;
   d.corruption = 0;
@@ -201,8 +212,13 @@ export function tickMutation(p: Player) {
   const d = data(p);
   const w = worn(p);
   const t = system.currentTick;
+  // (an episode can never outlast 15 seconds, whatever the clock did while the world was closed)
+  if (d.episodeUntil > t + 300) d.episodeUntil = t + 300;
 
-  syncEffects(p, wantedEffects(d, w.full));
+  const want = wantedEffects(d, w.full);
+  // flying fast on a web: the game widens your view with speed, exactly like sprinting does
+  if (d.powers && rushing(p)) want.speed = Math.min(6, (want.speed ?? -1) + 3);
+  syncEffects(p, want);
 
   if (d.powers && d.hormone >= 2) {
     d.instability = clamp(d.instability + (d.hormone >= 3 ? 0.025 : 0.009), 0, 100);

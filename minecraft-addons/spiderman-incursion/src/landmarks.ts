@@ -15,7 +15,8 @@ import { cmd, giveItems, particle, pick, psound, safe, sound, takeItem, tell, ti
  * crafted blocks is moved or skipped.
  */
 
-export interface Site { k: SiteKind; x: number; y: number; z: number }
+/** `done: false` = still being built (or cut short by quitting: it is finished when you come back). */
+export interface Site { k: SiteKind; x: number; y: number; z: number; done?: boolean; lift?: number }
 
 interface Store { sites: Site[]; skip: string[] }
 
@@ -127,7 +128,7 @@ class WorldStructSink {
 }
 
 /** Crafted blocks: a site never covers these (a base, a village, a ruin someone made). */
-const MADE = /planks|glass|_bed$|^minecraft:bed|chest|barrel|door|torch|lantern|wool|concrete|_bricks|brick_block|crafting_table|furnace|fence|_slab|stairs|carpet|bookshelf|ladder|rail|sign|terracotta|quartz|bell|anvil|smoker|lectern|composter|campfire/;
+const MADE = /cobblestone|stonebrick|stone_bricks|_wall$|trapdoor|button|lever|pressure_plate|redstone|repeater|hopper|farmland|grass_path|dirt_path|hay_block|polished|smooth_stone|scaffolding|enchanting|beacon|shulker|banner|stripped|glazed|flower_pot|frame|jukebox|noteblock|piston|observer|loom|stonecutter|grindstone|cauldron|brewing|end_rod|planks|glass|_bed$|^minecraft:bed|chest|barrel|door|torch|lantern|wool|concrete|_bricks|brick_block|crafting_table|furnace|fence|_slab|stairs|carpet|bookshelf|ladder|rail|sign|terracotta|quartz|bell|anvil|smoker|lectern|composter|campfire/;
 
 function surfaceOf(info: SiteInfo): [number, number, number, number] {
   return info.surface ?? [0, 0, info.w - 1, info.d - 1];
@@ -144,15 +145,28 @@ function loaded(dim: Dimension, x0: number, z0: number, x1: number, z1: number):
 
 interface Survey { ok: boolean; y: number; why?: string }
 
-/** Checks a spot: dry land, not too steep, nothing player-made in the way. */
-function survey(dim: Dimension, x: number, z: number, info: SiteInfo): Survey {
+/** Somebody's bed or the world spawn is close: leave that place alone. */
+function nearHome(x: number, z: number): boolean {
+  const ds = safe(() => world.getDefaultSpawnLocation());
+  if (ds && Math.hypot(ds.x - x, ds.z - z) < 48) return true;
+  return world.getAllPlayers().some((p) => {
+    const sp = safe(() => p.getSpawnPoint());
+    return !!sp && sp.dimension.id === 'minecraft:overworld' && Math.hypot(sp.x - x, sp.z - z) < 48;
+  });
+}
+
+/**
+ * Checks a spot: dry land, not too steep, nothing player-made in the way. `relaxed` accepts water
+ * and slopes (the site gets a foundation), for worlds that have nothing better: never builds.
+ */
+function survey(dim: Dimension, x: number, z: number, info: SiteInfo, relaxed = false): Survey {
   const [sx0, sz0, sx1, sz1] = surfaceOf(info);
   const pts = [[(sx0 + sx1) / 2, (sz0 + sz1) / 2], [sx0, sz0], [sx1, sz0], [sx0, sz1], [sx1, sz1]];
   const hs: number[] = [];
   for (const [px, pz] of pts) {
     const top = safe(() => dim.getTopmostBlock({ x: x + Math.floor(px), z: z + Math.floor(pz) }));
     if (!top || top.location.y > 300) return { ok: false, y: 0, why: 'unloaded' };
-    if (top.isLiquid || top.typeId.includes('ice')) return { ok: false, y: 0, why: 'water' };
+    if (!relaxed && (top.isLiquid || top.typeId.includes('ice'))) return { ok: false, y: 0, why: 'water' };
     let y = top.location.y;
     // stand on the ground, not on the tree tops
     for (let k = 0; k < 24; k++) {
@@ -163,13 +177,12 @@ function survey(dim: Dimension, x: number, z: number, info: SiteInfo): Survey {
     }
     hs.push(y);
   }
-  const cy = hs[0];
-  if (Math.max(...hs) - Math.min(...hs) > 10) return { ok: false, y: cy, why: 'steep' };
-  if (cy < 50) return { ok: false, y: cy, why: 'low' };
+  const cy = relaxed ? [...hs].sort((a, b) => a - b)[2] : hs[0];
+  if (Math.max(...hs) - Math.min(...hs) > (relaxed ? 40 : 10)) return { ok: false, y: cy, why: 'steep' };
   // anything a player built inside the footprint?
-  for (let px = sx0; px <= sx1; px += 3) {
-    for (let pz = sz0; pz <= sz1; pz += 3) {
-      for (let dy = 0; dy <= 8; dy += 2) {
+  for (let px = sx0; px <= sx1; px += 2) {
+    for (let pz = sz0; pz <= sz1; pz += 2) {
+      for (let dy = -1; dy <= 13; dy += 2) {
         const id = safe(() => dim.getBlock({ x: x + px, y: cy + dy, z: z + pz }))?.typeId ?? '';
         if (MADE.test(id)) return { ok: false, y: cy, why: 'built' };
       }
@@ -180,13 +193,20 @@ function survey(dim: Dimension, x: number, z: number, info: SiteInfo): Survey {
 
 const building = new Set<string>();
 
-function build(dim: Dimension, kind: SiteKind, x: number, y: number, z: number, then?: (s: Site) => void) {
+/** The world's lowest block is -64: a site with rooms underneath is lifted onto a hill if it must be. */
+function liftFor(info: SiteInfo, ground: number): number {
+  return Math.max(0, -62 + info.below - ground);
+}
+
+function build(dim: Dimension, kind: SiteKind, x: number, ground: number, z: number, then?: (s: Site) => void, redo?: Site) {
   const key = `${kind}@${x},${z}`;
   if (building.has(key)) return;
   building.add(key);
   const info = siteInfo(kind);
-  const site: Site = { k: kind, x, y, z };
-  db().sites.push(site);
+  const lift = redo ? redo.lift ?? 0 : liftFor(info, ground);
+  const y = redo ? redo.y : ground + lift;
+  const site: Site = redo ?? { k: kind, x, y, z, done: false, ...(lift ? { lift } : {}) };
+  if (!redo) db().sites.push(site);
   persist();
   system.runJob((function* () {
     const sink = new WorldStructSink(dim, { x, y, z });
@@ -196,16 +216,42 @@ function build(dim: Dimension, kind: SiteKind, x: number, y: number, z: number, 
       sink.fill(sx0, yy, sz0, sx1, Math.min(info.h, yy + 3), sz1, 'minecraft:air');
       yield;
     }
+    // on low ground the whole site stands on a grassy hill you can walk up
+    for (let k = 1; k <= lift; k++) {
+      sink.fill(sx0 - k, -k, sz0 - k, sx1 + k, -k, sz1 + k, 'minecraft:grass_block');
+      if (k % 4 === 0) yield;
+    }
     sink.fill(sx0, -3, sz0, sx1, -1, sz1, 'minecraft:stone');
     sink.fill(sx0, 0, sz0, sx1, 0, sz1, 'minecraft:grass_block');
+    // over water: footings down to the bed so nothing floats
+    for (const [px, pz] of [[sx0, sz0], [sx1 - 1, sz0], [sx0, sz1 - 1], [sx1 - 1, sz1 - 1]]) {
+      const under = safe(() => dim.getBlock({ x: x + px, y: y - 4, z: z + pz }));
+      if (under?.isLiquid || under?.isAir) sink.fill(px, -18, pz, px + 1, -4, pz + 1, 'minecraft:stone');
+    }
     yield;
     // underground parts: a stone shell is made by the generator itself
     for (const _ of generateSite(kind, sink)) yield;
     const loot = stock(dim, site, info);
+    site.done = true;
+    persist();
     building.delete(key);
     console.warn(`[spidey] built ${kind} at ${x} ${y} ${z} (${sink.failures} failures, ${loot})`);
     then?.(site);
   })());
+}
+
+/** A site cut short by quitting the world is finished the next time somebody is close to it. */
+function finishSites() {
+  if (building.size) return;
+  const dim = ow();
+  for (const s of db().sites) {
+    if (s.done !== false) continue;
+    const info = siteInfo(s.k);
+    if (!world.getAllPlayers().some((p) => p.dimension.id === dim.id && Math.hypot(p.location.x - s.x, p.location.z - s.z) < 120)) continue;
+    if (!loaded(dim, s.x, s.z, s.x + info.w - 1, s.z + info.d - 1)) continue;
+    build(dim, s.k, s.x, s.y, s.z, undefined, s);
+    return;
+  }
 }
 
 // ------------------------------------------------------------------ loot
@@ -326,7 +372,7 @@ function tryNatural(p: Player) {
       if (!loaded(dim, plan.x, plan.z, plan.x + info.w - 1, plan.z + info.d - 1)) continue;
       const sv = survey(dim, plan.x, plan.z, info);
       db().skip.push(key);
-      if (!sv.ok) {
+      if (!sv.ok || nearHome(plan.x, plan.z)) {
         persist();
         continue;
       }
@@ -337,16 +383,17 @@ function tryNatural(p: Player) {
 }
 
 // ------------------------------------------------------------------ story sites on demand
-interface Pending { kind: SiteKind; pid: string; tries: number; cand?: { x: number; z: number; area: string; since: number } }
+interface Pending { kind: SiteKind; pid: string; tries: number; seen: number; cand?: { x: number; z: number; area: string; since: number } }
 const pendingSites = new Map<SiteKind, Pending>();
+const scanAgain = new Map<SiteKind, number>();
 let areaN = 0;
 
 /** The story needs a site of this kind: use one within 900 blocks, or build one 70-110 blocks ahead. */
 export function ensureSite(p: Player, kind: SiteKind): Site | undefined {
   const have = nearestSite(p.location, kind, 900);
   if (have) return have;
-  if (!pendingSites.has(kind)) {
-    pendingSites.set(kind, { kind, pid: p.id, tries: 0 });
+  if (!pendingSites.has(kind) && system.currentTick >= (scanAgain.get(kind) ?? 0)) {
+    pendingSites.set(kind, { kind, pid: p.id, tries: 0, seen: system.currentTick });
     tell(p, `§bSpider-OS:§f scanning for the ${SITE_NAMES[kind]}...`);
   }
   return undefined;
@@ -356,31 +403,41 @@ function tickPending() {
   const dim = ow();
   for (const pd of pendingSites.values()) {
     const p = world.getAllPlayers().find((x) => x.id === pd.pid && x.dimension.id === 'minecraft:overworld');
-    if (!p) continue;
+    if (!p) {
+      // whoever asked left (or went to another dimension): free the slot for the next player
+      if (system.currentTick - pd.seen > 600) {
+        if (pd.cand) cmd(dim, `tickingarea remove ${pd.cand.area}`);
+        pendingSites.delete(pd.kind);
+      }
+      continue;
+    }
+    pd.seen = system.currentTick;
     const info = siteInfo(pd.kind);
     if (!pd.cand) {
-      if (pd.tries++ > 14) {
-        // give up on fancy placement: anywhere near (the next check tries again later)
+      if (pd.tries++ > 26) {
+        // everything around is somebody's build: wait a minute before the next scan
         pendingSites.delete(pd.kind);
-        tell(p, '§7Spider-OS couldn\'t find dry, open land nearby. §fTry again somewhere flatter.');
+        scanAgain.set(pd.kind, system.currentTick + 1200);
+        tell(p, `§7Spider-OS found no free ground for the ${SITE_NAMES[pd.kind]}. §fHead away from your builds: it scans again in a minute.`);
         continue;
       }
       const look = p.getViewDirection();
       const yaw = Math.atan2(look.z, look.x) + (Math.random() - 0.5) * 2.2;
-      const r = 70 + Math.random() * 40;
+      const r = 70 + Math.random() * (40 + pd.tries * 3);
       const x = Math.floor(p.location.x + Math.cos(yaw) * r - info.w / 2);
       const z = Math.floor(p.location.z + Math.sin(yaw) * r - info.d / 2);
-      if (tooClose(x, z, 80)) continue;
+      if (tooClose(x, z, 80) || nearHome(x, z)) continue;
       const area = `spidey_site_${areaN++ % 4}`;
       cmd(dim, `tickingarea remove ${area}`);
-      cmd(dim, `tickingarea add ${x} 64 ${z} ${x + info.w - 1} 64 ${z + info.d - 1} ${area} true`);
+      cmd(dim, `tickingarea add ${x - 16} 64 ${z - 16} ${x + info.w + 15} 64 ${z + info.d + 15} ${area} true`);
       pd.cand = { x, z, area, since: system.currentTick };
       continue;
     }
     const c = pd.cand;
     const ready = loaded(dim, c.x, c.z, c.x + info.w - 1, c.z + info.d - 1);
     if (!ready && system.currentTick - c.since < 400) continue;
-    const sv = ready ? survey(dim, c.x, c.z, info) : { ok: false, y: 0, why: 'unloaded' };
+    // the first tries want dry, open land; after that water and slopes are fine too
+    const sv = ready ? survey(dim, c.x, c.z, info, pd.tries > 9) : { ok: false, y: 0, why: 'unloaded' };
     if (!sv.ok) {
       cmd(dim, `tickingarea remove ${c.area}`);
       pd.cand = undefined;
@@ -496,6 +553,7 @@ const lastNatural = new Map<string, number>();
 export function tickLandmarks() {
   const t = system.currentTick;
   if (t % 20 === 0) safe(tickPending);
+  if (t % 100 === 0) safe(finishSites);
   for (const p of world.getAllPlayers()) {
     if (p.dimension.id !== 'minecraft:overworld') continue;
     try {
