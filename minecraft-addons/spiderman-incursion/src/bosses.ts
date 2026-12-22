@@ -3,6 +3,7 @@ import { data } from './data';
 import { BATTLE_DIM, CITY_DIM } from './dims';
 import { forgetHench, tickHench } from './enemies';
 import { setVelocity, state } from './powers';
+import { worn } from './suits';
 import {
   effect, healthOf, line, particle, pick, rand, safe, sound, tell, V, valid,
 } from './util';
@@ -110,25 +111,83 @@ function slam(e: Entity, b: Brain, dmg: number, r: number) {
   }
 }
 
-const DEADPOOL_QUIPS = [
-  'Is this thing on? Hello, person holding the phone!',
-  'Fun fact: I wrote half of this boss fight myself.',
-  'Swinging around like that? Show-off. I have a teleporter belt, which is cheating, which is better.',
-  'Hey Logan, should we tell the kid this is a multiverse thing? ...No? Cool.',
-  'You know these blocks are cubes, right? Everything is cubes. My face is cubes. Don\'t look at my face.',
-  'Pew pew! Sorry, the sound effects guy quit.',
-  'Somebody check if I\'m still rated for all ages.',
-  'If you web my mouth shut I\'ll just narrate in my head. LOUDER.',
-];
-const WOLVERINE_QUIPS = [
-  'Hold still, bub.', 'Stop bouncin\' around!', 'I\'ve been doin\' this longer than you\'ve been alive.',
-  'Webs? Seriously?', 'Heal factor, kid. You can\'t outlast me.',
-];
+/** What a boss has to say: it changes as the fight turns, and with the suit in front of it. */
+interface Chatter {
+  fresh: string[];                 // above two thirds of its health
+  worn: string[];                  // the middle of the fight
+  hurt: string[];                  // below a third
+  suit?: Record<string, string[]>; // about what you are wearing
+}
 
-function quip(e: Entity, b: Brain, lines: string[], who: string) {
+const DEADPOOL_QUIPS: Chatter = {
+  fresh: [
+    'Hello, person holding the phone! Yes, you. Sit up straight.',
+    'Swinging? Show-off. I have a teleporter belt. It\'s cheating. I love it.',
+    'I wrote this fight myself. In crayon. You\'re welcome.',
+    'Quick question before the stabbing: do you do birthday parties?',
+    'Everything here is cubes. I\'m cubes. Do NOT think about it too long.',
+    'Nothing personal, kid. Somebody has to lose an Earth and I just did my laundry on mine.',
+  ],
+  worn: [
+    'Ow! Okay! The spider bites!',
+    'I\'m not losing, I\'m building suspense.',
+    'You hit like someone who spent their stat points. RESPECT.',
+    'If you web my mouth shut I\'ll just narrate in my head. LOUDER.',
+    'Hang on, is that a boss health bar up there? Is that MINE? Why is it going DOWN?',
+  ],
+  hurt: [
+    'Plot twist: I\'ve grown fond of my organs.',
+    'My big hairy friend is going to be SO smug about this.',
+    'You know there\'s a second boss, right? He\'s grumpier. And he smells like wet dog.',
+    'Fine! Take the Earth! Mine had bad reviews anyway!',
+  ],
+  suit: {
+    black: ['Ooh, the goth phase. We\'ve all had one.', 'Your outfit just licked its lips. Did anyone else see that?'],
+    homemade: ['Did your aunt knit that? It\'s adorable. I\'m still going to stab it.'],
+    cosmic: ['You brought the entire galaxy to a sword fight. Overdressed.'],
+    doombreaker: ['Metal AND a cape budget? Who is your tailor, a dictator?'],
+  },
+};
+const WOLVERINE_QUIPS: Chatter = {
+  fresh: [
+    'Hold still, bub.', 'Kid put down the mouth. Now you get me.',
+    'I\'ve buried more teams than you\'ve had birthdays.', 'You got ten seconds to swing home. Nine.',
+    'Quit bouncin\'. You\'re makin\' me dizzy.',
+  ],
+  worn: [
+    'Not bad. Not good. Not bad.', 'That one\'s already healed. Got another?',
+    'You fight like you got somethin\' to lose. Good. So do I.', 'Webs. In my hair. You\'re gonna regret that.',
+  ],
+  hurt: [
+    'I ain\'t doin\' this because I hate you, kid. There\'s people on my side too.',
+    'Everybody I know is on that other Earth. You get that? EVERYBODY.',
+    'Bones don\'t break. Rest of me\'s startin\' to complain.', 'Finish it or get outta my way.',
+  ],
+  suit: {
+    black: ['That thing on you stinks. Take it off before it takes you.', 'I can smell two heartbeats. Only one of \'em\'s yours.'],
+    doombreaker: ['I know that metal. Never liked the guy who wore it.'],
+  },
+};
+const VENOM_QUIPS: Chatter = {
+  fresh: ['WE REMEMBER YOUR HEARTBEAT.', 'WE KNOW EVERY PLACE YOU HIDE, SPIDER.', 'YOU THREW US AWAY.'],
+  worn: ['YES. FIGHT. IT MAKES YOU TASTE BETTER.', 'YOU WERE NOTHING WITHOUT US.', 'WE WERE PERFECT TOGETHER.'],
+  hurt: ['YOU CANNOT KILL A HUNGER!', 'NO MORE BELLS. NO MORE FIRE. ONLY US!', 'COME BACK TO US!'],
+  suit: {
+    black: ['OUR CHILD IS WEARING YOU.', 'IT WHISPERS TO US. IT TELLS US YOU ARE AFRAID.'],
+    antivenom: ['THE WHITE ONE BURNS. TAKE IT OFF!'],
+  },
+};
+
+function quip(e: Entity, b: Brain, lines: Chatter, who: string, target?: Player) {
   if (system.currentTick < b.quipAt) return;
   b.quipAt = system.currentTick + 400 + Math.floor(rand(0, 300));
-  const msg = `${who}§f "${pick(lines)}"`;
+  const left = hpFrac(e);
+  let set = left > 0.66 ? lines.fresh : left > 0.33 ? lines.worn : lines.hurt;
+  if (lines.suit && target && Math.random() < 0.3) {
+    const suit = worn(target).full;
+    set = (suit && lines.suit[suit]) ?? set;
+  }
+  const msg = `${who}§f "${pick(set)}"`;
   for (const p of safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 48 }), []) ?? []) {
     safe(() => p.sendMessage(msg));
   }
@@ -346,7 +405,7 @@ function tickWolverine(e: Entity) {
     }
   }
   if (!target) return;
-  quip(e, b, WOLVERINE_QUIPS, '§eWolverine:');
+  quip(e, b, WOLVERINE_QUIPS, '§eWolverine:', target);
   const dist = V.dist(target.location, e.location);
   const dmg = (berserk ? 1.4 : 1) * BUFF;
 
@@ -585,7 +644,7 @@ function wolverineCounter(e: Entity, b: Brain, p: Player) {
 // ------------------------------------------------------------------ Deadpool
 // Unpredictable: katana combos with a spinning finisher, gun-kata bursts from both pistols, a
 // teleport belt that drops him behind you for a backstab, grenades, mid-fight dance breaks that
-// leave him wide open, a chimichanga break to heal, and "Maximum Effort" below 40%.
+// leave him wide open, a chimichanga break to heal, and a second wind at half health.
 function tickDeadpool(e: Entity) {
   const b = brain(e);
   const t = system.currentTick;
@@ -601,9 +660,9 @@ function tickDeadpool(e: Entity) {
     b.phase = 1;
     anim(e, b, A_TAUNT, 30);
     effect(e, 'speed', 99999, 1, false);
-    say(e, '§cDeadpool:', 'Maximum... EFFORT!');
+    say(e, '§cDeadpool:', 'Okay! Safety\'s off! ...There was a safety?');
     for (const p of safe(() => e.dimension.getPlayers({ location: e.location, maxDistance: 48 }), []) ?? []) {
-      safe(() => p.onScreenDisplay.setTitle('', { subtitle: '§cMAXIMUM EFFORT', fadeInDuration: 5, stayDuration: 40, fadeOutDuration: 10 }));
+      safe(() => p.onScreenDisplay.setTitle('', { subtitle: '§cDeadpool stops holding back', fadeInDuration: 5, stayDuration: 40, fadeOutDuration: 10 }));
     }
   }
   // the chimichanga break: heals unless you hit him (onBossHurt cancels it)
@@ -629,7 +688,7 @@ function tickDeadpool(e: Entity) {
     return;
   }
   if (!target) return;
-  quip(e, b, DEADPOOL_QUIPS, '§cDeadpool:');
+  quip(e, b, DEADPOOL_QUIPS, '§cDeadpool:', target);
   const dist = V.dist(target.location, e.location);
   const cd = max ? 0.65 : 1;
 
@@ -660,7 +719,7 @@ function tickDeadpool(e: Entity) {
     b.next.combo = t + Math.floor((45 + rand(0, 20)) * cd);
     return;
   }
-  // Maximum Effort: three teleport slashes in a row from different sides
+  // second wind: three teleport slashes in a row from different sides
   if (max && t > (b.next.chain ?? 0) && dist < 16) {
     b.next.chain = t + 220 + Math.floor(rand(0, 60));
     b.next.combo = t + 50;
@@ -758,7 +817,7 @@ function fireBullet(e: Entity, from: Vector3, dir: Vector3, speed = 2.4, spread 
 }
 
 /**
- * Deadpool's extra moves, each on its own cooldown (shorter at Maximum Effort): a sniper shot
+ * Deadpool's extra moves, each on its own cooldown (shorter in his second wind): a sniper shot
  * down a red laser, a katana dash, a smoke-bomb vanish, a spinning bullet ring and a sticky bomb.
  */
 function deadpoolSpecials(e: Entity, b: Brain, target: Player, dist: number, t: number, cd: number): boolean {
@@ -963,6 +1022,7 @@ function tickVenom(e: Entity) {
   }
   const target = nearestPlayer(e, 40);
   if (!target) return;
+  quip(e, b, VENOM_QUIPS, '§8Venom:', target);
   const dist = V.dist(target.location, e.location);
   if (t % 30 === 0) particle(e.dimension, 'spidey:goo', V.add(e.location, { x: 0, y: 1.5, z: 0 }));
   if (b.phase === 0 && hpFrac(e) < 0.5) {

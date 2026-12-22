@@ -1,4 +1,4 @@
-import { Block, Entity, ItemStack, Player, system, Vector3 } from '@minecraft/server';
+import { Block, Entity, Player, system, Vector3 } from '@minecraft/server';
 import { progress } from './bus';
 import { data, PData, save } from './data';
 import { ensureAbilities } from './abilities';
@@ -6,7 +6,7 @@ import { biteScene, bondScene } from './cinema';
 import { syncEffects } from './effects';
 import { markAlert, rushing, state } from './powers';
 import { extraHearts, rank, regenLevel, resistAmp, speedAmp, strengthAmp } from './stats';
-import { forceWear, giveSuit, ownedSuits, stripSuit, SUIT_BY_ID, worn } from './suits';
+import { forceWear, giveReward, giveSuit, ownedSuits, stripSuit, SUIT_BY_ID, worn } from './suits';
 import {
   actionbar, bar, clamp, effect, particle, pick, psound, rand, safe, sound, tell, title, V, valid,
 } from './util';
@@ -26,7 +26,7 @@ export function grantPowers(p: Player, source: 'bite' | 'hormone' | 'skip') {
     if (!valid(p)) return;
     title(p, '§c§lAWAKENED', source === 'bite'
       ? '§fThe spider\'s venom rewrites your DNA'
-      : source === 'hormone' ? '§fArachnid hormones flood your system' : '§fWith great power...', 80);
+      : source === 'hormone' ? '§fArachnid hormones flood your system' : '§fNothing feels ordinary any more', 80);
     ensureAbilities(p);
     tell(p, '§fYour abilities are in your hotbar now: §bhold Web Swing§f to swing, §cSpider Strike§f to fight. ' +
       `You can §ecrawl walls§f, feel §espider-sense§f and survive any fall. You have §e${data(p).hero.points} stat points§f: ` +
@@ -162,8 +162,8 @@ export function giveItemOnce(p: Player, id: string) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   if (!inv) return;
   for (let i = 0; i < inv.size; i++) if (inv.getItem(i)?.typeId === id) return;
-  const left = inv.addItem(new ItemStack(id, 1));
-  if (left) safe(() => p.dimension.spawnItem(left, p.location));
+  if (data(p).locker[id]) return; // already waiting in the locker
+  giveReward(p, id);
 }
 
 /** Ringing a bell shakes the symbiote loose (classic church bell moment). */

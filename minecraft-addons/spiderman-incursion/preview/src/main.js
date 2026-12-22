@@ -327,6 +327,26 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
   const solid = (p) => cityInfo.solid(p.x, p.y, p.z);
   const look = V3(0, 0, 1);
   const yawRight = V3(-1, 0, 0); // facing +z, the right hand is -x
+  // the player at the camera: looks for the open way down the avenue and turns toward it
+  let heading = 0;
+  function steer(vel) {
+    let best = 0, score = -1e9;
+    for (let k = -5; k <= 5; k++) {
+      const a = k * 0.16;
+      const dir = V3(Math.sin(a), Math.max(-0.12, Math.min(0.25, vel.y * 0.15)), Math.cos(a));
+      let room = 34;
+      for (const h of [0.4, 1.7]) for (const s of [-0.7, 0.7]) {
+        const from = pos.clone().add(V3(Math.cos(a) * s, h, -Math.sin(a) * s));
+        const hit = ray(from, dir, 34);
+        if (hit) room = Math.min(room, hit.distanceTo(from));
+      }
+      const v = room - Math.abs(a) * 7 - Math.abs(pos.x + Math.sin(a) * 18 - start.x) * 0.45 - Math.abs(a - heading) * 5;
+      if (v > score) { score = v; best = a; }
+    }
+    heading += Math.max(-0.07, Math.min(0.07, (best - heading) * 0.25));
+    look.set(Math.sin(heading), 0, Math.cos(heading));
+    yawRight.set(-Math.cos(heading), 0, Math.sin(heading));
+  }
   const AGI = 4, boost = 1 + AGI * 0.04;
   const ray = (from, dir, range) => {
     const p = from.clone();
@@ -377,6 +397,7 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
   let sw = null, chainAt = -1, nextHand = 'r', onGround = true, landedAt = -1;
   let attachTick = -99, releaseTick = -99, releasePose = 'release_front', lastHand = 'r';
   const TRICKS = ['release_front', 'release_spin', 'release_back', 'release_side'];
+  let kick = null; // what is left of a launch: it builds up over three ticks
   let trick = 0, fallSpeed = 0, landPose = 'land_hero', chain = 0;
   const cam = pos.clone().add(V3(0, 2.2, -4.5));
   function attach(t) {
@@ -392,21 +413,31 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
     } else if (Math.hypot(vel.x, vel.z) < 0.3) {
       vel.add(look.clone().multiplyScalar(0.25));
     }
-    sw = { anchor: a.pivot, hit: a.hit, len: Math.max(4, Math.min(maxLen, from.distanceTo(a.pivot) * 0.97)), vel: vel.clone(),
-      ticks: 0, hand: nextHand, engaged: !onGround, maxLen, dropped: false, rising: false, slung: false, turn: 0, caught: onGround ? -1 : 0 };
+    sw = { anchor: a.pivot, hit: a.hit, vel: vel.clone(),
+      ticks: 0, hand: nextHand, engaged: !onGround, maxLen, dropped: false, rising: false, slung: false, turn: 0, taut: false, pay: 0, len: Math.max(4, from.distanceTo(a.pivot)) };
+    kick = null;
     chain = onGround ? 1 : chain + 1;
     lastHand = nextHand;
     nextHand = nextHand === 'r' ? 'l' : 'r';
     attachTick = t;
   }
+  // how far above a good swinging height (tooHigh in src/powers.ts)
+  const tooHigh = () => Math.max(0, Math.min(1, (pos.y - (sw.anchor.y - sw.maxLen - 2.6) - 16) / 20));
   function release(t, fling, chain0) {
     const v = sw.vel;
     if (fling && sw.ticks > 4) {
       const hs = Math.hypot(v.x, v.z);
       const h = hs > 0.01 ? V3(v.x / hs, 0, v.z / hs) : look.clone();
-      const up = 0.36 + AGI * 0.015;
-      vel = V3(v.x + h.x * 0.22, Math.max(v.y, -0.1) + up, v.z + h.z * 0.22);
-      if (vel.length() > 2) vel.setLength(2);
+      const up = (0.36 + AGI * 0.015) * (1 - tooHigh() * 0.6);
+      const nv = V3(v.x + h.x * 0.17, Math.max(v.y, -0.1) + up, v.z + h.z * 0.17);
+      if (nv.length() > 1.75) nv.setLength(1.75);
+      const most = 0.92 - tooHigh() * 0.5, flat = Math.hypot(nv.x, nv.z);
+      if (nv.y > most && flat > 0.05) {
+        const f = Math.min(1.3, Math.sqrt(nv.lengthSq() - most * most) / flat);
+        nv.x *= f; nv.y = most; nv.z *= f;
+      }
+      kick = nv.sub(v).multiplyScalar(0.5);
+      vel = v.clone().add(kick);
       // holding for the next web: reach for it with the other hand; letting go plays a trick
       releasePose = chain0 ? (nextHand === 'r' ? 'reach_r' : 'reach_l') : TRICKS[trick++ % TRICKS.length];
     } else releasePose = 'fall';
@@ -434,6 +465,7 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
   for (let t = 0; t < ticks; t++) {
     if (pos.z > stopZ) letGo = true; // let go in time to land inside the city
     const holding = t >= HOLD_FROM && !letGo;
+    steer(vel);
     if (t === HOLD_FROM) attach(t);
     if (chainAt === t && holding && !sw && !onGround) attach(t);
     if (sw) {
@@ -464,23 +496,30 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
       const off = p1.clone().sub(sw.anchor);
       const dist = off.length();
       const r = off.clone().multiplyScalar(1 / (dist || 1));
-      if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) { sw.engaged = true; sw.caught = sw.ticks; sw.len = Math.max(4, Math.min(dist, sw.maxLen)); }
-      const next = p1.clone().add(v).distanceTo(sw.anchor);
-      if (sw.engaged && next > sw.len) {
+      if (!sw.engaged && (v.y <= 0.05 || sw.ticks > 18)) sw.engaged = true;
+      if (sw.engaged) {
         const vr = v.dot(r);
-        const taut = Math.max(0.45, Math.min(1, 0.45 + (sw.ticks - sw.caught) * 0.18));
-        if (vr > 0) {
-          const speed = v.length();
-          v.sub(r.clone().multiplyScalar(vr * taut));
-          const tl = v.length();
-          if (tl > 0.05) v.multiplyScalar((tl + (speed - tl) * 0.75) / tl);
+        if (!sw.taut && (v.y <= 0.05 || p1.clone().add(v).distanceTo(sw.anchor) > sw.len)) { sw.taut = true; sw.pay = Math.max(0, vr); }
+        if (sw.taut) {
+          const room = sw.maxLen - dist;
+          let want = v.y < -0.05 && !sw.rising ? Math.min(0.14 + tooHigh() * 0.2, Math.max(0, room) * 0.25) : 0;
+          if (room < 0) want = Math.max(-0.42, room * 0.16);
+          else if (sw.rising && dist > 6) want = -0.05;
+          sw.pay += (want - sw.pay) * (want < sw.pay ? (room < sw.pay * 5 ? 0.42 : 0.24) : 0.3);
+          const along = Math.sqrt(Math.max(0, v.lengthSq() - vr * vr));
+          const most = sw.pay - Math.min(0.12, (along * along) / (2 * Math.max(4, dist)));
+          if (vr > most) {
+            const speed = v.length();
+            v.sub(r.clone().multiplyScalar(vr - most));
+            const tl = v.length();
+            if (tl > 0.05) v.multiplyScalar((tl + Math.max(0, speed - tl) * 0.75) / tl);
+          }
+          sw.len = Math.max(4, dist);
         }
-        if (dist > sw.len) v.sub(r.clone().multiplyScalar(Math.min(0.3, (dist - sw.len) * 0.4) * taut));
       }
-      if (sw.rising && sw.len > 6) sw.len -= 0.05;
       if (sw.engaged && sw.dropped && !sw.slung && v.y >= 0) { sw.slung = true; if (v.length() > 0.6) v.multiplyScalar(1.05 + Math.min(chain, 6) * 0.008); }
       v.multiplyScalar(0.997);
-      const cap = Math.min(2.3 * flow, 1.5 * boost * flow);
+      const cap = Math.min(2.1 * flow, 1.34 * boost * flow);
       if (v.length() > cap) v.setLength(cap);
       vel = v.clone();
       move(vel);
@@ -493,10 +532,16 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
         if (sw.dropped && v.y > 0.1) sw.rising = true;
         const cosA = (sw.anchor.y - p1.y) / (dist || 1);
         const farSide = off.x * v.x + off.z * v.z > 0;
-        if (sw.rising && farSide && (cosA < 0.74 || v.y <= 0.04)) release(t, true, holding);
+        if (sw.rising && farSide && (cosA < 0.74 + tooHigh() * 0.12 || v.y <= 0.04)) release(t, true, holding);
       }
     } else if (!onGround) {
       // the flight between webs: momentum carries (tickFlight in src/powers.ts)
+      if (kick) {
+        const first = t - releaseTick < 2;
+        const part = kick.clone().multiplyScalar(first ? 0.62 : 1);
+        vel.add(part);
+        kick = first ? kick.sub(part) : null;
+      }
       vel.y = Math.max(vel.y - (Math.abs(vel.y) < 0.25 ? 0.055 : 0.074), -1.35);
       const hBefore = Math.hypot(vel.x, vel.z);
       const h1 = Math.min(2.2, hBefore * 0.993 + (hBefore < 0.7 ? 0.012 : 0.004));
@@ -513,10 +558,10 @@ function simulateSwing(cityInfo, start, ticks, stopZ) {
       vel.set(0, 0, 0);
     }
     // third-person camera: behind the head along the view, smoothed
-    const want = pos.clone().add(V3(0, 1.9, -3.9));
+    const want = pos.clone().add(look.clone().multiplyScalar(-3.9)).add(V3(0, 1.9, 0));
     cam.lerp(want, 0.25);
     frames.push({ pos: pos.clone(), vel: vel.clone(), sw: sw ? { hit: sw.hit.clone(), hand: sw.hand } : null,
-      attachTick, releaseTick, releasePose, lastHand, onGround, landedAt, landPose, cam: cam.clone() });
+      attachTick, releaseTick, releasePose, lastHand, onGround, landedAt, landPose, cam: cam.clone(), yaw: heading });
   }
   return frames;
 }
@@ -542,6 +587,7 @@ SCENES.swing = async () => {
   const TICKS = 300;
   const frames = simulateSwing(cityInfo, new THREE.Vector3(sx, gy, sz), TICKS, 22);
   const landed = frames.find((fr) => fr.landedAt >= 0);
+  console.error('[swing] height ' + frames.filter((_, i) => i % 10 === 0).map((fr) => fr.pos.y.toFixed(0) + (fr.sw ? '' : '^')).join(' ') + ' | m/s ' + frames.filter((_, i) => i % 20 === 0).map((fr) => (Math.hypot(fr.vel.x, fr.vel.z) * 20).toFixed(0)).join(' ') + ' | z ' + frames.filter((_, i) => i % 40 === 0).map((fr) => fr.pos.z.toFixed(0)).join(' '));
   console.error(`[swing] landed at ${landed ? (landed.landedAt / 20).toFixed(2) + 's ' + landed.landPose : 'never'} z=${landed?.pos.z.toFixed(1)}`);
   let line = null;
   label('RENDER · swing physics replayed from the add-on code', W / 2, H - 46, 16, '#cfd3da');
@@ -553,7 +599,8 @@ SCENES.swing = async () => {
     const pos = a.pos.clone().lerp(b.pos, f);
     const vel = a.vel.clone().lerp(b.vel, f);
     spidey.root.position.copy(pos);
-    spidey.root.rotation.y = Math.PI; // facing +z, down the avenue
+    const yaw = a.yaw + (b.yaw - a.yaw) * f;
+    spidey.root.rotation.y = Math.PI + yaw; // facing +z, down the avenue
     const list = [];
     const now = ft / 20;
     let name = '';
@@ -580,12 +627,90 @@ SCENES.swing = async () => {
     }
     const c = a.cam.clone().lerp(b.cam, f);
     cam.position.copy(c);
-    cam.lookAt(pos.clone().add(new THREE.Vector3(0, 1.2, 3)));
+    cam.lookAt(pos.clone().add(new THREE.Vector3(Math.sin(yaw) * 3, 1.2, Math.cos(yaw) * 3)));
     drift(ash, t, -1.5, 1.0, [-90, 0, -90, 90, 90, 90]);
     renderer.render(scene, cam);
   };
 };
 function HOLD(frames) { return frames.findIndex((fr) => fr.sw); }
+
+// The player's own walk, run, jumps and landing, played along a street from the real animation file.
+// Movement is the game's: 4.3 m/s walking, 5.6+ sprinting, gravity 32 m/s2.
+SCENES.gait = async () => {
+  const qs = new URLSearchParams(location.search);
+  const scene = new THREE.Scene();
+  skyBackground(scene, '#0b0d1c', '#4a2430');
+  scene.fog = new THREE.Fog(0x2a1822, 30, 110);
+  const cam = new THREE.PerspectiveCamera(36, W / H, 0.05, 300);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.25));
+  const key = new THREE.DirectionalLight(0xfff0e0, 2.5); key.position.set(-5, 8, 4); scene.add(key);
+  const rim = new THREE.DirectionalLight(0x7799ff, 1.4); rim.position.set(6, 4, -6); scene.add(rim);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(14, 160), new THREE.MeshLambertMaterial({ color: 0x24262f }));
+  road.rotation.x = -Math.PI / 2; road.position.z = 50; scene.add(road);
+  for (let z = -10; z < 120; z += 4) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 1.8), new THREE.MeshBasicMaterial({ color: 0xc9a83c }));
+    dash.rotation.x = -Math.PI / 2; dash.position.set(1.6, 0.01, z); scene.add(dash);
+  }
+  const lamp = new THREE.BoxGeometry(0.16, 4, 0.16), bulb = new THREE.BoxGeometry(0.5, 0.35, 0.5), block = new THREE.BoxGeometry(6, 1, 8);
+  for (let z = -8; z < 120; z += 9) for (const x of [-7, 7]) {
+    const a = new THREE.Mesh(lamp, new THREE.MeshLambertMaterial({ color: 0x30333d })); a.position.set(x, 2, z); scene.add(a);
+    const b = new THREE.Mesh(bulb, new THREE.MeshBasicMaterial({ color: 0xffd27a })); b.position.set(x, 4.1, z); scene.add(b);
+    const h = 9 + ((z * 7 + x) % 11 + 11) % 11;
+    const w = new THREE.Mesh(block, new THREE.MeshLambertMaterial({ color: [0x3a2a30, 0x2c303c, 0x40343a][Math.abs(z) % 3] }));
+    w.scale.y = h; w.position.set(x * 1.75, h / 2, z + 4); scene.add(w);
+  }
+  const A = await anims();
+  const h = await hero(qs.get('suit') || 'bnd', ['shooters']);
+  h.root.rotation.y = Math.PI;
+  scene.add(h.root);
+  // the script: [seconds, speed, what the add-on plays there, caption]; a jump lasts until it lands
+  const PLAN = [
+    [0.5, 0, 'stance', 'fighting stance'], [2.4, 4.3, 'walk', 'WALK: loose shoulders, light feet'],
+    [2.6, 5.9, 'run', 'RUN: low and leaning in'], [0, 6.6, 'leap_r', 'RUNNING JUMP: a long bound'],
+    [0.9, 6.6, 'run', 'RUN: low and leaning in'], [0, 6.6, 'leap_l', '...and off the other foot'],
+    [1.2, 5.9, 'run', 'RUN: low and leaning in'], [0.8, 4.3, 'walk', 'WALK: loose shoulders, light feet'],
+    [0, 1.2, 'jump_r', 'JUMP: a tucked spring'], [0.7, 0, 'stance', 'back in stance'],
+  ];
+  const T = [];
+  let z = 0, y = 0, vy = 0, phase = 0, speed = 0, amount = 0;
+  for (const [secs, sp, name, cap] of PLAN) {
+    const air = secs === 0;
+    if (air) vy = 8.4;
+    const n = air ? 999 : Math.round(secs * 60);
+    for (let k = 0; k < n; k++) {
+      speed += (sp - speed) * 0.09;
+      if (air) { y += vy / 60; vy -= 28 / 60; if (y <= 0) { y = 0; vy = 0; break; } }
+      z += speed / 60;
+      amount += ((Math.min(1, speed / 4.4) * (air ? 0.4 : 1)) - amount) * 0.12;
+      phase += amount * 20 / 60;
+      T.push({ z, y, vy, speed, phase, amount, name, cap, at: k / 60 });
+    }
+  }
+  const text = label('', W / 2, 26, 26, '#ffffff');
+  label("RENDER · the add-on's own animations, not in-game footage", W / 2, H - 46, 16, '#cfd3da');
+  return (t) => {
+    const i = Math.min(T.length - 1, Math.floor(t * 60));
+    const s = T[i];
+    h.root.position.set(0, s.y, s.z);
+    const q = { life_time: t, modified_distance_moved: s.phase, modified_move_speed: s.amount, vertical_speed: s.vy, ground_speed: s.speed, yaw_speed: 0 };
+    // the game cross-fades from one animation to the next
+    let k = i; while (k > 0 && T[k - 1].name === s.name) k--;
+    const before = k > 0 ? T[k - 1] : null, w = before ? Math.min(1, (i - k) / 60 / 0.16) : 1;
+    const base = [[vanillaBase(t, 0), t], [VANILLA_WALK, t]];
+    const list = [...base, [A['player.' + s.name], Math.min(9, s.at + 1), w]];
+    if (w < 1) list.push([A['player.' + before.name], Math.min(9, before.at + 1), 1 - w]);
+    h.pose(list, q);
+    text.textContent = s.cap;
+    const look = new THREE.Vector3(0, 0.95 + s.y * 0.55, s.z);
+    const total = T.length / 60;
+    const shot = t < total * 0.36 ? 0 : t < total * 0.72 ? 1 : 2;
+    if (shot === 0) cam.position.set(-6.2 + t * 0.15, 1.5, s.z + 1.6 - t * 0.35);
+    else if (shot === 1) cam.position.set(-3.4, 1.0, s.z + 5.6);
+    else cam.position.set(-2.2, 1.9, s.z - 5.4);
+    cam.lookAt(look);
+    renderer.render(scene, cam);
+  };
+};
 
 // The combat moves, played from the real animation file on the real suit, against a dummy
 SCENES.moves = async () => {

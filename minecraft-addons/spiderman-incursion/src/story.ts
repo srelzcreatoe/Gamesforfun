@@ -1,4 +1,4 @@
-import { Dimension, ItemStack, Player, system, Vector3, world } from '@minecraft/server';
+import { Dimension, Player, system, Vector3, world } from '@minecraft/server';
 import { onProgress, progress, Progress, quest } from './bus';
 import { data, PData, save, wdata } from './data';
 import { HenchOpts, setupHench } from './enemies';
@@ -8,13 +8,13 @@ import { ensureAbilities } from './abilities';
 import { giveItemOnce, giveOrganicWebs, grantPowers } from './mutation';
 import { victoryStinger } from './music';
 import { addXp, bonusPoints } from './stats';
-import { giveSuit, ownedSuits, SuitId, worn } from './suits';
+import { giveReward, giveSuit, intoLocker, ownedSuits, SuitId, worn } from './suits';
 import { ensureSite, hookLandmarks, nearestSite } from './landmarks';
 import { setFinaleCheck, spawnVillainFor } from './villains';
 import { battleBuilt, beginBattle, ensureFood, inBattle, openBattleRift, resetBattle } from './battleworld';
 import { ensureDoomRift, resetDoomsday } from './doomsday';
 import {
-  actionbar, cmd, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
+  actionbar, cmd, particle, psound, rand, randInt, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
 import {
   arenaStage, beginIncursionSaga, inCity, openRiftNear, resetArena, riftNear,
@@ -49,9 +49,7 @@ export interface Saga {
 }
 
 function give(p: Player, id: string, n = 1) {
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-  const left = inv?.addItem(new ItemStack(id, n));
-  if (left) safe(() => p.dimension.spawnItem(left, p.location));
+  giveReward(p, id, n);
 }
 
 /** How many of `type` are within `r` blocks of the player. */
@@ -638,7 +636,7 @@ function finishSaga(p: Player, s: Saga, d: PData) {
   const tokens = replay ? 2 : 4;
   safe(() => s.give(p));
   safe(() => p.addLevels(s.id * 3));
-  giveItems(p, 'spidey:suit_token', tokens);
+  giveReward(p, 'spidey:suit_token', tokens);
   system.runTimeout(() => {
     if (!valid(p)) return;
     victoryStinger(p);
@@ -954,7 +952,7 @@ export function completeAll(p: Player) {
   for (const s of SAGAS) {
     if (d.done.includes(s.id)) continue;
     d.done.push(s.id);
-    safe(() => s.give(p));
+    intoLocker(() => safe(() => s.give(p)));
     xp += 300 + s.objectives.length * 40;
   }
   for (const id of [0, 1, 2]) {
@@ -972,5 +970,5 @@ export function completeAll(p: Player) {
   particle(p.dimension, 'spidey:gold', p.location);
   tell(p, '§aAll seven sagas are marked complete and every reward is yours §7(Classic, Symbiote, Brand New Day, ' +
     'Multiverse, Amazing, Black & Gold, Doombreaker and Cosmic suits, every ability incl. the Symbiote, organic webs, ' +
-    'stat points, echoes and more)§a. Rift travel is unlocked. Open §eSpider Wheel > Sagas§a any time to replay a story.');
+    'stat points, echoes and more)§a. §eYour new suits are in Spider Wheel > Suits: pick one and tap Equip.§a Rift travel is unlocked. Open §eSpider Wheel > Sagas§a any time to replay a story.');
 }

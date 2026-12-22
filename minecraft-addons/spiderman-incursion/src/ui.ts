@@ -1,4 +1,4 @@
-import { ItemStack, Player, system } from '@minecraft/server';
+import { Player, system } from '@minecraft/server';
 import { ActionFormData, FormCancelationReason } from '@minecraft/server-ui';
 import { data, reset, save } from './data';
 import { battleStatus, beginBattle, inBattle } from './battleworld';
@@ -16,7 +16,7 @@ import { grantPowers, STAGE_NAMES } from './mutation';
 import { resetCalibration } from './powers';
 import { MAX_LEVEL, MAX_RANK, rank, respec, spend, statEffect, STATS, totalSpent, xpToNext } from './stats';
 import { abandonSaga, completeAll, currentObjective, Saga, SAGAS, skipObjective, startSaga, unlocked } from './story';
-import { equipFromInventory, giveSuit, ownedSuits, SUIT_BY_ID, SuitId, SUITS, suitPieces, symActive, worn } from './suits';
+import { emptyLocker, equipFromInventory, giveReward, giveSuit, lockerCount, ownedSuits, SUIT_BY_ID, SuitId, SUITS, suitPieces, symActive, worn } from './suits';
 import { G, segBar } from './hud';
 import { countItem, psound, safe, takeItem, tell } from './util';
 import { resetSidebarClaim } from './sidebar';
@@ -242,7 +242,7 @@ function fabricate(p: Player, id: SuitId) {
   giveSuit(p, id);
   psound(p, 'spidey.levelup', 1, 1.1);
   psound(p, 'spidey.servo', 0.8, 1.2);
-  tell(p, `§aFabricated: ${SUIT_BY_ID[id].color}§l${SUIT_BY_ID[id].name}§r§a. Find it in your inventory, then tap Equip.`);
+  tell(p, `§aFabricated: ${SUIT_BY_ID[id].color}§l${SUIT_BY_ID[id].name}§r§a. Tap Equip to put it on.`);
 }
 
 function openSuits(p: Player) {
@@ -263,6 +263,13 @@ function openSuits(p: Player) {
   lines.push('', `§bSuit mods (${mods.length}/${MOD_SLOTS}): §f${mods.length ? mods.join(', ') : 'none'}`);
   const m = new Menu('SUITS').body(lines.join('\n'));
   m.button(`§bSuit Mods§r  §f${mods.length}§7/${MOD_SLOTS}\n§7Two passive perks for any suit`, MENU + 'm_heavy', () => openMods(p));
+  const kept = lockerCount(p);
+  if (kept) m.button(`§6Locker§r  §f${kept}§7 ${kept === 1 ? 'item' : 'items'}\n§7Rewards kept safe: take out all that fits`, 'textures/spidey/items/suit_token', () => {
+    const n = emptyLocker(p);
+    const left = lockerCount(p);
+    psound(p, 'armor.equip_leather', 1, 1.1);
+    tell(p, n ? `§aTook ${n} out of the locker.${left ? ` §7${left} more will fit once you make room.` : ''}` : '§7Your inventory is full. Make room first; nothing in the locker gets lost.');
+  });
   m.button('§6Suit Powers\n§7The special move of each suit', 'textures/spidey/items/ab_power', () => openSuitPowers(p));
   for (const s of SUITS) {
     const have = owned.includes(s.id);
@@ -284,7 +291,7 @@ function openSuit(p: Player, id: SuitId) {
     `${s.color}§l${s.name}§r  ${on ? '§aEQUIPPED' : have ? '§fREADY' : '§8LOCKED'}`,
     `§f${s.blurb}`, '', `§7Perks: §a${s.perks.join('§7, §a')}`,
     `§6Suit Power: §f${sp.name}§7 (${Math.round(sp.cd / 20)}s) - ${sp.desc}`,
-    '', have ? '§7Tap Equip to put on every piece you carry.' : `§8${suitHow(id)}`,
+    '', have ? '§7Tap Equip to suit up.' : `§8${suitHow(id)}`,
   ].join('\n'));
   const cost = FAB_COST[id];
   if (cost) {
@@ -297,7 +304,7 @@ function openSuit(p: Player, id: SuitId) {
       const n = equipFromInventory(p, id);
       psound(p, 'armor.equip_leather', 1, 1);
       tell(p, n === 4 ? `§fSuited up: ${s.color}${s.name}§f. Suit Power: §6${sp.name}§f (Suit Power ability in your hotbar).` :
-        `§7Equipped ${n}/4 pieces of the ${s.name}.`);
+        `§7Equipped ${n}/4 pieces of the ${s.name}. Make room in your inventory for what you're wearing, then try again.`);
     });
   }
   m.button('Back', ICON + 'back', () => openSuits(p));
@@ -490,9 +497,7 @@ export function openAbilities(p: Player) {
 
 function quickStart(p: Player) {
   grantPowers(p, 'skip');
-  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-  const left = inv?.addItem(new ItemStack('spidey:web_shooter', 1));
-  if (left) safe(() => p.dimension.spawnItem(left, p.location));
+  giveReward(p, 'spidey:web_shooter');
   ensureAbilities(p);
   const d = data(p);
   if (!d.done.includes(1)) d.done.push(1);

@@ -62,6 +62,7 @@ export interface PData {
   stash: { from: number; to: number; id: string }[]; // player items the abilities pushed out of the hotbar
   gadget: string;      // selected gadget
   symPower: string;    // selected symbiote power
+  locker: Record<string, number>; // rewards that didn't fit in the inventory (item id -> how many)
   mods: string[];      // equipped suit mods (2 slots)
   skills: string[];    // unlocked skills
   packs: number;       // backpacks opened
@@ -97,6 +98,7 @@ export function defaults(): PData {
     stash: [],
     gadget: 'bomb',
     symPower: 'lash',
+    locker: {},
     mods: [],
     skills: [],
     packs: 0,

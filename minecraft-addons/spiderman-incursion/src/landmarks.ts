@@ -3,9 +3,10 @@ import {
 } from '@minecraft/server';
 import { progress, Progress } from './bus';
 import { data, save } from './data';
+import { giveReward } from './suits';
 import { addXp } from './stats';
 import { generateSite, siteInfo, SiteInfo, SiteKind, SITE_NAMES } from './structgen';
-import { cmd, giveItems, particle, pick, psound, safe, sound, takeItem, tell, title, V } from './util';
+import { cmd, particle, pick, psound, safe, sound, takeItem, tell, title, V } from './util';
 
 /**
  * Overworld landmarks. Peter's apartment building and the saga 5 sites appear naturally as you
@@ -539,8 +540,8 @@ export function openBackpack(p: Player) {
   save(p);
   psound(p, 'random.chestopen', 1, 1.2);
   particle(p.dimension, 'spidey:gold', p.location);
-  giveItems(p, 'spidey:suit_token', 1 + (n % 3 === 0 ? 1 : 0));
-  giveItems(p, pick(['spidey:spider_dna', 'spidey:web_fluid', 'spidey:wheat_cakes']), 2);
+  giveReward(p, 'spidey:suit_token', 1 + (n % 3 === 0 ? 1 : 0));
+  giveReward(p, pick(['spidey:spider_dna', 'spidey:web_fluid', 'spidey:wheat_cakes']), 2);
   addXp(p, 60, 'Backpack');
   title(p, `§6§lBACKPACK ${n}`, '§7Something from another life', 60);
   tell(p, `§6Backpack ${n}:§f ${PACK_LORE[(n - 1) % PACK_LORE.length]} §7(+Suit Token, +60 XP)`);

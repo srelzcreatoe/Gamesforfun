@@ -1,4 +1,4 @@
-# Spider-Man: Incursion — Minecraft Bedrock Add-On (v2.3.0)
+# Spider-Man: Incursion — Minecraft Bedrock Add-On (v3.0.0)
 
 An unofficial **fan-made** add-on for **Minecraft Bedrock Edition** (Android, iOS, Windows,
 consoles). You get Spider-Man powers as **ability items locked together in your hotbar**, with a
@@ -6,7 +6,7 @@ consoles). You get Spider-Man powers as **ability items locked together in your 
 web-swinging with a visible web line, a full combat moveset, nine web gadgets, spider-sense,
 symbiote powers and suit powers. A **Spider Wheel** and a console-style **SPIDER-OS** menu hold
 your **stats** (spend points on Strength, Durability, Health, Speed, Spider-Sense and Web Power),
-a **skill tree**, **suits and suit mods**, **street crimes** and five story **sagas**. The suits
+a **skill tree**, **suits and suit mods**, **street crimes** and seven story **sagas**. The suits
 mix the Raimi-era classic look with the newer Brand New Day style. There's also the **Arachnid
 Hormone**, the **symbiote**, and a multiverse **Incursion** that drops you into a destroyed New
 York, a dimension of its own, to fight **Deadpool, then Wolverine**, one-on-one. Seven kinds of **henchmen** in
@@ -14,6 +14,9 @@ four difficulty tiers run the streets, from Street Crew bruisers to time-rift **
 The fifth saga, **Web of Echoes**, brings five villains from other Spider-Men's worlds into yours
 (Doctor Octopus, Sandman, Electro, the Lizard and the Green Goblin). You subdue and **cure** them at
 new buildings that appear around your world, starting with the **Parker Apartments**.
+The sixth, **Doomsday**, brings **Doctor Doom** and his Doombots to your sky. The seventh, **Secret
+Wars**, takes you to **Battleworld**, a patchwork planet in a dimension of its own, to face **God
+Emperor Doom**. Both are this add-on's own take on the comics, set in its own Spider-Man universe.
 
 > **Disclaimer:** This is a free fan project. It is not affiliated with, endorsed by or
 > connected to Marvel, Disney, Sony Pictures or Mojang/Microsoft. All textures, models,
@@ -36,9 +39,11 @@ new buildings that appear around your world, starting with the **Parker Apartmen
 
 | ![The Web of Echoes villains](previews/villains.png) | ![Parker Apartments, Train Yard, Sand Quarry, Power Station, Osborn Tower](previews/sites.png) |
 | ![The new gothic church in the ruined city](previews/church.png) | ![The redesigned Echo Fragment](previews/echo_fragment.png) |
-| ![SPIDER-OS sidebar (mockup)](previews/sidebar.png) | |
+| ![SPIDER-OS sidebar (mockup)](previews/sidebar.png) | ![Doom's court: Doombot, Doctor Doom, God Emperor Doom, Thunder Guard, Gamma Baron, Time Pharaoh](previews/doom_court.png) |
+| ![Battleworld and the statue of Doom](previews/battleworld.png) | ![Every suit](previews/suits.png) |
 
-Videos: [`villains`](previews/villains.mp4) · [`sites`](previews/sites.mp4) · [`echo`](previews/echo_fragment.mp4) ·
+Videos: [`gait`](previews/gait.mp4) (walk, run, jumps) · [`battleworld`](previews/battleworld.mp4) ·
+[`doom_court`](previews/doom_court.mp4) · [`villains`](previews/villains.mp4) · [`sites`](previews/sites.mp4) · [`echo`](previews/echo_fragment.mp4) ·
 [`kit`](previews/kit.mp4) (web line, gadgets, drones, shield, tendrils) ·
 [`moves`](previews/moves.mp4) · [`swing`](previews/swing.mp4) · [`gear`](previews/gear.mp4) ·
 [`meteor`](previews/meteor.mp4) · [`city`](previews/city.mp4) · [`bosses`](previews/bosses.mp4) ·
@@ -54,16 +59,36 @@ Videos: [`villains`](previews/villains.mp4) · [`sites`](previews/sites.mp4) · 
 
 ## Updating
 
-- **From 2.0.x, 2.1.0 or 2.2.0:** import the new `.mcaddon`. 2.3.0 has the same pack IDs and a
-  higher version, so Minecraft replaces the old one and your worlds keep their progress. The ruined
-  city is rebuilt (with the new church) the next time you go through the rift. If you logged off
-  inside the city, you're sent home when you join.
+- **From any 2.x version:** import the new `.mcaddon`. 3.0.0 has the same pack IDs and a higher
+  version, so Minecraft replaces the old one and your worlds keep their progress. The packs have a
+  new name and icon: look for **Spider-Man Incursion: Secret Wars v3.0.0**.
 - **From 1.x:** v2 is a **new pack** (new pack IDs). A world that still has Spider-Man:
   Incursion 1.0 or 1.1 on it keeps running the old version. **Create a new world**, or remove
   the old packs from the world's Behavior and Resource Packs first.
 
-When the new version is running you see **"Spider-Man: Incursion v2.3.0 loaded"** in chat when
+When the new version is running you see **"Spider-Man: Incursion v3.0.0 loaded"** in chat when
 you join.
+
+### What's new in 3.0.0
+
+- **Saga 6, Doomsday.** Doombots fall from the sky, Reality Siphons drain it, and Doom's witch
+  Morwenna hunts you. Defend the **World Heart** in the ruined city beside two old enemies, then
+  bring down **Doctor Doom**. Reward: the **Doombreaker Suit**.
+- **Saga 7, Secret Wars.** Cross to **Battleworld**: a ruined Manhattan, a gamma jungle, a desert out
+  of time, a symbiote wasteland and Doom's citadel on one patchwork planet. Beat three barons for their sigils,
+  wake the Loom, feed the Source and fight **God Emperor Doom**. Reward: the **Cosmic Suit**, and
+  Battleworld stays open to visit from the Travel menu.
+- **Swinging rebuilt.** The web no longer catches with a jolt, launches build up over a few ticks,
+  speed carries from web to web, and hitting a wall head-on turns into a run up it and over the
+  top. The first few swings also measure how your device turns a push into movement and correct for it.
+- **Your own walk, run and jump**, plus a long bound when you jump while running.
+- **Every model rebuilt** at four times the texture detail, with elbows and knees, and smoother
+  animations for every enemy.
+- **Symbiote:** the Tendril Lash is a three-hit chain, and there's a new power, **Abyss Spikes**.
+- **Music:** nine tracks and a victory jingle, with separate music for Doomsday, Battleworld, Doom and farewells.
+  New sound effects throughout.
+- **Bosses talk differently as the fight turns**, and they notice what suit you're wearing.
+- **New look:** pack icon, name and menu theme.
 
 ### What's new in 2.3.0
 
@@ -183,9 +208,9 @@ damage, and auto-aim targeting the add-on's own effects.
 
 1. Download **`dist/SpiderMan_Incursion.mcaddon`**.
 2. **Android / iOS:** tap the file and open it with Minecraft. **Windows:** double-click it.
-   Minecraft imports both packs ("Spider-Man: Incursion v2.1.0 BP" and "… RP").
+   Minecraft imports both packs ("Spider-Man Incursion: Secret Wars v3.0.0" Behavior and Resources).
 3. Create a world, or edit an existing one:
-   - **Behavior Packs** → activate *Spider-Man: Incursion BP*. The resource pack is added
+   - **Behavior Packs** → activate *Spider-Man Incursion: Secret Wars (Behavior)*. The resource pack is added
      automatically.
    - Cheats are not required. No experimental toggles are needed: the scripts use only stable
      Script API versions (`@minecraft/server` 2.8.0, `@minecraft/server-ui` 2.0.0).
@@ -376,12 +401,14 @@ Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing spe
   are **fully bonded**: the darkness stops for good.
 - The tendrils, spikes and aura are part of the suit: they stay fixed to your body and move
   with you.
-- Ring a **bell** to tear it off. Then Venom shows up.
+- Ring a **bell** while you wear it and the suit is shaken off you into your inventory: put it back on
+  any time. During *Back in Black*, the church bell also brings out Venom.
 
 | Symbiote power | Recharge | What it does |
 |---|---|---|
-| Tendril Lash | 1 s | Tendrils whip out of your back at every enemy in front of you |
+| Tendril Lash | 1 s | Keep pressing for a chain: whip, cross-cut, then a skewer that hits twice as hard |
 | Symbiote Yank | 5 s | A tendril drags an enemy to you and slams them |
+| Abyss Spikes | 8.5 s | Black spikes tear up through the ground in a line ahead of you and throw enemies into the air |
 | Symbiote Explosion | 25 s | Bursts out in every direction and throws everything back |
 | Venom Rage | 2 min | 20 seconds: +50% damage, faster, tougher, healing, and tendrils that strike everyone close |
 
@@ -397,10 +424,12 @@ Regeneration, **+8 Strength, +8 Durability and +6 Health ranks**, +40% swing spe
 | Amazing (Andrew-inspired) | Saga 5 reward · craft | Speed II, Jump III, +20% swing, better dodge | **Web Lattice**: a huge net pulls every enemy in front together and sticks them |
 | Anti-Venom | Craft | Strength II, Resistance II, Regeneration, immune to poison and wither, double damage to symbiotes | **Purge**: a white shockwave heals you, clears bad effects and burns enemies (triple damage to symbiotes) |
 | Black & Gold | Saga 5 reward · craft | Speed II, Strength II, Resistance II, Jump III, fire resistance, +30% swing | **Golden Overdrive**: 12 s faster, harder hits and a golden web shock around you |
+| Doombreaker | Saga 6 reward · craft with Latverian Alloy | Strength II, Resistance II, Speed II, Jump II, fire resistance, half damage from explosions, +20% swing | **Tyrant's Volley**: a force field goes up and green beams lash every enemy around you, three times |
+| Cosmic | Saga 7 reward · craft with Cosmic Shards | Strength III, Resistance II, Speed II, Jump III, Regeneration, night vision, +35% swing, best dodge | **Supernova**: gravity lets go of every enemy around you, then a star goes off |
 
 **Suit Fabricator:** every suit except the Symbiote can also be built from **Suit Tokens**
 (Spider Wheel → Suits → pick one → Fabricate): Homemade 2, Classic 4, Brand New Day 6, Amazing 6,
-Anti-Venom 8, Multiverse 10, Black & Gold 10.
+Anti-Venom 8, Multiverse 10, Black & Gold 10, Doombreaker 14, Cosmic 18.
 
 Change suits and mods in **Spider Wheel → Suits**. Suits can be repaired with Web Fluid in an
 anvil.
@@ -425,8 +454,17 @@ anvil.
    with two Spider-Men from other worlds at your side. Follow the ➤ on the sidebar to each
    building: the saga builds it 70–110 blocks ahead of you if there isn't one nearby. Reward:
    the Amazing and Black & Gold suits, +6 stat points and 3 Echo Cures.
+6. **Doomsday** (Doom): destroy 8 Doombots, shut down 3 Reality Siphons (their guards feed the
+   shield, so beat them first), defeat **Morwenna, Doom's Witch**, follow the rift to the ruined
+   city, hold off 3 waves at the **World Heart**, then stop **Doctor Doom**. Reward: the Doombreaker
+   Suit, +7 stat points and 8 Latverian Alloy.
+7. **Secret Wars** (Battleworld): cross over (the planet takes a moment to form the first time), get
+   past the **Thunder Guard**, win the Gamma, Time and Night sigils from the **Gamma Baron**, the
+   **Time Pharaoh** and the **Night Baron**, wake the **Loom**, feed the **Source**, and defeat **God
+   Emperor Doom**. You can use the Loom and the Source by tapping or hitting them. Reward: the Cosmic
+   Suit, +10 stat points and 6 Cosmic Shards.
 
-Saga 1 unlocks the rest. Quick Start counts as finishing it, and Settings has an *Unlock
+Saga 1 unlocks 2, 3 and 4. After that they go in order: 5 needs 4, 6 needs 5 and 7 needs 6. Quick Start counts as finishing it, and Settings has an *Unlock
 everything* switch. If you already did an objective before its step comes up (say the symbiote
 bonded with you early), it's ticked off as soon as you get there.
 
@@ -487,13 +525,20 @@ dodge it.
 | Altered Spider | Small, climbs walls; its bite grants powers |
 | Symbiote | Living ooze from the meteor |
 | **Venom** | Boss (500 health, 1.5× damage): tendril pulls, leap slams, a spike line through the ground, a web pounce into claw swipes, a shriek, and a devouring grab (hit it 3 times to break free). Rages at half health. Bells stun him |
-| **Deadpool** | Boss fight 1 (680 health): sniper shot down a red laser, katana dash, smoke-bomb vanish, spinning bullet ring, sticky bomb (dodge to shake it off), katana combos with a spinning finisher, gun-kata bursts from both pistols, teleports behind you for a backstab, grenades, dance breaks that leave him open, a chimichanga break to heal. "Maximum Effort" at half health: faster, and a three-hit **teleport combo**. Talks constantly |
+| **Deadpool** | Boss fight 1 (680 health): sniper shot down a red laser, katana dash, smoke-bomb vanish, spinning bullet ring, sticky bomb (dodge to shake it off), katana combos with a spinning finisher, gun-kata bursts from both pistols, teleports behind you for a backstab, grenades, dance breaks that leave him open, a chimichanga break to heal. A second wind at half health: faster, and a three-hit **teleport combo**. Talks constantly |
 | **Wolverine** | Boss fight 2 (800 health), drops in once Deadpool is down: grab-and-toss, counter stance, berserker charge (into a wall it dazes him), adamantium dive, three-hit claw combos, a low pounce that pins you for a flurry of slashes, leaping slams, blocks with crossed claws and counters, a healing surge when nearly down. Berserker rage at half health with a **claw cyclone** that drags you in |
 | **Doctor Octopus** | Saga 5 (Train Yard): smash, grab-and-throw, debris lob, spin, climb-and-dive; reactor pull later in the fight |
 | **Sandman** | Saga 5 (Sand Quarry): hammer fists, uppercut, sand wave, a sandstorm that blinds you and heals him, burrowing; turns giant below half health |
 | **Electro** | Saga 5 (Power Station): bolts, chain lightning, a lightning dash, shock rings, lightning markers from the sky; hovers later in the fight; water hurts him |
 | **The Lizard** | Saga 5 (Sewer Lab): three-hit claws, tail whip, pounce, roar; regenerates when you stop hitting him; frenzy below half health |
 | **Green Goblin** | Saga 5 finale (Osborn Tower): circles you on his glider throwing pumpkin bombs and razor bats, glider ram, shocks; at 45% the glider breaks and he fights on foot |
+| Doombot | Saga 6 (44 health): drops from the sky, fires bolts, and overloads when broken: finish it or get clear |
+| **Morwenna, Doom's Witch** | Saga 6 (420 health): homing bolts, runes on the ground, and a thread that drains you until you hit her or run |
+| **Doctor Doom** | Saga 6 finale (900 health): a force field you break with fast hits, runes, beams and Doombot reinforcements |
+| Thunder Guard | Saga 7 (90 health): hammer swings and lightning rings |
+| **The Gamma Baron** | Saga 7 (560 health): leaps, smashes and shockwaves; faster at half health |
+| **The Time Pharaoh** | Saga 7 (460 health): rewinds his own wounds unless you hit him four times fast |
+| **God Emperor Doom** | Saga 7 finale (1,300 health): Doom's moves at full power, rings that roll along the floor, stopped time |
 | Incursion Core | Shielded until Wolverine is beaten, then pulses damage at anyone close. Never comes back once destroyed (replay the saga to fight again) |
 
 **Saga 5 villains** are never killed: at 12% health they're subdued for 30 seconds (they
@@ -507,12 +552,13 @@ henchmen or Venom.
 ## Music & cutscenes
 
 The add-on has its own **original soundtrack**, composed and synthesised for it (no samples, no
-existing melodies): a main theme while you swing, a dark track for the symbiote, eerie ambience
-in the ruined city, battle music for the bosses and a short fanfare when you finish a saga.
+existing melodies). Nine tracks: two themes that take turns while you play, the symbiote, the ruined
+city, Doomsday, Battleworld, the bosses, Doom, and the farewells, plus a short fanfare when you
+finish a saga.
 
 Cutscenes play for the spider bite (the spider sits on the back of your hand for the close-up),
 the meteor, the symbiote bonding, the arrival through the rift, the finale, every boss and
-villain entrance, and the Web of Echoes farewell. They use film bars, subtitles and camera moves,
+villain entrance, the Web of Echoes farewell, and the endings of Doomsday and Secret Wars. They use film bars, subtitles and camera moves,
 and nothing can hurt you while one plays. **Sneak** skips one.
 
 ## Settings (Spider Wheel → More → Settings)
@@ -524,7 +570,8 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
 
 ## Testing notes
 
-- Tested on **Bedrock Dedicated Server 1.26.71** with a scripted test player (2.2.0):
+- Tested on **Bedrock Dedicated Server 1.26.71** with a scripted test player. These notes list the 2.2.0 checks, all
+  repeated for 3.0.0:
   - **Loading:** all packs, items, entities, animations and recipes load with no content-log
     errors.
   - **Abilities and the toggle:**
@@ -540,9 +587,9 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
     - Walking into the arena spawns nobody unless you're on the saga's boss step. On that step
       only Deadpool spawns.
     - A stray Wolverine during the Deadpool fight is removed.
-    - Leaving the arena sends Deadpool away, and he comes back at full health (520) when you
+    - Leaving the arena sends Deadpool away, and he comes back at full health (680) when you
       return.
-    - Beating him drops Wolverine (640) in from the rooftops, and Deadpool never returns.
+    - Beating him drops Wolverine (800) in from the rooftops, and Deadpool never returns.
     - Beating Wolverine drops the core's shield. Once destroyed, the core stays gone (even after
       the city check that used to respawn it).
     - Replaying the saga resets the fight.
@@ -614,7 +661,8 @@ all sagas** (every reward, sagas stay replayable) and a progress reset.
 `saga <n> [obj]`, `enter`, `exit`, `city`, `cityreset`, `citycheck`, `arena`, `citymobs <allow|block>`, `bond`, `unbond`, `hormone`,
 `hench [variant] [tier]`, `radar`, `site <apartment|trainyard|quarry|powerstation|sewerlab|tower|list|clear>`,
 `villain <doc_ock|sandman|electro|lizard|goblin>`, `vdebug [off]` (logs boss and villain moves),
-`cine <bite|bond|victory|farewell|status>`, `swing`, `release`, `state`, `kb`, `kbmode [set|add|half]`,
+`battle [reset]`, `battlego`, `battlecheck`, `court <mob> [distance]`,
+`where6`, `goto6`, `heart`, `poselog [off|swing]`, `cine <bite|bond|victory|farewell|status>`, `swing`, `release`, `state`, `kb`, `kbmode [set|add|half]`,
 `data`, `flush`, `where`, `items`, `entities`.
 
 ## Building from source
@@ -628,9 +676,9 @@ python3 tools/creatures.py            # the Altered Spider and Symbiote models a
 python3 tools/gen_sounds.py           # synthesised sound effects (needs numpy, ffmpeg)
 python3 tools/gen_music.py            # the original soundtrack (needs numpy, scipy, ffmpeg)
 python3 tools/build_packs.py          # all pack JSON (manifests, items, entities, animations, UI)
-python3 tools/pack_icon.py
+python3 tools/pack_icon.py <folder>   # pack icon, from the renders of the "face" preview scene
 python3 tools/validate.py             # static cross-reference checks
 python3 tools/package.py              # -> dist/*.mcaddon, dist/*.mcpack
-node preview/capture.mjs <suits|bosses|city|swing|moves|gear|meteor|origin|kit|henchmen|creatures> [still|video|frames] [seconds]
+node preview/capture.mjs <suits|bosses|city|battle|swing|gait|moves|gear|meteor|origin|kit|henchmen|villains|sites|creatures|lineup|fx|face> [still|video|frames] [seconds]
 node preview/ui_mockup.mjs <out.png> <hud_mockup.html|ps_menu_mockup.html?screen=stats|gadgets|skills|suits>
 ```

@@ -1,6 +1,7 @@
 import { Dimension, Entity, EntityDamageCause, Player, system, Vector3, world } from '@minecraft/server';
 import { progress } from './bus';
 import { data, save } from './data';
+import { giveReward } from './suits';
 import { echoFarewell, villainIntro } from './cinema';
 import { flashLine, LINE_WEB, LINE_ZAP } from './lines';
 import { setVelocity } from './powers';
@@ -192,7 +193,7 @@ function say(e: Entity, msg: string) {
 }
 
 const QUIPS: Record<string, string[]> = {
-  'spidey:doc_ock': ['Intelligence is not a privilege, it is a gift. And you are in my way.',
+  'spidey:doc_ock': ['Every variable accounted for. Except you, and you are about to be rounded down.',
     'Four arms, one brain. You never stood a chance.', 'Stop jumping around! I am trying to do science!'],
   'spidey:sandman': ['You can\'t punch the beach, kid.', 'I just want to go home. You\'re making it hard.',
     'Every grain of me remembers how to hit back.'],
@@ -343,9 +344,9 @@ function cured(type: string, at: Vector3, dim: Dimension, name: string) {
   for (const p of allNear(dim, at, 64)) {
     title(p, '§b§lCURED', `§f${name} §7goes home`, 70);
     tell(p, `§b${name} is cured§f and back in their own universe. §6+3 Suit Tokens§f, §e+200 XP`);
-    giveItems(p, 'spidey:suit_token', 3);
-    if (type === 'spidey:electro') giveItems(p, 'spidey:electro_core', 4);
-    if (type === 'spidey:goblin') giveItems(p, 'spidey:goblin_tech', 4);
+    giveReward(p, 'spidey:suit_token', 3);
+    if (type === 'spidey:electro') giveReward(p, 'spidey:electro_core', 4);
+    if (type === 'spidey:goblin') giveReward(p, 'spidey:goblin_tech', 4);
     addXp(p, 200, 'Villain cured');
     const d = data(p);
     d.stats.bosses++;
@@ -404,7 +405,7 @@ function tickOck(e: Entity) {
   if (b.phase === 0 && hpFrac(e) < 0.5) {
     b.phase = 1;
     anim(e, b, A_ROAR, 30);
-    say(e, 'The power of the sun... in the palm of my hand!');
+    say(e, 'It is stable! Look at it! It is STABLE!');
     sound(dim, 'spidey.electric_hum', e.location, 1.5, 0.6);
     b.busyUntil = t + 30;
     return;
@@ -1043,7 +1044,7 @@ export function tickVillains() {
 export const ALLY_NAMES = ['§cSpider-Man §7(Earth-96283)', '§cSpider-Man §7(Earth-120703)'];
 const ALLY_LINES = [
   ['Hey. Nice suit. I make my own webs, by the way.', 'Okay, Goblin. Let\'s finish this, the right way.'],
-  ['You\'re doing great. Seriously, you\'re doing amazing.', 'Remember: we cure them. We don\'t kill them.'],
+  ['Breathe. I still get nervous too, and I\'ve been doing this for years.', 'Remember: we cure them. We don\'t kill them.'],
 ];
 const allyNext = new Map<string, number>();
 const allyWanted = new Map<string, number>(); // last tick somebody nearby was still on the finale

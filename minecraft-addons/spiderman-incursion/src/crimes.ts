@@ -1,11 +1,12 @@
 import { Dimension, Entity, Player, system, Vector3 } from '@minecraft/server';
 import { data, save } from './data';
+import { giveReward } from './suits';
 import { HENCH, rollTier, setupHench, tierOf, TIERS, variantOf } from './enemies';
 import { inCity } from './incursion';
 import { addFocus } from './powers';
 import { addXp } from './stats';
 import { spawnNear } from './story';
-import { clamp, giveItems, particle, psound, rand, randInt, safe, sound, tell, title, V, valid } from './util';
+import { clamp, particle, psound, rand, randInt, safe, sound, tell, title, V, valid } from './util';
 
 /**
  * Street crimes: every few minutes, when you have powers and are out in the Overworld, a crime breaks
@@ -165,7 +166,7 @@ function endCrime(p: Player, c: Crime, won: boolean) {
     const tokens = c.threat >= 3 ? 2 : 1;
     title(p, '§a§lSTOPPED!', `§e+${xp} XP §7· §6+${tokens} Suit Token${tokens > 1 ? 's' : ''}`, 50);
     addXp(p, xp);
-    giveItems(p, 'spidey:suit_token', tokens);
+    giveReward(p, 'spidey:suit_token', tokens);
     addFocus(p, 20 + c.threat * 10);
     return;
   }

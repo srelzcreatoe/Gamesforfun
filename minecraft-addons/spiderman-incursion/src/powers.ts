@@ -85,6 +85,7 @@ interface State {
   crawl: boolean;
   wallRun: boolean;
   surge?: Surge;
+  kicks: number;     // times you kicked off a wall in this chain
   glide: boolean;
   slam: boolean;
   stance: boolean;
@@ -129,7 +130,7 @@ export function state(p: Player): State {
   let s = states.get(p.id);
   if (!s) {
     s = {
-      crawl: false, wallRun: false, glide: false, slam: false, stance: false, lastUse: -10, pressTick: -10, holdMode: false,
+      crawl: false, wallRun: false, kicks: 0, glide: false, slam: false, stance: false, lastUse: -10, pressTick: -10, holdMode: false,
       nextHand: 'r', senseCooldown: 0, lastAlert: -100, dodgeUntil: -1, invulnUntil: -1, fallSpeed: 0, airborne: 0,
       lastVel: V.zero(), focus: 0, bombReady: 0, blossomReady: 0, glideSound: 0, glideVel: V.zero(), holding: false, chainAt: 0, chainOrganic: false, markTick: 0, sneakSince: -1, pulseReady: 0,
       lastSneakTap: -100, dashReady: 0, counterUntil: 0, chain: 0, windAt: 0, gait: -5, lead: 'r', threats: [], threatUntil: 0,
@@ -775,6 +776,17 @@ function attach(p: Player, organic: boolean, d: PData, held: boolean) {
   save(p);
 }
 
+/**
+ * How far above a good swinging height you are (0 = fine, 1 = far too high). Up there the arcs get
+ * deeper and the launches flatter, so a chain settles between the buildings instead of climbing out
+ * over the roofs. Looking up switches it off: that is how you climb.
+ */
+function tooHigh(p: Player, sw: Swing): number {
+  const ground = sw.anchor.y - sw.maxLen - 2.6;
+  const up = Math.max(0, safe(() => p.getViewDirection().y, 0) ?? 0);
+  return clamp((p.location.y - ground - 16) / 20, 0, 1) * clamp(1 - up * 2.5, 0, 1);
+}
+
 const RELEASES = ['release_front', 'release_back', 'release_spin', 'release_side'];
 
 export function release(p: Player, fling: boolean, chain = false, boost: 'none' | 'boost' | 'perfect' = 'none') {
@@ -797,10 +809,21 @@ export function release(p: Player, fling: boolean, chain = false, boost: 'none' 
     const h = hs > 0.01 ? { x: v.x / hs, y: 0, z: v.z / hs } : yawDir(p.getRotation().y);
     // a jump at the release adds a launch; timed at the top of the arc it's a perfect release
     const extra = boost === 'perfect' ? 1 : boost === 'boost' ? 0.5 : 0;
-    const up = 0.36 + rank(d, 'speed') * 0.0075 + extra * 0.3;
+    const up = (0.36 + rank(d, 'speed') * 0.0075) * (extra ? 1 : 1 - tooHigh(p, sw) * 0.6) + extra * 0.3;
     const fwd = 0.17 + extra * 0.25;
     // the launch builds up over three ticks: strong, but never a jerk
     const nv = V.clampLen({ x: v.x + h.x * fwd, y: Math.max(v.y, -0.1) + up, z: v.z + h.z * fwd }, 1.75 + extra * 0.35);
+    if (!extra) {
+      // more speed than height: what would throw you sky-high goes into the flight forward instead
+      const most = 0.92 - tooHigh(p, sw) * 0.5;
+      const flat = Math.hypot(nv.x, nv.z);
+      if (nv.y > most && flat > 0.05) {
+        const f = Math.min(1.3, Math.sqrt(V.dot(nv, nv) - most * most) / flat);
+        nv.x *= f;
+        nv.y = most;
+        nv.z *= f;
+      }
+    }
     const add = V.sub(nv, v);
     const first = V.add(v, V.mul(add, 0.5));
     if (p.isOnGround) drive(p, nv);
@@ -911,6 +934,7 @@ function tickSwing(p: Player, s: State, d: PData) {
     sw.engaged = true;
     sound(p.dimension, 'spidey.swing', p.location, 0.5, 1.2);
   }
+  const high = sw.engaged ? tooHigh(p, sw) : 0;
   if (sw.engaged) {
     const vr = V.dot(v, r);
     if (!sw.taut && (v.y <= 0.05 || V.dist(V.add(pos, v), sw.anchor) > sw.len)) {
@@ -922,7 +946,7 @@ function tickSwing(p: Player, s: State, d: PData) {
       // on the way down it gives a little, for a deeper swoop; near the ground it pulls you in,
       // and climbing the far side while pushing forward you pull yourself up along it
       const room = sw.maxLen - dist;
-      let want = v.y < -0.05 && !sw.rising ? Math.min(0.14, Math.max(0, room) * 0.25) : 0;
+      let want = v.y < -0.05 && !sw.rising ? Math.min(0.14 + high * 0.2, Math.max(0, room) * 0.25) : 0;
       if (room < 0) want = Math.max(-0.42, room * 0.16);
       else if (sw.rising && mv.y > 0.2 && dist > 6) want = -0.05;
       const ease = want < sw.pay ? (room < sw.pay * 5 ? 0.42 : 0.24) : 0.3;
@@ -952,7 +976,7 @@ function tickSwing(p: Player, s: State, d: PData) {
   v = V.clampLen(V.mul(v, 0.997), Math.min(2.1 * flow, 1.34 * boost * flow));
   if (swingLog.on) {
     const d3 = (a: Vector3) => `${a.x.toFixed(2)}/${a.y.toFixed(2)}/${a.z.toFixed(2)}`;
-    console.warn(`[spidey] sw ${sw.ticks} eng=${sw.engaged ? 1 : 0} was=${d3(sw.vel)} moved=${d3(measured)} v=${d3(v)} dist=${dist.toFixed(1)} pay=${sw.pay.toFixed(2)} k=${(wdata().push || 1).toFixed(2)} max=${sw.maxLen.toFixed(1)} to=${d3(toAnchor)}`);
+    console.warn(`[spidey] sw ${sw.ticks} eng=${sw.engaged ? 1 : 0} was=${d3(sw.vel)} moved=${d3(measured)} v=${d3(v)} dist=${dist.toFixed(1)} pay=${sw.pay.toFixed(2)} k=${(wdata().push || 1).toFixed(2)} max=${sw.maxLen.toFixed(1)} to=${d3(toAnchor)} hit=${d3(sw.hit)} hand=${sw.hand}`);
   }
   sw.vel = v;
   sw.lastCmd = v;
@@ -985,10 +1009,18 @@ function tickSwing(p: Player, s: State, d: PData) {
   if (sw.engaged) {
     if (v.y < -0.15) sw.dropped = true;
     if (sw.dropped && v.y > 0.1) sw.rising = true;
-    // past ~42 degrees in front of the pivot and still climbing: the best launch point
+    // past ~42 degrees in front of the pivot and still climbing: the best launch point (flatter when high up)
     const cosA = (sw.anchor.y - pos.y) / (dist || 1);
     const farSide = off.x * v.x + off.z * v.z > 0;
-    if (sw.rising && farSide && (cosA < 0.74 || v.y <= 0.04)) {
+    // (a web that caught you without a drop first never counts as rising: there the angle alone decides)
+    const best = cosA < 0.74 + high * 0.12;
+    if (farSide && (sw.rising ? best || v.y <= 0.04 : sw.ticks > 8 && best)) {
+      release(p, true, true);
+      return;
+    }
+    // past the pivot and out of speed: on to the next web, never back the way you came (unless you pull back)
+    const ahead = off.x * look.x + off.z * look.z;
+    if (sw.ticks > 10 && ahead > 3 && v.x * look.x + v.z * look.z < 0.12 && mv.y > -0.3) {
       release(p, true, true);
       return;
     }
@@ -1375,6 +1407,7 @@ function tickSurge(p: Player, s: State): boolean {
   if (!wall || V.dot(wall, g.dir) < 0.4) {
     // over the top: the speed you came in with is yours again
     s.surge = undefined;
+    s.kicks = 0;
     stopCrawl(p, s);
     const sp = clamp(g.speed * 0.9, 0.5, 1.4);
     const v = { x: g.dir.x * sp, y: 0.46, z: g.dir.z * sp };
@@ -1389,6 +1422,18 @@ function tickSurge(p: Player, s: State): boolean {
   g.up -= 0.02;
   if (g.up < 0.34 || g.blocked > 2) {
     s.surge = undefined;
+    if (s.holding && s.kicks < 3) {
+      // still holding the swing: kick off the wall and catch the next web instead of hanging there
+      s.kicks++;
+      stopCrawl(p, s);
+      const v = { x: -wall.x * 0.6, y: 0.55, z: -wall.z * 0.6 };
+      drive(p, v);
+      startFlight(p, s, v);
+      repose(p, data(p).settings.tricks ? 'release_back' : 'fall');
+      sound(p.dimension, 'spidey.whoosh', p.location, 0.7, 1.2);
+      s.chainAt = system.currentTick + 7;
+      return true;
+    }
     return false;
   }
   setVelocity(p, { x: wall.x * 0.1, y: g.up, z: wall.z * 0.1 });
@@ -1924,6 +1969,7 @@ function tickLanding(p: Player, s: State, d: PData) {
     s.airborne = 0;
     s.fallSpeed = 0;
     if (!s.swing) s.chain = 0;
+    s.kicks = 0;
   }
   s.lastVel = v;
 }

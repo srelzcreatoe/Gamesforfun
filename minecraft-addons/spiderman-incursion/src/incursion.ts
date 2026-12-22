@@ -1,6 +1,6 @@
 import {
   BlockPermutation,
-  BlockVolume, Dimension, Entity, ItemStack, Player, system, Vector3, world,
+  BlockVolume, Dimension, Entity, Player, system, Vector3, world,
 } from '@minecraft/server';
 import { progress } from './bus';
 import { BATTLE_DIM, CITY_DIM } from './dims';
@@ -10,6 +10,7 @@ import { bossEntrance, holdBoss } from './bosses';
 import { villainIntro } from './cinema';
 import { cityInfo, CitySink, generateCity, SIZE } from './citygen';
 import { data, save, wdata, wsave } from './data';
+import { giveReward } from './suits';
 import {
   actionbar, cmd, particle, players, psound, rand, safe, sound, tell, title, V, valid, yawDir,
 } from './util';
@@ -466,9 +467,7 @@ export function tickCityPlayer(p: Player) {
     }
     d.echoes.push(e.id);
     save(p);
-    const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
-    const left = inv?.addItem(new ItemStack('spidey:echo_fragment', 1));
-    if (left) safe(() => p.dimension.spawnItem(left, p.location));
+    giveReward(p, 'spidey:echo_fragment');
     echoPickupFx(p, at);
     title(p, `§b§lECHO ${d.echoes.length}/3`, `§f${e.title}`, 60);
     tell(p, `§b✦ Echo — ${e.title}: §7§o${ECHO_TEXT[e.id]}`);

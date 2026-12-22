@@ -1,5 +1,6 @@
-import { EquipmentSlot, ItemStack, Player } from '@minecraft/server';
-import { safe } from './util';
+import { EquipmentSlot, ItemStack, Player, system } from '@minecraft/server';
+import { data, save } from './data';
+import { safe, valid } from './util';
 
 export type SuitId = 'homemade' | 'classic' | 'bnd' | 'black' | 'multiverse' | 'amazing' | 'antivenom' | 'integrated'
   | 'doombreaker' | 'cosmic';
@@ -137,11 +138,80 @@ export function worn(p: Player): Worn {
   return { full, pieces, mask, counts };
 }
 
-/** Equip a whole suit from the player's inventory, swapping out what they wear. */
+// ------------------------------------------------------------------ the reward locker
+// Rewards never land on the floor, where they could despawn or stay behind in another dimension:
+// what doesn't fit in the inventory waits in the locker (Spider Wheel > Suits > Locker).
+const lockerNote = new Set<string>();
+let straightToLocker = false;
+
+/** Runs `fn` with every suit it hands out going into the locker (Complete all: ten suits would fill the inventory). */
+export function intoLocker(fn: () => void) {
+  straightToLocker = true;
+  try {
+    fn();
+  } finally {
+    straightToLocker = false;
+  }
+}
+
+export function lockerCount(p: Player): number {
+  return Object.values(data(p).locker).reduce((a, b) => a + b, 0);
+}
+
+function store(p: Player, id: string, n: number) {
+  const d = data(p);
+  d.locker[id] = (d.locker[id] ?? 0) + n;
+  save(p);
+  if (straightToLocker || lockerNote.has(p.id)) return;
+  lockerNote.add(p.id);
+  system.runTimeout(() => {
+    lockerNote.delete(p.id);
+    if (valid(p)) safe(() => p.sendMessage('§6§lLOCKER§r §fYour inventory is full, so your reward is safe in §eSpider Wheel > Suits > Locker§f.'));
+  }, 30);
+}
+
+/** Gives `n` of an item; whatever doesn't fit goes to the locker. */
+export function giveReward(p: Player, id: string, n = 1) {
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  const left = inv ? inv.addItem(new ItemStack(id, n)) : undefined;
+  if (!inv) store(p, id, n);
+  else if (left) store(p, id, left.amount);
+}
+
+/** Takes everything that fits out of the locker; returns how many items came out. */
+export function emptyLocker(p: Player): number {
+  const d = data(p);
+  const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  if (!inv) return 0;
+  let out = 0;
+  for (const [id, n] of Object.entries(d.locker)) {
+    let left = n;
+    while (left > 0) {
+      const one = safe(() => new ItemStack(id, 1));
+      if (!one) {
+        left = 0; // an item that no longer exists
+        break;
+      }
+      const k = Math.min(left, one.maxAmount);
+      one.amount = k;
+      const rest = inv.addItem(one)?.amount ?? 0;
+      left -= k - rest;
+      out += k - rest;
+      if (rest) break;
+    }
+    if (left > 0) d.locker[id] = left;
+    else delete d.locker[id];
+  }
+  save(p);
+  return out;
+}
+
+/** Equip a whole suit from the player's inventory or locker, swapping out what they wear. */
 export function equipFromInventory(p: Player, suit: SuitId): number {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const eq = safe(() => p.getComponent('minecraft:equippable'));
   if (!inv || !eq) return 0;
+  const d = data(p);
   let moved = 0;
   SLOTS.forEach((slot, k) => {
     const want = suitPieceId(suit, k);
@@ -156,17 +226,27 @@ export function equipFromInventory(p: Player, suit: SuitId): number {
       eq.setEquipment(slot, it);
       inv.setItem(i, old);
       moved++;
-      break;
+      return;
     }
+    if (!d.locker[want]) return;
+    const old = eq.getEquipment(slot);
+    if (old && inv.emptySlotsCount < 1) return; // no room for what you're wearing: it's never dropped
+    eq.setEquipment(slot, new ItemStack(want, 1));
+    if (old) inv.addItem(old);
+    if (--d.locker[want] <= 0) delete d.locker[want];
+    moved++;
   });
+  save(p);
   return moved;
 }
 
 export function giveSuit(p: Player, suit: SuitId) {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
+  // a suit stays together: all four pieces in the inventory, or all four in the locker
+  const room = !straightToLocker && inv && inv.emptySlotsCount >= 4;
   for (let k = 0; k < 4; k++) {
-    const left = inv?.addItem(new ItemStack(suitPieceId(suit, k), 1));
-    if (left) safe(() => p.dimension.spawnItem(left, p.location));
+    if (room) giveReward(p, suitPieceId(suit, k));
+    else store(p, suitPieceId(suit, k), 1);
   }
 }
 
@@ -205,13 +285,14 @@ export function stripSuit(p: Player, suit: SuitId, keep: boolean): number {
   return n;
 }
 
-/** Different pieces of each suit the player has, worn or carried (0-4 each). */
+/** Different pieces of each suit the player has, worn, carried or in the locker (0-4 each). */
 export function suitPieces(p: Player): Record<string, number> {
   const inv = safe(() => p.getComponent('minecraft:inventory'))?.container;
   const eq = safe(() => p.getComponent('minecraft:equippable'));
   const ids = new Set<string>();
   if (eq) for (const slot of SLOTS) ids.add(safe(() => eq.getEquipment(slot))?.typeId ?? '');
   if (inv) for (let i = 0; i < inv.size; i++) ids.add(inv.getItem(i)?.typeId ?? '');
+  for (const id of Object.keys(data(p).locker)) ids.add(id);
   const have: Record<string, number> = {};
   for (const id of ids) {
     const s = suitOfItem(id);

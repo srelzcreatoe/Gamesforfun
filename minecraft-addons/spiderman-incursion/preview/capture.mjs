@@ -13,7 +13,8 @@ const [scene = 'suits', mode = 'still', secs = '8', outArg, tArg] = process.argv
 const W = Number(process.env.W || 1280), H = Number(process.env.H || 720);
 const FPS = Number(process.env.FPS || 30);
 
-execSync(`npx esbuild preview/src/main.js --bundle --alias:three=./node_modules/three --format=iife --outfile=preview/dist/bundle.js --log-level=warning`, { cwd: ROOT, stdio: 'inherit' });
+// NOBUILD=1: several captures side by side share one bundle
+if (!process.env.NOBUILD) execSync(`npx esbuild preview/src/main.js --bundle --alias:three=./node_modules/three --format=iife --outfile=preview/dist/bundle.js --log-level=warning`, { cwd: ROOT, stdio: 'inherit' });
 fs.writeFileSync(path.join(ROOT, 'preview/dist/index.html'), `<!doctype html><html><head><style>html,body{margin:0;background:#000;overflow:hidden}</style></head><body><script src="bundle.js"></script></body></html>`);
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json' };

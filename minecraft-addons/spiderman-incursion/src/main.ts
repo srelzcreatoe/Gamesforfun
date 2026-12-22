@@ -43,7 +43,7 @@ import {
 } from './story';
 import { onSymbioteLost } from './story';
 import { tickSidebar } from './sidebar';
-import { forceWear, giveSuit, stripSuit, SuitId, symActive, worn } from './suits';
+import { emptyLocker, equipFromInventory, forceWear, giveSuit, lockerCount, stripSuit, SuitId, symActive, worn } from './suits';
 import { openHome, openWheel } from './ui';
 import { actionbar, effect, particle, players, psound, safe, sound, tell, title, V, valid, yawDir } from './util';
 
@@ -805,6 +805,13 @@ function runDebug(cmd: string, args: string[], p: Player | undefined, log: (m: s
         log(`site ${st.k} @${st.x},${st.y},${st.z} chests=[${chests.join(' ')}] packs=[${packs.join(' ')}]`);
       }
       return;
+    }
+    case 'locker': {
+      // locker [take | equip <suit>]
+      if (!p) return;
+      if (args[0] === 'take') log(`took ${emptyLocker(p)}`);
+      if (args[0] === 'equip') log(`equipped ${equipFromInventory(p, args[1] as SuitId)}/4`);
+      return log(`locker ${lockerCount(p)}: ${JSON.stringify(data(p).locker)} full=${worn(p).full}`);
     }
     case 'poselog':
       poseLog.on = args[0] !== 'off';

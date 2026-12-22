@@ -813,7 +813,7 @@ function tickPharaoh(e: Entity) {
   if (!p) return;
   const dist = V.dist(p.location, e.location);
   if (hp && b.rewound < 2 && frac(e) < (b.rewound ? 0.3 : 0.6) && t >= b.busy) {
-    // he turns his own clock back a few seconds: interrupt it with three quick hits
+    // he turns his own clock back a few seconds: interrupt it with four quick hits
     b.rewound++;
     b.phase = 1;
     b.busy = t + 60;
